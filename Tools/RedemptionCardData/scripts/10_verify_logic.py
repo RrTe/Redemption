@@ -111,6 +111,195 @@ _MULTI_PLAYER_PRIVATE_ZONE_RE = re.compile(
     r"owner'?s\s+(?:deck|hand|reserve|discard))\b",
     re.IGNORECASE,
 )
+_CANONICAL_ZONE_MOVE_DESTINATIONS: Dict[ActionVerb, Zone] = {
+    ActionVerb.DRAW: Zone.HAND,
+    ActionVerb.DISCARD: Zone.DISCARD_PILE,
+    ActionVerb.BANISH: Zone.BANISH_PILE,
+    ActionVerb.UNDERDECK: Zone.DECK,
+    ActionVerb.TOPDECK: Zone.DECK,
+    ActionVerb.BOUNCE: Zone.HAND,
+    ActionVerb.RESERVE: Zone.RESERVE_PILE,
+}
+_CANONICAL_ZONE_MOVE_POSITIONS: Dict[ActionVerb, str] = {
+    ActionVerb.UNDERDECK: "bottom",
+    ActionVerb.TOPDECK: "top",
+    ActionVerb.SHUFFLE: "random",
+}
+_SHUFFLE_DISCARD_TEXT_RE = re.compile(
+    r"\bshuffle\b[^.;]*\b(?:into\s+that\s+pile|into\s+(?:a\s+|your\s+|owner'?s\s+)?discard\s+pile)\b",
+    re.IGNORECASE,
+)
+_EXCHANGE_CLAUSE_RE = re.compile(r"\bexchange\s+([^.;]+?)\s+(?:with|for)\b", re.IGNORECASE)
+_SELF_EXCHANGE_SUBJECT_RE = re.compile(
+    r"^(?:this\s+(?:card|hero|evil\s+character|character|enhancement|artifact|fortress|site|lost\s+soul)|it)$",
+    re.IGNORECASE,
+)
+_SELF_EXCHANGE_NAME_STOPWORDS = frozenset({
+    "card", "cards", "hero", "heroes", "evil", "good", "character", "characters",
+    "lost", "soul", "souls", "from", "with", "into", "your", "that", "this",
+})
+
+
+def _is_self_exchange_text(raw_text: str, card_name: str) -> bool:
+    """Returns True when an exchange clause explicitly swaps the source card itself.
+
+    Args:
+        raw_text: Raw ability text for the card side.
+        card_name: Display name of the card being verified.
+
+    Returns:
+        True when at least one exchange clause names 'this card'/'it' or a token of card_name.
+    """
+    if not raw_text:
+        return False
+    base_name = re.sub(r"\s*(?:\([^)]*\)|\[[^\]]*\])", "", str(card_name or "")).strip()
+    name_tokens = {
+        tok.lower()
+        for tok in re.findall(r"[A-Za-z][A-Za-z'-]{2,}", base_name)
+        if tok.lower() not in _SELF_EXCHANGE_NAME_STOPWORDS
+    }
+    for match in _EXCHANGE_CLAUSE_RE.finditer(raw_text):
+        subj = match.group(1).strip()
+        if _SELF_EXCHANGE_SUBJECT_RE.match(subj):
+            return True
+        if name_tokens:
+            subj_tokens = {tok.lower() for tok in re.findall(r"[A-Za-z][A-Za-z'-]{2,}", subj)}
+            if subj_tokens & name_tokens:
+                return True
+    return False
+
+
+def _audit_zone_move_destination(
+    step: Any,
+    block_name: str,
+    ability_id: str,
+    side_key: str,
+    raw_text: str,
+    issues: List[str],
+) -> None:
+    """Validates canonical destination and destination_position on zone-move steps.
+
+    Args:
+        step: EffectStep from costs or effects.
+        block_name: 'cost' or 'effect' for clear error attribution.
+        ability_id: Identifier of the enclosing Ability.
+        side_key: Card side key ('top', 'bottom', 'shared').
+        raw_text: Raw text context for text-faithful shuffle->discard checks.
+        issues: Mutable list collecting blocking verification errors.
+    """
+    expected_dest = _CANONICAL_ZONE_MOVE_DESTINATIONS.get(step.action)
+    if expected_dest is not None:
+        if step.destination != expected_dest:
+            issues.append(
+                f"Invalid or missing destination '{step.destination.value if step.destination else None}' "
+                f"on {block_name} '{step.action.value}' in '{ability_id}' ({side_key}); "
+                f"expected '{expected_dest.value}'"
+            )
+    elif step.action == ActionVerb.SHUFFLE:
+        if step.destination is None:
+            issues.append(
+                f"Missing required destination on {block_name} 'shuffle' in '{ability_id}' ({side_key}); "
+                f"expected 'deck'"
+            )
+        elif step.destination != Zone.DECK and not (
+            step.destination == Zone.DISCARD_PILE and raw_text and _SHUFFLE_DISCARD_TEXT_RE.search(raw_text)
+        ):
+            issues.append(
+                f"Unexpected destination '{step.destination.value}' on {block_name} 'shuffle' "
+                f"in '{ability_id}' ({side_key}); expected 'deck'"
+            )
+    elif step.action == ActionVerb.TAKE:
+        if step.destination is None:
+            issues.append(
+                f"Missing required destination on {block_name} 'take' in '{ability_id}' ({side_key})"
+            )
+
+    expected_pos = _CANONICAL_ZONE_MOVE_POSITIONS.get(step.action)
+    if expected_pos is not None and step.destination_position != expected_pos:
+        issues.append(
+            f"Non-canonical destination_position '{step.destination_position}' on {block_name} "
+            f"'{step.action.value}' in '{ability_id}' ({side_key}); expected '{expected_pos}'"
+        )
+
+
+def _audit_exchange_ability(
+    ability: Any,
+    side_key: str,
+    card_name: str,
+    raw_text: str,
+    issues: List[str],
+) -> None:
+    """Validates canonical 2-step exchange structure and rejects split/hybrid/hand-LS swaps.
+
+    Args:
+        ability: Validated Ability instance.
+        side_key: Card side key ('top', 'bottom', 'shared').
+        card_name: Display name of the card being verified.
+        raw_text: Combined raw ability text for this side.
+        issues: Mutable list collecting blocking verification errors.
+    """
+    cost_exchanges = [c for c in ability.costs if c.action == ActionVerb.EXCHANGE]
+    eff_exchanges = [e for e in ability.effects if e.action == ActionVerb.EXCHANGE]
+
+    for step in cost_exchanges + eff_exchanges:
+        tgt = getattr(step, "target", None)
+        if tgt and tgt.target_type == "lost_soul" and tgt.scope == [Zone.HAND]:
+            issues.append(
+                f"Invalid Lost Soul exchange from hand in '{ability.ability_id}' ({side_key}); "
+                f"expected in_play/land_of_bondage"
+            )
+
+    if cost_exchanges and eff_exchanges:
+        issues.append(
+            f"Split exchange across costs and effects in '{ability.ability_id}' ({side_key}); "
+            f"move both exchange steps sequentially into effects"
+        )
+        return
+
+    if len(eff_exchanges) == 2:
+        ex1, ex2 = eff_exchanges[0], eff_exchanges[1]
+        s1 = (ex1.target.scope if ex1.target else []) or []
+        s2 = (ex2.target.scope if ex2.target else []) or []
+        if s1 and s1 == s2 and ex2.destination is not None and s2 == [ex2.destination]:
+            issues.append(
+                f"Degenerate 2-step exchange with identical source scope {[z.value for z in s1]} "
+                f"and no-op destination '{ex2.destination.value}' in '{ability.ability_id}' ({side_key})"
+            )
+        return
+
+    if len(eff_exchanges) == 1 and not cost_exchanges:
+        ex = eff_exchanges[0]
+        for eff in ability.effects:
+            if eff.action != ActionVerb.TAKE or eff.step <= ex.step:
+                continue
+            take_scope = set((eff.target.scope if eff.target else []) or [])
+            ex_scope = set((ex.target.scope if ex.target else []) or [])
+            if (ex.destination is not None and ex.destination in take_scope) or (
+                ex_scope == {Zone.HAND} and eff.destination == Zone.HAND
+            ):
+                if not raw_text or _EXCHANGE_CLAUSE_RE.search(raw_text):
+                    issues.append(
+                        f"Hybrid exchange+take swap in '{ability.ability_id}' ({side_key}); "
+                        f"both sides must use action='exchange'"
+                    )
+                    return
+
+        tgt = ex.target
+        cnt = tgt.count if tgt else None
+        is_multi_swap = bool(
+            cnt
+            and (
+                (isinstance(cnt.fixed_value, int) and cnt.fixed_value >= 2)
+                or (isinstance(cnt.max_value, int) and cnt.max_value >= 2)
+            )
+        )
+        is_self_mode = bool(tgt and tgt.selection_mode == SelectionMode.AUTOMATIC_SELF)
+        if not is_multi_swap and not is_self_mode:
+            if raw_text and _EXCHANGE_CLAUSE_RE.search(raw_text) and not _is_self_exchange_text(raw_text, card_name):
+                issues.append(
+                    f"Incomplete 1-step non-self exchange in '{ability.ability_id}' ({side_key}); "
+                    f"model both swapped targets as sequential exchange effects"
+                )
 
 
 def _audit_selection_mode_and_private_owner(
@@ -703,6 +892,7 @@ def verify_card_logic(
     side_meeks: Dict[str, bool] | None = None,
     side_classes: Dict[str, List[str]] | None = None,
     raw_abilities: Dict[str, str] | None = None,
+    card_name: str = "",
 ) -> tuple[List[str], Dict[str, Any] | None]:
     """Audits CardLogic node integrity and links referenced card_titles to canonical IDs.
 
@@ -917,8 +1107,9 @@ def verify_card_logic(
 
             # Audit trigger_event, trigger_subject, trigger_source & selector invariants
             allowed_idents = _get_allowed_selector_identifiers(linker)
+            resolved_card_name = str(card_name or card_data.get("card_name") or card_id)
             finding_ctx = {
-                "card_name": str(card_data.get("card_name") or card_id),
+                "card_name": resolved_card_name,
                 "card_identifier": str(card_id),
                 "raw_ability": str(raw_text_for_side or ""),
             }
@@ -1001,6 +1192,14 @@ def verify_card_logic(
                         allowed_identifiers=allowed_idents,
                         finding_ctx=finding_ctx,
                     )
+                _audit_zone_move_destination(
+                    cost,
+                    "cost",
+                    ability.ability_id,
+                    side_key,
+                    raw_text_for_side,
+                    issues,
+                )
             for eff in ability.effects:
                 if eff.action == ActionVerb.UNKNOWN:
                     issues.append(f"Forbidden action 'unknown' in '{ability.ability_id}' ({side_key})")
@@ -1010,6 +1209,14 @@ def verify_card_logic(
                     issues.append(f"Missing required target_phase on 'begin a new phase' in '{ability.ability_id}' ({side_key})")
                 if eff.action == ActionVerb.MODIFY_STATS and eff.strength_mod is None and eff.toughness_mod is None:
                     issues.append(f"modify_stats effect without strength_mod or toughness_mod in '{ability.ability_id}' ({side_key})")
+                _audit_zone_move_destination(
+                    eff,
+                    "effect",
+                    ability.ability_id,
+                    side_key,
+                    raw_text_for_side,
+                    issues,
+                )
                 if eff.target:
                     _audit_selector_invariants(
                         eff.target,
@@ -1102,6 +1309,14 @@ def verify_card_logic(
                     for ident in eff.target.identifiers:
                         if ident.lower() in ("harm", "rescue", "discard abilities", "capture abilities", "convert abilities"):
                             issues.append(f"Leaked protection cause in target.identifiers: '{ident}' in '{ability.ability_id}'")
+
+            _audit_exchange_ability(
+                ability,
+                side_key,
+                resolved_card_name,
+                raw_text_for_side,
+                issues,
+            )
 
             # Check for completely empty ability clause
             if not ability.effects and not ability.costs and not ability.modifiers:
@@ -1308,6 +1523,7 @@ def run_logic_verifier(export_dist: bool = True) -> None:
 
     print(f"Verifying {total_cards} card logic trees...")
     for card_id, card_data in raw_map.items():
+        meta_name, meta_set = id_to_meta.get(card_id, ("", ""))
         card_issues, linked_data = verify_card_logic(
             card_id,
             card_data,
@@ -1324,8 +1540,8 @@ def run_logic_verifier(export_dist: bool = True) -> None:
             side_meeks=id_to_side_meeks.get(card_id),
             side_classes=id_to_side_classes.get(card_id),
             raw_abilities=id_to_raw_abilities.get(card_id),
+            card_name=meta_name,
         )
-        meta_name, meta_set = id_to_meta.get(card_id, ("", ""))
         node = linked_data or card_data
         entry_payload = {
             "card_id": card_id,

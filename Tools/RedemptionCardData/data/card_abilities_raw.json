@@ -99136,6 +99136,7 @@
                     "fixed_value": 2
                   }
                 },
+                "destination": "hand",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "dependency": "always"
