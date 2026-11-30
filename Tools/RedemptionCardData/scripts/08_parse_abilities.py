@@ -32,6 +32,7 @@ from utils.ability_patterns import (
 )
 from utils.choice_group_helper import split_modal_or_clauses
 from utils.target_parser import UNPARSED_CLAUSE_GUARD, _map_zone_token, parse_protection_filter
+from utils.x_identifier_parser import parse_x_identifier_calculation
 
 from mappings.special_ability_overrides import SPECIAL_ABILITY_OVERRIDES
 
@@ -202,7 +203,11 @@ COLON_LOOK_REVEAL_PATTERN = re.compile(
 )
 
 
-def _build_count_value(token: str, limit_val: Optional[int] = None) -> DynamicValue:
+def _build_count_value(
+    token: str,
+    limit_val: Optional[int] = None,
+    x_dynamic: Optional[DynamicValueCalculation] = None,
+) -> DynamicValue:
     """Helper creating a DynamicValue from token ('x', 'all', 'up to N', word number, or numeric)."""
     t = (token or "1").lower().strip()
     is_up_to = False
@@ -212,7 +217,13 @@ def _build_count_value(token: str, limit_val: Optional[int] = None) -> DynamicVa
     if t == "all":
         return DynamicValue.all_targets()
     if t == "x":
-        return DynamicValue(dynamic=DynamicValueCalculation(source="count_cards", limit=limit_val))
+        if x_dynamic is not None:
+            calc = x_dynamic.model_copy(deep=True)
+            if limit_val is not None and calc.limit is None:
+                calc.limit = limit_val
+        else:
+            calc = DynamicValueCalculation(source="card_x_identifier", limit=limit_val)
+        return DynamicValue(min_value=0 if is_up_to else None, dynamic=calc)
     word_map = {"a": 1, "an": 1, "one": 1, "any": 1, "two": 2, "three": 3, "four": 4}
     val = word_map.get(t)
     if val is None:
@@ -245,7 +256,11 @@ def _extract_duration_suffix(clause: str) -> Tuple[str, Optional[Duration]]:
     return clean, Duration.PERMANENT
 
 
-def parse_colon_clause(clause: str, ability_idx: int) -> Optional[Ability]:
+def parse_colon_clause(
+    clause: str,
+    ability_idx: int,
+    x_dynamic: Optional[DynamicValueCalculation] = None,
+) -> Optional[Ability]:
     """Parses colon-separated look/reveal abilities creating context scopes."""
     m = COLON_LOOK_REVEAL_PATTERN.match(clause)
     if not m:
@@ -255,10 +270,14 @@ def parse_colon_clause(clause: str, ability_idx: int) -> Optional[Ability]:
     is_optional = bool(re.search(r"\bmay\b", clause, re.IGNORECASE))
     first_verb = ActionVerb.LOOK if "look" in action_word.lower() else ActionVerb.REVEAL
 
-    count_match = re.search(r"(?:(?:top|bottom)?\s*(\d+|x)\s+cards|until\s+(\d+|x)\b)", target_desc, re.IGNORECASE)
+    count_match = re.search(
+        r"(?:(?:top|bottom)?\s*(up\s+to\s+(?:\d+|x)|\d+|x)\s+cards|until\s+(\d+|x)\b)",
+        target_desc,
+        re.IGNORECASE,
+    )
     if count_match:
         token = count_match.group(1) or count_match.group(2)
-        insp_count = _build_count_value(token)
+        insp_count = _build_count_value(token, x_dynamic=x_dynamic)
     elif "hand" in target_desc.lower():
         insp_count = None
     else:
@@ -266,7 +285,7 @@ def parse_colon_clause(clause: str, ability_idx: int) -> Optional[Ability]:
     scope_zone = Zone.HAND if "hand" in target_desc.lower() else Zone.DECK
     owner_str = "opponent" if "opponent" in target_desc.lower() else "controller"
     if scope_zone == Zone.HAND:
-        insp_mode = SelectionMode.AUTOMATIC_ALL
+        insp_mode = SelectionMode.MANUAL_CONTROLLER if count_match else SelectionMode.AUTOMATIC_ALL
     elif "bottom" in target_desc.lower() and "top" not in target_desc.lower():
         insp_mode = SelectionMode.AUTOMATIC_LAST
     else:
@@ -358,7 +377,7 @@ def parse_colon_clause(clause: str, ability_idx: int) -> Optional[Ability]:
                 target=TargetSelector(
                     selection_mode=SelectionMode.CONTEXT_REMAINDER,
                     scope=[Zone.CONTEXT_SCOPE],
-                    count=DynamicValue.all_targets(),
+                    count=None,
                 ),
             )
         )
@@ -389,7 +408,10 @@ def _has_unparsed_clause(target_str: str) -> bool:
     return bool(UNPARSED_CLAUSE_GUARD.search(clean_for_guard))
 
 
-def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[ActionEffect], Optional[ActivationMode]]]:
+def _parse_single_action_effects(
+    clause: str,
+    x_dynamic: Optional[DynamicValueCalculation] = None,
+) -> Optional[Tuple[str, List[ActionEffect], Optional[ActivationMode]]]:
     """Parses a single-verb or compound-dual clause into (suffix_name, effects_list, override_mode).
 
     Returns None if the target contains unparsed compound clauses or cannot be mapped cleanly.
@@ -423,7 +445,7 @@ def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[Action
                     step=1,
                     action=first_action,
                     effect_type="instant",
-                    target=build_target_selector(target_str, cnt_token),
+                    target=build_target_selector(target_str, cnt_token, x_dynamic=x_dynamic),
                 ),
                 ActionEffect(
                     step=2,
@@ -459,7 +481,7 @@ def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[Action
                         selection_mode=SelectionMode.AUTOMATIC_NEXT,
                         zone_owner="controller",
                         scope=[Zone.DECK],
-                        count=_build_count_value(cnt_token, limit_val),
+                        count=_build_count_value(cnt_token, limit_val, x_dynamic=x_dynamic),
                     ),
                 )
             ],
@@ -482,7 +504,7 @@ def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[Action
                     action=ActionVerb.DISCARD,
                     effect_type="instant",
                     destination=Zone.DISCARD_PILE,
-                    target=build_target_selector(raw_target, cnt_token, limit_val),
+                    target=build_target_selector(raw_target, cnt_token, limit_val, x_dynamic=x_dynamic),
                 )
             ],
             None,
@@ -495,7 +517,7 @@ def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[Action
         target_str = negate_match.group(2).strip()
         if _has_unparsed_clause(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.BATTLE])
+        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.BATTLE], x_dynamic=x_dynamic)
         eff_type = "ongoing" if trailing_duration else "instant"
         dur = trailing_duration or Duration.INSTANT
         return (
@@ -519,7 +541,7 @@ def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[Action
         target_str = interrupt_match.group(2).strip()
         if UNPARSED_CLAUSE_GUARD.search(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.BATTLE])
+        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.BATTLE], x_dynamic=x_dynamic)
         return (
             "interrupt",
             [
@@ -540,7 +562,7 @@ def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[Action
         target_str = band_match.group(2).strip()
         if UNPARSED_CLAUSE_GUARD.search(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY, Zone.HAND])
+        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY, Zone.HAND], x_dynamic=x_dynamic)
         if sel.zone_owner == "either":
             sel.zone_owner = "both"
         return (
@@ -572,7 +594,7 @@ def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[Action
         if not search_scopes:
             search_scopes = [Zone.DECK]
 
-        sel = build_target_selector(target_str, cnt_token or "1", default_scope=search_scopes)
+        sel = build_target_selector(target_str, cnt_token or "1", default_scope=search_scopes, x_dynamic=x_dynamic)
         sel.scope = search_scopes
         sel.zone_owner = "opponent" if "opponent" in zone_clause.lower() else "controller"
 
@@ -607,7 +629,7 @@ def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[Action
         target_str = topdeck_match.group(2).strip()
         if UNPARSED_CLAUSE_GUARD.search(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.DECK])
+        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.DECK], x_dynamic=x_dynamic)
         return (
             "topdeck",
             [
@@ -630,7 +652,7 @@ def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[Action
         target_str = underdeck_match.group(2).strip()
         if _has_unparsed_clause(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY])
+        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY], x_dynamic=x_dynamic)
         return (
             "underdeck",
             [
@@ -652,7 +674,7 @@ def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[Action
         cnt_token = reserve_match.group(1) or "1"
         target_str = reserve_match.group(2).strip()
         if not re.match(r"^(?:the\s+)?(?:top|bottom)\b", target_str, re.IGNORECASE) and not _has_unparsed_clause(target_str):
-            sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY])
+            sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY], x_dynamic=x_dynamic)
             return (
                 "reserve",
                 [
@@ -697,7 +719,7 @@ def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[Action
         target_str = take_match.group(2).strip()
         if UNPARSED_CLAUSE_GUARD.search(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.DECK])
+        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.DECK], x_dynamic=x_dynamic)
         return (
             "take",
             [
@@ -719,7 +741,7 @@ def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[Action
         target_str = add_match.group(2).strip()
         if UNPARSED_CLAUSE_GUARD.search(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY])
+        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY], x_dynamic=x_dynamic)
         return (
             "add_to_battle",
             [
@@ -741,7 +763,7 @@ def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[Action
         target_str = (rem_match.group(2) or rem_match.group(4) or rem_match.group(6) or "").strip()
         if UNPARSED_CLAUSE_GUARD.search(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY])
+        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY], x_dynamic=x_dynamic)
         return (
             "banish",
             [
@@ -763,7 +785,7 @@ def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[Action
         target_str = (bounce_match.group(2) or bounce_match.group(4) or "").strip()
         if UNPARSED_CLAUSE_GUARD.search(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY])
+        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY], x_dynamic=x_dynamic)
         return (
             "bounce",
             [
@@ -785,7 +807,7 @@ def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[Action
         target_str = shuf_match.group(2).strip()
         if UNPARSED_CLAUSE_GUARD.search(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY])
+        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY], x_dynamic=x_dynamic)
         return (
             "shuffle",
             [
@@ -808,7 +830,7 @@ def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[Action
         target_str = act_art_match.group(2).strip()
         if UNPARSED_CLAUSE_GUARD.search(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY])
+        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY], x_dynamic=x_dynamic)
         sel.zone_owner = "controller"
         if sel.selection_mode == SelectionMode.CHAINED_TARGET:
             sel.selection_mode = SelectionMode.MANUAL_CONTROLLER
@@ -834,7 +856,7 @@ def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[Action
         from_str = protect_match.group(3).strip()
         if UNPARSED_CLAUSE_GUARD.search(target_str) or UNPARSED_CLAUSE_GUARD.search(from_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY])
+        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY], x_dynamic=x_dynamic)
         if sel.selection_mode not in (SelectionMode.AUTOMATIC_SELF, SelectionMode.CHAINED_TARGET):
             sel.selection_mode = SelectionMode.AUTOMATIC_ALL
             sel.count = None
@@ -912,7 +934,7 @@ def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[Action
         target_str = withdraw_match.group(2).strip()
         if UNPARSED_CLAUSE_GUARD.search(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.BATTLE])
+        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.BATTLE], x_dynamic=x_dynamic)
         return (
             "withdraw",
             [
@@ -954,7 +976,7 @@ def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[Action
         pos = return_deck_match.group(3).lower()
         if UNPARSED_CLAUSE_GUARD.search(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY])
+        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY], x_dynamic=x_dynamic)
         action_verb = ActionVerb.TOPDECK if pos == "top" else ActionVerb.UNDERDECK
         return (
             action_verb.value,
@@ -998,7 +1020,7 @@ def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[Action
                 ],
                 None,
             )
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.BATTLE])
+        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.BATTLE], x_dynamic=x_dynamic)
         return (
             "withdraw",
             [
@@ -1038,7 +1060,7 @@ def _parse_single_action_effects(clause: str) -> Optional[Tuple[str, List[Action
         cnt_token = paralyze_ent_match.group(1) or "all"
         target_str = paralyze_ent_match.group(2).strip()
         if not UNPARSED_CLAUSE_GUARD.search(target_str):
-            sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY])
+            sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY], x_dynamic=x_dynamic)
             return (
                 "paralyze",
                 [
@@ -1136,6 +1158,7 @@ def parse_deterministic_clause(
     ability_idx: int,
     condition: Optional[ConditionExpression] = None,
     activation_mode: ActivationMode = ActivationMode.IMMEDIATE,
+    x_dynamic: Optional[DynamicValueCalculation] = None,
 ) -> Optional[Ability]:
     """Matches an individual clause against deterministic regex patterns."""
     cleaned = clause.strip()
@@ -1143,7 +1166,7 @@ def parse_deterministic_clause(
     conditions = [condition] if condition else []
 
     # 1. Colon Context Scope (Look/Reveal ... : ...)
-    colon_ab = parse_colon_clause(cleaned, ability_idx)
+    colon_ab = parse_colon_clause(cleaned, ability_idx, x_dynamic=x_dynamic)
     if colon_ab:
         colon_ab.conditions = conditions
         colon_ab.activation_mode = activation_mode
@@ -1192,7 +1215,7 @@ def parse_deterministic_clause(
     ibe_match = INTERRUPT_BATTLE_AND_EFFECT_PATTERN.match(cleaned)
     if ibe_match:
         follow_clause = ibe_match.group(1).strip()
-        follow_parsed = _parse_single_action_effects(follow_clause)
+        follow_parsed = _parse_single_action_effects(follow_clause, x_dynamic=x_dynamic)
         if follow_parsed:
             f_suffix, f_effects, _ = follow_parsed
             combined_effects: List[ActionEffect] = [
@@ -1224,8 +1247,8 @@ def parse_deterministic_clause(
     cb_match = COST_BENEFIT_PATTERN.match(cleaned)
     if cb_match:
         cost_clause, effect_clause = cb_match.group(1).strip(), cb_match.group(2).strip()
-        cost_parsed = _parse_single_action_effects(cost_clause)
-        eff_parsed = _parse_single_action_effects(effect_clause)
+        cost_parsed = _parse_single_action_effects(cost_clause, x_dynamic=x_dynamic)
+        eff_parsed = _parse_single_action_effects(effect_clause, x_dynamic=x_dynamic)
         if cost_parsed and eff_parsed:
             c_suffix, c_effects, _ = cost_parsed
             e_suffix, e_effects, _ = eff_parsed
@@ -1249,7 +1272,7 @@ def parse_deterministic_clause(
         return None
 
     # 5. Single or Compound-Dual Action Clause
-    single_parsed = _parse_single_action_effects(cleaned)
+    single_parsed = _parse_single_action_effects(cleaned, x_dynamic=x_dynamic)
     if single_parsed:
         s_suffix, s_effects, override_mode = single_parsed
         return Ability(
@@ -1268,6 +1291,7 @@ def parse_side_ability(
     side_key: str,
     raw_text: str,
     is_star_clause: bool = False,
+    x_dynamic: Optional[DynamicValueCalculation] = None,
 ) -> Tuple[Optional[CardSideLogic], Optional[str]]:
     """Parses a card side's special ability with strict all-or-nothing validation."""
     text = (raw_text or "").strip()
@@ -1336,7 +1360,7 @@ def parse_side_ability(
         )
 
         for branch in modal_clauses:
-            ability = parse_deterministic_clause(branch, next_ab_idx, cond_for_clause, activation_mode)
+            ability = parse_deterministic_clause(branch, next_ab_idx, cond_for_clause, activation_mode, x_dynamic=x_dynamic)
             if not ability:
                 return None, f"Unmatched clause: '{clean_sentence}'"
 
@@ -1417,10 +1441,15 @@ def parse_card_record(
     parsed_sides = 0
     unparsed_records: List[Dict[str, Any]] = []
 
+    card_ident = str(card.get("Identifier") or "").strip()
+
     for side_key, raw_ability, is_star_clause in sides_to_process:
         total_sides += 1
+        side_node = sides_dict.get(side_key) if isinstance(sides_dict.get(side_key), dict) else {}
+        side_ident = str(side_node.get("Identifier") or card_ident).strip()
+        x_dyn = parse_x_identifier_calculation(side_ident, raw_ability) if side_ident else None
         side_logic, failure_reason = parse_side_ability(
-            card_name, side_key, raw_ability, is_star_clause=is_star_clause
+            card_name, side_key, raw_ability, is_star_clause=is_star_clause, x_dynamic=x_dyn
         )
 
         if side_logic is not None:

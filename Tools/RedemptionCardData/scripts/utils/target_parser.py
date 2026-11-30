@@ -15,7 +15,7 @@ from models.enums.brigade import ALL_BRIGADES
 from models.enums.action_verb import ActionVerb
 from models.logic.target_selector import TargetSelector, TargetSelectorBranch
 from models.logic.protection_filter import ProtectionFilter
-from models.logic.dynamic_value import DynamicValue
+from models.logic.dynamic_value import DynamicValue, DynamicValueCalculation
 try:
     from utils.target_phase5a_helper import promote_phase5a_fields
     from utils.target_phase5b_helper import promote_phase5b_fields
@@ -542,6 +542,21 @@ def parse_target_classification(
     return target_type, alignment, brigades, identifiers, card_titles, is_plural
 
 
+def _build_x_dynamic_value(
+    limit_val: Optional[int],
+    x_dynamic: Optional[DynamicValueCalculation] = None,
+    is_up_to: bool = False,
+) -> DynamicValue:
+    """Builds a DynamicValue for 'x' / 'up to x' using parsed Identifier X-logic or card_x_identifier fallback."""
+    if x_dynamic is not None:
+        calc = x_dynamic.model_copy(deep=True)
+        if limit_val is not None and calc.limit is None:
+            calc.limit = limit_val
+    else:
+        calc = DynamicValueCalculation(source="card_x_identifier", limit=limit_val)
+    return DynamicValue(min_value=0 if is_up_to else None, dynamic=calc)
+
+
 def _resolve_count_and_mode(
     raw_target: str,
     cnt_token: Optional[str],
@@ -550,6 +565,7 @@ def _resolve_count_and_mode(
     is_plural: bool,
     is_last_played: bool = False,
     is_random: bool = False,
+    x_dynamic: Optional[DynamicValueCalculation] = None,
 ) -> Tuple[SelectionMode, Optional[DynamicValue], Literal["controller", "opponent", "both", "either"]]:
     """Computes selection_mode, count, and effective zone_owner for a target selector.
 
@@ -561,6 +577,7 @@ def _resolve_count_and_mode(
         is_plural: Whether the parsed target noun(s) are plural.
         is_last_played: Whether the selector targets the last played card.
         is_random: Whether the selector picks randomly.
+        x_dynamic: Optional resolved DynamicValueCalculation from card Identifier metadata.
 
     Returns:
         Tuple of (SelectionMode, optional DynamicValue count, normalized zone_owner).
@@ -594,7 +611,7 @@ def _resolve_count_and_mode(
     if is_all:
         count_obj = None
     elif c_clean == "x":
-        count_obj = DynamicValue.from_variable("X", limit=limit_val)
+        count_obj = _build_x_dynamic_value(limit_val, x_dynamic=x_dynamic, is_up_to=is_up_to)
     elif c_clean in word_to_int:
         val = word_to_int[c_clean]
         count_obj = DynamicValue.up_to(val) if is_up_to else DynamicValue.from_int(val)
@@ -798,6 +815,7 @@ def _try_build_disjunctive_selector(
     limit_val: Optional[int],
     is_last_played: bool,
     is_random: bool,
+    x_dynamic: Optional[DynamicValueCalculation] = None,
 ) -> Optional[TargetSelector]:
     """Detects disjunctive target phrases ('A or B', 'evil or neutral') and builds any_of.
 
@@ -978,7 +996,7 @@ def _try_build_disjunctive_selector(
     )
 
     sel_mode, count_obj, eff_owner = _resolve_count_and_mode(
-        raw_target, cnt_token, limit_val, zone_owner, any_plural, is_last_played, is_random
+        raw_target, cnt_token, limit_val, zone_owner, any_plural, is_last_played, is_random, x_dynamic=x_dynamic
     )
 
     # Attach ability_prefix & scoped trailing_exc cleanly
@@ -1135,6 +1153,7 @@ def build_target_selector(
     limit_val: Optional[int] = None,
     default_scope: Optional[List[Zone]] = None,
     default_owner: Optional[Literal["controller", "opponent", "both", "either"]] = None,
+    x_dynamic: Optional[DynamicValueCalculation] = None,
 ) -> TargetSelector:
     """Builds a validated TargetSelector from a raw target clause.
 
@@ -1213,7 +1232,7 @@ def build_target_selector(
             if n_low in word_nums:
                 cnt_val = DynamicValue.from_int(word_nums[n_low])
             elif n_low == "x":
-                cnt_val = DynamicValue.from_variable("X", limit=limit_val)
+                cnt_val = _build_x_dynamic_value(limit_val, x_dynamic=x_dynamic)
             elif n_low.isdigit():
                 cnt_val = DynamicValue.from_int(int(n_low))
         return TargetSelector(
@@ -1350,6 +1369,7 @@ def build_target_selector(
         limit_val=limit_val,
         is_last_played=is_last_played,
         is_random=is_random,
+        x_dynamic=x_dynamic,
     )
     if disjunctive is not None:
         return disjunctive
@@ -1362,7 +1382,7 @@ def build_target_selector(
             extra_ids.append(zid)
 
     sel_mode, count_obj, zone_owner = _resolve_count_and_mode(
-        raw_target, cnt_token, limit_val, zone_owner, is_plural, is_last_played, is_random
+        raw_target, cnt_token, limit_val, zone_owner, is_plural, is_last_played, is_random, x_dynamic=x_dynamic
     )
 
     return _build_selector_with_phase5a(

@@ -275,9 +275,11 @@ class TestPhase5bExportedDatasetInvariants(unittest.TestCase):
         forty = self.logic["-259751829"]["sides"]["top"]["abilities"][1]["effects"][0]["target"]
         self.assertEqual(forty["identifiers"], ["Wilderness Character"])
 
-        # Wild Animals (962378423): except 1 -> dynamic offset -1
+        # Wild Animals (962378423): except 1 -> Option A1 manual_controller + dynamic offset -1 + selector
         wa = self.logic["962378423"]["sides"]["top"]["abilities"][1]["effects"][0]["target"]
+        self.assertEqual(wa["selection_mode"], "manual_controller")
         self.assertEqual(wa["count"]["dynamic"]["offset"], -1)
+        self.assertEqual(wa["count"]["dynamic"]["selector"]["target_type"], "hero")
 
 
 if __name__ == "__main__":

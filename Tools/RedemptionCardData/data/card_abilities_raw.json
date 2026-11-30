@@ -2418,7 +2418,33 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "limit": 3
+                      "limit": 3,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "controller",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "hero",
+                        "brigades": [],
+                        "alignment": "good",
+                        "classes": [
+                          "Warrior"
+                        ],
+                        "testament": "OT",
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -3116,7 +3142,31 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "limit": 3
+                      "limit": 3,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "controller",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "lost_soul",
+                        "brigades": [],
+                        "alignment": "neutral",
+                        "is_meek": true,
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -9470,7 +9520,31 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "limit": 3
+                      "limit": 3,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "controller",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "lost_soul",
+                        "brigades": [],
+                        "alignment": "neutral",
+                        "is_meek": true,
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -10175,7 +10249,31 @@
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "controller",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "lost_soul",
+                        "brigades": [],
+                        "alignment": "neutral",
+                        "is_meek": true,
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -10239,7 +10337,33 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "limit": 3
+                      "limit": 3,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "controller",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "hero",
+                        "brigades": [],
+                        "alignment": "good",
+                        "is_meek": true,
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [
+                          "Postexilic"
+                        ],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -19010,7 +19134,32 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "limit": 3
+                      "limit": 3,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "both",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "hero",
+                        "brigades": [],
+                        "alignment": "good",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [
+                          "Corinth Church"
+                        ],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -24956,10 +25105,7 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": "all"
-                  }
+                  "any_of": []
                 },
                 "destination": "deck",
                 "destination_position": "bottom",
@@ -25083,10 +25229,7 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": "all"
-                  }
+                  "any_of": []
                 },
                 "destination": "deck",
                 "destination_position": "bottom",
@@ -27664,7 +27807,7 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
+                  "selection_mode": "manual_controller",
                   "zone_owner": "both",
                   "scope": [
                     "battle"
@@ -27690,7 +27833,30 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "offset": -1
+                      "offset": -1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "both",
+                        "scope": [
+                          "battle"
+                        ],
+                        "target_type": "hero",
+                        "brigades": [],
+                        "alignment": "good",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -29512,10 +29678,7 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": "all"
-                  }
+                  "any_of": []
                 },
                 "destination": "deck",
                 "destination_position": "bottom",
@@ -29649,10 +29812,7 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": "all"
-                  }
+                  "any_of": []
                 },
                 "destination": "deck",
                 "destination_position": "bottom",
@@ -30210,7 +30370,33 @@
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "opponent",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "card",
+                        "brigades": [],
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [
+                          "used on this turn"
+                        ],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": true,
+                        "ability_target_actions": [
+                          "draw"
+                        ],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -30496,7 +30682,33 @@
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "controller",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "character",
+                        "brigades": [],
+                        "classes": [
+                          "Warrior"
+                        ],
+                        "references": [],
+                        "identifiers": [
+                          "Egyptian"
+                        ],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -33421,9 +33633,32 @@
                   "any_of": [],
                   "count": {
                     "dynamic": {
-                      "source": "count_cards",
+                      "source": "count_brigades",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "opponent",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "card",
+                        "brigades": [],
+                        "alignment": "good",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -33711,7 +33946,31 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "limit": 3
+                      "limit": 3,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "controller",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "lost_soul",
+                        "brigades": [],
+                        "alignment": "neutral",
+                        "is_meek": true,
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -35054,10 +35313,7 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": "all"
-                  }
+                  "any_of": []
                 },
                 "destination": "deck",
                 "destination_position": "bottom",
@@ -37794,7 +38050,7 @@
                   "any_of": [],
                   "count": {
                     "dynamic": {
-                      "source": "count_cards",
+                      "source": "cards_drawn",
                       "operation": "add",
                       "multiplier": 1
                     }
@@ -37964,7 +38220,7 @@
                   "any_of": [],
                   "count": {
                     "dynamic": {
-                      "source": "count_cards",
+                      "source": "cards_drawn",
                       "operation": "add",
                       "multiplier": 1
                     }
@@ -41816,7 +42072,31 @@
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "controller",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "character",
+                        "brigades": [],
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [
+                          "Musician"
+                        ],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -43645,7 +43925,7 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
+                  "selection_mode": "manual_controller",
                   "zone_owner": "both",
                   "scope": [
                     "battle"
@@ -43671,7 +43951,30 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "offset": -1
+                      "offset": -1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "both",
+                        "scope": [
+                          "battle"
+                        ],
+                        "target_type": "hero",
+                        "brigades": [],
+                        "alignment": "good",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -43685,7 +43988,7 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
+                  "selection_mode": "manual_controller",
                   "zone_owner": "both",
                   "scope": [
                     "battle"
@@ -43711,7 +44014,30 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "offset": -1
+                      "offset": -1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "both",
+                        "scope": [
+                          "battle"
+                        ],
+                        "target_type": "evil_character",
+                        "brigades": [],
+                        "alignment": "evil",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -45781,7 +46107,31 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "limit": 3
+                      "limit": 3,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "both",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "character",
+                        "brigades": [],
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [
+                          "Herod"
+                        ],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -46034,7 +46384,31 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "limit": 3
+                      "limit": 3,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "both",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "character",
+                        "brigades": [],
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [
+                          "Herod"
+                        ],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -50342,7 +50716,31 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "limit": 3
+                      "limit": 3,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "both",
+                        "scope": [
+                          "battle"
+                        ],
+                        "target_type": "hero",
+                        "brigades": [],
+                        "alignment": "good",
+                        "classes": [],
+                        "testament": "OT",
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -53289,9 +53687,32 @@
                   "any_of": [],
                   "count": {
                     "dynamic": {
-                      "source": "count_cards",
+                      "source": "count_brigades",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "opponent",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "card",
+                        "brigades": [],
+                        "alignment": "evil",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -53398,10 +53819,33 @@
                   "any_of": [],
                   "count": {
                     "dynamic": {
-                      "source": "count_cards",
+                      "source": "count_brigades",
                       "operation": "add",
                       "multiplier": 1,
-                      "limit": 3
+                      "limit": 3,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "opponent",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "card",
+                        "brigades": [],
+                        "alignment": "evil",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -53745,7 +54189,31 @@
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "controller",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "character",
+                        "brigades": [],
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [
+                          "Minor Prophet"
+                        ],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -68172,9 +68640,32 @@
                   "any_of": [],
                   "count": {
                     "dynamic": {
-                      "source": "count_cards",
+                      "source": "count_brigades",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "opponent",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "card",
+                        "brigades": [],
+                        "alignment": "good",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -69348,7 +69839,32 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "limit": 3
+                      "limit": 3,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "controller",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "lost_soul",
+                        "brigades": [],
+                        "alignment": "neutral",
+                        "is_meek": true,
+                        "classes": [],
+                        "testament": "NT",
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -70113,7 +70629,31 @@
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "controller",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "character",
+                        "brigades": [],
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [
+                          "Minor Prophet"
+                        ],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -70915,9 +71455,32 @@
                   "any_of": [],
                   "count": {
                     "dynamic": {
-                      "source": "count_cards",
+                      "source": "count_brigades",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "opponent",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "card",
+                        "brigades": [],
+                        "alignment": "good",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -72288,7 +72851,7 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
+                  "selection_mode": "manual_controller",
                   "zone_owner": "both",
                   "scope": [
                     "battle"
@@ -72314,7 +72877,30 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "offset": -1
+                      "offset": -1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "both",
+                        "scope": [
+                          "battle"
+                        ],
+                        "target_type": "hero",
+                        "brigades": [],
+                        "alignment": "good",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -72387,7 +72973,51 @@
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "controller",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "card",
+                        "brigades": [],
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": [
+                          {
+                            "zone_owner": "controller",
+                            "scope": [
+                              "in_play"
+                            ],
+                            "target_type": "hero",
+                            "alignment": "good",
+                            "identifiers": [
+                              "Disciple"
+                            ]
+                          },
+                          {
+                            "zone_owner": "controller",
+                            "scope": [
+                              "in_play"
+                            ],
+                            "target_type": "character",
+                            "identifiers": [
+                              "Musician"
+                            ]
+                          }
+                        ]
+                      }
                     }
                   }
                 },
@@ -75249,7 +75879,7 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
+                  "selection_mode": "manual_controller",
                   "zone_owner": "both",
                   "scope": [
                     "battle"
@@ -75275,7 +75905,30 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "offset": -1
+                      "offset": -1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "both",
+                        "scope": [
+                          "battle"
+                        ],
+                        "target_type": "hero",
+                        "brigades": [],
+                        "alignment": "good",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -77201,7 +77854,29 @@
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "opponent",
+                        "scope": [
+                          "land_of_redemption"
+                        ],
+                        "target_type": "lost_soul",
+                        "brigades": [],
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -77266,7 +77941,29 @@
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "opponent",
+                        "scope": [
+                          "land_of_redemption"
+                        ],
+                        "target_type": "lost_soul",
+                        "brigades": [],
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -79633,7 +80330,30 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "limit": 3
+                      "limit": 3,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "both",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "card",
+                        "brigades": [],
+                        "gender": "female",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -84901,10 +85621,7 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": "all"
-                  }
+                  "any_of": []
                 },
                 "destination": "deck",
                 "destination_position": "bottom",
@@ -88091,7 +88808,33 @@
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "controller",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "hero",
+                        "brigades": [
+                          "Clay"
+                        ],
+                        "alignment": "good",
+                        "is_meek": true,
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -93150,7 +93893,31 @@
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "both",
+                        "scope": [
+                          "battle"
+                        ],
+                        "target_type": "character",
+                        "brigades": [],
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [
+                          "Son of Zebedee"
+                        ],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -93190,7 +93957,7 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
+                  "selection_mode": "manual_controller",
                   "zone_owner": "both",
                   "scope": [
                     "battle"
@@ -93216,7 +93983,30 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "offset": -1
+                      "offset": -1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "both",
+                        "scope": [
+                          "battle"
+                        ],
+                        "target_type": "hero",
+                        "brigades": [],
+                        "alignment": "good",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -93687,7 +94477,7 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
+                  "selection_mode": "manual_controller",
                   "zone_owner": "controller",
                   "scope": [
                     "hand"
@@ -93707,10 +94497,37 @@
                   "exclude_ability_actions": [],
                   "any_of": [],
                   "count": {
+                    "min_value": 0,
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "limit": 6,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "controller",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "hero",
+                        "brigades": [],
+                        "alignment": "good",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [
+                          "Nativity Card"
+                        ],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -94684,7 +95501,7 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
+                  "selection_mode": "manual_controller",
                   "zone_owner": "both",
                   "scope": [
                     "battle"
@@ -94710,7 +95527,30 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "offset": -1
+                      "offset": -1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "both",
+                        "scope": [
+                          "battle"
+                        ],
+                        "target_type": "hero",
+                        "brigades": [],
+                        "alignment": "good",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -95527,7 +96367,30 @@
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "both",
+                        "scope": [
+                          "discard_pile"
+                        ],
+                        "target_type": "dominant",
+                        "brigades": [],
+                        "alignment": "good",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -95595,7 +96458,32 @@
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "both",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "hero",
+                        "brigades": [],
+                        "alignment": "good",
+                        "gender": "female",
+                        "classes": [],
+                        "testament": "NT",
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -95662,10 +96550,7 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": "all"
-                  }
+                  "any_of": []
                 },
                 "destination": "deck",
                 "destination_position": "bottom",
@@ -97038,10 +97923,7 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": "all"
-                  }
+                  "any_of": []
                 },
                 "destination": "deck",
                 "destination_position": "bottom",
@@ -97165,10 +98047,7 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": "all"
-                  }
+                  "any_of": []
                 },
                 "destination": "deck",
                 "destination_position": "bottom",
@@ -101985,7 +102864,7 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
+                  "selection_mode": "manual_controller",
                   "zone_owner": "both",
                   "scope": [
                     "battle"
@@ -102011,7 +102890,30 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "offset": -1
+                      "offset": -1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "both",
+                        "scope": [
+                          "battle"
+                        ],
+                        "target_type": "hero",
+                        "brigades": [],
+                        "alignment": "good",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -103315,7 +104217,30 @@
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "both",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "lost_soul",
+                        "brigades": [],
+                        "alignment": "neutral",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -105031,7 +105956,32 @@
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "controller",
+                        "scope": [
+                          "discard_pile"
+                        ],
+                        "target_type": "hero",
+                        "brigades": [],
+                        "alignment": "good",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [
+                          "Martyr"
+                        ],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -105096,7 +106046,32 @@
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "controller",
+                        "scope": [
+                          "discard_pile"
+                        ],
+                        "target_type": "hero",
+                        "brigades": [],
+                        "alignment": "good",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [
+                          "Martyr"
+                        ],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -107502,7 +108477,33 @@
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "controller",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "character",
+                        "brigades": [],
+                        "alignment": "good",
+                        "classes": [
+                          "Warrior"
+                        ],
+                        "testament": "OT",
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -108449,10 +109450,7 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": "all"
-                  }
+                  "any_of": []
                 },
                 "destination": "deck",
                 "destination_position": "bottom",
@@ -108618,10 +109616,7 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": "all"
-                  }
+                  "any_of": []
                 },
                 "destination": "deck",
                 "destination_position": "bottom",
@@ -110277,7 +111272,7 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
+                  "selection_mode": "manual_controller",
                   "zone_owner": "both",
                   "scope": [
                     "battle"
@@ -110303,7 +111298,30 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "offset": -1
+                      "offset": -1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "both",
+                        "scope": [
+                          "battle"
+                        ],
+                        "target_type": "hero",
+                        "brigades": [],
+                        "alignment": "good",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -110768,10 +111786,7 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": "all"
-                  }
+                  "any_of": []
                 },
                 "destination": "deck",
                 "destination_position": "bottom",
@@ -110895,10 +111910,7 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": "all"
-                  }
+                  "any_of": []
                 },
                 "destination": "deck",
                 "destination_position": "bottom",
@@ -112038,7 +113050,33 @@
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "controller",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "hero",
+                        "brigades": [],
+                        "alignment": "good",
+                        "is_meek": true,
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [
+                          "Postexilic"
+                        ],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -112977,7 +114015,32 @@
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "opponent",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "character",
+                        "brigades": [],
+                        "alignment": "evil",
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [
+                          "Canaanite"
+                        ],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -115481,7 +116544,34 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "limit": 2
+                      "limit": 2,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "controller",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "enhancement",
+                        "brigades": [
+                          "Purple"
+                        ],
+                        "classes": [
+                          "Weapon"
+                        ],
+                        "testament": "OT",
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -115977,7 +117067,31 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "limit": 3
+                      "limit": 3,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "opponent",
+                        "scope": [
+                          "territory"
+                        ],
+                        "target_type": "character",
+                        "brigades": [],
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [
+                          "Canaanite"
+                        ],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -116420,7 +117534,29 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "limit": 3
+                      "limit": 3,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "opponent",
+                        "scope": [
+                          "banish_pile"
+                        ],
+                        "target_type": "card",
+                        "brigades": [],
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -117251,7 +118387,29 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "limit": 6
+                      "limit": 6,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "opponent",
+                        "scope": [
+                          "banish_pile"
+                        ],
+                        "target_type": "card",
+                        "brigades": [],
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -119010,9 +120168,31 @@
                   "any_of": [],
                   "count": {
                     "dynamic": {
-                      "source": "count_cards",
+                      "source": "count_brigades",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "opponent",
+                        "scope": [
+                          "discard_pile"
+                        ],
+                        "target_type": "card",
+                        "brigades": [],
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -123229,9 +124409,31 @@
                   "any_of": [],
                   "count": {
                     "dynamic": {
-                      "source": "count_cards",
+                      "source": "count_brigades",
                       "operation": "add",
-                      "multiplier": 1
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "opponent",
+                        "scope": [
+                          "discard_pile"
+                        ],
+                        "target_type": "card",
+                        "brigades": [],
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },
@@ -126158,7 +127360,34 @@
                       "source": "count_cards",
                       "operation": "add",
                       "multiplier": 1,
-                      "limit": 3
+                      "limit": 3,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "controller",
+                        "scope": [
+                          "in_play"
+                        ],
+                        "target_type": "character",
+                        "brigades": [
+                          "Purple"
+                        ],
+                        "classes": [
+                          "Warrior"
+                        ],
+                        "testament": "OT",
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "any_of": []
+                      }
                     }
                   }
                 },

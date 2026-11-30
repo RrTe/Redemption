@@ -128,11 +128,24 @@ class TestSelectionModeAndPrivateZones(unittest.TestCase):
                                 "step": 1,
                                 "action": "withdraw",
                                 "target": {
-                                    "selection_mode": "automatic_all",
+                                    "selection_mode": "manual_controller",
                                     "zone_owner": "both",
                                     "scope": ["battle"],
                                     "target_type": "hero",
-                                    "count": {"dynamic": {"source": "count_cards", "operation": "add", "multiplier": 1, "offset": -1}},
+                                    "count": {
+                                        "dynamic": {
+                                            "source": "count_cards",
+                                            "operation": "add",
+                                            "multiplier": 1,
+                                            "offset": -1,
+                                            "selector": {
+                                                "selection_mode": "automatic_all",
+                                                "zone_owner": "both",
+                                                "scope": ["battle"],
+                                                "target_type": "hero",
+                                            },
+                                        }
+                                    },
                                 },
                             }],
                         },
@@ -162,6 +175,42 @@ class TestSelectionModeAndPrivateZones(unittest.TestCase):
         )
         self.assertEqual(issues_ok, [])
 
+        bad_auto_all_dynamic = {
+            "card_identifier": "TEST_BAD_AUTO_DYN",
+            "sides": {
+                "top": {
+                    "abilities": [{
+                        "ability_id": "reveal_x_auto",
+                        "activation_mode": "immediate",
+                        "effects": [{
+                            "step": 1,
+                            "action": "reveal",
+                            "target": {
+                                "selection_mode": "automatic_all",
+                                "zone_owner": "controller",
+                                "scope": ["hand"],
+                                "count": {
+                                    "dynamic": {
+                                        "source": "count_cards",
+                                        "operation": "add",
+                                        "multiplier": 1,
+                                        "selector": {
+                                            "selection_mode": "automatic_all",
+                                            "zone_owner": "controller",
+                                            "scope": ["in_play"],
+                                            "target_type": "hero",
+                                        },
+                                    }
+                                },
+                            },
+                        }],
+                    }]
+                }
+            },
+        }
+        issues_dyn, _ = STAGE10.verify_card_logic("TEST_BAD_AUTO_DYN", bad_auto_all_dynamic)
+        self.assertTrue(any("Contradictory selection_mode='automatic_all' with count" in m for m in issues_dyn))
+
 
 class TestExportedSelectionModeInvariants(unittest.TestCase):
     """Validates dataset-wide invariants and Coliseum-reported cards in data/dist/cards_logic.json."""
@@ -173,7 +222,7 @@ class TestExportedSelectionModeInvariants(unittest.TestCase):
         cls.cards_logic = json.loads(DIST_LOGIC_PATH.read_text(encoding="utf-8"))
 
     def test_zero_contradictory_automatic_all_with_bounded_count_across_dataset(self) -> None:
-        """No effect or cost outside exempt actions may pair automatic_all with fixed_value or max_value."""
+        """No effect or cost outside exempt actions may pair automatic_all with any count, and exempt actions cannot use fixed_value='all'."""
         violations = []
         for cid, entry in self.cards_logic.items():
             for sk, sd in entry.get("sides", {}).items():
@@ -184,14 +233,10 @@ class TestExportedSelectionModeInvariants(unittest.TestCase):
                         if tgt.get("selection_mode") != "automatic_all" or not cnt:
                             continue
                         if ef.get("action") in _EXEMPT_ACTIONS:
+                            if cnt.get("fixed_value") == "all":
+                                violations.append((cid, sk, ab["ability_id"], ef.get("action"), cnt))
                             continue
-                        is_pure_dynamic = (
-                            cnt.get("dynamic") is not None
-                            and cnt.get("fixed_value") is None
-                            and cnt.get("max_value") is None
-                        )
-                        if not is_pure_dynamic:
-                            violations.append((cid, sk, ab["ability_id"], ef.get("action"), cnt))
+                        violations.append((cid, sk, ab["ability_id"], ef.get("action"), cnt))
         self.assertEqual(violations, [])
 
     def test_coliseum_reported_cards_fixed(self) -> None:

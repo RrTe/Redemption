@@ -120,24 +120,22 @@ def _audit_selection_mode_and_private_owner(
     raw_text_for_side: str,
     issues: List[str],
 ) -> None:
-    """Rejects automatic_all combined with bounded counts and bogus 'both' owners on private zones."""
+    """Rejects automatic_all combined with counts and bogus 'both' owners on private zones."""
     tgt = getattr(eff, "target", None)
     if tgt is None:
         return
     if tgt.selection_mode == SelectionMode.AUTOMATIC_ALL and tgt.count is not None:
         if eff.action not in _EXEMPT_AUTOMATIC_ALL_COUNT_ACTIONS:
-            cnt = tgt.count
-            is_pure_dynamic = (
-                cnt.dynamic is not None
-                and cnt.fixed_value is None
-                and cnt.max_value is None
+            issues.append(
+                f"Contradictory selection_mode='automatic_all' with count on '{eff.action.value}' "
+                f"in '{ability_id}' ({side_key}); use manual_controller/manual_opponent/"
+                f"automatic_next/automatic_last or count=None"
             )
-            if not is_pure_dynamic:
-                issues.append(
-                    f"Contradictory selection_mode='automatic_all' with count on '{eff.action.value}' "
-                    f"in '{ability_id}' ({side_key}); use manual_controller/manual_opponent/"
-                    f"automatic_next/automatic_last or count=None"
-                )
+        elif getattr(tgt.count, "fixed_value", None) == "all":
+            issues.append(
+                f"Non-numeric fixed_value='all' on exempt action '{eff.action.value}' "
+                f"in '{ability_id}' ({side_key}); use count=None"
+            )
     if (
         tgt.zone_owner == "both"
         and tgt.scope
@@ -149,6 +147,49 @@ def _audit_selection_mode_and_private_owner(
         issues.append(
             f"Invalid zone_owner='both' on private zone {[z.value for z in tgt.scope]} "
             f"for '{eff.action.value}' in '{ability_id}' ({side_key}); expected 'controller' or 'either'"
+        )
+
+
+def _audit_dynamic_value(
+    dyn_val: Any,
+    context_label: str,
+    ab_id: str,
+    side_key: str,
+    issues: List[str],
+    allowed_identifiers: frozenset[str] | None = None,
+    finding_ctx: Dict[str, str] | None = None,
+) -> None:
+    """Validates DynamicValue hygiene: forbids fixed_value='all', legacy fields, and selectorless count_cards/count_brigades."""
+    if dyn_val is None or isinstance(dyn_val, (int, bool)):
+        return
+    if getattr(dyn_val, "fixed_value", None) == "all":
+        issues.append(
+            f"Forbidden fixed_value='all' on {context_label} in '{ab_id}' ({side_key}); "
+            f"use count=None or min_value=0"
+        )
+    dyn = getattr(dyn_val, "dynamic", None)
+    if dyn is None:
+        return
+    src = getattr(dyn, "source", None)
+    if src in ("count_cards", "count_brigades"):
+        if getattr(dyn, "selector", None) is None:
+            issues.append(
+                f"Dynamic source '{src}' missing required structured selector on {context_label} "
+                f"in '{ab_id}' ({side_key})"
+            )
+        if getattr(dyn, "scope", None) is not None or getattr(dyn, "target_type", None) is not None:
+            issues.append(
+                f"Legacy dynamic scope/target_type on '{src}' ({context_label}) in '{ab_id}' ({side_key}); "
+                f"use structured dynamic.selector"
+            )
+    if getattr(dyn, "selector", None) is not None:
+        _audit_selector_invariants(
+            dyn.selector,
+            ab_id,
+            side_key,
+            issues,
+            allowed_identifiers=allowed_identifiers,
+            finding_ctx=finding_ctx,
         )
 
 
@@ -941,6 +982,25 @@ def verify_card_logic(
                         raw_text_for_side,
                         issues,
                     )
+                    _audit_dynamic_value(
+                        cost.target.count,
+                        "cost.target.count",
+                        ability.ability_id,
+                        side_key,
+                        issues,
+                        allowed_identifiers=allowed_idents,
+                        finding_ctx=finding_ctx,
+                    )
+                for mod_name, mod_attr in (("cost.strength_mod", cost.strength_mod), ("cost.toughness_mod", cost.toughness_mod)):
+                    _audit_dynamic_value(
+                        mod_attr,
+                        mod_name,
+                        ability.ability_id,
+                        side_key,
+                        issues,
+                        allowed_identifiers=allowed_idents,
+                        finding_ctx=finding_ctx,
+                    )
             for eff in ability.effects:
                 if eff.action == ActionVerb.UNKNOWN:
                     issues.append(f"Forbidden action 'unknown' in '{ability.ability_id}' ({side_key})")
@@ -967,17 +1027,25 @@ def verify_card_logic(
                         raw_text_for_side,
                         issues,
                     )
-                for mod_attr in (eff.strength_mod, eff.toughness_mod):
-                    mod_dyn = getattr(mod_attr, "dynamic", None)
-                    if mod_dyn and getattr(mod_dyn, "selector", None):
-                        _audit_selector_invariants(
-                            mod_dyn.selector,
-                            ability.ability_id,
-                            side_key,
-                            issues,
-                            allowed_identifiers=allowed_idents,
-                            finding_ctx=finding_ctx,
-                        )
+                    _audit_dynamic_value(
+                        eff.target.count,
+                        "target.count",
+                        ability.ability_id,
+                        side_key,
+                        issues,
+                        allowed_identifiers=allowed_idents,
+                        finding_ctx=finding_ctx,
+                    )
+                for mod_name, mod_attr in (("strength_mod", eff.strength_mod), ("toughness_mod", eff.toughness_mod)):
+                    _audit_dynamic_value(
+                        mod_attr,
+                        mod_name,
+                        ability.ability_id,
+                        side_key,
+                        issues,
+                        allowed_identifiers=allowed_idents,
+                        finding_ctx=finding_ctx,
+                    )
                 if eff.protection_filter:
                     for p_act in list(eff.protection_filter.actions) + list(eff.protection_filter.except_actions):
                         if p_act in (ActionVerb.UNKNOWN, ActionVerb.RETURN_TO_HAND, ActionVerb.REMOVE_FROM_GAME):
@@ -1025,6 +1093,10 @@ def verify_card_logic(
                     ):
                         issues.append(
                             f"protection_filter has except_actions without base actions or card_sources in '{ability.ability_id}' ({side_key})"
+                        )
+                    if eff.protection_filter.actions and eff.protection_filter.except_actions:
+                        issues.append(
+                            f"Contradictory protection_filter has both actions and except_actions in '{ability.ability_id}' ({side_key})"
                         )
                 if eff.action in (ActionVerb.PROTECT, ActionVerb.IMMUNE) and eff.target:
                     for ident in eff.target.identifiers:

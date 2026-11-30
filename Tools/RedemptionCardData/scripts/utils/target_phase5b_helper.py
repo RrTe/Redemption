@@ -66,6 +66,7 @@ PRINTED_SELECTOR_IDENTIFIERS: Tuple[str, ...] = (
     "Minor Prophet",
     "Major Prophet",
     "Son of Anak",
+    "Son of Zebedee",
     "Child of Leah",
     "Child of Jacob",
     "Queen",
@@ -167,6 +168,8 @@ _PRINTED_ALIAS_MAP: Dict[str, str] = {
     "church": "Church",
     "number": "Number Enhancement",
     "sacrifice": "Sacrifice Enhancement",
+    "son of zebedee": "Son of Zebedee",
+    "sons of zebedee": "Son of Zebedee",
     "loser": "Side Battle Loser",
     "lowest toughness": "Lowest Toughness",
     "smallest toughness": "Smallest Toughness",
@@ -881,6 +884,7 @@ def promote_phase5b_fields(
     low_all = {str(x).strip().lower() for x in idents}
     tt = str(sel.get("target_type") or "").strip().lower()
     kept_idents: List[str] = []
+    has_all_but_one = False
 
     for raw_tok in idents:
         tok = str(raw_tok).strip()
@@ -909,15 +913,7 @@ def promote_phase5b_fields(
 
         # 2. All-but-one count pattern ('except 1', 'but one', 'all but one')
         if low in _ALL_BUT_ONE_TOKENS:
-            if sel.get("count") is None:
-                sel["count"] = {
-                    "dynamic": {
-                        "source": "count_cards",
-                        "operation": "add",
-                        "multiplier": 1,
-                        "offset": -1,
-                    }
-                }
+            has_all_but_one = True
             continue
 
         # 3. Exclude selector clauses ('except ...', 'non-...', 'other than ...')
@@ -1214,3 +1210,27 @@ def promote_phase5b_fields(
         _append_unique(kept_idents, [tok])
 
     sel["identifiers"] = kept_idents
+
+    if has_all_but_one:
+        # Option A1: manual selection of (count_cards - 1) targets with structured inner selector
+        inner_sel = copy.deepcopy(sel)
+        inner_sel.pop("count", None)
+        inner_sel.pop("ref_step", None)
+        inner_sel["selection_mode"] = "automatic_all"
+        if sel.get("count") is None:
+            sel["count"] = {
+                "dynamic": {
+                    "source": "count_cards",
+                    "operation": "add",
+                    "multiplier": 1,
+                    "offset": -1,
+                    "selector": inner_sel,
+                }
+            }
+        elif isinstance(sel.get("count"), dict) and isinstance(sel["count"].get("dynamic"), dict):
+            dyn = sel["count"]["dynamic"]
+            if dyn.get("source") == "count_cards" and dyn.get("selector") is None:
+                dyn["selector"] = inner_sel
+        cur_mode = sel.get("selection_mode")
+        if cur_mode in (None, "automatic_all") or str(cur_mode) == "SelectionMode.AUTOMATIC_ALL":
+            sel["selection_mode"] = "manual_controller"
