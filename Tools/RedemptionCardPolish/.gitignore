@@ -1,0 +1,26 @@
+# Python Caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual Environments
+.venv/
+venv/
+env/
+
+# Generated Card Assets & Caches
+cards_polished/
+cache/
+data/
+*.tmp
+
+# Logs, Scratch & Local Configs
+*.log
+*.code-workspace
+.env
+scratch/
+scratch_*
+
+# Exceptions (must be tracked)
+!config.json
+!border/Golden_Border.png

@@ -1,0 +1,20 @@
+{
+    "source_mode": "json",
+    "lackey_input_dir": "c:\\Portable Programme\\LackeyCCG\\plugins\\Redemption\\sets\\setimages\\general",
+    "carddata_json_url": "https://raw.githubusercontent.com/timothestes/landofredemption/refs/heads/main/lib/cards/generated/cardData.json",
+    "carddata_json_cache": "cache/cardData.json",
+    "blob_image_base_url": "https://qrpnuz0u6exnvyt8.public.blob.vercel-storage.com/card-images",
+    "raw_image_cache_dir": "cache/raw_cards",
+    "output_dir": "cards_polished",
+    "frame_path": "border/Golden_Border.png",
+    "manifest_path": "cache/polish_manifest.json",
+    "border_px": 17,
+    "jpeg_quality": 85,
+    "jpeg_subsampling": 0,
+    "jpeg_optimize": true,
+    "background_rgb": [0, 0, 0],
+    "min_valid_output_bytes": 5000,
+    "http_timeout_seconds": 30,
+    "http_retries": 3,
+    "default_workers": 0
+}
