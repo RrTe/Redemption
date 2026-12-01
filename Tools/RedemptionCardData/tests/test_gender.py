@@ -351,8 +351,8 @@ class TestDataIntegrityGender(unittest.TestCase):
                         f"Non-character card {card.get('Id')} ({sk}) should not have Gender",
                     )
 
-        self.assertEqual(char_card_count, 2339)
-        self.assertEqual(char_side_count, 2459)
+        self.assertEqual(char_card_count, 2410)
+        self.assertEqual(char_side_count, 2530)
 
     def test_asts_and_dist_exports_are_migrated(self) -> None:
         # 1. Verify no stale male/female inside TargetSelector.identifiers across AST files.

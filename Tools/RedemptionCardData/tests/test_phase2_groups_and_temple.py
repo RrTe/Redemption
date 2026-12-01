@@ -203,7 +203,7 @@ class TestDistPhase2DatasetIntegrity(unittest.TestCase):
             cls.logic_cards: Dict[str, Dict[str, Any]] = json.load(f)
 
     def test_extended_metadata_tags_and_herods_temple(self) -> None:
-        """Checks Royalty rename, 12 Temple cards, 2 Tabernacle cards, and Herod's Temple (G)."""
+        """Checks Royalty rename, 13 Temple cards, 2 Tabernacle cards, and Herod's Temple (G)."""
         temple_ids = [str(c["Id"]) for c in self.ext_cards if "Temple" in (c.get("ORDIR") or [])]
         tabernacle_ids = [str(c["Id"]) for c in self.ext_cards if "Tabernacle" in (c.get("ORDIR") or [])]
         long_royalty = [
@@ -212,7 +212,7 @@ class TestDistPhase2DatasetIntegrity(unittest.TestCase):
             if "Royalty (or Royal or Member of a Royal Family)" in (c.get("ORDIR") or [])
         ]
         self.assertEqual(long_royalty, [])
-        self.assertEqual(len(temple_ids), 12, msg=f"Unexpected Temple count: {temple_ids}")
+        self.assertEqual(len(temple_ids), 13, msg=f"Unexpected Temple count: {temple_ids}")
         self.assertEqual(len(tabernacle_ids), 2, msg=f"Unexpected Tabernacle count: {tabernacle_ids}")
 
         herod_g = self.ext_by_id["691417922"]

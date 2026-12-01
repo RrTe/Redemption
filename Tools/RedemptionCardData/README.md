@@ -16,6 +16,9 @@ All input/output paths and rulebook filenames are loaded dynamically from **`con
 {
     "ordir_file": "data/ORDIR_PDF_7.1.0.txt",
     "cards_file": "data/cards_extended.json",
+    "carddata_source": "json",
+    "carddata_json_url": "https://raw.githubusercontent.com/timothestes/landofredemption/refs/heads/main/lib/cards/generated/cardData.json",
+    "carddata_raw_json": "data/carddata_raw.json",
     "carddata_url": "https://raw.githubusercontent.com/jalstad/RedemptionLackeyCCG/master/RedemptionQuick/sets/carddata.txt",
     "carddata_txt": "data/carddata.txt",
     "carddata_json": "data/carddata.json",
@@ -39,7 +42,7 @@ Stages 01–06 form the core metadata & ORDIR pipeline (`run_pipeline.py`), Stag
 
 ```mermaid
 graph TD
-    A[01_download_data.py] -->|carddata.txt| B[02_process_csv.py]
+    A[01_download_data.py] -->|carddata_raw.json / carddata.txt| B[02_process_csv.py]
     B -->|carddata.json| C[03_extend_cards.py]
     C -->|cards_extended.json| E[05_map_ordir.py]
     D[04_extract_ordir.py] -->|ordir_extracted_raw.json| E
@@ -57,8 +60,8 @@ graph TD
 ```
 
 ### Metadata & ORDIR Stages (01–07)
-*   **Stage 1 — `scripts/01_download_data.py`:** Fetches latest `carddata.txt` from LackeyCCG.
-*   **Stage 2 — `scripts/02_process_csv.py`:** Cleans TSV rows, standardizes characters, and determines testaments (`OT`, `NT`, `UNKNOWN`).
+*   **Stage 1 — `scripts/01_download_data.py`:** Fetches raw card data from `cardData.json` (default) or legacy Lackey `carddata.txt` (override via `--source txt`, `CARDDATA_SOURCE=txt`, or `config.json`).
+*   **Stage 2 — `scripts/02_process_csv.py`:** Normalizes JSON or TSV rows into `data/carddata.json`, standardizes characters/image stems, and determines testaments (`OT`, `NT`, `UNKNOWN`).
 *   **Stage 3 — `scripts/03_extend_cards.py`:** Expands `CardSides` (`top`, `bottom`, `shared`), brigade attributes, gender, generic status, human flags, and canonical classes.
 *   **Stage 4 — `scripts/04_extract_ordir.py`:** Extracts ORDIR 7.1.0 categories and card lists.
 *   **Stage 5 — `scripts/05_map_ordir.py`:** Matches extracted ORDIR entries to canonical cards using `mappings/alias_engine.py` and `mappings/special_ordir_overrides.py`.

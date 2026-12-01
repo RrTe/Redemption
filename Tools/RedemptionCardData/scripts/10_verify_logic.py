@@ -61,7 +61,16 @@ _BAND_ZONE_RESTRICTION_RE = re.compile(
     re.IGNORECASE,
 )
 _SIDE_SUFFIX_RE = re.compile(r"_(?:top|bottom|shared|star)$", re.IGNORECASE)
-_TRIVIAL_ABILITY_TEXTS = {"", "none", "n/a", "meek", "-", "no special ability"}
+_TRIVIAL_ABILITY_TEXTS = {
+    "",
+    "none",
+    "n/a",
+    "meek",
+    "meek (has no special ability)",
+    "-",
+    "no special ability",
+    "has no special ability",
+}
 _PLURAL_SUBTYPE_SET = {k for k, v in SUBTYPE_MAP.items() if v[2]} | set(PLURAL_CARD_TYPE_MAP.keys())
 _UNMIGRATED_HUMAN_TOKENS = {
     "human", "humans", "non-human", "non-humans",

@@ -382,12 +382,12 @@ class TestOrdir710FactMatrixAndDatasetIntegrity(unittest.TestCase):
         self.assertEqual(types, {"site", "fortress"})
 
     def test_production_cards_logic_exact_parity_and_ordir_cleanup(self) -> None:
-        """Verifies exact 5692 parity, ghost-key removal, and ORDIR 7.1.0 cleanup in dist."""
+        """Verifies exact 5844 parity, ghost-key removal, and ORDIR 7.1.0 cleanup in dist."""
         ext_cards = json.loads((BASE_DIR / "data" / "cards_extended_with_ordir_fuzzy.json").read_text("utf-8"))["cards"]
         cards_logic = json.loads((BASE_DIR / "data" / "dist" / "cards_logic.json").read_text("utf-8"))
         ext_ids = {str(c["Id"]) for c in ext_cards}
 
-        self.assertEqual(len(ext_ids), 5692)
+        self.assertEqual(len(ext_ids), 5844)
         self.assertEqual(set(cards_logic.keys()), ext_ids)
         self.assertNotIn("-1587655157_shared", cards_logic)
         self.assertNotIn("-1587655157_top", cards_logic)

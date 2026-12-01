@@ -13,8 +13,10 @@ _TRIVIAL_ABILITY_TEXTS = {
     "none",
     "n/a",
     "meek",
+    "meek (has no special ability)",
     "-",
     "no special ability",
+    "has no special ability",
 }
 
 _JOSEPH_TITLE_PATTERN = re.compile(r"\bjoseph(?:'s)?\b", re.IGNORECASE)
@@ -101,7 +103,7 @@ def resolve_is_meek(card: dict, side_key: str) -> bool:
         return False
 
     # Printed "Meek" is explicitly meek even on single-sided Star Heroes (e.g. Saint Patrick (GoC)).
-    if sa_norm == "meek":
+    if sa_norm in ("meek", "meek (has no special ability)"):
         return True
 
     real_keys = _get_real_side_keys(card)

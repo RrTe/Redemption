@@ -42,6 +42,7 @@ data/REG.txt
 # Generierte Logs, Berichte und Zwischenstände (große JSON/Log Backups)
 data/*.min.json
 data/carddata.txt
+data/carddata_raw.json
 data/carddata.json
 data/cards_extended.json
 data/cards_extended_samples.json
