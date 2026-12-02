@@ -202657,10 +202657,43 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
-                    "in_play",
-                    "hand"
+                    "territory"
+                  ],
+                  "target_type": "character",
+                  "brigades": [],
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "any_of": [],
+                  "count": {
+                    "fixed_value": 1
+                  }
+                },
+                "destination_position": "as_is",
+                "creates_context_scope": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "band",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "manual_controller",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "territory"
                   ],
                   "target_type": "character",
                   "brigades": [],
@@ -302155,8 +302188,8 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "both",
+                  "selection_mode": "manual_controller",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],
@@ -302175,7 +302208,46 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
-                  "any_of": []
+                  "any_of": [],
+                  "count": {
+                    "fixed_value": 1
+                  }
+                },
+                "destination": "deck",
+                "destination_position": "bottom",
+                "creates_context_scope": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "underdeck",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "manual_controller",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "territory"
+                  ],
+                  "target_type": "lost_soul",
+                  "brigades": [],
+                  "classes": [],
+                  "testament": "OT",
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "any_of": [],
+                  "count": {
+                    "fixed_value": 1
+                  }
                 },
                 "destination": "deck",
                 "destination_position": "bottom",
@@ -415430,7 +415502,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "automatic_all",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "deck"
                   ],
@@ -486352,13 +486424,48 @@
                 "step": 1,
                 "action": "set-aside",
                 "effect_type": "ongoing",
-                "duration": "this_turn",
+                "duration": "one_round",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
-                    "territory",
-                    "in_play"
+                    "territory"
+                  ],
+                  "target_type": "hero",
+                  "brigades": [],
+                  "alignment": "good",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "any_of": [],
+                  "count": {
+                    "fixed_value": 1
+                  }
+                },
+                "destination": "set_aside",
+                "destination_position": "as_is",
+                "creates_context_scope": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "set-aside",
+                "effect_type": "ongoing",
+                "duration": "one_round",
+                "target": {
+                  "selection_mode": "manual_controller",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "territory"
                   ],
                   "target_type": "hero",
                   "brigades": [],
@@ -489738,7 +489845,30 @@
             "is_preventable": true,
             "is_interruptible": true,
             "is_negatable": true,
-            "trigger_event": "on_draw",
+            "trigger_event": "on_drawn",
+            "trigger_subject": {
+              "selection_mode": "automatic_self",
+              "zone_owner": "controller",
+              "scope": [
+                "hand"
+              ],
+              "target_type": "lost_soul",
+              "brigades": [],
+              "alignment": "neutral",
+              "classes": [],
+              "references": [],
+              "identifiers": [],
+              "card_titles": [],
+              "target_card_ids": [],
+              "stat_filters": [],
+              "exclude_self": false,
+              "state_filters": [],
+              "relative_filters": [],
+              "targets_abilities": false,
+              "ability_target_actions": [],
+              "exclude_ability_actions": [],
+              "any_of": []
+            },
             "conditions": [],
             "costs": [],
             "effects": [
@@ -489749,7 +489879,43 @@
                 "duration": "one_round",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
+                  "scope": [
+                    "territory"
+                  ],
+                  "target_type": "hero",
+                  "brigades": [],
+                  "alignment": "good",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "any_of": [],
+                  "count": {
+                    "fixed_value": 1
+                  }
+                },
+                "destination": "set_aside",
+                "destination_position": "as_is",
+                "creates_context_scope": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "set-aside",
+                "effect_type": "ongoing",
+                "duration": "one_round",
+                "target": {
+                  "selection_mode": "manual_controller",
+                  "zone_owner": "opponent",
                   "scope": [
                     "territory"
                   ],
@@ -693630,7 +693796,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],
@@ -693649,7 +693815,46 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
-                  "any_of": []
+                  "any_of": [],
+                  "count": {
+                    "fixed_value": 1
+                  }
+                },
+                "destination": "battle",
+                "destination_position": "as_is",
+                "creates_context_scope": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "band",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "manual_controller",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "territory"
+                  ],
+                  "target_type": "character",
+                  "brigades": [],
+                  "is_human": true,
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "any_of": [],
+                  "count": {
+                    "fixed_value": 1
+                  }
                 },
                 "destination": "battle",
                 "destination_position": "as_is",
@@ -743859,7 +744064,9 @@
                     "reserve_pile"
                   ],
                   "target_type": "enhancement",
-                  "brigades": [],
+                  "brigades": [
+                    "Green"
+                  ],
                   "classes": [],
                   "references": [],
                   "identifiers": [],
@@ -759700,7 +759907,9 @@
                     "reserve_pile"
                   ],
                   "target_type": "enhancement",
-                  "brigades": [],
+                  "brigades": [
+                    "Green"
+                  ],
                   "classes": [],
                   "references": [],
                   "identifiers": [],
@@ -778910,7 +779119,42 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
+                  "scope": [
+                    "territory"
+                  ],
+                  "target_type": "artifact",
+                  "brigades": [],
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "any_of": [],
+                  "count": {
+                    "fixed_value": 1
+                  }
+                },
+                "destination": "discard_pile",
+                "destination_position": "as_is",
+                "creates_context_scope": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "discard",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "manual_controller",
+                  "zone_owner": "opponent",
                   "scope": [
                     "territory"
                   ],
