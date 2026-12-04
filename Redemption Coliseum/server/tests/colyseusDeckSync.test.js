@@ -34,6 +34,9 @@ const {
 const {
   MoveCardSnapshotHelper,
 } = require("../src/commands/MoveCardSnapshotHelper");
+const { ExchangeHandler } = require("../src/ast/handlers/ExchangeHandler");
+const { EffectMutationReverser } = require("../src/ast/EffectMutationReverser");
+const { AST_ACTIONS } = require("../../shared/astConstants");
 
 const SYNC_BUFFER_SIZE = 512 * 1024;
 
@@ -539,5 +542,66 @@ describe("Colyseus binary Encoder/Decoder deck synchronization", () => {
     harness.assertAllZonesInSync("p1");
     expect(p1.deck.length).toBe(0);
     expect(harness.clients.get("p2").state.players.get("p1").deck.length).toBe(0);
+  });
+
+  test("ExchangeHandler battlefield <-> discard swap and Undo rollback sync exact ArraySchema lengths", () => {
+    const harness = createColyseusHarness();
+    const p1 = harness.state.players.get("p1");
+    harness.state.currentPhase = "battle";
+    harness.state.activePlayer = "p1";
+
+    const foremen = createCard("foremen_1", "p1", {
+      Name: "The Israelite Foremen [L]",
+      Type: "Hero",
+      Alignment: "Good",
+      zone: ZONES.BATTLEFIELD,
+    });
+    const priests = createCard("priests_1", "p1", {
+      Name: "Ordained Priests [L]",
+      Type: "Hero",
+      Alignment: "Good",
+      zone: ZONES.DISCARD,
+    });
+    harness.state.battlefield.push(foremen);
+    p1.discard.push(priests);
+    harness.room.cardLookup.set(foremen.id, foremen);
+    harness.room.cardLookup.set(priests.id, priests);
+
+    const c1 = harness.connectClient("p1");
+    const c2 = harness.connectClient("p2");
+    harness.flushInitialChanges();
+
+    const swapRes = ExchangeHandler.execute({
+      room: harness.room,
+      player: p1,
+      effect: {
+        action: AST_ACTIONS.EXCHANGE,
+        target: { scope: ["discard_pile"], target_type: "hero" },
+      },
+      item: { cardId: foremen.id },
+      previousSnapshot: {
+        action: AST_ACTIONS.EXCHANGE,
+        exchangePhase: "staged",
+        stagedTargets: [{ cardId: foremen.id, ownerId: "p1", fromZone: ZONES.BATTLEFIELD }],
+      },
+      options: { targetCardIds: [priests.id] },
+    });
+    expect(swapRes.success).toBe(true);
+
+    harness.syncPatch();
+    expect(Array.from(p1.discard).map((c) => c.id)).toEqual(["foremen_1"]);
+    expect(Array.from(c1.state.players.get("p1").discard).map((c) => c.id)).toEqual(["foremen_1"]);
+    expect(Array.from(c2.state.players.get("p1").discard).map((c) => c.id)).toEqual(["foremen_1"]);
+    expect(Array.from(c1.state.battlefield).map((c) => c.id)).toEqual(["priests_1"]);
+    expect(Array.from(c2.state.battlefield).map((c) => c.id)).toEqual(["priests_1"]);
+
+    // Undo rollback in a single tick also keeps discard & battlefield lengths exact (1, not 2)
+    EffectMutationReverser.revertSnapshot(harness.room, swapRes.snapshot, p1, { isUndo: true });
+    harness.syncPatch();
+    expect(Array.from(p1.discard).map((c) => c.id)).toEqual(["priests_1"]);
+    expect(Array.from(c1.state.players.get("p1").discard).map((c) => c.id)).toEqual(["priests_1"]);
+    expect(Array.from(c2.state.players.get("p1").discard).map((c) => c.id)).toEqual(["priests_1"]);
+    expect(Array.from(c1.state.battlefield).map((c) => c.id)).toEqual(["foremen_1"]);
+    expect(Array.from(c2.state.battlefield).map((c) => c.id)).toEqual(["foremen_1"]);
   });
 });

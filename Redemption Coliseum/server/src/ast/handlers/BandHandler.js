@@ -6,7 +6,9 @@ const { CARD_TYPES, ALIGNMENTS } = require("../../../../shared/card-constants");
 const { AST_ACTIONS, AST_MESSAGES, AST_SELECTION_MODES } = require("../../../../shared/astConstants");
 const { TargetSelectionService } = require("../TargetSelectionService");
 const { parseTargetCount } = require("../TargetCountResolver");
+const { AttachedCardService } = require("../AttachedCardService");
 const { BattleCharacterClassifier } = require("../../services/BattleCharacterClassifier");
+const { PhasePlayTracker } = require("../../services/PhasePlayTracker");
 const { BattleService } = require("../../services/BattleService");
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
 const { ProtectionService } = require("../../../../shared/rules/ProtectionService");
@@ -101,6 +103,7 @@ class BandHandler {
     const movedBandedCards = [];
     const bandedRecords = [];
     const movedCardEntries = [];
+    const phasePlaySeqs = [];
     const logNames = [];
 
     for (const targetCard of targetCards) {
@@ -113,6 +116,7 @@ class BandHandler {
         ? currentCollection.findIndex((c) => c.id === targetCard.id)
         : -1;
       const cardSnapshot = MoveCardSnapshotHelper.createSnapshot(targetCard, fromZone, prevOwner, fromIndex);
+      const attachedCards = AttachedCardService.collectAttachedCards(room, targetCard.id);
 
       logger.info(
         `[BandHandler] Banding '${targetCard.Name}' (${targetCard.id}) with leader '${effectiveLeader?.Name || "leader"}' ` +
@@ -166,6 +170,12 @@ class BandHandler {
         actualCard.controllerId = player.sessionId;
       }
 
+      const seq = PhasePlayTracker.recordCardPlayed(room, actualCard, player.sessionId, {
+        fromZone,
+        toZone: ZONES.BATTLEFIELD,
+      });
+      if (seq) phasePlaySeqs.push(seq);
+
       movedBandedCards.push(actualCard);
       bandedRecords.push({
         bandedCardId: actualCard.id,
@@ -185,6 +195,14 @@ class BandHandler {
         fromIndex,
         cardSnapshot,
       });
+
+      const followRes = AttachedCardService.handleMovedHost(room, actualCard, {
+        toZone: ZONES.BATTLEFIELD,
+        destPlayer: player,
+        action: AST_ACTIONS.BAND,
+        attachedCards,
+      });
+      movedCardEntries.push(...followRes.movedDescriptors);
 
       const allyText = isAllyFromOpponent ? " (allied character from opponent)" : "";
       logNames.push(`${formatCardLink(actualCard)}${allyText}`);
@@ -241,6 +259,7 @@ class BandHandler {
       bandedCards: bandedRecords,
       movedCards: movedCardEntries,
     };
+    if (phasePlaySeqs.length > 0) snapshot.phasePlaySeqs = phasePlaySeqs;
 
     return {
       success: true,
@@ -261,19 +280,24 @@ class BandHandler {
    */
   static _resolveEligibleCandidates(room, actingPlayer, targetDef, leaderCard, sourceCard = leaderCard, actorCard = null) {
     const protectionSource = sourceCard || leaderCard;
-    const leaderAlignment = (leaderCard?.inGameAlignment || leaderCard?.Alignment || "").toString().toLowerCase();
     const isHeroLeader = BattleCharacterClassifier.isHero(leaderCard);
     const isEvilLeader = BattleCharacterClassifier.isEvilCharacter(leaderCard);
 
     const eligibleCardIds = [];
 
-    // Eligible zones: territory and hand (REG line 961)
+    // Eligible zones: logical territory (excluding set-aside per REG 454) and hand
     for (const p of room.state.players.values()) {
       const isSelf = p.sessionId === actingPlayer.sessionId;
-      // Self: scan territory and hand. Opponent: scan territory for allied characters of matching alignment
-      const zonesToScan = isSelf ? [p[ZONES.TERRITORY], p[ZONES.HAND]] : [p[ZONES.TERRITORY]];
+      const zonesToScan = isSelf
+        ? [
+            { zoneName: ZONES.TERRITORY, cards: TargetSelectionService.getLogicalZoneCards(room, p, ZONES.TERRITORY) },
+            { zoneName: ZONES.HAND, cards: TargetSelectionService.getLogicalZoneCards(room, p, ZONES.HAND) },
+          ]
+        : [
+            { zoneName: ZONES.TERRITORY, cards: TargetSelectionService.getLogicalZoneCards(room, p, ZONES.TERRITORY) },
+          ];
 
-      for (const zoneList of zonesToScan) {
+      for (const { zoneName, cards: zoneList } of zonesToScan) {
         if (!zoneList) continue;
         for (const card of zoneList) {
           const isChar = BattleCharacterClassifier.isHero(card) || BattleCharacterClassifier.isEvilCharacter(card);
@@ -291,7 +315,7 @@ class BandHandler {
             sourceCard: protectionSource,
             actorCard,
             actionType: AST_ACTIONS.BAND,
-            candidateZone: zoneList === p[ZONES.HAND] ? ZONES.HAND : ZONES.TERRITORY,
+            candidateZone: zoneName,
             candidateOwnerId: p.sessionId,
           };
           if (!TargetSelectionService.matchesFilter(card, targetDef, filterCtx)) {

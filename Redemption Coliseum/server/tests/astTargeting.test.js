@@ -9,8 +9,18 @@ const { RoomState } = require("../src/state/RoomState");
 const { PlayerState } = require("../src/state/PlayerState");
 const { Card } = require("../src/state/Card");
 const { ZONES } = require("../../shared/zones");
-const { AST_SELECTION_MODES, AST_SCOPES, AST_ZONE_OWNERS } = require("../../shared/astConstants");
+const { AST_ACTIONS, AST_SELECTION_MODES, AST_SCOPES, AST_ZONE_OWNERS } = require("../../shared/astConstants");
 const { CHRONICLE_ACTIONS } = require("../../shared/effectChronicleConstants");
+const { AstEffectRunner } = require("../src/ast/AstEffectRunner");
+const { EffectMutationReverser } = require("../src/ast/EffectMutationReverser");
+const { AdvantageEvaluator } = require("../src/ast/AdvantageEvaluator");
+const { ProtectionService } = require("../../shared/rules/ProtectionService");
+const { StateFilterEvaluator } = require("../../shared/rules/StateFilterEvaluator");
+const { MoveCardCommand } = require("../src/commands/MoveCardCommand");
+const { PhaseTransitionService } = require("../src/services/PhaseTransitionService");
+const { moveCard } = require("../src/services/cardService");
+const { MAX_HAND_SIZE } = require("../../shared/card-constants");
+const { PHASES } = require("../../shared/phases");
 
 describe("AST Interactive Targeting - Phase 2", () => {
   let room;
@@ -611,6 +621,408 @@ describe("AST Interactive Targeting - Phase 2", () => {
       expect(client1.send).not.toHaveBeenCalledWith("requestTargetSelection", expect.anything());
       expect(res.handled).toBe(true);
       expect(priest.zone).toBe(ZONES.BATTLEFIELD);
+    });
+  });
+
+  describe("8. REG v11.1.0 Targeting Compliance", () => {
+    function createBoardCard(id, name, zone, ownerId, extra = {}) {
+      const card = new Card();
+      card.id = id;
+      card.templateId = extra.templateId || id;
+      card.Name = name;
+      card.zone = zone;
+      card.ownerId = ownerId;
+      card.originalOwnerId = ownerId;
+      card.controllerId = ownerId;
+      Object.assign(card, extra);
+      room.cardLookup.set(id, card);
+      if (zone === ZONES.BATTLEFIELD) {
+        state.battlefield.push(card);
+      } else {
+        const p = state.players.get(ownerId);
+        if (p && p[zone]) p[zone].push(card);
+      }
+      return card;
+    }
+
+    test("Set-aside cards in territory are included for All Other Effects in_play, excluded from territory/band/set-aside/play_advantage/zoneProtection, and cleared on zone exit", () => {
+      const saHero = createBoardCard("h_sa", "Enoch", ZONES.TERRITORY, "p2", {
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+        isSetAside: true,
+        setAsideRounds: 2,
+      });
+      saHero.counters.set("setaside", 2);
+      saHero._zoneProtection = { all_cards: true, scope: ["deck"] };
+
+      const src = createBoardCard("ec_src", "Babylon", ZONES.BATTLEFIELD, "p1", {
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+      });
+
+      // StateFilterEvaluator recognizes logical set_aside in territory
+      expect(StateFilterEvaluator.matchesSingleState(saHero, "set_aside")).toBe(true);
+
+      // ProtectionService ignores set-aside cards as active zone protectors (REG 2704)
+      expect(ProtectionService.isZoneProtected(room, player2, ZONES.DECK, src, AST_ACTIONS.DISCARD)).toBe(false);
+
+      // AdvantageEvaluator play_advantage excludes logical set-aside cards in territory
+      expect(AdvantageEvaluator.countPlayerCards(room, player2, { includeOutOfPlayBoard: false })).toBe(0);
+      expect(AdvantageEvaluator.countPlayerCards(room, player2, { includeOutOfPlayBoard: true })).toBe(1);
+
+      // All Other Effects* with scope ["in_play"] include logical set-aside cards (Point 2 transitional rule)
+      for (const action of [AST_ACTIONS.DISCARD, AST_ACTIONS.BOUNCE, AST_ACTIONS.SHUFFLE, AST_ACTIONS.CAPTURE, AST_ACTIONS.MODIFY_STATS]) {
+        const eligibleInPlay = TargetSelectionService.resolveEligibleTargets(
+          room,
+          player1,
+          { scope: [AST_SCOPES.IN_PLAY], zone_owner: "opponent", target_type: "hero" },
+          { room, sourceCard: src, actionType: action }
+        );
+        expect(eligibleInPlay.eligibleCardIds).toEqual([saHero.id]);
+      }
+
+      // Explicit territory scope, Band, Add to Battle, and Set-Aside exclude logical set-aside cards
+      const terrOnly = TargetSelectionService.resolveEligibleTargets(
+        room,
+        player1,
+        { scope: [AST_SCOPES.TERRITORY], zone_owner: "opponent", target_type: "hero" },
+        { room, sourceCard: src, actionType: AST_ACTIONS.DISCARD }
+      );
+      expect(terrOnly.eligibleCardIds).toEqual([]);
+
+      const saAgain = TargetSelectionService.resolveEligibleTargets(
+        room,
+        player1,
+        { scope: [AST_SCOPES.IN_PLAY], zone_owner: "opponent", target_type: "hero" },
+        { room, sourceCard: src, actionType: AST_ACTIONS.SET_ASIDE }
+      );
+      expect(saAgain.eligibleCardIds).toEqual([]);
+
+      const bandSelf = createBoardCard("h_sa_own", "Gideon", ZONES.TERRITORY, "p1", {
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+        isSetAside: true,
+        setAsideRounds: 1,
+      });
+      bandSelf.counters.set("setaside", 1);
+      const { BandHandler } = require("../src/ast/handlers/BandHandler");
+      const bandEligible = BandHandler._resolveEligibleCandidates(room, player1, { target_type: "hero" }, src);
+      expect(bandEligible.eligibleCardIds).not.toContain(bandSelf.id);
+
+      // Moving a set-aside card out of set-aside clears both isSetAside and setAsideRounds
+      moveCard(player2, state, room.cardLookup, ZONES.TERRITORY, ZONES.DISCARD, saHero.id, 1, {}, "", "", { isAbilityAction: true });
+      const movedSa = room.cardLookup.get(saHero.id);
+      expect(movedSa.isSetAside).toBe(false);
+      expect(movedSa.setAsideRounds).toBe(0);
+    });
+
+    test("REG 505-513 enforces special instant-effect target guards for Lost Souls, Captured Characters, and Face-Down / Inactive Artifacts", () => {
+      const src = createBoardCard("h_src", "David", ZONES.BATTLEFIELD, "p1", {
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+      });
+      const normalEc = createBoardCard("ec_norm", "Philistine", ZONES.TERRITORY, "p2", {
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+      });
+      const printedLs = createBoardCard("ls_lob", "Lost Soul", ZONES.LAND_OF_BONDAGE, "p2", {
+        Type: "Lost Soul",
+        isLostSoul: true,
+      });
+      const capHuman = createBoardCard("cap_hum", "Captured Prophet", ZONES.LAND_OF_BONDAGE, "p2", {
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+        IsHuman: true,
+        isCaptured: true,
+      });
+      const capAngel = createBoardCard("cap_ang", "Captured Cherub", ZONES.LAND_OF_BONDAGE, "p2", {
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+        IsHuman: false,
+        isCaptured: true,
+      });
+      const faceDownCard = createBoardCard("fd_art", "Hidden Covenant", ZONES.TERRITORY, "p2", {
+        Type: "Artifact",
+        isFaceDown: true,
+      });
+
+      // Generic "card" excludes Lost Souls, Captured Characters, and Face-down cards
+      const generic = TargetSelectionService.resolveEligibleTargets(
+        room,
+        player1,
+        { scope: [AST_SCOPES.IN_PLAY, AST_SCOPES.LAND_OF_BONDAGE], zone_owner: "opponent", target_type: "card" },
+        { room, sourceCard: src, actionType: AST_ACTIONS.DISCARD }
+      );
+      expect(generic.eligibleCardIds).toEqual([normalEc.id]);
+
+      // Explicitly targeting Lost Souls matches printed Lost Souls + captured humans (in in_play!), rejects captured non-human
+      const lsTargets = TargetSelectionService.resolveEligibleTargets(
+        room,
+        player1,
+        { scope: [AST_SCOPES.IN_PLAY], zone_owner: "opponent", target_type: "lost_soul" },
+        { room, sourceCard: src, actionType: AST_ACTIONS.BOUNCE }
+      );
+      expect(lsTargets.eligibleCardIds).toEqual(expect.arrayContaining([printedLs.id, capHuman.id]));
+      expect(lsTargets.eligibleCardIds).not.toContain(capAngel.id);
+
+      // Explicitly targeting captured matches both captured human and non-human, excluding printed Lost Soul
+      const capTargets = TargetSelectionService.resolveEligibleTargets(
+        room,
+        player1,
+        { scope: [AST_SCOPES.IN_PLAY], zone_owner: "opponent", target_type: "character", state_filters: ["captured"] },
+        { room, sourceCard: src, actionType: AST_ACTIONS.DISCARD }
+      );
+      expect(capTargets.eligibleCardIds).toEqual(expect.arrayContaining([capHuman.id, capAngel.id]));
+      expect(capTargets.eligibleCardIds).not.toContain(printedLs.id);
+
+      // Face-down card blocked unless face_down/inactive/artifact_pile OR automatic_all of type "artifact"
+      const faceDownAllowed = TargetSelectionService.resolveEligibleTargets(
+        room,
+        player1,
+        { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, scope: [AST_SCOPES.IN_PLAY], zone_owner: "opponent", target_type: "artifact" },
+        { room, sourceCard: src, actionType: AST_ACTIONS.DISCARD }
+      );
+      expect(faceDownAllowed.eligibleCardIds).toEqual([faceDownCard.id]);
+
+      const faceDownSingleBlocked = TargetSelectionService.resolveEligibleTargets(
+        room,
+        player1,
+        { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, scope: [AST_SCOPES.IN_PLAY], zone_owner: "opponent", target_type: "artifact" },
+        { room, sourceCard: src, actionType: AST_ACTIONS.DISCARD }
+      );
+      expect(faceDownSingleBlocked.eligibleCardIds).toEqual([]);
+    });
+
+    test("REG 515-530 attached followers move with host on Band/Withdraw/Set-Aside/Discard/Shuffle/Bounce (incl. Hand-Limit Overflow) & occupied Site leaves Lost Soul in play with Undo", () => {
+      state.currentPhase = PHASES.BATTLE;
+      state.activePlayer = "p1";
+
+      // 1. Band + Withdraw with attached weapon
+      const leader = createBoardCard("h_lead", "Joshua", ZONES.BATTLEFIELD, "p1", { Type: "Hero", Alignment: "Good", IsCharacter: true });
+      const ally = createBoardCard("h_ally", "Caleb", ZONES.TERRITORY, "p1", { Type: "Hero", Alignment: "Good", IsCharacter: true });
+      const spear = createBoardCard("wpn_sp", "Javelin", ZONES.TERRITORY, "p1", { Type: "GE", Alignment: "Good", Class: "Weapon", IsEnhancement: true, attachedTo: ally.id });
+
+      const bandRes = AstEffectRunner.runSingleEffect(
+        { action: AST_ACTIONS.BAND, target: { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, zone_owner: "controller", scope: ["territory"], target_type: "hero", count: { fixed_value: 1 } } },
+        { room, player: player1, item: { cardId: leader.id }, options: { targetCardIds: [ally.id] } }
+      );
+      expect(bandRes.handled).toBe(true);
+      expect(room.cardLookup.get(spear.id).zone).toBe(ZONES.BATTLEFIELD);
+      expect(room.cardLookup.get(spear.id).attachedTo).toBe(ally.id);
+
+      const withdrawRes = AstEffectRunner.runSingleEffect(
+        { action: AST_ACTIONS.WITHDRAW, target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, zone_owner: "controller", scope: ["battle"], target_type: "hero" } },
+        { room, player: player1, item: { cardId: leader.id } }
+      );
+      expect(withdrawRes.handled).toBe(true);
+      expect(room.cardLookup.get(ally.id).zone).toBe(ZONES.TERRITORY);
+      expect(room.cardLookup.get(spear.id).zone).toBe(ZONES.TERRITORY);
+      expect(room.cardLookup.get(spear.id).attachedTo).toBe(ally.id);
+
+      EffectMutationReverser.revertSnapshot(room, withdrawRes.snapshot, player1);
+      expect(room.cardLookup.get(spear.id).zone).toBe(ZONES.BATTLEFIELD);
+
+      // 2. Bounce with full hand overflows attached Artifact to ZONES.ARTIFACT face-down, Character to TERRITORY, Enhancement to DISCARD
+      for (let i = 0; i < MAX_HAND_SIZE; i++) {
+        createBoardCard(`fill_${i}`, `Filler ${i}`, ZONES.HAND, "p1", { Type: "Hero" });
+      }
+      const hostChar = createBoardCard("h_host", "Solomon", ZONES.TERRITORY, "p1", { Type: "Hero", Alignment: "Good", IsCharacter: true });
+      const attArt = createBoardCard("att_art", "Ark of the Covenant", ZONES.TERRITORY, "p1", { Type: "Artifact", Alignment: "Good", attachedTo: hostChar.id });
+      const attEnh = createBoardCard("att_enh", "Golden Shield", ZONES.TERRITORY, "p1", { Type: "GE", Alignment: "Good", Class: "Weapon", attachedTo: hostChar.id });
+
+      const bounceRes = AstEffectRunner.runSingleEffect(
+        { action: AST_ACTIONS.BOUNCE, target: { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, zone_owner: "controller", scope: ["territory"], target_type: "hero" } },
+        { room, player: player1, item: { cardId: leader.id }, options: { targetCardIds: [hostChar.id] } }
+      );
+      expect(bounceRes.handled).toBe(true);
+      expect(room.cardLookup.get(hostChar.id).zone).toBe(ZONES.TERRITORY); // Hero overflow -> Territory
+      expect(room.cardLookup.get(attArt.id).zone).toBe(ZONES.ARTIFACT); // Artifact overflow -> Artifact Pile face down
+      expect(room.cardLookup.get(attArt.id).isFaceDown).toBe(true);
+      expect(room.cardLookup.get(attEnh.id).zone).toBe(ZONES.DISCARD); // Enhancement overflow -> Discard
+      expect(room.cardLookup.get(attArt.id).attachedTo).toBeNull();
+
+      EffectMutationReverser.revertSnapshot(room, bounceRes.snapshot, player1);
+      expect(room.cardLookup.get(attArt.id).zone).toBe(ZONES.TERRITORY);
+      expect(room.cardLookup.get(attArt.id).attachedTo).toBe(hostChar.id);
+      expect(room.cardLookup.get(attEnh.id).zone).toBe(ZONES.TERRITORY);
+      expect(room.cardLookup.get(attEnh.id).attachedTo).toBe(hostChar.id);
+
+      // 3. Occupied Site discarded leaves Lost Soul in play with attachedTo = null and restores on Undo
+      const site = createBoardCard("site_1", "Babylon", ZONES.TERRITORY, "p2", { Type: "Site", Alignment: "Evil" });
+      const siteLs = createBoardCard("ls_site", "Lost Soul in Site", ZONES.LAND_OF_BONDAGE, "p2", { Type: "Lost Soul", isLostSoul: true, attachedTo: site.id });
+      const siteDiscard = AstEffectRunner.runSingleEffect(
+        { action: AST_ACTIONS.DISCARD, target: { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, zone_owner: "opponent", scope: ["territory"], target_type: "site" } },
+        { room, player: player1, item: { cardId: leader.id }, options: { targetCardIds: [site.id] } }
+      );
+      expect(room.cardLookup.get(site.id).zone).toBe(ZONES.DISCARD);
+      expect(room.cardLookup.get(siteLs.id).zone).toBe(ZONES.LAND_OF_BONDAGE);
+      expect(room.cardLookup.get(siteLs.id).attachedTo).toBeNull();
+
+      EffectMutationReverser.revertSnapshot(room, siteDiscard.snapshot, player1);
+      expect(room.cardLookup.get(site.id).zone).toBe(ZONES.TERRITORY);
+      expect(room.cardLookup.get(siteLs.id).attachedTo).toBe(site.id);
+
+      // 4. Shuffle host also shuffles attached weapon into owner deck
+      createBoardCard("p1_deck_a", "Deck Card", ZONES.DECK, "p1", { Type: "Hero" });
+      const shufRes = AstEffectRunner.runSingleEffect(
+        { action: AST_ACTIONS.SHUFFLE, target: { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, zone_owner: "controller", scope: ["territory"], target_type: "hero" } },
+        { room, player: player1, item: { cardId: leader.id }, options: { targetCardIds: [hostChar.id] } }
+      );
+      expect(room.cardLookup.get(hostChar.id).zone).toBe(ZONES.DECK);
+      expect(room.cardLookup.get(attEnh.id).zone).toBe(ZONES.DECK);
+      expect(player1.deck.length).toBe(4); // p1_deck_a + hostChar + attArt + attEnh
+      EffectMutationReverser.revertSnapshot(room, shufRes.snapshot, player1);
+      expect(player1.deck.map((c) => c.id)).toEqual(["p1_deck_a"]);
+      expect(room.cardLookup.get(attEnh.id).attachedTo).toBe(hostChar.id);
+    });
+
+    test("REG 426-427 automatic_self validates target_type and REG 499-503 handles deck-removal in-play exception, reveal log, multi-card mill, and duplicate rejection", () => {
+      const convertedHero = createBoardCard("self_conv", "Converted Character", ZONES.TERRITORY, "p1", {
+        Type: "Hero",
+        inGameType: "Evil Character",
+        inGameAlignment: "Evil",
+      });
+
+      const abThisHero = {
+        ability_id: "self_hero_only",
+        effects: [{ action: AST_ACTIONS.DISCARD, target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_SELF, target_type: "hero" } }],
+      };
+      const abThisCard = {
+        ability_id: "self_any_card",
+        effects: [{ action: AST_ACTIONS.DISCARD, target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_SELF, target_type: "card" } }],
+      };
+
+      expect(room.abilityResolver._evaluateAbilityViability(abThisHero, player1, convertedHero).viable).toBe(false);
+      expect(room.abilityResolver._evaluateAbilityViability(abThisCard, player1, convertedHero).viable).toBe(true);
+
+      // Multi-card deck discard (top 2) + reveal log
+      const top1 = createBoardCard("dk_1", "Card One", ZONES.DECK, "p2", { Type: "Hero" });
+      const top2 = createBoardCard("dk_2", "Card Two", ZONES.DECK, "p2", { Type: "Evil Character" });
+      createBoardCard("dk_3", "Card Three", ZONES.DECK, "p2", { Type: "Artifact" });
+      const millRes = AstEffectRunner.runSingleEffect(
+        { action: AST_ACTIONS.DISCARD, target: { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, scope: ["deck"], target_type: "deck", count: { fixed_value: 2 } } },
+        { room, player: player1, item: { cardId: "self_conv" }, options: { targetPileId: "p2:deck" } }
+      );
+      expect(millRes.handled).toBe(true);
+      expect(player2.discard.map((c) => c.id)).toEqual([top1.id, top2.id]);
+      expect(millRes.logEntry).toContain("reveals and moves");
+
+      // REG 500: Deck Lost Soul moved to in-play location skips Land of Bondage diversion
+      const deckLs = createBoardCard("dk_ls", "Deck Lost Soul", ZONES.DECK, "p2", { Type: "Lost Soul", isLostSoul: true });
+      AstEffectRunner.runSingleEffect(
+        { action: AST_ACTIONS.TAKE, destination: "territory", target: { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, scope: ["deck"], target_type: "lost_soul" } },
+        { room, player: player2, item: { cardId: "self_conv" }, options: { targetCardIds: [deckLs.id] } }
+      );
+      expect(room.cardLookup.get(deckLs.id).zone).toBe(ZONES.TERRITORY);
+
+      // Duplicate ID rejection in validateSelection
+      expect(
+        TargetSelectionService.validateSelection(
+          { selectedCardIds: ["c1", "c1"] },
+          { targetType: "card", eligibleCardIds: ["c1", "c2"], minTargets: 2, maxTargets: 2 }
+        )
+      ).toEqual({ valid: false, reason: "DUPLICATE_TARGET_ID" });
+    });
+
+    test("REG 495-497 sequential re-validation skips target moved out of play and REG 486-493 tracks last_played / next_played across zones & phase reset", () => {
+      state.currentPhase = PHASES.BATTLE;
+      state.activePlayer = "p1";
+
+      const targetEc = createBoardCard("seq_ec", "Target EC", ZONES.BATTLEFIELD, "p2", {
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Strength: "4",
+        Toughness: "4",
+        IsCharacter: true,
+      });
+      const sourceHero = createBoardCard("seq_h", "Sequential Hero", ZONES.HAND, "p1", {
+        Type: "Hero",
+        Alignment: "Good",
+        Strength: "5",
+        Toughness: "5",
+        IsCharacter: true,
+      });
+
+      // Play Sequential Hero via MoveCardCommand -> records in PhasePlayTracker
+      new MoveCardCommand(room, client1).execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: sourceHero.id });
+
+      const multiStepAb = {
+        ability_id: "seq_ab",
+        effects: [
+          { step: 1, action: AST_ACTIONS.DISCARD, target: { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, zone_owner: "opponent", scope: ["battle"], target_type: "evil_character" } },
+          { step: 2, action: AST_ACTIONS.MODIFY_STATS, strength_mod: -3, toughness_mod: -3, target: { selection_mode: AST_SELECTION_MODES.CHAINED_TARGET, scope: ["in_play"] } },
+        ],
+      };
+      const stepRes = AstEffectRunner.runAbility(multiStepAb, {
+        room,
+        player: player1,
+        item: { cardId: sourceHero.id },
+        options: { targetCardIds: [targetEc.id], specialInitiativeDeclined: true },
+      });
+      expect(stepRes.handled).toBe(true);
+      // Step 1 moved targetEc to Discard -> Step 2 (in_play) MUST do nothing (counters remain 0)
+      expect(room.cardLookup.get(targetEc.id).zone).toBe(ZONES.DISCARD);
+      expect(room.cardLookup.get(targetEc.id).counters.get("strength_mod") || 0).toBe(0);
+
+      // REG 486-493: Next played Enhancement (even after being discarded) and Last played Character before it
+      state.battle.initiativePlayerId = "p1";
+      const nextEnh = createBoardCard("seq_enh", "Battle Prayer", ZONES.HAND, "p1", {
+        Type: "GE",
+        Alignment: "Good",
+        IsEnhancement: true,
+      });
+      const enhMove = new MoveCardCommand(room, client1);
+      enhMove.execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: nextEnh.id });
+      moveCard(player1, state, room.cardLookup, ZONES.BATTLEFIELD, ZONES.DISCARD, nextEnh.id, 1, {}, "", "", { isAbilityAction: true });
+
+      const nextRes = TargetSelectionService.resolveEligibleTargets(
+        room,
+        player1,
+        { scope: [AST_SCOPES.ANY], zone_owner: "controller", state_filters: ["next_played"] },
+        { room, sourceCard: sourceHero }
+      );
+      expect(nextRes.eligibleCardIds).toEqual([nextEnh.id]);
+
+      const lastRes = TargetSelectionService.resolveEligibleTargets(
+        room,
+        player1,
+        { scope: [AST_SCOPES.ANY], zone_owner: "controller", target_type: "hero", state_filters: ["last_played"] },
+        { room, sourceCard: nextEnh }
+      );
+      expect(lastRes.eligibleCardIds).toEqual([sourceHero.id]);
+
+      // Undo removes enh play entry
+      enhMove.undo();
+      const afterUndoNext = TargetSelectionService.resolveEligibleTargets(
+        room,
+        player1,
+        { scope: [AST_SCOPES.ANY], zone_owner: "controller", state_filters: ["next_played"] },
+        { room, sourceCard: sourceHero }
+      );
+      expect(afterUndoNext.eligibleCardIds).toEqual([]);
+
+      // Phase transition resets phase play tracking
+      room.phaseService = {
+        advancePhase: jest.fn((st) => {
+          st.currentPhase = PHASES.DISCARD;
+          return { movedCards: [] };
+        }),
+      };
+      PhaseTransitionService.executePhaseAdvance(room, state, player1);
+      const afterPhaseReset = TargetSelectionService.resolveEligibleTargets(
+        room,
+        player1,
+        { scope: [AST_SCOPES.ANY], zone_owner: "controller", state_filters: ["last_played"] },
+        { room, sourceCard: nextEnh }
+      );
+      expect(afterPhaseReset.eligibleCardIds).toEqual([]);
     });
   });
 });

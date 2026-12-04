@@ -14,12 +14,13 @@ interface ToastStyleConfig {
 /** Gold color value matching the Deck Synchronization dialogs */
 const GOLD_COLOR = "#ffd700";
 
-const TOAST_MIN_DURATION_MS = 4000;
-const TOAST_MAX_DURATION_MS = 7500;
+const TOAST_MIN_DURATION_MS = 3000;
+const TOAST_MAX_DURATION_MS = 6000;
 const TOAST_BASE_DURATION_MS = 2800;
-const TOAST_MS_PER_CHAR = 50;
-const TOAST_FADE_IN_OFFSET = 0.12;
-const TOAST_FADE_OUT_START_OFFSET = 0.75;
+const TOAST_MS_PER_CHAR = 25;
+const TOAST_RISE_SPEED_PX_PER_SEC = 16.25;
+const TOAST_FADE_IN_MS = 450;
+const TOAST_FADE_OUT_MS = 1000;
 const TOAST_MAX_WIDTH = "min(680px, 88vw)";
 
 const TOAST_THEMES: Record<ToastType, ToastStyleConfig> = {
@@ -125,17 +126,33 @@ export class ToastManager {
     el.style.boxShadow = `0 4px 20px ${theme.shadowColor}, 0 2px 8px rgba(0, 0, 0, 0.9)`;
     el.style.display = "block";
 
-    // Slowly ascend upwards above the hand fan and fade out
+    const totalRisePx = (effectiveDurationMs / 1000) * TOAST_RISE_SPEED_PX_PER_SEC;
+    const fadeInOffset = Math.min(0.25, TOAST_FADE_IN_MS / effectiveDurationMs);
+    const fadeOutStartOffset = Math.max(fadeInOffset + 0.1, 1 - TOAST_FADE_OUT_MS / effectiveDurationMs);
+
+    // Slowly ascend upwards at constant velocity above the hand fan and fade out
     this.activeAnimation = el.animate(
       [
         { transform: "translateX(-50%) translateY(0px)", opacity: 0, offset: 0 },
-        { transform: "translateX(-50%) translateY(-10px)", opacity: 1, offset: TOAST_FADE_IN_OFFSET },
-        { transform: "translateX(-50%) translateY(-35px)", opacity: 1, offset: TOAST_FADE_OUT_START_OFFSET },
-        { transform: "translateX(-50%) translateY(-65px)", opacity: 0, offset: 1.0 },
+        {
+          transform: `translateX(-50%) translateY(-${(totalRisePx * fadeInOffset).toFixed(2)}px)`,
+          opacity: 1,
+          offset: fadeInOffset,
+        },
+        {
+          transform: `translateX(-50%) translateY(-${(totalRisePx * fadeOutStartOffset).toFixed(2)}px)`,
+          opacity: 1,
+          offset: fadeOutStartOffset,
+        },
+        {
+          transform: `translateX(-50%) translateY(-${totalRisePx.toFixed(2)}px)`,
+          opacity: 0,
+          offset: 1.0,
+        },
       ],
       {
         duration: effectiveDurationMs,
-        easing: "cubic-bezier(0.25, 1, 0.5, 1)",
+        easing: "linear",
         fill: "forwards",
       },
     );

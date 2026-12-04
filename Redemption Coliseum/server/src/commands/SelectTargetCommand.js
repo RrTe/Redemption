@@ -112,7 +112,7 @@ class SelectTargetCommand extends BaseCommand {
       }
 
       const controllerPlayer = this.state.players.get(item.controllerId) || player;
-      const sortedEffects = [...targetAbility.effects].sort((a, b) => (a.step || 1) - (b.step || 1));
+      const sortedEffects = AbilityLookup.getOrderedAbilitySteps(targetAbility);
       const stepIdx = typeof item.effectStepIndex === "number" && item.effectStepIndex >= 0
         ? item.effectStepIndex
         : (typeof item._currentStepIndex === "number" ? item._currentStepIndex : 0);
@@ -126,6 +126,7 @@ class SelectTargetCommand extends BaseCommand {
           sourceCard: card,
           actionType: targetEffect?.action,
           selectedPileId: item._selectedPileId || undefined,
+          previousSnapshot: item._previousSnapshot || null,
         }
       );
       const validation = TargetSelectionService.validateSelection(

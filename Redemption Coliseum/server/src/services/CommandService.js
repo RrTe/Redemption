@@ -56,6 +56,7 @@ const {
 const {
   AST_MESSAGES,
 } = require("../../../shared/astConstants");
+const { CLIENT_MESSAGES } = require("../../../shared/protocolConstants");
 
 class CommandService {
   /**
@@ -65,10 +66,10 @@ class CommandService {
   static registerCommands(room) {
     room.dispatcher.register("chat", ChatCommand);
     room.dispatcher.register("moveCard", MoveCardCommand);
-    room.dispatcher.register("nextPhase", NextPhaseCommand);
+    room.dispatcher.register(CLIENT_MESSAGES.NEXT_PHASE, NextPhaseCommand);
     room.dispatcher.register("togglePhaseHandshake", TogglePhaseHandshakeCommand);
-    room.dispatcher.register("respondPhaseTransition", RespondPhaseTransitionCommand);
-    room.dispatcher.register("passInitiative", PassInitiativeCommand);
+    room.dispatcher.register(CLIENT_MESSAGES.RESPOND_PHASE_TRANSITION, RespondPhaseTransitionCommand);
+    room.dispatcher.register(CLIENT_MESSAGES.PASS_INITIATIVE, PassInitiativeCommand);
     room.dispatcher.register("changeRedeemedSouls", ChangeRedeemedSoulsCommand);
     room.dispatcher.register("updateCardState", UpdateCardStateCommand);
     room.dispatcher.register("requestSearchPile", RequestSearchPileCommand);
@@ -82,8 +83,8 @@ class CommandService {
     room.dispatcher.register("shufflePile", ShufflePileCommand);
     room.dispatcher.register("discardFromDeck", DiscardFromDeckCommand);
     room.dispatcher.register("requestUndo", RequestUndoCommand);
-    room.dispatcher.register("resolveUndo", ResolveUndoCommand);
-    room.dispatcher.register("submitDrawSequence", SubmitDrawSequenceCommand);
+    room.dispatcher.register(CLIENT_MESSAGES.RESOLVE_UNDO, ResolveUndoCommand);
+    room.dispatcher.register(CLIENT_MESSAGES.SUBMIT_DRAW_SEQUENCE, SubmitDrawSequenceCommand);
     room.dispatcher.register(CHRONICLE_MESSAGES.RESOLVE_ITEM, ResolveChronicleCommand);
     room.dispatcher.register(AST_MESSAGES.SELECT_TARGET, SelectTargetCommand);
     room.dispatcher.register(AST_MESSAGES.RESPOND_OPTIONAL_ABILITY, RespondOptionalAbilityCommand);

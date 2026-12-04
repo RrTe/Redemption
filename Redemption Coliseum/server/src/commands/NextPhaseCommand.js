@@ -1,5 +1,6 @@
 const { BaseCommand } = require("./BaseCommand");
 const { DRAW_STEPS, PHASES } = require("../../../shared/phases");
+const { SERVER_MESSAGES } = require("../../../shared/protocolConstants");
 const { PhaseTransitionService } = require("../services/PhaseTransitionService");
 const logger = require("../utils/logger");
 
@@ -88,13 +89,13 @@ class NextPhaseCommand extends BaseCommand {
     };
 
     // Notify requester to render WaitingDialogScene
-    this.client.send("phaseTransitionWaiting", {
+    this.client.send(SERVER_MESSAGES.PHASE_TRANSITION_WAITING, {
       fromPhase,
       toPhase,
     });
 
     // Send confirmation prompt to opponent
-    opponentClient.send("phaseTransitionPrompt", {
+    opponentClient.send(SERVER_MESSAGES.PHASE_TRANSITION_PROMPT, {
       requestingPlayerId: this.client.sessionId,
       requestingPlayerName: player.name || "Opponent",
       fromPhase,

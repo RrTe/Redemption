@@ -4,8 +4,12 @@ const { DrawHandler } = require("./handlers/DrawHandler");
 const { DiscardHandler } = require("./handlers/DiscardHandler");
 const { ModifyNumbersHandler } = require("./handlers/ModifyNumbersHandler");
 const { BandHandler } = require("./handlers/BandHandler");
+const { AddToBattleHandler } = require("./handlers/AddToBattleHandler");
 const { ImmunityHandler } = require("./handlers/ImmunityHandler");
 const { ZoneTransferHandler } = require("./handlers/ZoneTransferHandler");
+const { BoardTransferHandler } = require("./handlers/BoardTransferHandler");
+const { ShuffleHandler } = require("./handlers/ShuffleHandler");
+const { ExchangeHandler } = require("./handlers/ExchangeHandler");
 const logger = require("../utils/logger");
 
 /**
@@ -21,7 +25,7 @@ class AstEffectRunner {
     [AST_ACTIONS.DISCARD]: DiscardHandler,
     [AST_ACTIONS.MODIFY_STATS]: ModifyNumbersHandler,
     [AST_ACTIONS.BAND]: BandHandler,
-    [AST_ACTIONS.ADD_TO_BATTLE]: BandHandler,
+    [AST_ACTIONS.ADD_TO_BATTLE]: AddToBattleHandler,
     [AST_ACTIONS.IMMUNE]: ImmunityHandler,
     [AST_ACTIONS.PROTECT]: ImmunityHandler,
     [AST_ACTIONS.SET_IMMUNITY]: ImmunityHandler,
@@ -31,6 +35,12 @@ class AstEffectRunner {
     [AST_ACTIONS.BANISH]: ZoneTransferHandler,
     [AST_ACTIONS.PLACE]: ZoneTransferHandler,
     [AST_ACTIONS.TAKE]: ZoneTransferHandler,
+    [AST_ACTIONS.WITHDRAW]: BoardTransferHandler,
+    [AST_ACTIONS.CAPTURE]: BoardTransferHandler,
+    [AST_ACTIONS.RESERVE]: BoardTransferHandler,
+    [AST_ACTIONS.SET_ASIDE]: BoardTransferHandler,
+    [AST_ACTIONS.SHUFFLE]: ShuffleHandler,
+    [AST_ACTIONS.EXCHANGE]: ExchangeHandler,
   };
 
   /**
@@ -129,7 +139,9 @@ class AstEffectRunner {
    * @returns {{ handled: boolean, snapshots?: object[], logEntries?: string[], reason?: string, unsupportedAction?: string }}
    */
   static runAbility(ability, context) {
-    if (!ability || !Array.isArray(ability.effects) || ability.effects.length === 0) {
+    const { AbilityLookup } = require("./AbilityLookup");
+    const sortedEffects = AbilityLookup.getOrderedAbilitySteps(ability);
+    if (sortedEffects.length === 0) {
       return {
         handled: false,
         reason: "EMPTY_EFFECTS",
@@ -141,13 +153,13 @@ class AstEffectRunner {
     const stepSnapshots = {};
     let previousSnapshot = null;
 
-    // Sort effects by step order if present
-    const sortedEffects = [...ability.effects].sort((a, b) => (a.step || 1) - (b.step || 1));
-
     for (let i = 0; i < sortedEffects.length; i++) {
       const effect = sortedEffects[i];
       const stepRes = this.runSingleEffect(effect, {
         ...context,
+        ability,
+        sortedEffects,
+        effectIndex: i,
         previousSnapshot,
         stepSnapshots,
       });
@@ -163,6 +175,26 @@ class AstEffectRunner {
       }
       if (stepRes.logEntry) {
         logEntries.push(stepRes.logEntry);
+      }
+
+      if (effect._isCostStep) {
+        const snap = stepRes.snapshot;
+        const costPaid = Boolean(
+          snap &&
+          ((snap.movedCards?.length || 0) > 0 ||
+            (snap.discardedCards?.length || 0) > 0 ||
+            (snap.modifications?.length || 0) > 0 ||
+            (snap.immunityChanges?.length || 0) > 0 ||
+            (snap.setAsideChanges?.length || 0) > 0)
+        );
+        if (!costPaid) {
+          return {
+            handled: true,
+            noValidTargets: true,
+            snapshots,
+            logEntries,
+          };
+        }
       }
     }
 

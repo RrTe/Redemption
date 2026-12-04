@@ -20,6 +20,7 @@ const { PlayerState } = require("../state/PlayerState");
 const { moveCard, findCardById } = require("../services/cardService");
 const { ZONES } = require("../../../shared/zones");
 const { PHASES } = require("../../../shared/phases");
+const { CLIENT_MESSAGES } = require("../../../shared/protocolConstants");
 const { cardDatabase } = require("../data/cardDatabase");
 const { DeckService } = require("../services/DeckService");
 const { CommandDispatcher } = require("../commands/CommandDispatcher");
@@ -119,7 +120,7 @@ class GameRoom extends colyseus.Room {
     CommandService.registerCommands(this);
 
     // ✨ FIX: Register empty ping handler to prevent "not registered" errors
-    this.onMessage("ping", (client) => {});
+    this.onMessage(CLIENT_MESSAGES.PING, (client) => {});
 
     logger.info(`[GameRoom] Room created! roomId: ${this.roomId}`);
 
@@ -142,7 +143,7 @@ class GameRoom extends colyseus.Room {
     });
 
     // ✨ NEU: Handler für das "Ready"-Signal vom Client (nach dem Laden der Assets)
-    this.onMessage("playerReady", (client) =>
+    this.onMessage(CLIENT_MESSAGES.PLAYER_READY, (client) =>
       MatchService.handlePlayerReady(this, client),
     );
   }

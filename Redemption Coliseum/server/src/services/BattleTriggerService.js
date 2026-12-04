@@ -89,6 +89,21 @@ class BattleTriggerService {
     if (astEntries.length > 0) {
       return this._enqueueBattleAbilities(room, card, controllerId, actionType, astEntries);
     }
+    if (
+      card.templateId &&
+      AbilityLookup.hasModeledAbilities(card.templateId, {
+        actionType,
+        inGameType: card.inGameType,
+        inGameAlignment: card.inGameAlignment,
+        isStarCard: card.IsStarCard,
+        card,
+      })
+    ) {
+      logger.debug(
+        `[BattleTriggerService] Card '${card.Name}' (${card.id}) has modeled non-battle-entry AST abilities. Skipping tabletop fallback.`
+      );
+      return { triggered: false, reason: "NO_MATCHING_BATTLE_TRIGGER", cardId: card.id };
+    }
 
     // 2. Tabletop fallback: Check for non-star special abilities on the card
     const specialAbility = (card.SpecialAbility || card.specialAbility || "").trim();
@@ -283,9 +298,7 @@ class BattleTriggerService {
         continue;
       }
 
-      const sortedEffects = Array.isArray(entry.ability?.effects)
-        ? [...entry.ability.effects].sort((a, b) => (a.step || 1) - (b.step || 1))
-        : [];
+      const sortedEffects = AbilityLookup.getOrderedAbilitySteps(entry.ability);
       if (sortedEffects.length > 0) {
         const groupId = `grp_${timestamp}_${idx}_${card.id || "c"}_${entry.abilityId || "ab"}`;
         for (let stepIdx = 0; stepIdx < sortedEffects.length; stepIdx++) {
@@ -332,8 +345,14 @@ class BattleTriggerService {
   }
 
   static _isSupportedAstAbility(ability) {
-    const action = ability?.effects?.[0]?.action;
-    return Boolean(action && AstEffectRunner._handlers[action]);
+    const firstEffectAction = ability?.effects?.[0]?.action;
+    if (!firstEffectAction || !AstEffectRunner._handlers[firstEffectAction]) {
+      return false;
+    }
+    if (Array.isArray(ability?.costs) && ability.costs.length > 0) {
+      return ability.costs.every((c) => Boolean(c?.action && AstEffectRunner._handlers[c.action]));
+    }
+    return true;
   }
 
   static isDominant(card) {
@@ -362,6 +381,18 @@ class BattleTriggerService {
     const astEntries = this.findBattleEntryAstAbilities(room, player, card, actionType);
     if (astEntries.length > 0) {
       return this._enqueueBattleAbilities(room, card, controllerId, actionType, astEntries);
+    }
+    if (
+      card.templateId &&
+      AbilityLookup.hasModeledAbilities(card.templateId, {
+        actionType,
+        inGameType: card.inGameType,
+        inGameAlignment: card.inGameAlignment,
+        isStarCard: card.IsStarCard,
+        card,
+      })
+    ) {
+      return { triggered: false, reason: "NO_MATCHING_BATTLE_TRIGGER", cardId: card.id };
     }
 
     // 2. Tabletop fallback for Dominants with abilities

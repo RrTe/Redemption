@@ -257,14 +257,13 @@ describe("Playtest Bugfixes Regression Suite", () => {
   });
 
   describe("Bug 3: A Royal Priesthood (1553336041) matches Herod's Temple (1411151281) & Temples", () => {
-    test("Round 2 Star Ability enables Reserve option for Herod's Temple (GoC) and topdecks it", () => {
+    test("Round 2 Star Ability disables empty Deck, enables Reserve for Herod's Temple, and treats non-empty non-matching Deck as valid search (REG 556-559)", () => {
       state.currentPhase = PHASES.DRAW;
       state.drawStep = DRAW_STEPS.ACTIVE_STARS;
       state.priorityPlayerId = "p1";
 
       const rp = createCard("rp1", "1553336041", "A Royal Priesthood", ZONES.HAND, "p1", { IsStarCard: true });
       const ht = createCard("ht1", "1411151281", "Herod's Temple (GoC)", ZONES.RESERVE, "p1");
-      createCard("deck_fill", "200", "Generic Hero", ZONES.DECK, "p1", { Type: "Hero", Alignment: "Good" });
 
       new SubmitDrawSequenceCommand(room, client1).execute({ step: DRAW_STEPS.ACTIVE_STARS, orderedCardIds: [rp.id] });
 
@@ -282,6 +281,41 @@ describe("Playtest Bugfixes Regression Suite", () => {
       new RespondOptionalAbilityCommand(room, client1).execute({ itemId: state.effectChronicle.items[0].id, accepted: true, chosenAbilityId: "star_topdeck_from_reserve" });
       new SelectTargetCommand(room, client1).execute({ itemId: state.effectChronicle.items[0].id, abilityId: "star_topdeck_from_reserve", selectedCardIds: [ht.id] });
       expect(p1.deck[0].id).toBe(ht.id);
+
+      // Non-empty Deck with only non-matching card keeps Deck search enabled (REG 557-559) and opens View-Only fail-to-find view
+      p1.deck.splice(0, p1.deck.length);
+      createCard("deck_fill", "200", "Generic Hero", ZONES.DECK, "p1", { Type: "Hero", Alignment: "Good" });
+      state.drawStep = DRAW_STEPS.ACTIVE_STARS;
+      state.priorityPlayerId = "p1";
+      createCard("rp_fail", "1553336041", "A Royal Priesthood", ZONES.HAND, "p1", { IsStarCard: true });
+      createCard("ht_res_2", "1411151281", "Herod's Temple (GoC)", ZONES.RESERVE, "p1");
+      client1.send.mockClear();
+      new SubmitDrawSequenceCommand(room, client1).execute({ step: DRAW_STEPS.ACTIVE_STARS, orderedCardIds: ["rp_fail"] });
+      expect(client1.send).toHaveBeenCalledWith(
+        AST_MESSAGES.REQUEST_OPTIONAL_ABILITY,
+        expect.objectContaining({
+          action: "choose",
+          choices: [
+            expect.objectContaining({ abilityId: "star_topdeck_from_deck", disabled: false }),
+            expect.objectContaining({ abilityId: "star_topdeck_from_reserve", disabled: false }),
+          ],
+        })
+      );
+      client1.send.mockClear();
+      new RespondOptionalAbilityCommand(room, client1).execute({
+        itemId: state.effectChronicle.items[0].id,
+        accepted: true,
+        chosenAbilityId: "star_topdeck_from_deck",
+      });
+      expect(client1.send).toHaveBeenCalledWith(
+        AST_MESSAGES.REQUEST_TARGET_SELECTION,
+        expect.objectContaining({ searchedPiles: ["p1:deck"], minTargets: 0, maxTargets: 0, canCancel: true })
+      );
+      new SelectTargetCommand(room, client1).execute({
+        itemId: state.effectChronicle.items[0].id,
+        abilityId: "star_topdeck_from_deck",
+        cancelled: true,
+      });
 
       // With both The Tabernacle in Deck and another Herod's Temple in Reserve, both options are enabled
       state.drawStep = DRAW_STEPS.ACTIVE_STARS;

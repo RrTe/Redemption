@@ -49,6 +49,7 @@ export class AbilityPromptManager {
       (msg: RequestOptionalAbilityMessage) => this.handleOptionalAbilityRequest(msg),
     );
     this.scene.events.on("ui:autoPassOptionalPrompt", () => this.autoPassActivePrompt());
+    this.scene.events.on(GameEvents.NET_TARGET_SELECTION_REQUESTED, this.onCancelInteraction);
     this.scene.events.on(GameEvents.NET_CANCEL_INTERACTION, this.onCancelInteraction);
   }
 
@@ -58,11 +59,9 @@ export class AbilityPromptManager {
   public cancelActivePrompt(): void {
     this.activePromptMsg = null;
     this.cleanupHighlight();
-    if (this.isAbilityDialogOpen) {
+    if (this.isAbilityDialogOpen || this.scene.scene.isActive("ConfirmationDialogScene")) {
       this.isAbilityDialogOpen = false;
-      if (this.scene.scene.isActive("ConfirmationDialogScene")) {
-        this.scene.scene.stop("ConfirmationDialogScene");
-      }
+      this.scene.scene.stop("ConfirmationDialogScene");
     }
   }
 
@@ -171,7 +170,7 @@ export class AbilityPromptManager {
         onDecline: onDeclineAction,
       };
 
-      if (this.scene.scene.isActive("ConfirmationDialogScene")) {
+      if (this.isAbilityDialogOpen || this.scene.scene.isActive("ConfirmationDialogScene")) {
         this.scene.scene.stop("ConfirmationDialogScene");
       }
       this.isAbilityDialogOpen = true;
@@ -204,6 +203,7 @@ export class AbilityPromptManager {
     this.banner.destroy();
     this.scene.events.off(GameEvents.NET_OPTIONAL_ABILITY_REQUESTED);
     this.scene.events.off("ui:autoPassOptionalPrompt");
+    this.scene.events.off(GameEvents.NET_TARGET_SELECTION_REQUESTED, this.onCancelInteraction);
     this.scene.events.off(GameEvents.NET_CANCEL_INTERACTION, this.onCancelInteraction);
   }
 }

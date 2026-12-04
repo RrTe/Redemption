@@ -1,4 +1,5 @@
 const { BaseCommand } = require("./BaseCommand");
+const { SERVER_MESSAGES } = require("../../../shared/protocolConstants");
 const logger = require("../utils/logger");
 
 class RequestUndoCommand extends BaseCommand {
@@ -9,7 +10,7 @@ class RequestUndoCommand extends BaseCommand {
 
     const available = this.room.undoManager.getAvailableUndoCount();
     if (available === 0) {
-      this.client.send("gameToast", {
+      this.client.send(SERVER_MESSAGES.GAME_TOAST, {
         message: "No actions to undo in the current phase.",
         type: "warning",
       });
@@ -31,7 +32,7 @@ class RequestUndoCommand extends BaseCommand {
         accepted: true,
         count: undone,
       });
-      this.client.send("gameToast", {
+      this.client.send(SERVER_MESSAGES.GAME_TOAST, {
         message: `Undid ${undone} action(s).`,
         type: "info",
       });
@@ -39,13 +40,13 @@ class RequestUndoCommand extends BaseCommand {
     }
 
     // Forward confirmation prompt to the opponent
-    opponentClient.send("undoConfirmationPrompt", {
+    opponentClient.send(SERVER_MESSAGES.UNDO_CONFIRMATION_PROMPT, {
       requestingPlayerId,
       requestingPlayerName: requestingPlayer ? requestingPlayer.name : "Opponent",
       count: safeCount,
     });
 
-    this.client.send("gameToast", {
+    this.client.send(SERVER_MESSAGES.GAME_TOAST, {
       message: `Requested undo for ${safeCount} action(s). Waiting for opponent...`,
       type: "info",
     });

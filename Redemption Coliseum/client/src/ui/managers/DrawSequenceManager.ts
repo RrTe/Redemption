@@ -4,6 +4,7 @@ import { type CardRenderer } from "../renderers/CardRenderer";
 import { type CardUI } from "../CardUI";
 import { UI_STRINGS } from "../../constants/uiStrings";
 import { DRAW_STEPS } from "../../../../shared/phases";
+import { CLIENT_MESSAGES } from "../../../../shared/protocolConstants.js";
 import { ZONES } from "../../../../shared/zones";
 import { ActionType } from "../../../../shared/actions";
 import { type SettingsManager } from "../../managers/SettingsManager";
@@ -169,7 +170,7 @@ export class DrawSequenceManager {
     }
     if (this.selectedCardIds.length === 0) return;
     this.selectedCardIds.forEach((id, index) => this.playFlight(id, index));
-    this.room.send("submitDrawSequence", {
+    this.room.send(CLIENT_MESSAGES.SUBMIT_DRAW_SEQUENCE, {
       step: this.currentStep,
       orderedCardIds: [...this.selectedCardIds],
     });
@@ -184,7 +185,7 @@ export class DrawSequenceManager {
     }
     this.selectedCardIds = [];
     this.clearAllBadges();
-    this.room.send("submitDrawSequence", {
+    this.room.send(CLIENT_MESSAGES.SUBMIT_DRAW_SEQUENCE, {
       step: this.currentStep,
       orderedCardIds: [],
     });

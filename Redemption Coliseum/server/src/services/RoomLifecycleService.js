@@ -4,6 +4,7 @@ const GameStateService = require("./GameStateService");
 const MatchService = require("./MatchService");
 const { NETWORK_CONFIG } = require("../../../shared/networkConfig");
 const { AST_MESSAGES } = require("../../../shared/astConstants");
+const { SPECIAL_INITIATIVE_KEY } = require("../../../shared/protocolConstants");
 
 class RoomLifecycleService {
   /**
@@ -205,12 +206,12 @@ class RoomLifecycleService {
           );
 
           client.send(AST_MESSAGES.REQUEST_OPTIONAL_ABILITY, {
-            abilityId: "special_initiative",
+            abilityId: SPECIAL_INITIATIVE_KEY,
             itemId: item.id || "",
             cardId: psi.targetCardId,
             cardTitle: targetCard?.Name || "Special Initiative",
             promptText: `${promptTargetText} in battle targeted for discard! Declare Special Initiative?`,
-            action: "special_initiative",
+            action: SPECIAL_INITIATIVE_KEY,
             cardImageFile: targetCard?.ImageFile || "",
             templateId: targetCard?.templateId || "",
           });

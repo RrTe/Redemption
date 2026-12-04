@@ -812,8 +812,16 @@ class ProtectionService {
     if (!isOpponent) return false;
 
     const normalizedZone = zone.toLowerCase().replace(/_pile$/, "");
+    const activeTerritoryCards = (targetPlayer.territory || []).filter((c) => {
+      if (!c) return false;
+      const saCounter =
+        typeof c.counters?.get === "function"
+          ? c.counters.get("setaside")
+          : c.counters?.setaside;
+      return !(c.isSetAside || Number(saCounter || 0) > 0);
+    });
     const inPlayCards = [
-      ...(targetPlayer.territory || []),
+      ...activeTerritoryCards,
       ...((room?.state?.battlefield || []).filter((c) => (c.controllerId || c.ownerId) === targetPlayer.sessionId)),
     ];
 

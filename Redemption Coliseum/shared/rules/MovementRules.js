@@ -43,6 +43,15 @@ export class MovementRules {
       Boolean(cardControllerId) &&
       targetPlayerId !== cardControllerId;
 
+    // REG 500: Ability-directed deck removal to a location in play (or explicit banish/set-aside)
+    // skips manual Land of Bondage diversion restrictions.
+    if (
+      ctx.options?.isAbilityAction &&
+      [ZONES.TERRITORY, ZONES.BATTLEFIELD, ZONES.ARTIFACT, ZONES.BANISH, ZONES.SET_ASIDE, ZONES.RESERVE].includes(toZone)
+    ) {
+      return { valid: true };
+    }
+
     if (canMoveToAnyBondage || canMoveToOwnDeck || canMoveToOwnDiscard || canMoveToOtherRedemption) {
       return { valid: true };
     }

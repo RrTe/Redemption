@@ -5,6 +5,7 @@ const MatchService = require("./MatchService");
 const { DrawPhaseStepService } = require("./DrawPhaseStepService");
 const { EffectChronicleService } = require("./EffectChronicleService");
 const { BattleService } = require("./BattleService");
+const { PhasePlayTracker } = require("./PhasePlayTracker");
 const logger = require("../utils/logger");
 
 /**
@@ -69,6 +70,9 @@ class PhaseTransitionService {
         (state.currentPhase === PHASES.DRAW && prevPhase !== PHASES.DRAW)
       ) {
         room._turnPlayedEnhancements = {};
+      }
+      if (state.currentPhase !== prevPhase || state.activePlayer !== prevActivePlayer) {
+        PhasePlayTracker.resetPhase(room);
       }
 
       // Reset undo stack and archive chronicle history

@@ -476,7 +476,7 @@ class ConditionEvaluator {
   static _countPlayerZoneCards(room, player, scopes) {
     if (scopes.includes("in_play")) {
       const pid = player?.sessionId || player?.id;
-      const terrCount = Array.isArray(player?.territory) ? player.territory.length : 0;
+      const terrCount = TargetSelectionService.getLogicalZoneCards(room, player, ZONES.TERRITORY).length;
       const bfCount = Array.isArray(room?.state?.battlefield)
         ? room.state.battlefield.filter((c) => (c?.controllerId || c?.ownerId) === pid).length
         : 0;

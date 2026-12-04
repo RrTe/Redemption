@@ -324,5 +324,57 @@ describe("Phase 3: Battlefield & Combat Triggers (Battle Primitives)", () => {
       expect.stringContaining("Defending Player activates {{ee_tt_test|Evil Tabletop Enhancement}}")
     );
   });
+
+  test("8. Blocking with 1980697983 The Babylonian Merchants does NOT fire reactive on_search capture ability", () => {
+    createCard("h_human_1", "hero_human_1", "Moses", ZONES.BATTLEFIELD, "p1", {
+      Type: "Hero",
+      Alignment: "Good",
+      IsCharacter: true,
+      IsHuman: true,
+      Strength: "9",
+      Toughness: "9",
+      ORDIR: ["Human"],
+    });
+
+    const merchants = createCard("ec_merch", "1980697983", "The Babylonian Merchants", ZONES.TERRITORY, "p2", {
+      Type: "Evil Character",
+      Alignment: "Evil",
+      IsCharacter: true,
+      IsHuman: true,
+      Strength: "2",
+      Toughness: "8",
+      SpecialAbility:
+        "Babylonian. Unity: Evil Characters (Babylonian). If an opponent uses a search ability, you may capture their human to a Land of Bondage. While in battle, if opponent plays an Enhancement, you may take a crimson Enhancement from Reserve.",
+    });
+
+    const moveCmd = new MoveCardCommand(room, client2);
+    moveCmd.execute({
+      from: ZONES.TERRITORY,
+      to: ZONES.BATTLEFIELD,
+      cardId: merchants.id,
+    });
+
+    expect(merchants.zone).toBe(ZONES.BATTLEFIELD);
+    expect(state.effectChronicle.items.length).toBe(0);
+    expect(client2.send).not.toHaveBeenCalledWith(
+      AST_MESSAGES.REQUEST_OPTIONAL_ABILITY,
+      expect.anything()
+    );
+
+    // Defense-in-depth: AbilityResolver never falls back to abilities[0] (on_search) on an empty-abilityId BLOCK_RESCUE item
+    const directRes = room.abilityResolver.resolve({
+      id: "stray_merch_item",
+      cardId: merchants.id,
+      controllerId: "p2",
+      actionType: ActionType.BLOCK_RESCUE,
+      abilityId: "",
+      isOptional: true,
+    });
+    expect(directRes.handled).toBe(false);
+    expect(client2.send).not.toHaveBeenCalledWith(
+      AST_MESSAGES.REQUEST_OPTIONAL_ABILITY,
+      expect.anything()
+    );
+  });
 });
 

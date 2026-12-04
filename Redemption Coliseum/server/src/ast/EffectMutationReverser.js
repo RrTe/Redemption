@@ -1,5 +1,9 @@
 // server/src/ast/EffectMutationReverser.js
-const { restoreCardAtIndex } = require("../services/cardService");
+const {
+  restoreCardAtIndex,
+  getZoneCollection,
+  replaceArraySchemaOrder,
+} = require("../services/cardService");
 const { ZONES } = require("../../../shared/zones");
 const { AST_ACTIONS } = require("../../../shared/astConstants");
 const { formatCardLink } = require("../utils/gameLogFormatter");
@@ -90,6 +94,7 @@ class EffectMutationReverser {
 
     // 1. Reverse card zone movements in reverse execution order
     const movements = this.extractMovements(snapshot, actingPlayer);
+    const touchedCollections = new Set();
     for (let i = movements.length - 1; i >= 0; i--) {
       const move = movements[i];
       if (!move || !move.cardId) continue;
@@ -99,6 +104,9 @@ class EffectMutationReverser {
       if (!card) continue;
       if (requireCurrentZoneMatch && card.zone !== move.toZone) continue;
 
+      const currentZone = card.zone || move.toZone;
+      const currentCtrl =
+        (card.controllerId && room.state.players?.get(card.controllerId)) || actingPlayer;
       const targetOwnerId =
         move.previousControllerId ||
         move.ownerId ||
@@ -106,12 +114,23 @@ class EffectMutationReverser {
         actingPlayer?.sessionId;
       const owner = (targetOwnerId && room.state.players?.get(targetOwnerId)) || actingPlayer;
 
+      if (movements.length > 1) {
+        try {
+          const fromColl = getZoneCollection(currentCtrl, room.state, currentZone);
+          if (fromColl) touchedCollections.add(fromColl);
+        } catch (_e) {}
+        try {
+          const toColl = getZoneCollection(owner, room.state, move.fromZone);
+          if (toColl) touchedCollections.add(toColl);
+        } catch (_e) {}
+      }
+
       restoreCardAtIndex(
         owner,
         room.state,
         room.cardLookup,
         move.cardId,
-        card.zone || move.toZone,
+        currentZone,
         move.fromZone,
         typeof move.fromIndex === "number" ? move.fromIndex : -1,
         move.cardSnapshot || null,
@@ -129,6 +148,14 @@ class EffectMutationReverser {
         toZone: move.fromZone,
         isOpponent: isOwnerOpponent,
       });
+    }
+
+    if (movements.length > 1) {
+      for (const coll of touchedCollections) {
+        if (typeof coll?.clear === "function") {
+          replaceArraySchemaOrder(coll, Array.from(coll));
+        }
+      }
     }
 
     // 2. Reverse stat counter modifications in reverse order
@@ -171,6 +198,83 @@ class EffectMutationReverser {
         battlefieldAffected = true;
       }
       extraDetails.push(`reverted protection on ${formatCardLink(card)}`);
+    }
+
+    // 3b. Reverse logical set-aside flags and counters
+    const setAsideChanges = Array.isArray(snapshot.setAsideChanges) ? snapshot.setAsideChanges : [];
+    for (let i = setAsideChanges.length - 1; i >= 0; i--) {
+      const chg = setAsideChanges[i];
+      const card = chg?.cardId ? room.cardLookup?.get(chg.cardId) : null;
+      if (!card) continue;
+
+      card.isSetAside = Boolean(chg.prevIsSetAside);
+      card.setAsideRounds = chg.prevSetAsideRounds || 0;
+      this._restoreCounterValue(card.counters, "setaside", chg.prevSetAsideCounter, chg.hadSetAsideCounter);
+
+      if (card.zone === ZONES.BATTLEFIELD) {
+        battlefieldAffected = true;
+      }
+      extraDetails.push(`reverted set-aside on ${formatCardLink(card)}`);
+    }
+
+    // 3c. Reverse attachment removals (e.g. occupied Site leaving play while Lost Souls remain)
+    const attachmentChanges = Array.isArray(snapshot.attachmentChanges) ? snapshot.attachmentChanges : [];
+    for (let i = attachmentChanges.length - 1; i >= 0; i--) {
+      const chg = attachmentChanges[i];
+      const card = chg?.cardId ? room.cardLookup?.get(chg.cardId) : null;
+      if (!card) continue;
+      card.attachedTo = chg.prevAttachedTo ?? null;
+    }
+
+    // 4. Deterministically restore pre-shuffle deck order snapshots (after movements returned cards)
+    const deckOrderSnapshots = Array.isArray(snapshot.deckOrderSnapshots)
+      ? snapshot.deckOrderSnapshots
+      : [];
+    for (let i = deckOrderSnapshots.length - 1; i >= 0; i--) {
+      const deckSnap = deckOrderSnapshots[i];
+      if (!deckSnap || !Array.isArray(deckSnap.previousCardIds)) continue;
+      const deckOwner =
+        (deckSnap.playerId && room.state.players?.get(deckSnap.playerId)) || actingPlayer;
+      if (!deckOwner) continue;
+
+      const targetZone = deckSnap.zone || ZONES.DECK;
+      const zoneArr = getZoneCollection(deckOwner, room.state, targetZone);
+      if (!zoneArr) continue;
+
+      const currentCards = Array.from(zoneArr);
+      const byId = new Map(currentCards.map((c) => [c.id, c]));
+      const ordered = [];
+      const used = new Set();
+
+      for (const cid of deckSnap.previousCardIds) {
+        const match = byId.get(cid);
+        if (match && !used.has(cid)) {
+          ordered.push(match);
+          used.add(cid);
+        }
+      }
+      for (const c of currentCards) {
+        if (!used.has(c.id)) {
+          ordered.push(c);
+          used.add(c.id);
+        }
+      }
+
+      if (typeof zoneArr.clear === "function") {
+        replaceArraySchemaOrder(zoneArr, ordered);
+      } else {
+        zoneArr.splice(0, zoneArr.length, ...ordered);
+      }
+      extraDetails.push("restored deck order");
+    }
+
+    // 5. Revert recorded phase-play entries if any
+    const phasePlaySeqs = Array.isArray(snapshot.phasePlaySeqs) ? snapshot.phasePlaySeqs : [];
+    if (phasePlaySeqs.length > 0) {
+      const { PhasePlayTracker } = require("../services/PhasePlayTracker");
+      for (const seq of phasePlaySeqs) {
+        PhasePlayTracker.removeBySequence(room, seq);
+      }
     }
 
     return { reversedMovements, extraDetails, battlefieldAffected };

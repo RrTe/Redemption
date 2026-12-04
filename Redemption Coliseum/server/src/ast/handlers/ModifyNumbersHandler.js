@@ -2,10 +2,12 @@
 const { moveCard, getZoneCollection } = require("../../services/cardService");
 const { MoveCardSnapshotHelper } = require("../../commands/MoveCardSnapshotHelper");
 const { ZONES } = require("../../../../shared/zones");
-const { AST_ACTIONS, AST_SELECTION_MODES } = require("../../../../shared/astConstants");
+const { AST_ACTIONS, AST_SCOPES, AST_SELECTION_MODES } = require("../../../../shared/astConstants");
 const { ProtectionService } = require("../../../../shared/rules/ProtectionService");
 const { TargetSelectionService } = require("../TargetSelectionService");
 const { parseTargetCount } = require("../TargetCountResolver");
+const { SpecialTargetingRules } = require("../SpecialTargetingRules");
+const { AttachedCardService } = require("../AttachedCardService");
 const { DynamicValueResolver } = require("../DynamicValueResolver");
 const { SpecialInitiativeService } = require("../../services/SpecialInitiativeService");
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
@@ -63,6 +65,7 @@ class ModifyNumbersHandler {
         room.state.battle.specialInitiativePlayerId = "";
       }
       const discardedSnapshots = [];
+      const attachmentChanges = [];
       const logEntries = [];
       let battlefieldAffected = false;
 
@@ -82,8 +85,8 @@ class ModifyNumbersHandler {
       });
 
       for (const { card, owner } of defeatedTargets) {
-        const snapEntry = this._discardDefeatedCard(room, card, owner);
-        if (snapEntry) discardedSnapshots.push(snapEntry);
+        const snapEntries = this._discardDefeatedCard(room, card, owner, attachmentChanges);
+        discardedSnapshots.push(...snapEntries);
         logEntries.push(`${formatCardLink(card)} was defeated due to zero toughness and discarded.`);
         battlefieldAffected = true;
       }
@@ -92,16 +95,19 @@ class ModifyNumbersHandler {
         BattleService.recalculate(room);
       }
 
+      const declinedSnap = {
+        action: AST_ACTIONS.MODIFY_STATS,
+        timestamp: Date.now(),
+        playerId: player.sessionId,
+        cardId: item?.cardId || "",
+        movedCards: discardedSnapshots,
+        discardedCards: discardedSnapshots,
+      };
+      if (attachmentChanges.length > 0) declinedSnap.attachmentChanges = attachmentChanges;
+
       return {
         success: true,
-        snapshot: {
-          action: AST_ACTIONS.MODIFY_STATS,
-          timestamp: Date.now(),
-          playerId: player.sessionId,
-          cardId: item?.cardId || "",
-          movedCards: discardedSnapshots,
-          discardedCards: discardedSnapshots,
-        },
+        snapshot: declinedSnap,
         logEntry: logEntries.join(" ") || "Defeated characters discarded.",
       };
     }
@@ -216,6 +222,7 @@ class ModifyNumbersHandler {
     // REG line 1815: Check characters whose toughness drops to 0 or less
     const defeatedCombatants = [];
     const defeatedDiscards = [];
+    const attachmentChanges = [];
     for (const { card, owner } of appliedTargets) {
       if (BattleCalculator.isCharacter(card)) {
         const stats = BattleCalculator.getCardStats(card);
@@ -224,8 +231,8 @@ class ModifyNumbersHandler {
             defeatedCombatants.push({ card, owner });
           } else {
             // Discard immediately if outside battlefield (e.g. territory)
-            const snapEntry = this._discardDefeatedCard(room, card, owner);
-            if (snapEntry) defeatedDiscards.push(snapEntry);
+            const snapEntries = this._discardDefeatedCard(room, card, owner, attachmentChanges);
+            defeatedDiscards.push(...snapEntries);
             logEntries.push(`${formatCardLink(card)} was defeated due to zero toughness and discarded.`);
           }
         }
@@ -245,7 +252,7 @@ class ModifyNumbersHandler {
       if (siResult) {
         if (room._undoTxStack?.length > 0) {
           const { ChronicleRollbackService } = require("../../services/ChronicleRollbackService");
-          ChronicleRollbackService.recordPartialSnapshot(room, {
+          const partialSnap = {
             action: AST_ACTIONS.MODIFY_STATS,
             timestamp: Date.now(),
             playerId: player.sessionId,
@@ -253,7 +260,9 @@ class ModifyNumbersHandler {
             modifications,
             movedCards: defeatedDiscards,
             discardedCards: defeatedDiscards,
-          });
+          };
+          if (attachmentChanges.length > 0) partialSnap.attachmentChanges = attachmentChanges;
+          ChronicleRollbackService.recordPartialSnapshot(room, partialSnap);
         }
         if (battlefieldAffected) {
           BattleService.recalculate(room);
@@ -264,8 +273,8 @@ class ModifyNumbersHandler {
       // If Special Initiative did not trigger (not last characters or not opponent), discard now:
       for (const { card, owner } of defeatedCombatants) {
         logger.info(`[ModifyNumbersHandler] ${card.Name} reduced to <= 0 toughness. Discarding.`);
-        const snapEntry = this._discardDefeatedCard(room, card, owner);
-        if (snapEntry) defeatedDiscards.push(snapEntry);
+        const snapEntries = this._discardDefeatedCard(room, card, owner, attachmentChanges);
+        defeatedDiscards.push(...snapEntries);
         logEntries.push(`${formatCardLink(card)} was defeated due to zero toughness and discarded.`);
         battlefieldAffected = true;
       }
@@ -284,6 +293,7 @@ class ModifyNumbersHandler {
       movedCards: defeatedDiscards,
       discardedCards: defeatedDiscards,
     };
+    if (attachmentChanges.length > 0) snapshot.attachmentChanges = attachmentChanges;
 
     return {
       success: true,
@@ -293,16 +303,17 @@ class ModifyNumbersHandler {
   }
 
   /**
-   * Captures a pre-discard snapshot and moves a zero-toughness character to Discard.
+   * Captures a pre-discard snapshot and moves a zero-toughness character (and attached cards) to Discard.
    *
    * @private
    * @param {import('../../rooms/GameRoom').GameRoom} room Active room.
    * @param {object} card Defeated character card.
    * @param {object} owner Controlling player fallback.
-   * @returns {object | null} Movement snapshot descriptor.
+   * @param {Array<object>} [outAttachmentChanges=[]] Attachment reversal accumulator.
+   * @returns {Array<object>} Movement snapshot descriptors.
    */
-  static _discardDefeatedCard(room, card, owner) {
-    if (!card) return null;
+  static _discardDefeatedCard(room, card, owner, outAttachmentChanges = []) {
+    if (!card) return [];
     const fromZone = card.zone;
     const previousControllerId = card.controllerId || owner?.sessionId;
     const currentCollection = getZoneCollection(owner, room.state, fromZone);
@@ -310,6 +321,7 @@ class ModifyNumbersHandler {
       ? currentCollection.findIndex((c) => c.id === card.id)
       : -1;
     const cardSnapshot = MoveCardSnapshotHelper.createSnapshot(card, fromZone, owner, fromIndex);
+    const attachedCards = AttachedCardService.collectAttachedCards(room, card.id);
 
     const trueOwnerId = card.originalOwnerId || card.ownerId;
     const trueOwner = (trueOwnerId && room.state.players.get(trueOwnerId)) || owner;
@@ -330,16 +342,31 @@ class ModifyNumbersHandler {
       (result?.movedCards && result.movedCards[0]) ||
       (result?.divertedCards && result.divertedCards[0]);
 
-    return {
-      cardId: card.id,
-      name: card.Name,
-      fromZone,
-      toZone: movedOrDiverted?.zone || ZONES.DISCARD,
-      ownerId: trueOwner?.sessionId || previousControllerId,
-      previousControllerId,
-      fromIndex,
-      cardSnapshot,
-    };
+    const descriptors = [
+      {
+        cardId: card.id,
+        name: card.Name,
+        fromZone,
+        toZone: movedOrDiverted?.zone || ZONES.DISCARD,
+        ownerId: trueOwner?.sessionId || previousControllerId,
+        previousControllerId,
+        fromIndex,
+        cardSnapshot,
+      },
+    ];
+
+    if (movedOrDiverted && attachedCards.length > 0) {
+      const followRes = AttachedCardService.handleMovedHost(room, movedOrDiverted, {
+        toZone: ZONES.DISCARD,
+        destPlayer: trueOwner,
+        action: AST_ACTIONS.DISCARD,
+        attachedCards,
+      });
+      descriptors.push(...followRes.movedDescriptors);
+      outAttachmentChanges.push(...followRes.attachmentChanges);
+    }
+
+    return descriptors;
   }
 
   /**
@@ -355,6 +382,7 @@ class ModifyNumbersHandler {
    */
   static _resolveTargets(room, actingPlayer, targetDef, sourceCard, options, extraCtx = {}) {
     if (targetDef.selection_mode === AST_SELECTION_MODES.AUTOMATIC_SELF && sourceCard) {
+      if (!SpecialTargetingRules.matchesSelfTarget(sourceCard, targetDef)) return [];
       const owner = room.state.players.get(sourceCard.controllerId || sourceCard.ownerId) || actingPlayer;
       return [{ card: sourceCard, owner }];
     }
@@ -369,13 +397,35 @@ class ModifyNumbersHandler {
     }
 
     if (explicitIds.length > 0) {
+      const { SelectorComposer } = require("../../../../shared/rules/SelectorComposer");
+      const hasAnyOf = Array.isArray(targetDef.any_of) && targetDef.any_of.length > 0;
+      const effectiveScope = hasAnyOf
+        ? SelectorComposer.collectEffectiveScopes(targetDef, AST_SCOPES.IN_PLAY)
+        : (targetDef.scope || AST_SCOPES.IN_PLAY);
+      const allowedZones = new Set(
+        TargetSelectionService.resolveZonesForAction(effectiveScope, AST_ACTIONS.MODIFY_STATS, targetDef)
+      );
       const explicit = [];
       for (const id of explicitIds) {
         const c = room.cardLookup?.get(id);
-        if (c) {
-          const owner = room.state.players.get(c.controllerId || c.ownerId) || actingPlayer;
-          explicit.push({ card: c, owner });
-        }
+        if (!c) continue;
+        const logicalZone = TargetSelectionService.isCardSetAside(c) ? ZONES.SET_ASIDE : c.zone;
+        if (!allowedZones.has(logicalZone)) continue;
+        const filterCtx = {
+          room,
+          actingPlayer,
+          sourceCard,
+          actorCard: extraCtx.actorCard,
+          actionType: AST_ACTIONS.MODIFY_STATS,
+          strengthDelta: extraCtx.strengthDelta,
+          toughnessDelta: extraCtx.toughnessDelta,
+          previousSnapshot: extraCtx.previousSnapshot,
+          candidateZone: logicalZone,
+          candidateOwnerId: c.controllerId || c.ownerId,
+        };
+        if (!TargetSelectionService.matchesFilter(c, targetDef, filterCtx)) continue;
+        const owner = room.state.players.get(c.controllerId || c.ownerId) || actingPlayer;
+        explicit.push({ card: c, owner });
       }
       return explicit;
     }

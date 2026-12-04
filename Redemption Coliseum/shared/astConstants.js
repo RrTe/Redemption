@@ -26,6 +26,11 @@ export const AST_ACTIONS = /** @type {const} */ ({
   BANISH: "banish",
   PLACE: "place",
   TAKE: "take",
+  SHUFFLE: "shuffle",
+  CAPTURE: "capture",
+  RESERVE: "reserve",
+  SET_ASIDE: "set-aside",
+  EXCHANGE: "exchange",
   DEACTIVATE: "deactivate",
   BEGIN_A_NEW_PHASE: "begin a new phase",
 });

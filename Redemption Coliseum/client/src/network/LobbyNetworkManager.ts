@@ -5,6 +5,8 @@ import { type TypedRoom } from "../ui/gameUI";
 import { type SoundManager } from "../managers/SoundManager";
 import { type DeckData } from "../utils/DeckUtils";
 import { setClient } from "./connection";
+import { NETWORK_CONFIG } from "../../../shared/networkConfig.js";
+import { ROOM_NAMES, SERVER_MESSAGES } from "../../../shared/protocolConstants.js";
 
 export class LobbyNetworkManager {
   private client!: Client;
@@ -38,7 +40,7 @@ export class LobbyNetworkManager {
       window.location.hostname === "127.0.0.1" ||
       port === ":5173"
     ) {
-      serverPort = ":2567";
+      serverPort = `:${NETWORK_CONFIG.DEFAULT_SERVER_PORT}`;
     }
 
     this.endpoint = `${protocol}//${window.location.hostname}${serverPort}`;
@@ -63,12 +65,12 @@ export class LobbyNetworkManager {
       this.isTransitioning = false;
 
       this.onStatusChange?.("Joining Lobby...");
-      this.lobbyRoom = await this.client.joinOrCreate("lobby");
+      this.lobbyRoom = await this.client.joinOrCreate(ROOM_NAMES.LOBBY);
 
       log("LobbyNetwork", "Joined Lobby Room successfully.");
       this.onStatusChange?.("Ready");
 
-      this.lobbyRoom.onMessage("rooms", (rooms: RoomAvailable[]) => {
+      this.lobbyRoom.onMessage(SERVER_MESSAGES.ROOMS, (rooms: RoomAvailable[]) => {
         // ✨ FIX: Wenn wir gerade ein Spiel erstellen/beitreten, ignorieren wir Liste-Updates
         // Aber wir blockieren nicht komplett, falls nur die UI gesperrt ist.
 
@@ -123,8 +125,8 @@ export class LobbyNetworkManager {
         isSandboxMode: isArena,
       };
 
-      log("LobbyNetwork", `[LobbyNetwork] Calling client.create('game_room') with isArenaMode=${isArena}:`, roomOptions);
-      const room = await this.client.create("game_room", roomOptions);
+      log("LobbyNetwork", `[LobbyNetwork] Calling client.create('${ROOM_NAMES.GAME}') with isArenaMode=${isArena}:`, roomOptions);
+      const room = await this.client.create(ROOM_NAMES.GAME, roomOptions);
       this.handleJoinSuccess(room as TypedRoom);
     } catch (e: any) {
       this.isTransitioning = false; // Reset bei Fehler

@@ -16,6 +16,8 @@ const { SelectorComposer } = require("../../../shared/rules/SelectorComposer");
 const { StateFilterEvaluator } = require("../../../shared/rules/StateFilterEvaluator");
 const { RelativeFilterEvaluator } = require("../../../shared/rules/RelativeFilterEvaluator");
 const { parseTargetCount } = require("./TargetCountResolver");
+const { SpecialTargetingRules } = require("./SpecialTargetingRules");
+const { PhasePlayTracker } = require("../services/PhasePlayTracker");
 const { matchesTargetType, resolveActiveSideIndex } = require("../../../shared/cardHierarchy");
 
 const RESERVE_REMOVAL_ACTIONS = [
@@ -28,6 +30,10 @@ const RESERVE_REMOVAL_ACTIONS = [
   AST_ACTIONS.PLACE,
   AST_ACTIONS.BAND,
   AST_ACTIONS.ADD_TO_BATTLE,
+  AST_ACTIONS.SHUFFLE,
+  AST_ACTIONS.CAPTURE,
+  AST_ACTIONS.SET_ASIDE,
+  AST_ACTIONS.EXCHANGE,
 ];
 
 const SEARCHABLE_PILE_ZONES = [
@@ -46,6 +52,55 @@ const STATE_IDENT_REGEX = /^(?:blocking|attacking)$/i;
  * Pure and deterministic: inspects RoomState and returns eligible targets without direct mutation.
  */
 class TargetSelectionService {
+  /**
+   * Returns true if a card is logically set aside (either via flag or active `setaside` counter).
+   *
+   * @param {object} card Card instance.
+   * @returns {boolean} True when card is currently set aside.
+   */
+  static isCardSetAside(card) {
+    return SpecialTargetingRules.isCardSetAside(card);
+  }
+
+  /**
+   * Returns cards logically belonging to `zoneName` for `playerState`, keeping set-aside cards
+   * physically rendered in `territory` while treating them logically as `set_aside`.
+   *
+   * @param {import('../../rooms/GameRoom').GameRoom} room Active room.
+   * @param {object} playerState Target player state.
+   * @param {string} zoneName Zone identifier.
+   * @returns {Array<object>} Logical card list for scanning.
+   */
+  static getLogicalZoneCards(room, playerState, zoneName) {
+    if (!playerState) return [];
+    if (zoneName === ZONES.BATTLEFIELD) {
+      return (room?.state?.battlefield || []).filter(
+        (c) => (c.controllerId || c.ownerId) === playerState.sessionId
+      );
+    }
+    if (zoneName === ZONES.TERRITORY) {
+      return (playerState[ZONES.TERRITORY] || []).filter((c) => !this.isCardSetAside(c));
+    }
+    if (zoneName === ZONES.SET_ASIDE) {
+      const seen = new Set();
+      const result = [];
+      for (const c of playerState[ZONES.TERRITORY] || []) {
+        if (this.isCardSetAside(c) && !seen.has(c.id)) {
+          seen.add(c.id);
+          result.push(c);
+        }
+      }
+      for (const c of playerState[ZONES.SET_ASIDE] || []) {
+        if (c && !seen.has(c.id)) {
+          seen.add(c.id);
+          result.push(c);
+        }
+      }
+      return result;
+    }
+    return playerState[zoneName] || [];
+  }
+
   /**
    * Evaluates valid target cards or piles based on AST target definitions.
    *
@@ -89,6 +144,8 @@ class TargetSelectionService {
       }
     }
 
+    const action = context.actionType || context.action || targetDef.action;
+
     // 1. Evaluate Pile-Targeting effects (e.g. deck/discard/reserve targeting)
     if (this._isPileTargeting(scope, targetType, targetDef, context)) {
       const eligiblePiles = [];
@@ -111,7 +168,7 @@ class TargetSelectionService {
         const pileLabel = isSelf ? `My ${pileLabelSuffix}` : `${p.name}'s ${pileLabelSuffix}`;
 
         // Check if the pile is protected from sourceCard
-        if (context.sourceCard && ProtectionService.isZoneProtected(room, p, pileZone, context.sourceCard, context.actionType || targetDef.action, context)) {
+        if (context.sourceCard && ProtectionService.isZoneProtected(room, p, pileZone, context.sourceCard, action, context)) {
           continue;
         }
 
@@ -124,7 +181,9 @@ class TargetSelectionService {
       }
 
       const defaultPrompt = pileZone === ZONES.DECK
-        ? "Select a target deck to discard from"
+        ? (action === AST_ACTIONS.SHUFFLE
+          ? "Select a target deck to shuffle"
+          : "Select a target deck to discard from")
         : `Select a target ${pileLabelSuffix.toLowerCase()} to affect`;
 
       const requiresSelection = (isManual || eligiblePiles.length > 1) && eligiblePiles.length >= 1;
@@ -143,15 +202,16 @@ class TargetSelectionService {
     }
 
     // 2. Evaluate Card-Targeting effects
-    const action = context.actionType || context.action || targetDef.action;
-    const isBand = action === AST_ACTIONS.BAND || action === AST_ACTIONS.ADD_TO_BATTLE;
+    const isBand = action === AST_ACTIONS.BAND;
+    const isAddToBattle = action === AST_ACTIONS.ADD_TO_BATTLE;
+    const isBattleEntryTransfer = isBand || isAddToBattle;
     const hasExplicitBranchScope = hasAnyOf && targetDef.any_of.some((b) => Array.isArray(b.scope) ? b.scope.length > 0 : Boolean(b.scope));
     const hasExplicitScope = Boolean(
       (Array.isArray(targetDef.scope) && targetDef.scope.length > 0) ||
       (typeof targetDef.scope === "string" && targetDef.scope.trim()) ||
       hasExplicitBranchScope
     );
-    const effectiveScope = isBand && !hasExplicitScope
+    const effectiveScope = isBattleEntryTransfer && !hasExplicitScope
       ? [AST_SCOPES.IN_PLAY, AST_SCOPES.HAND]
       : scope;
 
@@ -167,22 +227,25 @@ class TargetSelectionService {
       }
       allowSelectedOpponentDeck = true;
     } else if (this.isTwoStepPileSearch(targetDef, context)) {
-      const targetZones = this._resolveTargetZones(targetDef.scope);
-      const pileZone = targetZones[0];
-      const isRound1BlockedReserve =
-        pileZone === ZONES.RESERVE &&
-        action &&
-        RESERVE_REMOVAL_ACTIONS.includes(action) &&
+      const targetZones = this._resolveTargetZones(scope);
+      const isRound1 =
         typeof room?.state?.round === "number" &&
         !MovementRules.reserveFirstRoundRule({
           fromZone: ZONES.RESERVE,
           toZone: ZONES.HAND,
           state: room?.state,
         }).valid;
+      const eligiblePiles = [];
 
-      if (!isRound1BlockedReserve) {
+      for (const pileZone of targetZones) {
+        const isRound1BlockedReserve =
+          pileZone === ZONES.RESERVE &&
+          Boolean(action) &&
+          RESERVE_REMOVAL_ACTIONS.includes(action) &&
+          isRound1;
+        if (isRound1BlockedReserve) continue;
+
         const pileLabel = this._getPileDisplayLabel(pileZone);
-        const eligiblePiles = [];
         for (const p of playersToScan) {
           const cardsInPile = p[pileZone] || [];
           if (cardsInPile.length === 0) continue;
@@ -200,48 +263,63 @@ class TargetSelectionService {
             zone: pileZone,
           });
         }
+      }
 
-        if (eligiblePiles.length > 1) {
-          return {
-            targetType: "pile",
-            targetZone: pileZone,
-            isPileTarget: false,
-            isTwoStepPileChoice: true,
-            selectingPlayerId,
-            searchedPiles: [],
-            blockedByRound1Reserve: false,
-            canInspectOpponentReserve: false,
-            eligibleCardIds: [],
-            eligiblePiles,
-            requiresSelection: true,
-            minTargets: 1,
-            maxTargets: 1,
-            canCancel: Boolean(targetDef.can_cancel || context.isOptional),
-            promptText: targetDef.prompt_text || `Select a ${pileLabel} to search`,
-          };
-        }
+      if (eligiblePiles.length > 1) {
+        const defaultTwoStepPrompt =
+          targetZones.length > 1
+            ? "Select a pile to search"
+            : `Select a ${this._getPileDisplayLabel(targetZones[0])} to search`;
+        return {
+          targetType: "pile",
+          targetZone: targetZones.length === 1 ? targetZones[0] : undefined,
+          isPileTarget: false,
+          isTwoStepPileChoice: true,
+          hasSearchableNonEmptyPile: eligiblePiles.length > 0,
+          selectingPlayerId,
+          searchedPiles: [],
+          blockedByRound1Reserve: false,
+          canInspectOpponentReserve: false,
+          eligibleCardIds: [],
+          eligiblePiles,
+          requiresSelection: true,
+          minTargets: 1,
+          maxTargets: 1,
+          canCancel: Boolean(targetDef.can_cancel || context.isOptional),
+          promptText: targetDef.prompt_text || defaultTwoStepPrompt,
+        };
+      }
 
-        if (eligiblePiles.length === 1) {
-          const onlyOwnerId = eligiblePiles[0].ownerId;
-          effectivePlayersToScan = playersToScan.filter((p) => p.sessionId === onlyOwnerId);
-          allowSelectedOpponentDeck = true;
-        }
+      if (eligiblePiles.length === 1) {
+        effectivePlayersToScan = playersToScan.filter((p) => p.sessionId === eligiblePiles[0].ownerId);
+        selectedZoneOverride = eligiblePiles[0].zone;
+        allowSelectedOpponentDeck = true;
       }
     }
 
     const defaultZoneNames = selectedZoneOverride
       ? [selectedZoneOverride]
-      : this._resolveTargetZones(effectiveScope);
+      : this.resolveZonesForAction(effectiveScope, action, targetDef);
     const eligibleCardIds = [];
     const searchedPiles = [];
     let blockedByRound1Reserve = false;
     let canInspectOpponentReserve = false;
+    let hasSearchableNonEmptyPile = false;
 
     for (const p of effectivePlayersToScan) {
       const isSelf = p.sessionId === actingPlayer.sessionId;
-      const zoneNames = isBand
-        ? defaultZoneNames.filter((z) => z !== ZONES.BATTLEFIELD && (isSelf || z !== ZONES.HAND))
+      let zoneNames = isBattleEntryTransfer
+        ? defaultZoneNames.filter(
+          (z) =>
+            z !== ZONES.BATTLEFIELD &&
+            (isSelf ||
+              z !== ZONES.HAND ||
+              (isAddToBattle && hasExplicitScope && targetDef.zone_owner === AST_ZONE_OWNERS.OPPONENT))
+        )
         : defaultZoneNames;
+      if (action === AST_ACTIONS.WITHDRAW && !selectedZoneOverride) {
+        zoneNames = zoneNames.filter((z) => z !== ZONES.TERRITORY);
+      }
 
       for (const zName of zoneNames) {
         // Concealed opponent draw deck is never scanned unless explicitly targeted via zone_owner: "opponent" or chosen in step 1
@@ -249,9 +327,15 @@ class TargetSelectionService {
           continue;
         }
 
-        const zoneCards = zName === ZONES.BATTLEFIELD
-          ? (room?.state?.battlefield || []).filter((c) => (c.controllerId || c.ownerId) === p.sessionId)
-          : (p[zName] || []);
+        if (
+          SEARCHABLE_PILE_ZONES.includes(zName) &&
+          context.sourceCard &&
+          ProtectionService.isZoneProtected(room, p, zName, context.sourceCard, action, context)
+        ) {
+          continue;
+        }
+
+        const zoneCards = this.getLogicalZoneCards(room, p, zName);
 
         // Enforce Official REG Round 1 Reserve Rule during target pre-validation
         if (
@@ -281,6 +365,9 @@ class TargetSelectionService {
         if (
           [ZONES.RESERVE, ZONES.DISCARD, ZONES.BANISH, ZONES.DECK, ZONES.ARTIFACT].includes(zName)
         ) {
+          if (zoneCards.length > 0) {
+            hasSearchableNonEmptyPile = true;
+          }
           const pileKey = `${p.sessionId}:${zName}`;
           if (!searchedPiles.includes(pileKey)) {
             searchedPiles.push(pileKey);
@@ -288,26 +375,58 @@ class TargetSelectionService {
         }
 
         for (const card of zoneCards) {
-          if (isBand) {
-            // Characters already in the battle cannot be banded into battle
+          if (action === AST_ACTIONS.WITHDRAW && card.zone === ZONES.TERRITORY) continue;
+          if (action === AST_ACTIONS.RESERVE && card.zone === ZONES.RESERVE) continue;
+          if (action === AST_ACTIONS.SET_ASIDE && this.isCardSetAside(card)) continue;
+          if (action === AST_ACTIONS.SHUFFLE && card.zone === ZONES.DECK) continue;
+          if (
+            action === AST_ACTIONS.CAPTURE &&
+            card.zone === ZONES.LAND_OF_BONDAGE &&
+            (card.controllerId || card.ownerId) === actingPlayer.sessionId
+          ) {
+            continue;
+          }
+          if (
+            action === AST_ACTIONS.EXCHANGE &&
+            context.previousSnapshot?.exchangePhase === "staged" &&
+            context.previousSnapshot.stagedTargets?.some((t) => t.cardId === card.id)
+          ) {
+            continue;
+          }
+          if (isBattleEntryTransfer) {
+            // Cards already in the battle cannot be banded/added into battle
             if (card.zone === ZONES.BATTLEFIELD || zName === ZONES.BATTLEFIELD) continue;
             if (room?.state?.battlefield?.some((bc) => bc.id === card.id)) continue;
-
             if (context.sourceCard && card.id === context.sourceCard.id) continue;
-            const isChar = BattleCharacterClassifier.isHero(card) || BattleCharacterClassifier.isEvilCharacter(card);
-            if (!isChar) continue;
-            if (context.sourceCard) {
-              let effectiveLeader = context.sourceCard;
-              if (!BattleCharacterClassifier.isHero(effectiveLeader) && !BattleCharacterClassifier.isEvilCharacter(effectiveLeader)) {
-                effectiveLeader = (room?.state?.battlefield || []).find(
-                  (bc) => bc.controllerId === actingPlayer.sessionId && (BattleCharacterClassifier.isHero(bc) || BattleCharacterClassifier.isEvilCharacter(bc))
-                ) || context.sourceCard;
+
+            if (isBand) {
+              const isChar = BattleCharacterClassifier.isHero(card) || BattleCharacterClassifier.isEvilCharacter(card);
+              if (!isChar) continue;
+              if (context.sourceCard) {
+                let effectiveLeader = context.sourceCard;
+                if (!BattleCharacterClassifier.isHero(effectiveLeader) && !BattleCharacterClassifier.isEvilCharacter(effectiveLeader)) {
+                  effectiveLeader = (room?.state?.battlefield || []).find(
+                    (bc) => bc.controllerId === actingPlayer.sessionId && (BattleCharacterClassifier.isHero(bc) || BattleCharacterClassifier.isEvilCharacter(bc))
+                  ) || context.sourceCard;
+                }
+                const isHeroLeader = BattleCharacterClassifier.isHero(effectiveLeader);
+                const isEvilLeader = BattleCharacterClassifier.isEvilCharacter(effectiveLeader);
+                const cardAlign = (card.inGameAlignment || card.Alignment || "").toString().toLowerCase();
+                if (isHeroLeader && !cardAlign.includes("good") && !BattleCharacterClassifier.isHero(card)) continue;
+                if (isEvilLeader && !cardAlign.includes("evil") && !BattleCharacterClassifier.isEvilCharacter(card)) continue;
               }
-              const isHeroLeader = BattleCharacterClassifier.isHero(effectiveLeader);
-              const isEvilLeader = BattleCharacterClassifier.isEvilCharacter(effectiveLeader);
+            } else if (
+              isAddToBattle &&
+              !targetDef.alignment &&
+              context.sourceCard &&
+              (BattleCharacterClassifier.isHero(context.sourceCard) || BattleCharacterClassifier.isEvilCharacter(context.sourceCard)) &&
+              (!targetType || ["character", "hero", "evil_character"].includes(String(targetType).toLowerCase()))
+            ) {
+              const isHeroSrc = BattleCharacterClassifier.isHero(context.sourceCard) && !BattleCharacterClassifier.isEvilCharacter(context.sourceCard);
+              const isEvilSrc = BattleCharacterClassifier.isEvilCharacter(context.sourceCard) && !BattleCharacterClassifier.isHero(context.sourceCard);
               const cardAlign = (card.inGameAlignment || card.Alignment || "").toString().toLowerCase();
-              if (isHeroLeader && !cardAlign.includes("good") && !BattleCharacterClassifier.isHero(card)) continue;
-              if (isEvilLeader && !cardAlign.includes("evil") && !BattleCharacterClassifier.isEvilCharacter(card)) continue;
+              if (isHeroSrc && !cardAlign.includes("good") && !BattleCharacterClassifier.isHero(card)) continue;
+              if (isEvilSrc && !cardAlign.includes("evil") && !BattleCharacterClassifier.isEvilCharacter(card)) continue;
             }
           }
           const filterContext = {
@@ -320,6 +439,45 @@ class TargetSelectionService {
           if (this.matchesFilter(card, targetDef, filterContext)) {
             eligibleCardIds.push(card.id);
           }
+        }
+      }
+    }
+
+    // REG lines 486-493: Targeting "next" or "last" card played scans cards played
+    // in the current phase across all zones based on chronological play order.
+    const stateFilters = Array.isArray(targetDef.state_filters)
+      ? targetDef.state_filters.map((s) => String(s || "").toLowerCase().trim())
+      : [];
+    const wantsLastPlayed = stateFilters.includes("last_played");
+    const wantsNextPlayed = stateFilters.includes("next_played");
+    if (
+      (wantsLastPlayed || wantsNextPlayed) &&
+      Array.isArray(room?._phasePlayedCards) &&
+      room._phasePlayedCards.length > 0
+    ) {
+      eligibleCardIds.length = 0;
+      const allowedPlayerIds = new Set(effectivePlayersToScan.map((p) => p.sessionId));
+      const orderedPhaseIds = wantsLastPlayed
+        ? PhasePlayTracker.getLastPlayedIds(room, context.sourceCard?.id)
+        : PhasePlayTracker.getNextPlayedIds(room, context.sourceCard?.id);
+      for (const pidCardId of orderedPhaseIds) {
+        const card = room?.cardLookup?.get(pidCardId);
+        if (!card) continue;
+        const ownerId = card.controllerId || card.ownerId || "";
+        if (ownerId && !allowedPlayerIds.has(ownerId)) continue;
+        if (
+          this.matchesFilter(card, targetDef, {
+            ...context,
+            room,
+            actingPlayer,
+            candidateZone: card.zone,
+            candidateOwnerId: ownerId,
+            lastPlayedCardId: wantsLastPlayed ? card.id : undefined,
+            nextPlayedCardId: wantsNextPlayed ? card.id : undefined,
+          })
+        ) {
+          eligibleCardIds.push(card.id);
+          break;
         }
       }
     }
@@ -345,7 +503,7 @@ class TargetSelectionService {
     const maxTargets = hasCustomMax
       ? Math.min(targetDef.count.max_value, eligibleCardIds.length)
       : (isAll ? eligibleCardIds.length : count);
-    const requiresSelection = (isManual && (eligibleCardIds.length > 0 || isOptionalUpTo)) || (isBand && isAll && eligibleCardIds.length > 1);
+    const requiresSelection = (isManual && (eligibleCardIds.length > 0 || isOptionalUpTo)) || (isBattleEntryTransfer && isAll && eligibleCardIds.length > 1);
 
     const defaultPrompt = isOptionalUpTo
       ? `Select up to ${targetDef.count.max_value} card(s) to target`
@@ -384,6 +542,7 @@ class TargetSelectionService {
       targetType: "card",
       targetZone,
       isPileTarget,
+      hasSearchableNonEmptyPile,
       selectingPlayerId,
       searchedPiles: isPileTarget ? searchedPiles : [],
       blockedByRound1Reserve,
@@ -415,6 +574,9 @@ class TargetSelectionService {
         : { valid: false, reason: "INVALID_PILE_TARGET" };
     }
     const chosenIds = Array.isArray(selection.selectedCardIds) ? selection.selectedCardIds : [];
+    if (new Set(chosenIds).size !== chosenIds.length) {
+      return { valid: false, reason: "DUPLICATE_TARGET_ID" };
+    }
     if (chosenIds.length < eligible.minTargets || chosenIds.length > eligible.maxTargets) {
       return { valid: false, reason: "INVALID_TARGET_COUNT" };
     }
@@ -633,15 +795,16 @@ class TargetSelectionService {
   }
 
   /**
-   * Returns true when a card-search target targets a single pile zone with zone_owner: "either"
-   * and manual_controller selection, requiring the acting player to pick whose pile first.
+   * Returns true when a card-search target requires picking a specific pile first:
+   * either a single pile zone with zone_owner: "either" (whose pile?) or an unexpanded
+   * multi-pile manual_controller search spanning distinct searchable piles (which pile?).
    *
    * @param {object} [targetDef={}] AST target definition.
    * @param {object} [context={}] Resolution context.
-   * @returns {boolean} True when two-step pile ownership selection applies.
+   * @returns {boolean} True when two-step pile selection applies.
    */
   static isTwoStepPileSearch(targetDef = {}, context = {}) {
-    if (!targetDef || targetDef.zone_owner !== AST_ZONE_OWNERS.EITHER) return false;
+    if (!targetDef) return false;
     if (targetDef.selection_mode !== AST_SELECTION_MODES.MANUAL_CONTROLLER) return false;
     const scope = Array.isArray(targetDef.any_of) && targetDef.any_of.length > 0
       ? SelectorComposer.collectEffectiveScopes(targetDef, AST_SCOPES.IN_PLAY)
@@ -649,7 +812,10 @@ class TargetSelectionService {
     const targetType = targetDef.target_type || "";
     if (this._isPileTargeting(scope, targetType, targetDef, context)) return false;
     const zones = this._resolveTargetZones(scope);
-    return zones.length === 1 && SEARCHABLE_PILE_ZONES.includes(zones[0]);
+    if (targetDef.zone_owner === AST_ZONE_OWNERS.EITHER) {
+      return zones.length >= 1 && zones.every((z) => SEARCHABLE_PILE_ZONES.includes(z));
+    }
+    return zones.length > 1 && zones.every((z) => SEARCHABLE_PILE_ZONES.includes(z));
   }
 
   /**
@@ -680,10 +846,11 @@ class TargetSelectionService {
    */
   static _matchesCardTitles(card, cardTitles) {
     const cardName = String(card.Name || card.card_name || "").toLowerCase();
+    const cleanCardName = cardName.replace(/\s*(?:\([^)]*\)|\[[^\]]*\])\s*$/g, "").trim();
     return cardTitles.some((t) => {
       const titleLower = String(t).toLowerCase().trim();
       if (!titleLower) return false;
-      if (cardName && (cardName.includes(titleLower) || titleLower.includes(cardName))) {
+      if (cardName && (cardName.includes(titleLower) || (cleanCardName.length >= 3 && titleLower === cleanCardName))) {
         return true;
       }
       let ordirList = card.ORDIR;
@@ -716,11 +883,12 @@ class TargetSelectionService {
       (Array.isArray(rawBranch?.scope) && rawBranch.scope.length > 0) ||
       (typeof rawBranch?.scope === "string" && rawBranch.scope.trim())
     );
+    const branchAction = context.actionType || mergedBranch.action || "";
     if (context.candidateZone) {
-      const allowedZones = this._resolveTargetZones(mergedBranch.scope);
+      const allowedZones = this.resolveZonesForAction(mergedBranch.scope, branchAction, mergedBranch);
       if (!allowedZones.includes(context.candidateZone)) return false;
     } else if (rawHasScope && card.zone) {
-      const allowedZones = this._resolveTargetZones(mergedBranch.scope);
+      const allowedZones = this.resolveZonesForAction(mergedBranch.scope, branchAction, mergedBranch);
       if (!allowedZones.includes(card.zone)) return false;
     }
 
@@ -778,6 +946,14 @@ class TargetSelectionService {
   static _matchesSingleSelector(card, targetDef = {}, context = {}) {
     const act = context.actionType || targetDef.action || "";
 
+    // 0. Face-down cards cannot be targeted even by named card IDs unless explicitly specified (REG 510-511)
+    if (
+      SpecialTargetingRules.isFaceDownBoardCard(card) &&
+      !SpecialTargetingRules.passesSpecialInstantTargetGuards(card, targetDef, context)
+    ) {
+      return false;
+    }
+
     // 1. Fast-Path: Explicit target_card_ids filter (O(1))
     if (Array.isArray(targetDef.target_card_ids) && targetDef.target_card_ids.length > 0) {
       const cardId = String(card.templateId || card.id || "");
@@ -798,6 +974,11 @@ class TargetSelectionService {
         }
         return true;
       }
+      return false;
+    }
+
+    // 1b. REG lines 505-513: Special rules for Lost Souls, Captured Characters, and Face-Down Cards
+    if (!SpecialTargetingRules.passesSpecialInstantTargetGuards(card, targetDef, context)) {
       return false;
     }
 
@@ -874,7 +1055,11 @@ class TargetSelectionService {
           rawType === "character" &&
           Array.isArray(targetDef.classes) &&
           targetDef.classes.some((c) => /^weapon$/i.test(String(c || "")));
+        const isHumanLostSoulMatch =
+          (rawType === "lost_soul" || rawType === "lost soul" || rawType === "lost_souls") &&
+          SpecialTargetingRules.isCapturedHumanLostSoul(card, targetDef);
         if (
+          !isHumanLostSoulMatch &&
           !matchesTargetType(card, rawType, activeType) &&
           !(allowsWeaponEnhancement && matchesTargetType(card, "enhancement", activeType))
         ) {
@@ -1166,6 +1351,12 @@ class TargetSelectionService {
         AST_ACTIONS.PLACE,
         AST_ACTIONS.SEARCH,
         AST_ACTIONS.BAND,
+        AST_ACTIONS.ADD_TO_BATTLE,
+        AST_ACTIONS.SHUFFLE,
+        AST_ACTIONS.RESERVE,
+        AST_ACTIONS.CAPTURE,
+        AST_ACTIONS.SET_ASIDE,
+        AST_ACTIONS.EXCHANGE,
       ].includes(action);
       if (isCardTransfer || hasCardFilters || (t && t !== "card" && CARD_TYPES.includes(t))) {
         return false;
@@ -1244,6 +1435,16 @@ class TargetSelectionService {
         case AST_SCOPES.BATTLE:
           resolved.add(ZONES.BATTLEFIELD);
           break;
+        case "playing_surface":
+          [
+            ZONES.TERRITORY,
+            ZONES.BATTLEFIELD,
+            ZONES.LAND_OF_BONDAGE,
+            ZONES.ARTIFACT,
+            ZONES.SET_ASIDE,
+            ZONES.LAND_OF_REDEMPTION,
+          ].forEach((z) => resolved.add(z));
+          break;
         case "any":
         case AST_SCOPES.ANY:
           [ZONES.TERRITORY, ZONES.BATTLEFIELD, ZONES.HAND, ZONES.DECK, ZONES.DISCARD, ZONES.RESERVE, ZONES.BANISH, ZONES.SET_ASIDE, ZONES.LAND_OF_BONDAGE, ZONES.LAND_OF_REDEMPTION, ZONES.ARTIFACT].forEach((z) => resolved.add(z));
@@ -1258,6 +1459,52 @@ class TargetSelectionService {
     }
 
     return Array.from(resolved);
+  }
+
+  /**
+   * Resolves concrete target zones for a given AST action and target selector,
+   * applying REG v11.1.0 default set-aside targeting (All Other Effects*),
+   * Land of Bondage inclusion, and Artifact Pile inclusion.
+   *
+   * @param {string|string[]} scope Scope definition.
+   * @param {string} [action=""] AST action verb.
+   * @param {object} [targetDef={}] AST target selector.
+   * @returns {string[]} Resolved zone identifiers.
+   */
+  static resolveZonesForAction(scope, action = "", targetDef = {}) {
+    const zones = new Set(this._resolveTargetZones(scope));
+    const normScopes = this._normalizeScopes(scope);
+
+    const isAllSelection =
+      targetDef.selection_mode === AST_SELECTION_MODES.AUTOMATIC_ALL ||
+      targetDef.count?.fixed_value === "all";
+    const normType = String(targetDef.target_type || "").toLowerCase().trim();
+
+    if (
+      normScopes.includes(AST_SCOPES.IN_PLAY) &&
+      (SpecialTargetingRules.IN_PLAY_OR_SET_ASIDE_ACTIONS.has(action) || action === "condition_check")
+    ) {
+      zones.add(ZONES.SET_ASIDE);
+    }
+
+    if (
+      (normScopes.includes(AST_SCOPES.IN_PLAY) || normScopes.includes(AST_SCOPES.TERRITORY)) &&
+      (SpecialTargetingRules.explicitlyTargetsLostSouls(targetDef) ||
+        SpecialTargetingRules.explicitlyTargetsCaptured(targetDef, action) ||
+        (isAllSelection && (!normType || normType === "card" || normType === "cards")))
+    ) {
+      zones.add(ZONES.LAND_OF_BONDAGE);
+    }
+
+    if (
+      (normScopes.includes(AST_SCOPES.IN_PLAY) || normScopes.includes(AST_SCOPES.TERRITORY)) &&
+      (SpecialTargetingRules.explicitlyTargetsFaceDownOrInactive(targetDef) ||
+        (isAllSelection && (!normType || normType === "card" || normType === "cards" || normType === "artifact")))
+    ) {
+      zones.add(ZONES.ARTIFACT);
+    }
+
+    return Array.from(zones);
   }
 
   /**

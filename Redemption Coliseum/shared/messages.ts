@@ -53,6 +53,7 @@ export interface RequestTargetSelectionMessage {
   isPileTarget?: boolean;
   eligibleCardIds?: string[];
   searchedPiles?: string[];
+  pileCards?: any[];
   eligiblePiles?: Array<{ id: string; label: string; ownerId: string; zone: Zone }>;
   minTargets: number;
   maxTargets: number;

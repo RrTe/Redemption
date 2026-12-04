@@ -12,6 +12,7 @@ import { type DialogManager } from "../ui/managers/DialogManager.js";
 import { getClient } from "./connection.js";
 import { GameMessageSender } from "./GameMessageSender.js";
 import { NETWORK_CONFIG } from "../../../shared/networkConfig.js";
+import { CLIENT_MESSAGES } from "../../../shared/protocolConstants.js";
 
 /**
  * Manages connection lifecycle, heartbeats, reconnections, and delegates outgoing messages.
@@ -116,7 +117,7 @@ export class GameNetworkManager {
     this.stopHeartbeat();
     this.heartbeatInterval = window.setInterval(() => {
       if (this.room?.connection?.isOpen) {
-        this.room.send("ping");
+        this.room.send(CLIENT_MESSAGES.PING);
       }
     }, NETWORK_CONFIG.HEARTBEAT_INTERVAL_MS);
   }

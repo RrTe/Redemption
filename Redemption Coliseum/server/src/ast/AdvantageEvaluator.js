@@ -81,18 +81,11 @@ class AdvantageEvaluator {
     };
 
     for (const zName of zoneNames) {
-      if (zName === ZONES.BATTLEFIELD) {
-        const bfCards = (room?.state?.battlefield || []).filter(
-          (c) => (c?.controllerId || c?.ownerId) === pid
-        );
-        bfCards.forEach(inspectCard);
-      } else {
-        const zoneArr = player[zName];
-        if (zoneArr && typeof zoneArr.forEach === "function") {
-          zoneArr.forEach(inspectCard);
-        } else if (Array.isArray(zoneArr)) {
-          zoneArr.forEach(inspectCard);
-        }
+      const zoneCards = TargetSelectionService.getLogicalZoneCards(room, player, zName);
+      if (zoneCards && typeof zoneCards.forEach === "function") {
+        zoneCards.forEach(inspectCard);
+      } else if (Array.isArray(zoneCards)) {
+        zoneCards.forEach(inspectCard);
       }
     }
 

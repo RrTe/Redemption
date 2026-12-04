@@ -2,6 +2,7 @@ const colyseus = require("colyseus");
 const fs = require("fs"); // ✨ NEU
 const path = require("path"); // ✨ NEU
 const logger = require("../utils/logger"); // ✨ NEU: Logger importieren
+const { ROOM_NAMES, SERVER_MESSAGES } = require("../../../shared/protocolConstants");
 
 class LobbyRoom extends colyseus.Room {
   onCreate(options) {
@@ -55,13 +56,13 @@ class LobbyRoom extends colyseus.Room {
     logger.info("Client joined LobbyRoom:", client.sessionId);
     // Sofortiges Update für den neuen Client
     const rooms = await this.getRooms();
-    client.send("rooms", rooms);
+    client.send(SERVER_MESSAGES.ROOMS, rooms);
   }
 
   async getRooms() {
     // Frage den MatchMaker nach allen öffentlichen, nicht gesperrten "game_room" Räumen
     const rooms = await colyseus.matchMaker.query({
-      name: "game_room",
+      name: ROOM_NAMES.GAME,
       locked: false,
       private: false,
     });
@@ -70,7 +71,7 @@ class LobbyRoom extends colyseus.Room {
 
   async broadcastRoomList() {
     const rooms = await this.getRooms();
-    this.broadcast("rooms", rooms);
+    this.broadcast(SERVER_MESSAGES.ROOMS, rooms);
   }
 }
 

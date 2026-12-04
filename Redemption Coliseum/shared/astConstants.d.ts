@@ -23,6 +23,11 @@ export declare const AST_ACTIONS: {
   readonly BANISH: "banish";
   readonly PLACE: "place";
   readonly TAKE: "take";
+  readonly SHUFFLE: "shuffle";
+  readonly CAPTURE: "capture";
+  readonly RESERVE: "reserve";
+  readonly SET_ASIDE: "set-aside";
+  readonly EXCHANGE: "exchange";
   readonly DEACTIVATE: "deactivate";
   readonly BEGIN_A_NEW_PHASE: "begin a new phase";
 };

@@ -1,8 +1,9 @@
 // server/src/ast/handlers/ImmunityHandler.js
 const { ZONES } = require("../../../../shared/zones");
-const { AST_ACTIONS, AST_MESSAGES, AST_SELECTION_MODES } = require("../../../../shared/astConstants");
+const { AST_ACTIONS, AST_MESSAGES, AST_SCOPES, AST_SELECTION_MODES } = require("../../../../shared/astConstants");
 const { TargetSelectionService } = require("../TargetSelectionService");
 const { parseTargetCount } = require("../TargetCountResolver");
+const { SpecialTargetingRules } = require("../SpecialTargetingRules");
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
 const { BattleService } = require("../../services/BattleService");
 const { formatCardLink } = require("../../utils/gameLogFormatter");
@@ -224,19 +225,38 @@ class ImmunityHandler {
    */
   static _resolveTargets(room, actingPlayer, targetDef, sourceCard, options) {
     if (targetDef.selection_mode === AST_SELECTION_MODES.AUTOMATIC_SELF && sourceCard) {
+      if (!SpecialTargetingRules.matchesSelfTarget(sourceCard, targetDef)) return [];
       const owner = room.state.players.get(sourceCard.controllerId || sourceCard.ownerId) || actingPlayer;
       return [{ card: sourceCard, owner }];
     }
 
     const explicitIds = options.targetCardIds || [];
     if (explicitIds.length > 0) {
+      const { SelectorComposer } = require("../../../../shared/rules/SelectorComposer");
+      const hasAnyOf = Array.isArray(targetDef.any_of) && targetDef.any_of.length > 0;
+      const effectiveScope = hasAnyOf
+        ? SelectorComposer.collectEffectiveScopes(targetDef, AST_SCOPES.IN_PLAY)
+        : (targetDef.scope || AST_SCOPES.IN_PLAY);
+      const allowedZones = new Set(
+        TargetSelectionService.resolveZonesForAction(effectiveScope, AST_ACTIONS.SET_IMMUNITY, targetDef)
+      );
       const explicit = [];
       for (const id of explicitIds) {
         const c = room.cardLookup?.get(id);
-        if (c) {
-          const owner = room.state.players.get(c.controllerId || c.ownerId) || actingPlayer;
-          explicit.push({ card: c, owner });
-        }
+        if (!c) continue;
+        const logicalZone = TargetSelectionService.isCardSetAside(c) ? ZONES.SET_ASIDE : c.zone;
+        if (!allowedZones.has(logicalZone)) continue;
+        const filterCtx = {
+          room,
+          actingPlayer,
+          sourceCard,
+          actionType: AST_ACTIONS.SET_IMMUNITY,
+          candidateZone: logicalZone,
+          candidateOwnerId: c.controllerId || c.ownerId,
+        };
+        if (!TargetSelectionService.matchesFilter(c, targetDef, filterCtx)) continue;
+        const owner = room.state.players.get(c.controllerId || c.ownerId) || actingPlayer;
+        explicit.push({ card: c, owner });
       }
       return explicit;
     }

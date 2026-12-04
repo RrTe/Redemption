@@ -8,10 +8,11 @@ const { GameRoom } = require("./rooms/GameRoom");
 const { LobbyRoom } = require("./rooms/LobbyRoom"); // ✨ NEU: Hinzufügen
 
 const { NETWORK_CONFIG } = require("../../shared/networkConfig");
+const { ROOM_NAMES } = require("../../shared/protocolConstants");
 
 const logger = require("./utils/logger"); // <-- Logger importieren
 
-const PORT = process.env.PORT || 2567;
+const PORT = process.env.PORT || NETWORK_CONFIG.DEFAULT_SERVER_PORT;
 
 // ✨ NEU: Express App erstellen und CORS konfigurieren
 const app = express();
@@ -28,8 +29,8 @@ const gameServer = new Server({
   }),
 });
 // ✨ FIX: enableRealtimeListing() muss HIER aufgerufen werden, nicht im Raum selbst.
-gameServer.define("game_room", GameRoom).enableRealtimeListing();
-gameServer.define("lobby", LobbyRoom); // ✨ NEU: Hinzufügen
+gameServer.define(ROOM_NAMES.GAME, GameRoom).enableRealtimeListing();
+gameServer.define(ROOM_NAMES.LOBBY, LobbyRoom); // ✨ NEU: Hinzufügen
 
 gameServer.listen(PORT, () => {
   logger.info(`Colyseus läuft: ws://localhost:${PORT}`);

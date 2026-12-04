@@ -1,5 +1,7 @@
 // src/network/connection.ts
 import { Client, getStateCallbacks } from "colyseus.js";
+import { NETWORK_CONFIG } from "../../../shared/networkConfig.js";
+import { ROOM_NAMES } from "../../../shared/protocolConstants.js";
 
 const DEBUG = localStorage.getItem("debug") === "true";
 const log = (...a: any[]) => DEBUG && console.log("[CLIENT DEBUG][NET]", ...a);
@@ -15,7 +17,7 @@ export function getDefaultEndpoint(): string {
     window.location.hostname === "127.0.0.1" ||
     port === ":5173"
   ) {
-    serverPort = ":2567";
+    serverPort = `:${NETWORK_CONFIG.DEFAULT_SERVER_PORT}`;
   }
   let endpoint = `${protocol}//${window.location.hostname}${serverPort}`;
   if (window.location.hostname.includes("vercel.app")) {
@@ -39,7 +41,7 @@ export function getClient(endpoint?: string): Client {
 export async function connectToRoom() {
   try {
     const client = getClient();
-    const room = await client.joinOrCreate("game_room");
+    const room = await client.joinOrCreate(ROOM_NAMES.GAME);
 
     log("Connected to room", room.roomId);
     return room;

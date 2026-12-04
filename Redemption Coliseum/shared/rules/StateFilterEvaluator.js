@@ -91,8 +91,13 @@ class StateFilterEvaluator {
         return room?.state?.battle?.blockOccurred === false;
       case "captured":
         return card.zone === ZONES.LAND_OF_BONDAGE || Boolean(card.isCaptured);
-      case "set_aside":
-        return card.zone === ZONES.SET_ASIDE;
+      case "set_aside": {
+        const rawCounter =
+          typeof card.counters?.get === "function"
+            ? card.counters.get("setaside")
+            : card.counters?.setaside;
+        return card.zone === ZONES.SET_ASIDE || Boolean(card.isSetAside) || Number(rawCounter || 0) > 0;
+      }
       case "face_down":
         return Boolean(card.isFaceDown);
       case "face_up":
@@ -145,6 +150,37 @@ class StateFilterEvaluator {
         return Boolean(card.aboutToBeDiscarded || (context.aboutToBeDiscardedCardId && context.aboutToBeDiscardedCardId === card.id));
       default: {
         const camelKey = TURN_RUNTIME_FLAG_KEYS[token];
+        if (token === "last_played" && Array.isArray(room?._phasePlayedCards)) {
+          if (card[camelKey] || card[token] || context.lastPlayedCardId === card.id) {
+            return true;
+          }
+          const entries = room._phasePlayedCards;
+          const srcId = context.sourceCard?.id;
+          const srcIdx = srcId ? entries.findIndex((e) => e.cardId === srcId) : -1;
+          const cutoff = srcIdx !== -1 ? srcIdx : entries.length;
+          for (let idx = cutoff - 1; idx >= 0; idx--) {
+            if (entries[idx]?.cardId && entries[idx].cardId !== srcId) {
+              return entries[idx].cardId === card.id;
+            }
+          }
+          return false;
+        }
+        if (token === "next_played" && Array.isArray(room?._phasePlayedCards)) {
+          if (card[camelKey] || card[token] || context.nextPlayedCardId === card.id) {
+            return true;
+          }
+          const entries = room._phasePlayedCards;
+          const srcId = context.sourceCard?.id;
+          const srcIdx = srcId ? entries.findIndex((e) => e.cardId === srcId) : -1;
+          if (srcIdx !== -1) {
+            for (let idx = srcIdx + 1; idx < entries.length; idx++) {
+              if (entries[idx]?.cardId && entries[idx].cardId !== srcId) {
+                return entries[idx].cardId === card.id;
+              }
+            }
+          }
+          return false;
+        }
         if (camelKey) {
           return Boolean(card[camelKey] ?? card[token] ?? context[camelKey]?.includes?.(card.id));
         }

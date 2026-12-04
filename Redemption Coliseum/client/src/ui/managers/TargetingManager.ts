@@ -90,6 +90,11 @@ export class TargetingManager {
     );
 
     this.scene.events.on(
+      GameEvents.NET_OPTIONAL_ABILITY_REQUESTED,
+      this.onCancelInteraction,
+    );
+
+    this.scene.events.on(
       GameEvents.NET_CANCEL_INTERACTION,
       this.onCancelInteraction,
     );
@@ -98,12 +103,8 @@ export class TargetingManager {
   private cancelFromServer(): void {
     if (this.isPileSelectionOpen) {
       this.isPileSelectionOpen = false;
-      if (this.scene.scene.isActive("SelectionDialogScene")) {
-        this.scene.scene.stop("SelectionDialogScene");
-      }
-      if (this.scene.scene.isPaused("CardGame")) {
-        this.scene.scene.resume("CardGame");
-      }
+      this.scene.scene.stop("SelectionDialogScene");
+      this.scene.scene.resume("CardGame");
     }
     this.stopTargeting(false);
   }
@@ -135,7 +136,13 @@ export class TargetingManager {
         ZONES.ARTIFACT,
       ];
 
-      if (this.room.state?.players) {
+      if (Array.isArray(request.pileCards) && request.pileCards.length > 0) {
+        for (const card of request.pileCards) {
+          if (card?.id && !cardsToPresent.some((c) => c.id === card.id)) {
+            cardsToPresent.push(card);
+          }
+        }
+      } else if (this.room.state?.players) {
         if (request.searchedPiles && request.searchedPiles.length > 0) {
           for (const pileSpec of request.searchedPiles) {
             const [ownerId, zoneName] = pileSpec.split(":");
@@ -473,6 +480,7 @@ export class TargetingManager {
     this.scene.events.off(GameEvents.NET_TARGET_SELECTION_REQUESTED);
     this.scene.events.off("ui:pileTargetClicked");
     this.scene.events.off("ui:cardTargetClicked");
+    this.scene.events.off(GameEvents.NET_OPTIONAL_ABILITY_REQUESTED, this.onCancelInteraction);
     this.scene.events.off(GameEvents.NET_CANCEL_INTERACTION, this.onCancelInteraction);
   }
 }

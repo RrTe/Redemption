@@ -6,6 +6,7 @@ const { ChronicleRollbackService } = require("../services/ChronicleRollbackServi
 const { AbilityLookup } = require("../ast/AbilityLookup");
 const { CHRONICLE_STATUS } = require("../../../shared/effectChronicleConstants");
 const { AST_ACTIONS } = require("../../../shared/astConstants");
+const { SPECIAL_INITIATIVE_KEY } = require("../../../shared/protocolConstants");
 const { ActionTelegraphService } = require("../services/ActionTelegraphService");
 const {
   formatCardLink,
@@ -168,7 +169,7 @@ class RespondOptionalAbilityCommand extends BaseCommand {
           historyItemId: historyRec?.id || item.id,
           snapshots: [],
           wasInteractiveRoot: true,
-          action: "special_initiative",
+          action: SPECIAL_INITIATIVE_KEY,
           targetCardIds: [],
         });
 

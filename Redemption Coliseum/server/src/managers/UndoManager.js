@@ -36,18 +36,38 @@ class UndoManager {
    */
   pop(count = 1) {
     const safeCount = Math.min(Math.max(1, count), this.undoStack.length);
+    const prevSuppress = Boolean(this.room?._suppressUndoReprompt);
+    if (this.room && safeCount > 0) {
+      this.room._suppressUndoReprompt = true;
+      this.room._deferredUndoReprompt = false;
+    }
+
     let undoneCount = 0;
+    try {
+      for (let i = 0; i < safeCount; i++) {
+        const command = this.undoStack.pop();
+        if (!command) break;
 
-    for (let i = 0; i < safeCount; i++) {
-      const command = this.undoStack.pop();
-      if (!command) break;
+        try {
+          command.undo();
+          undoneCount++;
+        } catch (err) {
+          logger.error(`[UndoManager] Error undoing command:`, err);
+          break;
+        }
+      }
+    } finally {
+      if (this.room) {
+        const needsReprompt = Boolean(this.room._deferredUndoReprompt);
+        this.room._suppressUndoReprompt = prevSuppress;
+        this.room._deferredUndoReprompt = false;
 
-      try {
-        command.undo();
-        undoneCount++;
-      } catch (err) {
-        logger.error(`[UndoManager] Error undoing command:`, err);
-        break;
+        if (!prevSuppress && undoneCount > 0 && needsReprompt) {
+          const chronicle = this.room.state?.effectChronicle;
+          if (chronicle?.items?.length > 0 && this.room.abilityResolver?.repromptItem) {
+            this.room.abilityResolver.repromptItem(chronicle.items[0]);
+          }
+        }
       }
     }
 

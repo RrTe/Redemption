@@ -5,6 +5,9 @@ const { BattleTriggerService } = require("../services/BattleTriggerService");
 const { BattleService } = require("../services/BattleService");
 const { SpecialInitiativeService } = require("../services/SpecialInitiativeService");
 const { ChronicleRollbackService } = require("../services/ChronicleRollbackService");
+const { AttachedCardService } = require("../ast/AttachedCardService");
+const { EffectMutationReverser } = require("../ast/EffectMutationReverser");
+const { PhasePlayTracker } = require("../services/PhasePlayTracker");
 const { ZONES } = require("../../../shared/zones");
 const logger = require("../utils/logger");
 
@@ -14,6 +17,9 @@ class MoveCardCommand extends BaseCommand {
     this.preMoveSnapshot = null;
     this.preBattleFlags = null;
     this.divertedSnapshots = [];
+    this.attachedMoveDescriptors = [];
+    this.attachedAttachmentChanges = [];
+    this._phasePlaySeqs = [];
     this._trackedTurnEnhancementsCount = 0;
     this.movedToZone = "";
     this.chronicleTx = null;
@@ -68,6 +74,10 @@ class MoveCardCommand extends BaseCommand {
         }
       }
       this.movedToZone = message.to;
+      const attachedBeforeMove =
+        targetCardId && message.from !== message.to
+          ? AttachedCardService.collectAttachedCards(this.room, targetCardId)
+          : [];
 
       const result = moveCard(
         player,
@@ -114,33 +124,20 @@ class MoveCardCommand extends BaseCommand {
           movedCard.attachedTo = null;
         }
 
-        // B. CARRY CHILDREN (Leaving field)
-        const isLeavingField = [
-          ZONES.DECK,
-          ZONES.DISCARD,
-          ZONES.HAND,
-          ZONES.BANISH,
-          ZONES.RESERVE,
-        ].includes(message.to);
-        if (isLeavingField) {
-          for (const otherCard of this.room.cardLookup.values()) {
-            if (otherCard.attachedTo === movedCardId) {
-              otherCard.attachedTo = null;
-              const owner = this.state.players.get(otherCard.originalOwnerId);
-              if (owner) {
-                moveCard(
-                  owner,
-                  this.state,
-                  this.room.cardLookup,
-                  otherCard.zone,
-                  message.to,
-                  otherCard.id,
-                  1,
-                  null,
-                );
-              }
-            }
-          }
+        // B. CARRY CHILDREN / ATTACHED CARDS (REG 515-530)
+        let attachedFollowLogs = [];
+        if (movedCard && message.from !== message.to && attachedBeforeMove.length > 0) {
+          const destOwner = this.state.players.get(movedCard.controllerId || movedCard.ownerId) || player;
+          const followRes = AttachedCardService.handleMovedHost(this.room, movedCard, {
+            toZone: movedCard.zone || message.to,
+            destPlayer: destOwner,
+            action: "",
+            position: message.coords?.position || null,
+            attachedCards: attachedBeforeMove,
+          });
+          this.attachedMoveDescriptors = followRes.movedDescriptors;
+          this.attachedAttachmentChanges = followRes.attachmentChanges;
+          attachedFollowLogs = followRes.logEntries;
         }
 
         // C. ATTACH
@@ -149,6 +146,10 @@ class MoveCardCommand extends BaseCommand {
           if (movedCard && targetCard) {
             movedCard.attachedTo = targetCard.id;
           }
+        }
+
+        if (attachedFollowLogs.length > 0) {
+          this._attachedFollowLogs = attachedFollowLogs;
         }
       }
 
@@ -181,6 +182,22 @@ class MoveCardCommand extends BaseCommand {
       // Use the descriptive log entry returned by cardService
       if (result.logEntry) {
         this.room.broadcastGameLog(result.logEntry);
+      }
+      if (Array.isArray(this._attachedFollowLogs) && this._attachedFollowLogs.length > 0) {
+        this._attachedFollowLogs.forEach((msg) => this.room.broadcastGameLog(msg));
+        this._attachedFollowLogs = [];
+      }
+
+      if (movedCards.length > 0) {
+        for (const mc of movedCards) {
+          if (PhasePlayTracker.isPlayMove(mc, message.from, mc.zone || message.to)) {
+            const seq = PhasePlayTracker.recordCardPlayed(this.room, mc, player.sessionId, {
+              fromZone: message.from,
+              toZone: mc.zone || message.to,
+            });
+            if (seq) this._phasePlaySeqs.push(seq);
+          }
+        }
       }
 
       // Track non-schema Enhancements played during the active turn (e.g. Proud Pharisee play_advantage)
@@ -258,8 +275,28 @@ class MoveCardCommand extends BaseCommand {
       });
     }
 
+    if (this._phasePlaySeqs.length > 0) {
+      for (const seq of this._phasePlaySeqs) {
+        PhasePlayTracker.removeBySequence(this.room, seq);
+      }
+      this._phasePlaySeqs = [];
+    }
+
     if (this.preMoveSnapshot) {
       MoveCardSnapshotHelper.undoSingleCard(this.room, this.state, this.preMoveSnapshot, player);
+    }
+
+    if (this.attachedMoveDescriptors.length > 0 || this.attachedAttachmentChanges.length > 0) {
+      EffectMutationReverser.revertSnapshot(
+        this.room,
+        {
+          movedCards: this.attachedMoveDescriptors,
+          attachmentChanges: this.attachedAttachmentChanges,
+        },
+        player
+      );
+      this.attachedMoveDescriptors = [];
+      this.attachedAttachmentChanges = [];
     }
 
     if (this.divertedSnapshots && this.divertedSnapshots.length > 0) {

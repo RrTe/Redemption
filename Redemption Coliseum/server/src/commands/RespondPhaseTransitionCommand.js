@@ -1,4 +1,5 @@
 const { BaseCommand } = require("./BaseCommand");
+const { SERVER_MESSAGES } = require("../../../shared/protocolConstants");
 const { PhaseTransitionService } = require("../services/PhaseTransitionService");
 const logger = require("../utils/logger");
 
@@ -41,7 +42,7 @@ class RespondPhaseTransitionCommand extends BaseCommand {
       );
 
       // Close modal dialogs on both clients
-      this.room.broadcast("phaseTransitionResolved", {
+      this.room.broadcast(SERVER_MESSAGES.PHASE_TRANSITION_RESOLVED, {
         accepted: true,
         fromPhase,
         toPhase,
@@ -58,7 +59,7 @@ class RespondPhaseTransitionCommand extends BaseCommand {
       );
 
       // Close modal dialogs on both clients
-      this.room.broadcast("phaseTransitionResolved", {
+      this.room.broadcast(SERVER_MESSAGES.PHASE_TRANSITION_RESOLVED, {
         accepted: false,
         fromPhase,
         toPhase,
@@ -68,13 +69,13 @@ class RespondPhaseTransitionCommand extends BaseCommand {
       this.room.broadcastGameLog(`${opponentName} holds priority to react.`);
 
       if (requestingClient) {
-        requestingClient.send("gameToast", {
+        requestingClient.send(SERVER_MESSAGES.GAME_TOAST, {
           message: "Opponent holds priority to react.",
           type: "info",
         });
       }
 
-      this.client.send("gameToast", {
+      this.client.send(SERVER_MESSAGES.GAME_TOAST, {
         message: "You hold priority to react.",
         type: "info",
       });

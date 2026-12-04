@@ -244,16 +244,30 @@ describe("Durchgang 3 & 4 AST Sync Verification", () => {
       const labels = payload.choices.map((c) => c.label);
       expect(new Set(labels).size).toBe(6);
 
-      // Selecting draw option executes draw exclusively without triggering discard options
-      const drawRes = room.abilityResolver.resolve(directItem, {
+      // Selecting draw option prompts for the supported discard cost first, then draws upon paying cost
+      client2.send.mockClear();
+      const costPromptRes = room.abilityResolver.resolve(directItem, {
         accepted: true,
         chosenAbilityId: "broken_covenant_cost_evilhand_drawx",
       });
+      expect(costPromptRes.handled).toBe(true);
+      expect(costPromptRes.awaitingTargetSelection).toBe(true);
+      expect(client2.send).toHaveBeenCalledWith(
+        AST_MESSAGES.REQUEST_TARGET_SELECTION,
+        expect.objectContaining({
+          eligibleCardIds: expect.arrayContaining([evilHand.id]),
+        })
+      );
+
+      const drawRes = room.abilityResolver.resolve(directItem, {
+        accepted: true,
+        targetCardIds: [evilHand.id],
+      });
       expect(drawRes.handled).toBe(true);
-      expect(evilHand.zone).toBe(ZONES.HAND);
+      expect(evilHand.zone).toBe(ZONES.DISCARD);
       expect(goodEnhHand.zone).toBe(ZONES.HAND);
       expect(covHand.zone).toBe(ZONES.HAND);
-      expect(p2.hand.length).toBe(5); // drew d_p2_1
+      expect(p2.hand.length).toBe(4); // 4 initial - 1 discarded evilHand + 1 drawn d_p2_1
     });
 
     test("-706183812 Haggai (PoC) enqueues dual choice_groups (choice_2 then choice_1) in order", () => {

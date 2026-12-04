@@ -11,6 +11,8 @@ const {
 const { SelectorComposer } = require("../../../../shared/rules/SelectorComposer");
 const { TargetSelectionService } = require("../TargetSelectionService");
 const { parseTargetCount } = require("../TargetCountResolver");
+const { SpecialTargetingRules } = require("../SpecialTargetingRules");
+const { AttachedCardService } = require("../AttachedCardService");
 const { BattleCharacterClassifier } = require("../../services/BattleCharacterClassifier");
 const { SpecialInitiativeService } = require("../../services/SpecialInitiativeService");
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
@@ -118,10 +120,14 @@ class ZoneTransferHandler {
     }
 
     const transferredSnapshots = [];
+    const attachmentChanges = [];
+    const setAsideChanges = [];
     const logEntries = [];
+    const processedIds = new Set();
 
     // Execute zone transfers for each resolved target
     for (const { card, owner } of targets) {
+      if (!card || processedIds.has(card.id)) continue;
       const fromZone = card.zone;
       const previousControllerId = card.controllerId || owner?.sessionId;
       const currentCollection = getZoneCollection(owner, room.state, fromZone);
@@ -129,24 +135,16 @@ class ZoneTransferHandler {
         ? currentCollection.findIndex((c) => c.id === card.id)
         : -1;
       const cardSnapshot = MoveCardSnapshotHelper.createSnapshot(card, fromZone, owner, fromIndex);
+      const attachedCards = AttachedCardService.collectAttachedCards(room, card.id);
 
       const trueOwnerId = card.originalOwnerId || card.ownerId;
       const trueOwner = (trueOwnerId && room.state.players.get(trueOwnerId)) || owner;
 
-      // Determine effective destination zone (handling hand limit overflow per REG 1074)
+      // Determine effective destination zone (handling hand limit overflow per REG 527-530 / 1074)
       let effectiveToZone = toZone;
       if (toZone === ZONES.HAND) {
-        const currentHand = trueOwner[ZONES.HAND] || [];
-        if (currentHand.length >= MAX_HAND_SIZE) {
-          const isArtifact = card?.Type && String(card.Type).toLowerCase().includes("artifact");
-          const isChar = BattleCharacterClassifier.isHero(card) || BattleCharacterClassifier.isEvilCharacter(card);
-          if (isArtifact) {
-            effectiveToZone = ZONES.ARTIFACT;
-          } else if (isChar) {
-            effectiveToZone = ZONES.TERRITORY;
-          } else {
-            effectiveToZone = ZONES.DISCARD;
-          }
+        effectiveToZone = AttachedCardService.resolveHandOverflowZone(card, trueOwner);
+        if (effectiveToZone !== ZONES.HAND) {
           logger.info(
             `[ZoneTransferHandler] Hand limit (${MAX_HAND_SIZE}) reached for ${trueOwner.name}. Overflowing ${card.Name} to ${effectiveToZone} per REG 1074.`
           );
@@ -192,6 +190,11 @@ class ZoneTransferHandler {
         (result?.divertedCards && result.divertedCards[0]);
 
       if (movedOrDiverted) {
+        processedIds.add(card.id);
+        if ((movedOrDiverted.zone || effectiveToZone) === ZONES.ARTIFACT) {
+          movedOrDiverted.isFaceDown = true;
+          movedOrDiverted.isFaceUp = false;
+        }
         transferredSnapshots.push({
           cardId: card.id,
           name: card.Name,
@@ -202,8 +205,24 @@ class ZoneTransferHandler {
           fromIndex,
           cardSnapshot,
           position: position || "as_is",
+          wasLostSoulDiversion: Boolean(result?.divertedCards?.length),
         });
         if (result.logEntry) logEntries.push(result.logEntry);
+
+        const followRes = AttachedCardService.handleMovedHost(room, movedOrDiverted, {
+          toZone: movedOrDiverted.zone || effectiveToZone,
+          destPlayer: trueOwner,
+          action,
+          position,
+          attachedCards,
+        });
+        for (const desc of followRes.movedDescriptors) {
+          processedIds.add(desc.cardId);
+          transferredSnapshots.push(desc);
+        }
+        attachmentChanges.push(...followRes.attachmentChanges);
+        setAsideChanges.push(...followRes.setAsideChanges);
+        logEntries.push(...followRes.logEntries);
       }
     }
 
@@ -219,6 +238,8 @@ class ZoneTransferHandler {
       movedCards: transferredSnapshots,
       transferredCards: transferredSnapshots,
     };
+    if (attachmentChanges.length > 0) snapshot.attachmentChanges = attachmentChanges;
+    if (setAsideChanges.length > 0) snapshot.setAsideChanges = setAsideChanges;
 
     return {
       success: true,
@@ -306,20 +327,22 @@ class ZoneTransferHandler {
   ) {
     const count = typeof countInfo === "number" ? countInfo : countInfo.count;
     const hasDynamic = Boolean(typeof countInfo === "object" && countInfo?.hasDynamic);
-    // 1. Explicit pile target (e.g. top of target deck)
+    // 1. Explicit pile target (e.g. discard/topdeck/take top N cards of targeted deck)
     if (options.targetPileId) {
       const [targetOwnerId, targetZone] = options.targetPileId.split(":");
       const targetPlayer = room.state.players.get(targetOwnerId);
       const zoneName = targetZone || ZONES.DECK;
-      if (targetPlayer && targetPlayer[zoneName] && targetPlayer[zoneName].length > 0) {
-        const topCard = targetPlayer[zoneName][0];
-        return [{ card: topCard, owner: targetPlayer }];
+      const pile = targetPlayer?.[zoneName];
+      if (targetPlayer && pile && pile.length > 0) {
+        const takeCount = Math.min(Math.max(1, count || 1), pile.length);
+        return Array.from(pile).slice(0, takeCount).map((card) => ({ card, owner: targetPlayer }));
       }
       return [];
     }
 
-    // 2. Automatic self target
+    // 2. Automatic self target (REG 423-427)
     if (targetDef.selection_mode === AST_SELECTION_MODES.AUTOMATIC_SELF && sourceCard) {
+      if (!SpecialTargetingRules.matchesSelfTarget(sourceCard, targetDef)) return [];
       const owner =
         room.state.players.get(sourceCard.controllerId || sourceCard.ownerId) || actingPlayer;
       return [{ card: sourceCard, owner }];
@@ -355,16 +378,11 @@ class ZoneTransferHandler {
     const effectiveScope = hasAnyOf
       ? SelectorComposer.collectEffectiveScopes(targetDef, AST_SCOPES.IN_PLAY)
       : targetDef.scope;
-    const zoneNames = TargetSelectionService._resolveTargetZones(effectiveScope);
+    const zoneNames = TargetSelectionService.resolveZonesForAction(effectiveScope, action, targetDef);
 
     for (const p of playersToScan) {
       for (const zName of zoneNames) {
-        const zoneCards =
-          zName === ZONES.BATTLEFIELD
-            ? (room?.state?.battlefield || []).filter(
-                (c) => (c.controllerId || c.ownerId) === p.sessionId
-              )
-            : (p[zName] || []);
+        const zoneCards = TargetSelectionService.getLogicalZoneCards(room, p, zName);
 
         for (let i = 0; i < zoneCards.length; i++) {
           const card = zoneCards[i];

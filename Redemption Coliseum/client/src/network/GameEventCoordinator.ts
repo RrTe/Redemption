@@ -3,6 +3,7 @@ import { type TypedRoom, type StateCallback } from "../ui/gameUI.js";
 import { log, error } from "../utils/logger.js";
 import { GameEvents } from "../constants/EventNames.js";
 import { AST_MESSAGES } from "../../../shared/astConstants.js";
+import { SERVER_MESSAGES } from "../../../shared/protocolConstants.js";
 import type {
   RequestTargetSelectionMessage,
   RequestOptionalAbilityMessage,
@@ -37,7 +38,7 @@ export class GameEventCoordinator {
 
     // --- Message Mapping ---
     this.roomListeners.push(
-      this.room.onMessage("gameError", (data) => {
+      this.room.onMessage(SERVER_MESSAGES.GAME_ERROR, (data) => {
         // Log to browser console so errors are visible in DevTools even without a UI dialog.
         error("GameEventCoordinator", "NET GAME ERROR", data);
         this.scene.events.emit(GameEvents.NET_GAME_ERROR, data);
@@ -75,7 +76,7 @@ export class GameEventCoordinator {
     );
 
     this.roomListeners.push(
-      this.room.onMessage("gameLog", (msg) =>
+      this.room.onMessage(SERVER_MESSAGES.GAME_LOG, (msg) =>
         this.scene.events.emit("net:gameLog", msg),
       ),
     );
@@ -93,7 +94,7 @@ export class GameEventCoordinator {
     );
 
     this.roomListeners.push(
-      this.room.onMessage("gameToast", (msg: { message: string; type?: "info" | "warning" | "error" }) =>
+      this.room.onMessage(SERVER_MESSAGES.GAME_TOAST, (msg: { message: string; type?: "info" | "warning" | "error" }) =>
         this.scene.events.emit("net:gameToast", msg),
       ),
     );
@@ -106,7 +107,7 @@ export class GameEventCoordinator {
     );
 
     this.roomListeners.push(
-      this.room.onMessage("undoConfirmationPrompt", (msg: { requestingPlayerId: string; requestingPlayerName: string; count: number }) =>
+      this.room.onMessage(SERVER_MESSAGES.UNDO_CONFIRMATION_PROMPT, (msg: { requestingPlayerId: string; requestingPlayerName: string; count: number }) =>
         this.scene.events.emit("net:undoConfirmationPrompt", msg),
       ),
     );
@@ -167,19 +168,19 @@ export class GameEventCoordinator {
     );
 
     this.roomListeners.push(
-      this.room.onMessage("phaseTransitionWaiting", (msg) =>
+      this.room.onMessage(SERVER_MESSAGES.PHASE_TRANSITION_WAITING, (msg) =>
         this.scene.events.emit(GameEvents.NET_PHASE_TRANSITION_WAITING, msg),
       ),
     );
 
     this.roomListeners.push(
-      this.room.onMessage("phaseTransitionPrompt", (msg) =>
+      this.room.onMessage(SERVER_MESSAGES.PHASE_TRANSITION_PROMPT, (msg) =>
         this.scene.events.emit(GameEvents.NET_PHASE_TRANSITION_PROMPT, msg),
       ),
     );
 
     this.roomListeners.push(
-      this.room.onMessage("phaseTransitionResolved", (msg) =>
+      this.room.onMessage(SERVER_MESSAGES.PHASE_TRANSITION_RESOLVED, (msg) =>
         this.scene.events.emit(GameEvents.NET_PHASE_TRANSITION_RESOLVED, msg),
       ),
     );

@@ -6,6 +6,7 @@ import type {
   RespondOptionalAbilityMessage,
 } from "../../../shared/messages.js";
 import { AST_MESSAGES } from "../../../shared/astConstants.js";
+import { CLIENT_MESSAGES } from "../../../shared/protocolConstants.js";
 import type { SelectedCardInfo } from "../scenes/SelectionDialogScene.js";
 import { log } from "../utils/logger.js";
 
@@ -113,7 +114,7 @@ export class GameMessageSender {
   }
 
   public sendNextPhase(payload?: { requireHandshake?: boolean }): void {
-    this.room.send("nextPhase", payload || {});
+    this.room.send(CLIENT_MESSAGES.NEXT_PHASE, payload || {});
   }
 
   public sendTogglePhaseHandshake(payload: { enabled: boolean }): void {
@@ -121,7 +122,7 @@ export class GameMessageSender {
   }
 
   public sendPlayerReady(): void {
-    this.room.send("playerReady");
+    this.room.send(CLIENT_MESSAGES.PLAYER_READY);
   }
 
   public sendRequestUndo(count: number = 1): void {
@@ -131,7 +132,7 @@ export class GameMessageSender {
 
   public sendResolveUndo(accepted: boolean, count: number): void {
     log("Network", `Sending 'resolveUndo' accepted=${accepted} for ${count} action(s).`);
-    this.room.send("resolveUndo", { accepted, count });
+    this.room.send(CLIENT_MESSAGES.RESOLVE_UNDO, { accepted, count });
   }
 
   public sendSelectTarget(payload: SelectTargetMessage): void {
@@ -146,11 +147,11 @@ export class GameMessageSender {
 
   public sendRespondPhaseTransition(accept: boolean): void {
     log("Network", `Sending 'respondPhaseTransition' accept=${accept}`);
-    this.room.send("respondPhaseTransition", { accept });
+    this.room.send(CLIENT_MESSAGES.RESPOND_PHASE_TRANSITION, { accept });
   }
 
   public sendPassInitiative(): void {
     log("Network", "Sending 'passInitiative' message.");
-    this.room.send("passInitiative", {});
+    this.room.send(CLIENT_MESSAGES.PASS_INITIATIVE, {});
   }
 }

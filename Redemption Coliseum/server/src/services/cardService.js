@@ -114,6 +114,8 @@ function getZoneDisplayName(zone, isOpponent = false) {
     case ZONES.DISCARD: return prefix + "Discard Pile";
     case ZONES.RESERVE: return prefix + "Reserve";
     case ZONES.BANISH: return prefix + "Banish Zone";
+    case ZONES.SET_ASIDE: return prefix + "Set-Aside Area";
+    case ZONES.ARTIFACT: return prefix + "Artifact Pile";
     case ZONES.TERRITORY: return prefix + "Territory";
     case ZONES.LAND_OF_BONDAGE: return prefix + "Land of Bondage";
     case ZONES.LAND_OF_REDEMPTION: return prefix + "Land of Redemption";
@@ -134,7 +136,6 @@ function getZoneDisplayName(zone, isOpponent = false) {
 function getZoneCollection(player, state, zone) {
   // Global zones are retrieved directly from the room state.
   if (zone === ZONES.BATTLEFIELD) return state.battlefield;
-  if (zone === ZONES.SET_ASIDE) return state.setAside;
 
   if (!Object.values(ZONES).includes(zone) || zone === ZONES.BATTLEFIELD) {
     throw new Error(`Unknown zone: ${zone}`);
@@ -156,6 +157,10 @@ function getZoneCollection(player, state, zone) {
       return player[ZONES.RESERVE];
     case ZONES.BANISH:
       return player[ZONES.BANISH];
+    case ZONES.SET_ASIDE:
+      return player[ZONES.SET_ASIDE];
+    case ZONES.ARTIFACT:
+      return player[ZONES.ARTIFACT];
     case ZONES.TERRITORY:
       return player[ZONES.TERRITORY];
     case ZONES.LAND_OF_BONDAGE:
@@ -377,6 +382,7 @@ function _applySnapshotToCard(card, snap) {
   if (snap.paralyzeRounds !== undefined) card.paralyzeRounds = snap.paralyzeRounds;
   if (snap.isSetAside !== undefined) card.isSetAside = snap.isSetAside;
   if (snap.setAsideRounds !== undefined) card.setAsideRounds = snap.setAsideRounds;
+  if (snap.isCaptured !== undefined) card.isCaptured = Boolean(snap.isCaptured);
   if (snap.attachedTo !== undefined) card.attachedTo = snap.attachedTo;
   if (snap.inGameType !== undefined) card.inGameType = snap.inGameType;
   if (snap.inGameAlignment !== undefined) card.inGameAlignment = snap.inGameAlignment;
@@ -444,9 +450,17 @@ function _moveCardById(
   const effectiveFromZone = detectedZone || from || card.zone || "unknown";
 
   // Check if Lost Soul is being removed from deck -> Divert to Land of Bondage
+  // REG 500: Divert unless destination is a location in play via an ability effect.
+  const IN_PLAY_DESTINATIONS = [
+    ZONES.TERRITORY,
+    ZONES.BATTLEFIELD,
+    ZONES.LAND_OF_BONDAGE,
+    ZONES.ARTIFACT,
+  ];
   const isLostSoul = card.Type === CARD_TYPES.LOST_SOUL || (card.Type && card.Type.includes("Lost Soul"));
   const isLeavingDeck = effectiveFromZone === ZONES.DECK && to !== ZONES.DECK;
-  const isDiverted = isLeavingDeck && isLostSoul && !options?.isUndo;
+  const skipDiversionForInPlay = Boolean(options?.isAbilityAction && IN_PLAY_DESTINATIONS.includes(to));
+  const isDiverted = isLeavingDeck && isLostSoul && !options?.isUndo && !skipDiversionForInPlay;
   const effectiveTo = isDiverted ? ZONES.LAND_OF_BONDAGE : to;
 
   // Determine target player:
@@ -524,7 +538,7 @@ function _moveCardById(
   card.zone = effectiveTo;
   card.lastMoved = Date.now();
   card.controllerId = targetPlayer.sessionId;
-  if (effectiveTo === ZONES.HAND || effectiveTo === ZONES.TERRITORY || effectiveTo === ZONES.LAND_OF_BONDAGE) {
+  if (effectiveTo === ZONES.HAND || effectiveTo === ZONES.TERRITORY || effectiveTo === ZONES.LAND_OF_BONDAGE || effectiveTo === ZONES.SET_ASIDE) {
     card.isFaceUp = true;
   }
   if (effectiveFromZone === ZONES.BATTLEFIELD && effectiveTo !== ZONES.BATTLEFIELD) {
@@ -554,6 +568,13 @@ function _moveCardById(
   // Colyseus race condition mitigation: clone card before moving into another array
   // (onAdd fires before property sync).
   const movedCard = splicedCard.clone();
+  movedCard.isSetAside = effectiveTo === ZONES.SET_ASIDE;
+  if (effectiveTo !== ZONES.SET_ASIDE) {
+    movedCard.setAsideRounds = 0;
+  }
+  if (effectiveFromZone === ZONES.LAND_OF_BONDAGE && effectiveTo !== ZONES.LAND_OF_BONDAGE) {
+    movedCard.isCaptured = false;
+  }
   cardLookup.set(cardId, movedCard); // Update lookup map to new instance
 
   logger.debug(
@@ -610,10 +631,23 @@ function _moveCardById(
   let logEntry = "";
   const templateId = movedCard.templateId || movedCard.ImageFile;
 
+  const shouldRevealDeckRemoval = Boolean(
+    options?.isAbilityAction &&
+    !options?.isUndo &&
+    effectiveFromZone === ZONES.DECK &&
+    to !== ZONES.DECK &&
+    !IN_PLAY_DESTINATIONS.includes(to)
+  );
+
   // Special logging for Lost Souls being moved to Land of Bondage
   if (isDiverted || (!movedCard.isFaceDown && movedCard && isLostSoul && effectiveTo === ZONES.LAND_OF_BONDAGE)) {
     const isToOpponent = targetPlayer.sessionId !== actingPlayer.sessionId;
-    logEntry = `${actingPlayer.name} moves {{${templateId}|${movedCard.Name}}} to ${getZoneDisplayName(effectiveTo, isToOpponent)}. (Lost Soul rule)`;
+    if (shouldRevealDeckRemoval && isDiverted) {
+      const isFromOpponent = controllerId !== actingPlayer.sessionId;
+      logEntry = `${actingPlayer.name} reveals {{${templateId}|${movedCard.Name}}} from ${getZoneDisplayName(ZONES.DECK, isFromOpponent)} and puts it in ${getZoneDisplayName(effectiveTo, isToOpponent)}. (Lost Soul rule)`;
+    } else {
+      logEntry = `${actingPlayer.name} moves {{${templateId}|${movedCard.Name}}} to ${getZoneDisplayName(effectiveTo, isToOpponent)}. (Lost Soul rule)`;
+    }
   } else {
     const isFromOpponent = controllerId !== actingPlayer.sessionId;
     const isToOpponent = targetPlayer.sessionId !== actingPlayer.sessionId;
@@ -627,6 +661,8 @@ function _moveCardById(
       logEntry = `${actingPlayer.name} moves a card from ${getZoneDisplayName(effectiveFromZone, isFromOpponent)} to ${toDisplay}.`;
     } else if (movedCard.isFaceDown) {
       logEntry = `${actingPlayer.name} moves a face-down card from ${getZoneDisplayName(effectiveFromZone, isFromOpponent)} to ${toDisplay}.`;
+    } else if (shouldRevealDeckRemoval) {
+      logEntry = `${actingPlayer.name} reveals and moves {{${templateId}|${movedCard.Name}}} from ${getZoneDisplayName(effectiveFromZone, isFromOpponent)} to ${toDisplay}.`;
     } else {
       logEntry = `${actingPlayer.name} moves {{${templateId}|${movedCard.Name}}} from ${getZoneDisplayName(effectiveFromZone, isFromOpponent)} to ${toDisplay}.`;
     }
@@ -836,7 +872,7 @@ function restoreCardAtIndex(
   const toArr = getZoneCollection(targetPlayer, state, targetZone);
   const restoredControllerId =
     snapshot?.controllerId ||
-    (targetZone === ZONES.BATTLEFIELD || targetZone === ZONES.SET_ASIDE
+    (targetZone === ZONES.BATTLEFIELD
       ? (player?.sessionId || controllerId)
       : (targetPlayer?.sessionId || controllerId));
 
@@ -850,7 +886,7 @@ function restoreCardAtIndex(
   restoredCard.lastMoved = Date.now();
   restoredCard.controllerId = restoredControllerId;
 
-  if (targetZone === ZONES.HAND || targetZone === ZONES.TERRITORY || targetZone === ZONES.LAND_OF_BONDAGE) {
+  if (targetZone === ZONES.HAND || targetZone === ZONES.TERRITORY || targetZone === ZONES.LAND_OF_BONDAGE || targetZone === ZONES.SET_ASIDE) {
     restoredCard.isFaceUp = true;
   } else if (targetZone === ZONES.DECK && !snapshot) {
     restoredCard.isFaceUp = false;
@@ -860,6 +896,13 @@ function restoreCardAtIndex(
   if (targetZone !== ZONES.BATTLEFIELD) {
     restoredCard.isBanded = false;
     restoredCard.bandedTo = "";
+  }
+  if (targetZone !== ZONES.SET_ASIDE) {
+    restoredCard.isSetAside = false;
+    restoredCard.setAsideRounds = 0;
+  }
+  if (targetZone !== ZONES.LAND_OF_BONDAGE) {
+    restoredCard.isCaptured = false;
   }
 
   if (typeof restoredCard.counters?.clear === "function") {

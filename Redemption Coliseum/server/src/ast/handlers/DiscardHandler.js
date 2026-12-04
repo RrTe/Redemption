@@ -12,6 +12,8 @@ const {
 const { SelectorComposer } = require("../../../../shared/rules/SelectorComposer");
 const { TargetSelectionService } = require("../TargetSelectionService");
 const { parseTargetCount } = require("../TargetCountResolver");
+const { SpecialTargetingRules } = require("../SpecialTargetingRules");
+const { AttachedCardService } = require("../AttachedCardService");
 const { BattleCharacterClassifier } = require("../../services/BattleCharacterClassifier");
 const { SpecialInitiativeService } = require("../../services/SpecialInitiativeService");
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
@@ -78,9 +80,6 @@ class DiscardHandler {
       };
     }
 
-    const discardedSnapshots = [];
-    const logEntries = [];
-
     // Special Initiative Interception Check:
     const siResult = SpecialInitiativeService.checkAndTrigger(
       room,
@@ -110,8 +109,15 @@ class DiscardHandler {
       room.state.battle.specialInitiativePlayerId = "";
     }
 
+    const discardedSnapshots = [];
+    const attachmentChanges = [];
+    const setAsideChanges = [];
+    const logEntries = [];
+    const processedIds = new Set();
+
     // Execute discard moves for each resolved target
     for (const { card, owner } of targets) {
+      if (!card || processedIds.has(card.id)) continue;
       const fromZone = card.zone;
       const previousControllerId = card.controllerId || owner?.sessionId;
       const currentCollection = getZoneCollection(owner, room.state, fromZone);
@@ -119,6 +125,7 @@ class DiscardHandler {
         ? currentCollection.findIndex((c) => c.id === card.id)
         : -1;
       const cardSnapshot = MoveCardSnapshotHelper.createSnapshot(card, fromZone, owner, fromIndex);
+      const attachedCards = AttachedCardService.collectAttachedCards(room, card.id);
 
       const trueOwnerId = card.originalOwnerId || card.ownerId;
       const trueOwner = (trueOwnerId && room.state.players.get(trueOwnerId)) || owner;
@@ -141,6 +148,7 @@ class DiscardHandler {
         (result?.divertedCards && result.divertedCards[0]);
 
       if (movedOrDiverted) {
+        processedIds.add(card.id);
         discardedSnapshots.push({
           cardId: card.id,
           name: card.Name,
@@ -150,8 +158,23 @@ class DiscardHandler {
           previousControllerId,
           fromIndex,
           cardSnapshot,
+          wasLostSoulDiversion: Boolean(result?.divertedCards?.length),
         });
         if (result.logEntry) logEntries.push(result.logEntry);
+
+        const followRes = AttachedCardService.handleMovedHost(room, movedOrDiverted, {
+          toZone: ZONES.DISCARD,
+          destPlayer: trueOwner,
+          action: AST_ACTIONS.DISCARD,
+          attachedCards,
+        });
+        for (const desc of followRes.movedDescriptors) {
+          processedIds.add(desc.cardId);
+          discardedSnapshots.push(desc);
+        }
+        attachmentChanges.push(...followRes.attachmentChanges);
+        setAsideChanges.push(...followRes.setAsideChanges);
+        logEntries.push(...followRes.logEntries);
       }
     }
 
@@ -167,6 +190,8 @@ class DiscardHandler {
       movedCards: discardedSnapshots,
       discardedCards: discardedSnapshots,
     };
+    if (attachmentChanges.length > 0) snapshot.attachmentChanges = attachmentChanges;
+    if (setAsideChanges.length > 0) snapshot.setAsideChanges = setAsideChanges;
 
     return {
       success: true,
@@ -190,16 +215,24 @@ class DiscardHandler {
     const count = typeof countInfo === "number" ? countInfo : countInfo.count;
     const hasDynamic = Boolean(typeof countInfo === "object" && countInfo?.hasDynamic);
 
-    // 1. Explicit pile target (e.g. discard top card of targeted deck)
+    // 1. Explicit pile target (e.g. discard top N cards of targeted deck)
     if (options.targetPileId) {
       const [targetOwnerId, targetZone] = options.targetPileId.split(":");
       const targetPlayer = room.state.players.get(targetOwnerId);
       const zoneName = targetZone || ZONES.DECK;
-      if (targetPlayer && targetPlayer[zoneName] && targetPlayer[zoneName].length > 0) {
-        const topCard = targetPlayer[zoneName][0];
-        return [{ card: topCard, owner: targetPlayer }];
+      const pile = targetPlayer?.[zoneName];
+      if (targetPlayer && pile && pile.length > 0) {
+        const takeCount = Math.min(Math.max(1, count || 1), pile.length);
+        return Array.from(pile).slice(0, takeCount).map((card) => ({ card, owner: targetPlayer }));
       }
       return [];
+    }
+
+    // 2. Automatic self target (REG 423-427)
+    if (targetDef.selection_mode === AST_SELECTION_MODES.AUTOMATIC_SELF && sourceCard) {
+      if (!SpecialTargetingRules.matchesSelfTarget(sourceCard, targetDef)) return [];
+      const owner = room.state.players.get(sourceCard.controllerId || sourceCard.ownerId) || actingPlayer;
+      return [{ card: sourceCard, owner }];
     }
 
     let explicitIds = options.targetCardIds || [];
@@ -231,13 +264,11 @@ class DiscardHandler {
     const effectiveScope = hasAnyOf
       ? SelectorComposer.collectEffectiveScopes(targetDef, AST_SCOPES.IN_PLAY)
       : targetDef.scope;
-    const zoneNames = TargetSelectionService._resolveTargetZones(effectiveScope);
+    const zoneNames = TargetSelectionService.resolveZonesForAction(effectiveScope, AST_ACTIONS.DISCARD, targetDef);
 
     for (const p of playersToScan) {
       for (const zName of zoneNames) {
-        const zoneCards = zName === ZONES.BATTLEFIELD
-          ? (room?.state?.battlefield || []).filter(c => (c.controllerId || c.ownerId) === p.sessionId)
-          : (p[zName] || []);
+        const zoneCards = TargetSelectionService.getLogicalZoneCards(room, p, zName);
         for (const card of zoneCards) {
           const filterContext = {
             room,

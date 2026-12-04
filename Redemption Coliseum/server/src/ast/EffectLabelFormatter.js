@@ -327,11 +327,27 @@ class EffectLabelFormatter {
       }
       case AST_ACTIONS.PLAY:
         return `Play ${phrase}${pileSuffix}`;
-      case "reserve":
+      case AST_ACTIONS.WITHDRAW:
+        return `Withdraw ${phrase}`;
+      case AST_ACTIONS.CAPTURE:
+        return `Capture ${phrase}`;
+      case AST_ACTIONS.RESERVE:
         if (target.selection_mode === AST_SELECTION_MODES.AUTOMATIC_SELF) {
           return "Reserve this card";
         }
         return `Reserve ${phrase}${pileSuffix}`;
+      case AST_ACTIONS.SET_ASIDE:
+        return `Set aside ${phrase}${pileSuffix}`;
+      case AST_ACTIONS.SHUFFLE: {
+        const scopes = Array.isArray(target.scope) ? target.scope : (target.scope ? [target.scope] : []);
+        if (!target.target_type && scopes.includes("deck")) {
+          const ownerPrefix = target.zone_owner === "opponent" ? "opponent's " : "";
+          return `Shuffle ${ownerPrefix}deck`;
+        }
+        return `Shuffle ${phrase}${pileSuffix}`;
+      }
+      case AST_ACTIONS.EXCHANGE:
+        return `Exchange ${phrase}${pileSuffix}`;
       case AST_ACTIONS.SEARCH:
         return `Search ${phrase}${pileSuffix}`;
       case "look": {
@@ -344,8 +360,11 @@ class EffectLabelFormatter {
         return `Place ${phrase} in ${dest}`;
       }
       case AST_ACTIONS.BAND:
-      case AST_ACTIONS.ADD_TO_BATTLE:
         return this.formatBandActionText(target, { isQuestion: false });
+      case AST_ACTIONS.ADD_TO_BATTLE: {
+        const addPhrase = this.formatTargetPhrase(target);
+        return `Add ${addPhrase}${pileSuffix} to battle`;
+      }
       case AST_ACTIONS.PROTECT:
       case AST_ACTIONS.IMMUNE:
       case AST_ACTIONS.SET_IMMUNITY: {
@@ -379,15 +398,33 @@ class EffectLabelFormatter {
       return ability.ability_id ? String(ability.ability_id).replace(/_/g, " ") : "Activate Ability";
     }
     const sorted = [...ability.effects].sort((a, b) => (a.step || 1) - (b.step || 1));
-    const effectText = sorted.length === 1
-      ? this.formatSingleEffectLabel(sorted[0], card)
-      : sorted.map((e) => this.formatSingleEffectLabel(e, card)).join(" -> ");
+    let effectText;
+    if (
+      sorted.length === 2 &&
+      sorted[0]?.action === AST_ACTIONS.EXCHANGE &&
+      sorted[1]?.action === AST_ACTIONS.EXCHANGE
+    ) {
+      const fromPhrase = this.formatTargetPhrase(sorted[0].target);
+      const toPhrase = this.formatTargetPhrase(sorted[1].target);
+      const pileSuffix = this._formatPileScopeSuffix(sorted[1].target);
+      effectText = `Exchange ${fromPhrase} with ${toPhrase}${pileSuffix}`;
+    } else {
+      effectText = sorted.length === 1
+        ? this.formatSingleEffectLabel(sorted[0], card)
+        : sorted.map((e) => this.formatSingleEffectLabel(e, card)).join(" -> ");
+    }
     if (Array.isArray(ability.costs) && ability.costs.length > 0) {
       const costText = ability.costs
         .map((c) => {
           const base = this.formatSingleEffectLabel(c, card);
+          if (c?.target?.selection_mode === AST_SELECTION_MODES.AUTOMATIC_SELF) {
+            return base;
+          }
           const sc = this.formatScopeText(c?.target?.scope, { excludeInPlay: true });
-          return sc && !base.toLowerCase().includes(`from ${sc.toLowerCase()}`)
+          if (!sc || sc.toLowerCase() === "battle") {
+            return base;
+          }
+          return !base.toLowerCase().includes(`from ${sc.toLowerCase()}`)
             ? `${base} from ${sc}`
             : base;
         })
@@ -472,8 +509,12 @@ class EffectLabelFormatter {
       case "look_and_choose":
         return "Search and choose from cards?";
       case AST_ACTIONS.BAND:
-      case AST_ACTIONS.ADD_TO_BATTLE:
         return `${this.formatBandActionText(effect.target, { isQuestion: true })}?`;
+      case AST_ACTIONS.ADD_TO_BATTLE: {
+        const phrase = this.formatTargetPhrase(effect.target);
+        const pileSuffix = this._formatPileScopeSuffix(effect.target);
+        return `Add ${phrase}${pileSuffix} to battle?`;
+      }
       case AST_ACTIONS.TAKE: {
         const scope = this.formatScopeText(effect.target?.scope) || "Reserve";
         const phrase = this.formatTargetPhrase(effect.target);
@@ -495,6 +536,40 @@ class EffectLabelFormatter {
       case AST_ACTIONS.BOUNCE: {
         const phrase = this.formatTargetPhrase(effect.target);
         return `Return ${phrase} to hand?`;
+      }
+      case AST_ACTIONS.WITHDRAW: {
+        const phrase = this.formatTargetPhrase(effect.target);
+        return `Withdraw ${phrase}?`;
+      }
+      case AST_ACTIONS.CAPTURE: {
+        const phrase = this.formatTargetPhrase(effect.target);
+        return `Capture ${phrase}?`;
+      }
+      case AST_ACTIONS.RESERVE: {
+        const phrase = this.formatTargetPhrase(effect.target);
+        const pileSuffix = this._formatPileScopeSuffix(effect.target);
+        return `Reserve ${phrase}${pileSuffix}?`;
+      }
+      case AST_ACTIONS.SET_ASIDE: {
+        const phrase = this.formatTargetPhrase(effect.target);
+        const pileSuffix = this._formatPileScopeSuffix(effect.target);
+        return `Set aside ${phrase}${pileSuffix}?`;
+      }
+      case AST_ACTIONS.SHUFFLE: {
+        const target = effect.target || {};
+        const scopes = Array.isArray(target.scope) ? target.scope : (target.scope ? [target.scope] : []);
+        if (!target.target_type && scopes.includes("deck")) {
+          const ownerPrefix = target.zone_owner === "opponent" ? "opponent's " : "";
+          return `Shuffle ${ownerPrefix}deck?`;
+        }
+        const phrase = this.formatTargetPhrase(target);
+        const pileSuffix = this._formatPileScopeSuffix(target);
+        return `Shuffle ${phrase}${pileSuffix}?`;
+      }
+      case AST_ACTIONS.EXCHANGE: {
+        const phrase = this.formatTargetPhrase(effect.target);
+        const pileSuffix = this._formatPileScopeSuffix(effect.target);
+        return `Exchange ${phrase}${pileSuffix}?`;
       }
       case AST_ACTIONS.PROTECT:
       case AST_ACTIONS.IMMUNE: {

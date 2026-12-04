@@ -339,9 +339,7 @@ class EffectChronicleService {
     item.abilityId = chosenAbility.ability_id || item.abilityId;
     item._abilityGroupId = groupId;
 
-    const sortedEffects = Array.isArray(chosenAbility.effects)
-      ? [...chosenAbility.effects].sort((a, b) => (a.step || 1) - (b.step || 1))
-      : [];
+    const sortedEffects = AbilityLookup.getOrderedAbilitySteps(chosenAbility);
 
     if (sortedEffects.length === 0) {
       return { groupId, insertedSiblingIds: [] };
@@ -463,6 +461,7 @@ class EffectChronicleService {
       for (const d of snap?.discardedCards || []) if (d?.cardId) ids.add(d.cardId);
       for (const mod of snap?.modifications || []) if (mod?.cardId) ids.add(mod.cardId);
       for (const imm of snap?.immunityChanges || []) if (imm?.cardId) ids.add(imm.cardId);
+      for (const sa of snap?.setAsideChanges || []) if (sa?.cardId) ids.add(sa.cardId);
     }
     return Array.from(ids);
   }
@@ -480,7 +479,7 @@ class EffectChronicleService {
     });
     const ab = (sib.abilityId && abilities.find((a) => a.ability_id === sib.abilityId)) || abilities[0];
     if (!ab) return false;
-    const sorted = Array.isArray(ab.effects) ? [...ab.effects].sort((a, b) => (a.step || 1) - (b.step || 1)) : [];
+    const sorted = AbilityLookup.getOrderedAbilitySteps(ab);
     const stepEffect = sorted[sib.effectStepIndex];
     if (!stepEffect) return false;
     if (stepEffect.target?.selection_mode === "chained_target") return true;

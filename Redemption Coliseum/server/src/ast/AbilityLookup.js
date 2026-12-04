@@ -2,7 +2,7 @@
 const path = require("path");
 const fs = require("fs");
 const { ActionType } = require("../../../shared/actions");
-const { AST_CARD_SIDES } = require("../../../shared/astConstants");
+const { AST_CARD_SIDES, AST_SELECTION_MODES } = require("../../../shared/astConstants");
 const { resolveActiveSideIndex } = require("../../../shared/cardHierarchy");
 const { GenderEvaluator } = require("../../../shared/rules/GenderEvaluator");
 const { SideAttributeEvaluator } = require("../../../shared/rules/SideAttributeEvaluator");
@@ -157,6 +157,54 @@ class AbilityLookup {
   }
 
   /**
+   * Returns true if the card has any AST abilities modeled on the active/shared side,
+   * even when none of them match the current trigger context (e.g. reactive on_search abilities).
+   *
+   * @param {string} templateId Authoritative catalog template ID.
+   * @param {object} [options] Context options for side discrimination.
+   * @returns {boolean} True when at least one AST ability exists for this card side.
+   */
+  static hasModeledAbilities(templateId, options = {}) {
+    const cardData = this.getCardLogic(templateId);
+    if (!cardData || !cardData.sides) return false;
+    const { sides } = cardData;
+    const isDual = Boolean(sides.top && sides.bottom);
+    if (isDual) {
+      if (Array.isArray(sides.shared?.abilities) && sides.shared.abilities.length > 0) {
+        return true;
+      }
+      const targetSide = this._determineActiveSide(sides, { ...options, templateId });
+      return Boolean(Array.isArray(sides[targetSide]?.abilities) && sides[targetSide].abilities.length > 0);
+    }
+    if (Array.isArray(sides.top?.abilities) && sides.top.abilities.length > 0) {
+      return true;
+    }
+    return Boolean(!sides.top && Array.isArray(sides.shared?.abilities) && sides.shared.abilities.length > 0);
+  }
+
+  /**
+   * Returns an ordered list of cost steps (tagged with `_isCostStep: true`) followed by
+   * effect steps sorted by `step`, ensuring costs always execute before dependent effects.
+   *
+   * @param {object | null} ability AST ability object.
+   * @returns {Array<object>} Ordered cost and effect step nodes.
+   */
+  static getOrderedAbilitySteps(ability) {
+    if (!ability) return [];
+    const { AstEffectRunner } = require("./AstEffectRunner");
+    const sortedCosts = Array.isArray(ability.costs)
+      ? [...ability.costs]
+          .filter((c) => AstEffectRunner.isActionSupported(c?.action))
+          .sort((a, b) => (a.step || 1) - (b.step || 1))
+          .map((c) => ({ ...c, _isCostStep: true }))
+      : [];
+    const sortedEffects = Array.isArray(ability.effects)
+      ? [...ability.effects].sort((a, b) => (a.step || 1) - (b.step || 1))
+      : [];
+    return [...sortedCosts, ...sortedEffects];
+  }
+
+  /**
    * Returns true if an AST ability is a static modifier-only node (no executable effects,
    * e.g. conditional "cannot be negated/interrupted/prevented" protection clauses).
    *
@@ -174,11 +222,15 @@ class AbilityLookup {
   }
 
   /**
-   * Expands any single-effect ability whose target scope consists exclusively of
-   * multiple pile zones (e.g. ["discard_pile", "reserve_pile"] or ["deck", "reserve_pile"])
+   * Expands any ability whose single interactive target step spans multiple pile zones
+   * (e.g. ["discard_pile", "reserve_pile"] or ["deck", "reserve_pile"])
    * into distinct per-pile choice abilities sharing a choice_group, so that multi-pile
-   * abilities (such as Samuel, the Anointer) present clean per-pile choice buttons
-   * with individual viability pre-validation.
+   * abilities (such as Samuel, the Anointer or The Israelite Foremen) present clean
+   * per-pile choice buttons with individual viability pre-validation.
+   *
+   * Multi-step abilities are expanded only when exactly one effect step targets multiple
+   * piles via a manual selection mode (never expanding automatic_all / protect abilities
+   * that intentionally apply to all listed piles simultaneously).
    *
    * @param {Array<object>} abilities Raw resolved AST abilities.
    * @returns {Array<object>} Expanded AST abilities.
@@ -198,34 +250,69 @@ class AbilityLookup {
       "artifact",
     ]);
 
+    const isMultiPileScope = (scopes) =>
+      Array.isArray(scopes) &&
+      scopes.length > 1 &&
+      scopes.every((s) => PILE_SCOPES.has(String(s).toLowerCase()));
+
     const expanded = [];
     for (const ability of abilities) {
       const effects = ability?.effects;
-      const firstEffect = Array.isArray(effects) && effects.length === 1 ? effects[0] : null;
-      const scopes = firstEffect?.target?.scope;
+      if (!Array.isArray(effects) || effects.length === 0) {
+        expanded.push(ability);
+        continue;
+      }
 
-      if (
-        firstEffect &&
-        Array.isArray(scopes) &&
-        scopes.length > 1 &&
-        scopes.every((s) => PILE_SCOPES.has(String(s).toLowerCase()))
-      ) {
+      let mpIdx = -1;
+      if (effects.length === 1) {
+        const firstEffect = effects[0];
+        if (
+          isMultiPileScope(firstEffect?.target?.scope) &&
+          firstEffect?.target?.selection_mode !== AST_SELECTION_MODES.AUTOMATIC_ALL
+        ) {
+          mpIdx = 0;
+        }
+      } else {
+        const manualMpIndices = [];
+        for (let i = 0; i < effects.length; i++) {
+          const eff = effects[i];
+          const selMode = eff?.target?.selection_mode;
+          if (
+            isMultiPileScope(eff?.target?.scope) &&
+            (selMode === AST_SELECTION_MODES.MANUAL_CONTROLLER ||
+              selMode === AST_SELECTION_MODES.MANUAL_OPPONENT)
+          ) {
+            manualMpIndices.push(i);
+          }
+        }
+        if (manualMpIndices.length === 1) {
+          mpIdx = manualMpIndices[0];
+        }
+      }
+
+      if (mpIdx >= 0) {
+        const targetEffect = effects[mpIdx];
+        const scopes = targetEffect.target.scope;
         const choiceGroupId = ability.choice_group || `${ability.ability_id}_pile_choice`;
         for (const singleScope of scopes) {
+          const clonedEffects = effects.map((eff, idx) =>
+            idx === mpIdx
+              ? {
+                  ...eff,
+                  target: {
+                    ...eff.target,
+                    scope: [singleScope],
+                  },
+                }
+              : eff
+          );
           expanded.push({
             ...ability,
             ability_id: `${ability.ability_id}__scope_${singleScope}`,
             parent_ability_id: ability.ability_id,
             choice_group: choiceGroupId,
-            effects: [
-              {
-                ...firstEffect,
-                target: {
-                  ...firstEffect.target,
-                  scope: [singleScope],
-                },
-              },
-            ],
+            _expandedPileStepIndex: mpIdx,
+            effects: clonedEffects,
           });
         }
       } else {

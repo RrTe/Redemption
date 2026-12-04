@@ -88,6 +88,7 @@ export class CombatRules {
   }
 
   static alignmentRoleRule(ctx) {
+    if (ctx.options?.isAttachedFollow) return { valid: true };
     const isArena = Boolean(ctx.isArena ?? (ctx.state?.isArenaMode ?? ctx.state?.isSandboxMode));
     if (ctx.toZone === ZONES.BATTLEFIELD && !isArena) {
       const card = ctx.effectiveCard || ctx.card;
@@ -126,6 +127,7 @@ export class CombatRules {
   }
 
   static brigadeMatchRule(ctx) {
+    if (ctx.options?.isAttachedFollow) return { valid: true };
     const isArena = Boolean(ctx.isArena ?? (ctx.state?.isArenaMode ?? ctx.state?.isSandboxMode));
     if (ctx.toZone === ZONES.BATTLEFIELD && !isArena) {
       const isAttacker = ctx.targetPlayerId === ctx.state?.activePlayer;

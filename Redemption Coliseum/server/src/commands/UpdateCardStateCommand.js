@@ -32,6 +32,17 @@ class UpdateCardStateCommand extends BaseCommand {
             card.counters.get(counterKey) || 0;
           card.counters.set(counterKey, updates[key][counterKey]);
         }
+        if (Object.prototype.hasOwnProperty.call(updates.counters, "setaside")) {
+          if (!Object.prototype.hasOwnProperty.call(this.previousState, "isSetAside")) {
+            this.previousState.isSetAside = Boolean(card.isSetAside);
+          }
+          if (!Object.prototype.hasOwnProperty.call(this.previousState, "setAsideRounds")) {
+            this.previousState.setAsideRounds = card.setAsideRounds || 0;
+          }
+          const saVal = Math.max(0, Number(updates.counters.setaside) || 0);
+          card.isSetAside = saVal > 0;
+          card.setAsideRounds = saVal;
+        }
       } else if (Object.prototype.hasOwnProperty.call(card, key)) {
         this.previousState[key] = card[key];
         card[key] = updates[key];
