@@ -17,6 +17,7 @@ export const AST_ACTIONS = /** @type {const} */ ({
   SET_IMMUNITY: "set_immunity",
   PARALYZE: "paralyze",
   RELEASE: "release",
+  RESCUE: "rescue",
   WITHDRAW: "withdraw",
   CHOOSE_OPPONENT: "choose opponent",
   PRESENT: "present",

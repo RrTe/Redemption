@@ -302,6 +302,7 @@ class BattleService {
     state.battle.initiativeOverridePlayerId = "";
     state.battle.rescueAttemptOccurred = false;
     state.battle.blockOccurred = false;
+    state.battle.rescueAlreadySucceeded = false;
     state.battle.stateReason = BATTLE_STATE_REASON.NO_BATTLE;
     state.battle.lastCardPlayedPlayerId = "";
     if (room) {

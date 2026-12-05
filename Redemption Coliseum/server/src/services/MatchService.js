@@ -96,28 +96,34 @@ class MatchService {
    * Ends the game and handles cleanup.
    */
   static endGame(room, winnerId, loserId, reason) {
-    if (room.state.winnerId) return;
+    if (!room?.state || room.state.winnerId) return;
 
     room.state.winnerId = winnerId;
     room.state.gameOverReason = reason;
+    room._pendingBattleResolution = null;
+    room.pendingPhaseTransition = null;
 
     const winner = room.state.players.get(winnerId);
-    if (winner) {
+    if (winner && typeof room.broadcastGameLog === "function") {
       room.broadcastGameLog(`${winner.name} has won the game!`);
     }
 
-    logger.info(`[GAME OVER] Winner: ${winnerId}, Reason: ${reason}`);
-    room.lock();
+    logger.info(`[GAME OVER] Winner: ${winnerId}, Loser: ${loserId || "unknown"}, Reason: ${reason}`);
+    if (typeof room.lock === "function") {
+      room.lock();
+    }
 
     // Safety auto-cleanup after 10 minutes of inactivity if players stay on game over screen
-    room.clock.setTimeout(() => {
-      if (room.state.winnerId) {
-        logger.info(`[MatchService] Disposing ended room after safety timeout: ${room.roomId}`);
-        room
-          .disconnect()
-          .catch((e) => logger.error("[MatchService] Disconnect error:", e));
-      }
-    }, 10 * 60 * 1000);
+    if (room.clock && typeof room.clock.setTimeout === "function") {
+      room.clock.setTimeout(() => {
+        if (room.state.winnerId) {
+          logger.info(`[MatchService] Disposing ended room after safety timeout: ${room.roomId}`);
+          room
+            .disconnect()
+            .catch((e) => logger.error("[MatchService] Disconnect error:", e));
+        }
+      }, 10 * 60 * 1000);
+    }
   }
 
   /**

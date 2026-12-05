@@ -14,4 +14,5 @@ export const ALIGNMENTS: typeof AlignmentsJS;
 
 export const MANAGED_TERRITORY_TYPES: typeof ManagedTerritoryTypesJs;
 export const MAX_HAND_SIZE: number;
+export const STANDARD_WIN_SOULS: number;
 

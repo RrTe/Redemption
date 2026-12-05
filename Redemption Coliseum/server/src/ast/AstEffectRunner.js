@@ -10,6 +10,7 @@ const { ZoneTransferHandler } = require("./handlers/ZoneTransferHandler");
 const { BoardTransferHandler } = require("./handlers/BoardTransferHandler");
 const { ShuffleHandler } = require("./handlers/ShuffleHandler");
 const { ExchangeHandler } = require("./handlers/ExchangeHandler");
+const { RescueHandler } = require("./handlers/RescueHandler");
 const logger = require("../utils/logger");
 
 /**
@@ -39,6 +40,7 @@ class AstEffectRunner {
     [AST_ACTIONS.CAPTURE]: BoardTransferHandler,
     [AST_ACTIONS.RESERVE]: BoardTransferHandler,
     [AST_ACTIONS.SET_ASIDE]: BoardTransferHandler,
+    [AST_ACTIONS.RESCUE]: RescueHandler,
     [AST_ACTIONS.SHUFFLE]: ShuffleHandler,
     [AST_ACTIONS.EXCHANGE]: ExchangeHandler,
   };

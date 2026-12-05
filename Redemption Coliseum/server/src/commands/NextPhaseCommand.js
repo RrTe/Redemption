@@ -11,6 +11,7 @@ const logger = require("../utils/logger");
  */
 class NextPhaseCommand extends BaseCommand {
   execute(message) {
+    if (this.state?.winnerId) return;
     if (this.client.sessionId !== this.state.activePlayer) return;
 
     const player = this.state.players.get(this.client.sessionId);
@@ -18,6 +19,10 @@ class NextPhaseCommand extends BaseCommand {
 
     const isArena = Boolean(this.state.isArenaMode ?? this.state.isSandboxMode);
     if (!isArena) {
+      if (this.room._pendingBattleResolution) {
+        logger.warn("[NextPhaseCommand] Blocked nextPhase: Battle Resolution Lost Soul selection is pending.");
+        return;
+      }
       if (
         this.state.drawStep &&
         this.state.drawStep !== DRAW_STEPS.NONE &&

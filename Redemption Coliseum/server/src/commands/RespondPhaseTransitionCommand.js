@@ -8,6 +8,12 @@ const logger = require("../utils/logger");
  */
 class RespondPhaseTransitionCommand extends BaseCommand {
   execute(message) {
+    if (this.state?.winnerId) return;
+    if (this.room?._pendingBattleResolution) {
+      logger.warn("[RespondPhaseTransitionCommand] Blocked phase transition response while Battle Resolution is pending.");
+      return;
+    }
+
     const pending = this.room.pendingPhaseTransition;
     if (!pending) {
       logger.warn(

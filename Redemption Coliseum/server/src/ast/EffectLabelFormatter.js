@@ -331,6 +331,8 @@ class EffectLabelFormatter {
         return `Withdraw ${phrase}`;
       case AST_ACTIONS.CAPTURE:
         return `Capture ${phrase}`;
+      case AST_ACTIONS.RESCUE:
+        return `Rescue ${phrase}${pileSuffix}`;
       case AST_ACTIONS.RESERVE:
         if (target.selection_mode === AST_SELECTION_MODES.AUTOMATIC_SELF) {
           return "Reserve this card";
@@ -544,6 +546,11 @@ class EffectLabelFormatter {
       case AST_ACTIONS.CAPTURE: {
         const phrase = this.formatTargetPhrase(effect.target);
         return `Capture ${phrase}?`;
+      }
+      case AST_ACTIONS.RESCUE: {
+        const phrase = this.formatTargetPhrase(effect.target);
+        const pileSuffix = this._formatPileScopeSuffix(effect.target);
+        return `Rescue ${phrase}${pileSuffix}?`;
       }
       case AST_ACTIONS.RESERVE: {
         const phrase = this.formatTargetPhrase(effect.target);

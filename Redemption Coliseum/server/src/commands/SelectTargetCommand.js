@@ -26,6 +26,14 @@ class SelectTargetCommand extends BaseCommand {
   }
 
   execute(message) {
+    if (this.state?.winnerId) return;
+
+    if (this.room?._pendingBattleResolution) {
+      const { BattleResolutionService } = require("../services/BattleResolutionService");
+      BattleResolutionService.completePendingRescueSelection(this.room, this.client, message);
+      return;
+    }
+
     const { itemId, abilityId, selectedCardIds, selectedPileId, cancelled } = message || {};
     const chronicle = this.room.state.effectChronicle;
 

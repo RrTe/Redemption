@@ -379,6 +379,10 @@ class TargetSelectionService {
           if (action === AST_ACTIONS.RESERVE && card.zone === ZONES.RESERVE) continue;
           if (action === AST_ACTIONS.SET_ASIDE && this.isCardSetAside(card)) continue;
           if (action === AST_ACTIONS.SHUFFLE && card.zone === ZONES.DECK) continue;
+          if (action === AST_ACTIONS.RESCUE) {
+            if (card.zone === ZONES.LAND_OF_REDEMPTION || zName === ZONES.LAND_OF_REDEMPTION) continue;
+            if (MovementRules.isLostSoul(card) && zName === ZONES.LAND_OF_BONDAGE && isSelf) continue;
+          }
           if (
             action === AST_ACTIONS.CAPTURE &&
             card.zone === ZONES.LAND_OF_BONDAGE &&

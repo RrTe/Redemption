@@ -33,6 +33,7 @@ class ChronicleRollbackService {
       ? {
           rescueAttemptOccurred: Boolean(battle.rescueAttemptOccurred),
           blockOccurred: Boolean(battle.blockOccurred),
+          rescueAlreadySucceeded: Boolean(battle.rescueAlreadySucceeded),
           lastBattleCardPlayerId: room.state?.lastBattleCardPlayerId || "",
           initiativeOverridePlayerId: battle.initiativeOverridePlayerId || "",
           specialInitiativePlayerId: battle.specialInitiativePlayerId || "",
@@ -357,6 +358,7 @@ class ChronicleRollbackService {
     if (options.restoreBattleState !== false && room.state?.battle && tx.preBattleState) {
       room.state.battle.rescueAttemptOccurred = tx.preBattleState.rescueAttemptOccurred;
       room.state.battle.blockOccurred = tx.preBattleState.blockOccurred;
+      room.state.battle.rescueAlreadySucceeded = Boolean(tx.preBattleState.rescueAlreadySucceeded);
       room.state.lastBattleCardPlayerId = tx.preBattleState.lastBattleCardPlayerId;
       room.state.battle.initiativeOverridePlayerId = tx.preBattleState.initiativeOverridePlayerId;
       room.state.battle.specialInitiativePlayerId = tx.preBattleState.specialInitiativePlayerId;

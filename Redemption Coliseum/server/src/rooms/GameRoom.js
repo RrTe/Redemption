@@ -117,6 +117,7 @@ class GameRoom extends colyseus.Room {
     this.dispatcher = new CommandDispatcher(this);
     this.abilityResolver = new AbilityResolver(this);
     this.pendingPhaseTransition = null;
+    this._pendingBattleResolution = null;
     CommandService.registerCommands(this);
 
     // ✨ FIX: Register empty ping handler to prevent "not registered" errors

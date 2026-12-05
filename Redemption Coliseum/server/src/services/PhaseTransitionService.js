@@ -28,13 +28,35 @@ class PhaseTransitionService {
   }
 
   /**
-   * Executes the actual phase transition and associated board resets.
+   * Executes Battle Resolution (in Standard Mode when leaving Battle Phase) and advances the phase.
    *
    * @param {any} room The Colyseus GameRoom instance.
    * @param {any} state The RoomState schema.
    * @param {any} player The active PlayerState triggering progression.
    */
   static executePhaseAdvance(room, state, player) {
+    if (!room || !state || state.winnerId) return;
+
+    const isArena = Boolean(state.isArenaMode ?? state.isSandboxMode);
+    if (!isArena && state.currentPhase === PHASES.BATTLE) {
+      const { BattleResolutionService } = require("./BattleResolutionService");
+      BattleResolutionService.resolveBattleAndAdvance(room, state, player, () => {
+        this.completePhaseAdvance(room, state, player);
+      });
+      return;
+    }
+
+    this.completePhaseAdvance(room, state, player);
+  }
+
+  /**
+   * Executes the actual phase transition and associated board resets.
+   *
+   * @param {any} room The Colyseus GameRoom instance.
+   * @param {any} state The RoomState schema.
+   * @param {any} player The active PlayerState triggering progression.
+   */
+  static completePhaseAdvance(room, state, player) {
     let result = null;
     try {
       // Clear all transient card actions across all player zones before phase switch

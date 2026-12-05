@@ -277,6 +277,23 @@ class EffectMutationReverser {
       }
     }
 
+    // 6. Revert redeemedSouls counter changes and mid-battle rescueAlreadySucceeded flag
+    const redeemedSoulChanges = Array.isArray(snapshot.redeemedSoulChanges)
+      ? snapshot.redeemedSoulChanges
+      : [];
+    for (let i = redeemedSoulChanges.length - 1; i >= 0; i--) {
+      const chg = redeemedSoulChanges[i];
+      const targetPlayer = chg?.playerId ? room.state.players?.get(chg.playerId) : null;
+      if (targetPlayer && typeof chg.prevRedeemedSouls === "number") {
+        targetPlayer.redeemedSouls = chg.prevRedeemedSouls;
+      }
+    }
+    if (snapshot.rescueAlreadySucceededChange && room.state?.battle) {
+      room.state.battle.rescueAlreadySucceeded = Boolean(
+        snapshot.rescueAlreadySucceededChange.prevValue
+      );
+    }
+
     return { reversedMovements, extraDetails, battlefieldAffected };
   }
 

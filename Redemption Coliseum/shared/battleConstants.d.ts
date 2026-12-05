@@ -17,6 +17,25 @@ export declare const BATTLE_STATE_REASON: {
   readonly MUTUAL_DESTRUCTION: "MUTUAL_DESTRUCTION";
 };
 
+export type BattleResolutionOutcome =
+  | "NO_BATTLE"
+  | "HERO_WINS"
+  | "EVIL_WINS"
+  | "MUTUAL_DESTRUCTION"
+  | "MUTUAL_REMOVAL"
+  | "STALEMATE";
+
+export declare const BATTLE_RESOLUTION_OUTCOME: {
+  readonly NO_BATTLE: "NO_BATTLE";
+  readonly HERO_WINS: "HERO_WINS";
+  readonly EVIL_WINS: "EVIL_WINS";
+  readonly MUTUAL_DESTRUCTION: "MUTUAL_DESTRUCTION";
+  readonly MUTUAL_REMOVAL: "MUTUAL_REMOVAL";
+  readonly STALEMATE: "STALEMATE";
+};
+
+export declare const BATTLE_RESCUE_SELECTION_ID: "battle_resolution_rescue";
+
 export declare const BATTLE_HUD_CONFIG: {
   readonly BADGE_WIDTH: number;
   readonly BADGE_HEIGHT: number;

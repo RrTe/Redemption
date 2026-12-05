@@ -47,7 +47,15 @@ export class MovementRules {
     // skips manual Land of Bondage diversion restrictions.
     if (
       ctx.options?.isAbilityAction &&
-      [ZONES.TERRITORY, ZONES.BATTLEFIELD, ZONES.ARTIFACT, ZONES.BANISH, ZONES.SET_ASIDE, ZONES.RESERVE].includes(toZone)
+      [
+        ZONES.TERRITORY,
+        ZONES.BATTLEFIELD,
+        ZONES.ARTIFACT,
+        ZONES.BANISH,
+        ZONES.SET_ASIDE,
+        ZONES.RESERVE,
+        ZONES.LAND_OF_REDEMPTION,
+      ].includes(toZone)
     ) {
       return { valid: true };
     }

@@ -8,6 +8,7 @@ const { ChronicleRollbackService } = require("../services/ChronicleRollbackServi
 const { AttachedCardService } = require("../ast/AttachedCardService");
 const { EffectMutationReverser } = require("../ast/EffectMutationReverser");
 const { PhasePlayTracker } = require("../services/PhasePlayTracker");
+const { VictoryService } = require("../services/VictoryService");
 const { ZONES } = require("../../../shared/zones");
 const logger = require("../utils/logger");
 
@@ -21,17 +22,39 @@ class MoveCardCommand extends BaseCommand {
     this.attachedAttachmentChanges = [];
     this._phasePlaySeqs = [];
     this._trackedTurnEnhancementsCount = 0;
+    this._redeemedSoulRollback = null;
     this.movedToZone = "";
     this.chronicleTx = null;
     this._undone = false;
   }
 
   execute(message) {
+    if (this.state?.winnerId) return;
+
     const player = this.state.players.get(this.client.sessionId);
     if (!player) {
       logger.error(
         `[MoveCardCommand] Player not found: ${this.client.sessionId}`,
       );
+      return;
+    }
+
+    const isArena = Boolean(this.state.isArenaMode ?? this.state.isSandboxMode);
+    if (!isArena && this.room._pendingBattleResolution) {
+      const failedCardId = message?.cardId ?? (typeof message?.index === "string" ? message.index : null);
+      this.client.send("gameToast", {
+        message: "Waiting for Lost Soul selection to complete battle resolution!",
+        type: "warning",
+      });
+      if (failedCardId) {
+        this.client.send("cardMoveFailed", {
+          cardId: failedCardId,
+          from: message.from,
+          to: message.to,
+          error: "Waiting for Lost Soul selection to complete battle resolution!",
+        });
+      }
+      this.canUndo = false;
       return;
     }
 
@@ -41,6 +64,7 @@ class MoveCardCommand extends BaseCommand {
         ? {
           rescueAttemptOccurred: Boolean(this.state.battle.rescueAttemptOccurred),
           blockOccurred: Boolean(this.state.battle.blockOccurred),
+          rescueAlreadySucceeded: Boolean(this.state.battle.rescueAlreadySucceeded),
           lastBattleCardPlayerId: this.state.lastBattleCardPlayerId || "",
           initiativeOverridePlayerId: this.state.battle.initiativeOverridePlayerId || "",
           specialInitiativePlayerId: this.state.battle.specialInitiativePlayerId || "",
@@ -242,6 +266,24 @@ class MoveCardCommand extends BaseCommand {
               }
             }
           }
+
+          // Direct card moves into Land of Redemption: sync redeemedSouls and check 5-soul victory in Standard Mode
+          if (
+            movedCards.length > 0 &&
+            (movedCards[0].zone || message.to) === ZONES.LAND_OF_REDEMPTION &&
+            message.from !== ZONES.LAND_OF_REDEMPTION
+          ) {
+            const destPlayer = this.state.players.get(movedCards[0].controllerId) || player;
+            this._redeemedSoulRollback = {
+              playerId: destPlayer.sessionId,
+              prevRedeemedSouls: Number(destPlayer.redeemedSouls || 0),
+            };
+            VictoryService.syncRedeemedSouls(destPlayer, { delta: movedCards.length });
+            VictoryService.checkVictory(this.room, {
+              preferredWinnerId: destPlayer.sessionId,
+              reason: "souls",
+            });
+          }
         } finally {
           this.chronicleTx = ChronicleRollbackService.endTransaction(this.room, tx);
         }
@@ -314,6 +356,14 @@ class MoveCardCommand extends BaseCommand {
       this._trackedTurnEnhancementsCount = 0;
     }
 
+    if (this._redeemedSoulRollback) {
+      const targetPlayer = this.state.players.get(this._redeemedSoulRollback.playerId);
+      if (targetPlayer) {
+        targetPlayer.redeemedSouls = this._redeemedSoulRollback.prevRedeemedSouls;
+      }
+      this._redeemedSoulRollback = null;
+    }
+
     const touchedBattlefield =
       this.preMoveSnapshot?.fromZone === ZONES.BATTLEFIELD ||
       this.movedToZone === ZONES.BATTLEFIELD ||
@@ -323,6 +373,7 @@ class MoveCardCommand extends BaseCommand {
       if (this.preBattleFlags && this.state.battle) {
         this.state.battle.rescueAttemptOccurred = this.preBattleFlags.rescueAttemptOccurred;
         this.state.battle.blockOccurred = this.preBattleFlags.blockOccurred;
+        this.state.battle.rescueAlreadySucceeded = Boolean(this.preBattleFlags.rescueAlreadySucceeded);
         this.state.lastBattleCardPlayerId = this.preBattleFlags.lastBattleCardPlayerId;
         this.state.battle.initiativeOverridePlayerId = this.preBattleFlags.initiativeOverridePlayerId;
         this.state.battle.specialInitiativePlayerId = this.preBattleFlags.specialInitiativePlayerId;

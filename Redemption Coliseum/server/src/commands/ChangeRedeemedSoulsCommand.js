@@ -1,8 +1,10 @@
 const { BaseCommand } = require("./BaseCommand");
+const { VictoryService } = require("../services/VictoryService");
 const logger = require("../utils/logger");
 
 class ChangeRedeemedSoulsCommand extends BaseCommand {
   execute(message) {
+    if (this.state?.winnerId) return;
     const player = this.state.players.get(this.client.sessionId);
     if (!player) return;
 
@@ -23,13 +25,11 @@ class ChangeRedeemedSoulsCommand extends BaseCommand {
       `[ChangeRedeemedSoulsCommand] Player ${this.client.sessionId} changed redeemedSouls by ${amount}. New total: ${player.redeemedSouls}`,
     );
 
-    // Check win condition (5 souls - standard Redemption rule is 7, but keeping your 5 for now)
-    if (player.redeemedSouls >= 5) {
-      const opponentId = Array.from(this.state.players.keys()).find(
-        (id) => id !== this.client.sessionId,
-      );
-      this.room._endGame(this.client.sessionId, opponentId, "souls");
-    }
+    VictoryService.checkVictory(this.room, {
+      preferredWinnerId: this.client.sessionId,
+      reason: "souls",
+      allowInArena: true,
+    });
   }
 }
 

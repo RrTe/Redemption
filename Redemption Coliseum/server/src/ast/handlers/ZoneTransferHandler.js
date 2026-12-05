@@ -17,6 +17,7 @@ const { BattleCharacterClassifier } = require("../../services/BattleCharacterCla
 const { SpecialInitiativeService } = require("../../services/SpecialInitiativeService");
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
 const { BattleService } = require("../../services/BattleService");
+const { VictoryService } = require("../../services/VictoryService");
 const logger = require("../../utils/logger");
 
 /**
@@ -151,9 +152,17 @@ class ZoneTransferHandler {
         }
       }
 
+      let destPlayer = trueOwner;
+      if (effectiveToZone === ZONES.LAND_OF_REDEMPTION) {
+        destPlayer =
+          effect?.destination_owner === "opponent"
+            ? (Array.from(room.state.players.values()).find((p) => p.sessionId !== player.sessionId) || player)
+            : player;
+      }
+
       const moveCoords = {
         position,
-        targetPlayerId: trueOwner.sessionId,
+        targetPlayerId: destPlayer.sessionId,
       };
 
       let inGameType = "";
@@ -172,7 +181,7 @@ class ZoneTransferHandler {
       }
 
       const result = moveCard(
-        trueOwner,
+        destPlayer,
         room.state,
         room.cardLookup,
         fromZone,
@@ -200,7 +209,7 @@ class ZoneTransferHandler {
           name: card.Name,
           fromZone,
           toZone: movedOrDiverted.zone || effectiveToZone,
-          ownerId: trueOwner.sessionId,
+          ownerId: destPlayer.sessionId,
           previousControllerId,
           fromIndex,
           cardSnapshot,
@@ -210,8 +219,11 @@ class ZoneTransferHandler {
         if (result.logEntry) logEntries.push(result.logEntry);
 
         const followRes = AttachedCardService.handleMovedHost(room, movedOrDiverted, {
-          toZone: movedOrDiverted.zone || effectiveToZone,
-          destPlayer: trueOwner,
+          toZone:
+            toZone === ZONES.HAND && !result?.divertedCards?.length
+              ? ZONES.HAND
+              : (movedOrDiverted.zone || effectiveToZone),
+          destPlayer,
           action,
           position,
           attachedCards,
@@ -230,6 +242,24 @@ class ZoneTransferHandler {
       BattleService.recalculate(room);
     }
 
+    const lorCountsByPlayer = new Map();
+    for (const s of transferredSnapshots) {
+      if (s.toZone === ZONES.LAND_OF_REDEMPTION && s.fromZone !== ZONES.LAND_OF_REDEMPTION && s.ownerId) {
+        lorCountsByPlayer.set(s.ownerId, (lorCountsByPlayer.get(s.ownerId) || 0) + 1);
+      }
+    }
+    const redeemedSoulChanges = [];
+    for (const [pid, delta] of lorCountsByPlayer.entries()) {
+      const targetP = room.state.players.get(pid);
+      if (!targetP) continue;
+      redeemedSoulChanges.push({
+        playerId: pid,
+        prevRedeemedSouls: Number(targetP.redeemedSouls || 0),
+      });
+      VictoryService.syncRedeemedSouls(targetP, { delta });
+      VictoryService.checkVictory(room, { preferredWinnerId: pid, reason: "souls" });
+    }
+
     const snapshot = {
       action,
       timestamp: Date.now(),
@@ -240,6 +270,7 @@ class ZoneTransferHandler {
     };
     if (attachmentChanges.length > 0) snapshot.attachmentChanges = attachmentChanges;
     if (setAsideChanges.length > 0) snapshot.setAsideChanges = setAsideChanges;
+    if (redeemedSoulChanges.length > 0) snapshot.redeemedSoulChanges = redeemedSoulChanges;
 
     return {
       success: true,

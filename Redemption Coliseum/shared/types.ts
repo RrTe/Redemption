@@ -90,6 +90,9 @@ export interface BattleStateData {
   lastCardPlayedPlayerId: string;
   specialInitiativePlayerId: string;
   initiativeOverridePlayerId?: string;
+  rescueAttemptOccurred?: boolean;
+  blockOccurred?: boolean;
+  rescueAlreadySucceeded?: boolean;
 }
 
 export interface RoomState {

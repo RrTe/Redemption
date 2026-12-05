@@ -14,6 +14,7 @@ export declare const AST_ACTIONS: {
   readonly SET_IMMUNITY: "set_immunity";
   readonly PARALYZE: "paralyze";
   readonly RELEASE: "release";
+  readonly RESCUE: "rescue";
   readonly WITHDRAW: "withdraw";
   readonly CHOOSE_OPPONENT: "choose opponent";
   readonly PRESENT: "present";

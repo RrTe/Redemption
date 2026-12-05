@@ -13,6 +13,17 @@ export const BATTLE_STATE_REASON = /** @type {const} */ ({
   MUTUAL_DESTRUCTION: "MUTUAL_DESTRUCTION",// Both sides have characters; both reach toughness -> non-last-card player holds initiative
 });
 
+export const BATTLE_RESOLUTION_OUTCOME = /** @type {const} */ ({
+  NO_BATTLE: "NO_BATTLE",
+  HERO_WINS: "HERO_WINS",
+  EVIL_WINS: "EVIL_WINS",
+  MUTUAL_DESTRUCTION: "MUTUAL_DESTRUCTION",
+  MUTUAL_REMOVAL: "MUTUAL_REMOVAL",
+  STALEMATE: "STALEMATE",
+});
+
+export const BATTLE_RESCUE_SELECTION_ID = "battle_resolution_rescue";
+
 export const BATTLE_HUD_CONFIG = /** @type {const} */ ({
   BADGE_WIDTH: 115,
   BADGE_HEIGHT: 36,
@@ -40,6 +51,8 @@ export const BATTLE_HUD_CONFIG = /** @type {const} */ ({
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     BATTLE_STATE_REASON,
+    BATTLE_RESOLUTION_OUTCOME,
+    BATTLE_RESCUE_SELECTION_ID,
     BATTLE_HUD_CONFIG,
   };
 }

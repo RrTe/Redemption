@@ -47,3 +47,9 @@ export const MANAGED_TERRITORY_TYPES = [
  */
 export const MAX_HAND_SIZE = 16;
 
+/**
+ * Number of Redeemed Souls required to win a Standard (Type I) game.
+ * @readonly
+ */
+export const STANDARD_WIN_SOULS = 5;
+

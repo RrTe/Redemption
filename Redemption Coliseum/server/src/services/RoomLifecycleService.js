@@ -187,6 +187,11 @@ class RoomLifecycleService {
   static resendPendingPrompts(room, client) {
     if (!room || !client || !client.sessionId) return;
 
+    const { BattleResolutionService } = require("./BattleResolutionService");
+    if (BattleResolutionService.resendPendingPrompt(room, client)) {
+      return;
+    }
+
     const chronicle = room.state?.effectChronicle;
     if (!chronicle || !chronicle.items || chronicle.items.length === 0) return;
 

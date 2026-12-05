@@ -774,8 +774,8 @@ class ProtectionService {
       return true;
     }
 
-    // 10. Generic immunity / protection defaults to protecting against opponent's harm
-    if (!hasSpecificActions && (isImmune || isProtected) && harm) {
+    // 10. Generic immunity / protection defaults to protecting against opponent's harm (or rescue on neutral Lost Souls)
+    if (!hasSpecificActions && (isImmune || isProtected) && (harm || (actionType === AST_ACTIONS.RESCUE && isOpponent))) {
       return true;
     }
 

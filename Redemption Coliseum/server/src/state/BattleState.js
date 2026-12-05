@@ -19,6 +19,7 @@ class BattleState extends Schema {
     this.initiativeOverridePlayerId = "";
     this.rescueAttemptOccurred = false;
     this.blockOccurred = false;
+    this.rescueAlreadySucceeded = false;
   }
 }
 
@@ -33,5 +34,6 @@ type("string")(BattleState.prototype, "specialInitiativePlayerId");
 type("string")(BattleState.prototype, "initiativeOverridePlayerId");
 type("boolean")(BattleState.prototype, "rescueAttemptOccurred");
 type("boolean")(BattleState.prototype, "blockOccurred");
+type("boolean")(BattleState.prototype, "rescueAlreadySucceeded");
 
 module.exports = { BattleState };
