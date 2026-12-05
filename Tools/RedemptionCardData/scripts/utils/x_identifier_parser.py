@@ -67,7 +67,8 @@ _ZONE_PATTERNS: Tuple[Tuple[str, Zone], ...] = (
     (r"\bin\s+(?:your\s+|opponent's\s+)?territory\b|\bin\s+this\s+territory\b", Zone.TERRITORY),
     (r"\bin\s+battle\b", Zone.BATTLE),
     (r"\bin\s+hand\b", Zone.HAND),
-    (r"\bin\s+play\b", Zone.IN_PLAY),
+    (r"\bin\s+(?:a\s+|any\s+)?set[\s-]aside(?:\s+areas?)?\b", Zone.SET_ASIDE),
+    (r"\bin\s+(?:the\s+field\s+of\s+)?play\b", Zone.IN_PLAY),
 )
 
 
@@ -119,7 +120,7 @@ def _extract_owner_and_scope(phrase: str, default_scope: List[Zone], default_own
 
     cleaned = re.sub(
         r"\b(?:each\s+opponent's|opponent's|opponents'|all\s+players'|your|their|"
-        r"you\s+control|you\s+own|opponents?\s+controls?|opponent\s+has\s+in\s+play)\b",
+        r"you\s+control|you\s+own|opponents?\s+controls?|opponent\s+has)\b",
         "",
         phrase,
         flags=re.IGNORECASE,
@@ -255,14 +256,14 @@ def parse_x_identifier_calculation(
         return DynamicValueCalculation(source="card_x_identifier", operation="add", multiplier=1, limit=eff_limit)
 
     if "brigade" in low:
-        cleaned, owner, scopes = _extract_owner_and_scope(body, [Zone.IN_PLAY], "both")
+        cleaned, owner, scopes = _extract_owner_and_scope(body, [Zone.IN_PLAY, Zone.SET_ASIDE], "both")
         align = "good" if "good" in cleaned.lower() else ("evil" if "evil" in cleaned.lower() else None)
         if "on the card put in play" in low:
             scopes, owner = [Zone.BATTLE], "opponent"
         sel = _finalize_inner_selector({"zone_owner": owner, "scope": [z.value for z in scopes], "target_type": "card", "alignment": align})
         return DynamicValueCalculation(source="count_brigades", operation="add", multiplier=1, limit=eff_limit, selector=sel)
 
-    cleaned, owner, scopes = _extract_owner_and_scope(body, [Zone.IN_PLAY], "both")
+    cleaned, owner, scopes = _extract_owner_and_scope(body, [Zone.IN_PLAY, Zone.SET_ASIDE], "both")
     parts = [p.strip() for p in re.split(r"\s*(?:,\s*or|\band/or|\bor)\s+", cleaned, flags=re.IGNORECASE) if p.strip()]
     if len(parts) > 1:
         tail_m = re.search(r"\b(heroes?|evil\s+characters?|characters?|enhancements?|artifacts?|sites?|fortresses?|lost\s+souls?)\b", parts[-1], re.IGNORECASE)

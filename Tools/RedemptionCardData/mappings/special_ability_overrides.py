@@ -75,6 +75,7 @@ SPECIAL_ABILITY_OVERRIDES: Dict[Tuple[str, str], CardSideLogic] = {
                         duration=Duration.PERMANENT,
                         target=TargetSelector(
                             selection_mode=SelectionMode.AUTOMATIC_ALL,
+                            scope=[Zone.IN_PLAY, Zone.SET_ASIDE],
                             card_titles=["Gideon"]
                         )
                     )

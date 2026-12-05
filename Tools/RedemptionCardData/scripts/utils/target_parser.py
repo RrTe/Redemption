@@ -19,9 +19,19 @@ from models.logic.dynamic_value import DynamicValue, DynamicValueCalculation
 try:
     from utils.target_phase5a_helper import promote_phase5a_fields
     from utils.target_phase5b_helper import promote_phase5b_fields
+    from utils.reg_targeting import (
+        INDEFINITE_PRIVATE_ZONE_RE,
+        PLAYING_SURFACE_SCOPE,
+        PRIVATE_ZONES,
+    )
 except ImportError:
     from scripts.utils.target_phase5a_helper import promote_phase5a_fields
     from scripts.utils.target_phase5b_helper import promote_phase5b_fields
+    from scripts.utils.reg_targeting import (
+        INDEFINITE_PRIVATE_ZONE_RE,
+        PLAYING_SURFACE_SCOPE,
+        PRIVATE_ZONES,
+    )
 
 
 def _build_selector_with_phase5a(**kwargs: object) -> TargetSelector:
@@ -46,10 +56,10 @@ _ZONE_ATOM = (
 )
 
 MULTI_ZONE_SUFFIX_PATTERN = re.compile(
-    rf"(?:\s+|^)\b(not\s+in|from|in|into|on|of|beneath)\s+"
+    rf"(?:\s+|^)\b(not\s+in|from|in|into|on|of|beneath|at)\s+"
     rf"(each\s+opponent's|opponent's|opponents'|opponent|your|own|holder's|their|owner's|"
-    rf"one\s+player's|a\s+player's|each\s+player's|each|other|the|a|an)?\s*"
-    rf"({_ZONE_ATOM}(?:\s*(?:,\s*|\s+or\s+|\s+and\s+)(?:in\s+|from\s+)?(?:a\s+|an\s+|the\s+|your\s+|opponent's\s+)?{_ZONE_ATOM})*)\b",
+    rf"one\s+player's|a\s+player's|any\s+player's|either\s+player's|each\s+player's|each|other|the|a|an|any|either)?\s*"
+    rf"({_ZONE_ATOM}(?:\s*(?:,\s*|\s+or\s+|\s+and\s+)(?:in\s+|from\s+)?(?:a\s+|an\s+|any\s+|either\s+|the\s+|your\s+|opponent's\s+)?{_ZONE_ATOM})*)\b",
     re.IGNORECASE,
 )
 ZONE_SUFFIX_PATTERN = MULTI_ZONE_SUFFIX_PATTERN
@@ -206,6 +216,18 @@ STANDALONE_IDENTIFIER_NOUNS: Dict[str, Tuple[str, bool, str]] = {
     "false prophet": ("evil_character", False, "False Prophet"),
     "idols": ("artifact", True, "Idol"),
     "idol": ("artifact", False, "Idol"),
+    "herod": ("character", False, "Herod"),
+    "herods": ("character", True, "Herod"),
+    "pharaoh": ("character", False, "Pharaoh"),
+    "pharaohs": ("character", True, "Pharaoh"),
+    "thief": ("character", False, "Thief"),
+    "thieves": ("character", True, "Thief"),
+    "roman governor": ("character", False, "Roman Governor"),
+    "roman governors": ("character", True, "Roman Governor"),
+    "emperor": ("evil_character", False, "Roman Emperor"),
+    "emperors": ("evil_character", True, "Roman Emperor"),
+    "son of anak": ("character", False, "Son of Anak"),
+    "sons of anak": ("character", True, "Son of Anak"),
     "rest": ("card", True, "rest"),
 }
 
@@ -252,7 +274,8 @@ def parse_target_zone_suffix(
 ) -> Tuple[str, List[Zone], Literal["controller", "opponent", "both", "either"], List[str]]:
     """Extracts trailing or embedded multi-zone descriptions (e.g. 'from deck or Reserve').
 
-    Per REG v11.1.0, if no explicit zone is specified, targets default to [Zone.IN_PLAY],
+    Per REG v11.1.0, if no explicit zone is specified, targets default to
+    [Zone.IN_PLAY, Zone.SET_ASIDE] (the playing surface including set-aside areas),
     and unrestricted targets can belong to 'either' player (or 'both' if 'all').
 
     Args:
@@ -267,7 +290,7 @@ def parse_target_zone_suffix(
 
     m = MULTI_ZONE_SUFFIX_PATTERN.search(text)
     if not m:
-        return text.strip(), [Zone.IN_PLAY], default_owner, extra_zone_ids
+        return text.strip(), list(PLAYING_SURFACE_SCOPE), default_owner, extra_zone_ids
 
     prep = m.group(1).lower().strip()
     owner_str = (m.group(2) or "").lower().strip()
@@ -295,9 +318,8 @@ def parse_target_zone_suffix(
             scopes.append(z)
 
     if not scopes:
-        scopes = [Zone.IN_PLAY]
+        scopes = list(PLAYING_SURFACE_SCOPE)
 
-    private_zones = {Zone.DECK, Zone.RESERVE_PILE, Zone.HAND, Zone.DISCARD_PILE}
     owner: Literal["controller", "opponent", "both", "either"] = default_owner
     if "opponent" in owner_str:
         owner = "opponent"
@@ -305,12 +327,17 @@ def parse_target_zone_suffix(
         owner = "controller"
     elif "each player" in owner_str or "both" in owner_str:
         owner = "both"
-    elif any(z in private_zones for z in scopes):
-        if owner_str in ("a", "an", "either", "any") or re.search(
-            r"\b(?:from|in|into|of)\s+(?:a|an|any|either)\s+(?:deck|draw\s+pile|card\s+pile|reserve(?:\s+pile)?|discard(?:\s+pile)?|hand)\b",
-            text,
-            re.I,
-        ):
+    elif any(z in PRIVATE_ZONES for z in scopes):
+        if owner_str in (
+            "a",
+            "an",
+            "either",
+            "any",
+            "one player's",
+            "a player's",
+            "any player's",
+            "either player's",
+        ) or INDEFINITE_PRIVATE_ZONE_RE.search(text):
             owner = "either"
         else:
             owner = "controller"
@@ -506,9 +533,14 @@ def parse_target_classification_with_gender(
                 identifiers.append(clean)
         else:
             # Split unambiguous multi-title lists ('Abiram or Korah', 'Abner, Michal or Doeg')
+            # while preserving patronymic/epithet commas such as 'Phinehas, son of Eli'.
             title_parts = [
                 tp.strip(" ,")
-                for tp in re.split(r"\s*,\s*(?:or\s+)?|\s+or\s+", clean)
+                for tp in re.split(
+                    r"\s*,(?!\s*(?:son|daughter|wife|mother)\s+of\b|\s*the\s+)\s*(?:or\s+)?|\s+or\s+",
+                    clean,
+                    flags=re.IGNORECASE,
+                )
                 if tp.strip(" ,")
             ]
             if len(title_parts) > 1:
@@ -566,6 +598,7 @@ def _resolve_count_and_mode(
     is_last_played: bool = False,
     is_random: bool = False,
     x_dynamic: Optional[DynamicValueCalculation] = None,
+    preserve_either_owner: bool = False,
 ) -> Tuple[SelectionMode, Optional[DynamicValue], Literal["controller", "opponent", "both", "either"]]:
     """Computes selection_mode, count, and effective zone_owner for a target selector.
 
@@ -602,7 +635,7 @@ def _resolve_count_and_mode(
         sel_mode = SelectionMode.RANDOM
     elif is_all:
         sel_mode = SelectionMode.AUTOMATIC_ALL
-        if zone_owner == "either":
+        if zone_owner == "either" and not preserve_either_owner:
             zone_owner = "both"
     else:
         sel_mode = SelectionMode.MANUAL_CONTROLLER
@@ -816,6 +849,7 @@ def _try_build_disjunctive_selector(
     is_last_played: bool,
     is_random: bool,
     x_dynamic: Optional[DynamicValueCalculation] = None,
+    preserve_either_owner: bool = False,
 ) -> Optional[TargetSelector]:
     """Detects disjunctive target phrases ('A or B', 'evil or neutral') and builds any_of.
 
@@ -996,7 +1030,15 @@ def _try_build_disjunctive_selector(
     )
 
     sel_mode, count_obj, eff_owner = _resolve_count_and_mode(
-        raw_target, cnt_token, limit_val, zone_owner, any_plural, is_last_played, is_random, x_dynamic=x_dynamic
+        raw_target,
+        cnt_token,
+        limit_val,
+        zone_owner,
+        any_plural,
+        is_last_played,
+        is_random,
+        x_dynamic=x_dynamic,
+        preserve_either_owner=preserve_either_owner,
     )
 
     # Attach ability_prefix & scoped trailing_exc cleanly
@@ -1180,7 +1222,7 @@ def build_target_selector(
         return TargetSelector(
             selection_mode=SelectionMode.AUTOMATIC_SELF,
             zone_owner="controller",
-            scope=default_scope or [Zone.IN_PLAY],
+            scope=default_scope or list(PLAYING_SURFACE_SCOPE),
             target_type=kind,
             count=DynamicValue.from_int(1),
         )
@@ -1196,7 +1238,7 @@ def build_target_selector(
         return TargetSelector(
             selection_mode=SelectionMode.CHAINED_TARGET,
             zone_owner="either",
-            scope=default_scope or [Zone.IN_PLAY],
+            scope=default_scope or list(PLAYING_SURFACE_SCOPE),
             target_type=kind if chained_match.group(1) else None,
             ref_step=1,
         )
@@ -1213,18 +1255,23 @@ def build_target_selector(
 
     # 4. Top / bottom card of deck check
     top_bottom_match = re.match(
-        r"^(?:the\s+)?(top|bottom)\s+(?:(\d+|two|three|four|x)\s+)?cards?(?:\s+of\s+(opponent's|your|own|a|the)?\s*(?:deck|draw\s+pile))?$",
+        r"^(?:the\s+)?(top|bottom)\s+(?:(\d+|two|three|four|x)\s+)?cards?"
+        r"(?:\s+of\s+(opponent's|your|own|one\s+player's|a\s+player's|any\s+player's|either\s+player's|a|an|any|either|the)?\s*(?:deck|draw\s+pile))?$",
         text,
         re.IGNORECASE,
     )
     if top_bottom_match:
         pos, num_str, owner_tok = top_bottom_match.groups()
         sel = SelectionMode.AUTOMATIC_NEXT if pos.lower() == "top" else SelectionMode.AUTOMATIC_LAST
-        owner_val: Literal["controller", "opponent", "both", "either"] = "either"
-        if owner_tok and "opponent" in owner_tok.lower():
-            owner_val = "opponent"
-        elif owner_tok and owner_tok.lower() in ("your", "own"):
-            owner_val = "controller"
+        owner_val: Literal["controller", "opponent", "both", "either"] = "controller"
+        if owner_tok:
+            ot_low = owner_tok.lower().strip()
+            if "opponent" in ot_low:
+                owner_val = "opponent"
+            elif ot_low in ("a", "an", "any", "either", "one player's", "a player's", "any player's", "either player's"):
+                owner_val = "either"
+            elif ot_low in ("your", "own", "the"):
+                owner_val = "controller"
         cnt_val = DynamicValue.from_int(1)
         if num_str:
             n_low = num_str.lower()
@@ -1245,20 +1292,25 @@ def build_target_selector(
 
     # 4b. Bare zone target check: e.g. 'draw pile', 'discard pile', 'your draw pile'
     bare_zone_match = re.match(
-        r"^(?:(your|own|holder's|opponent's|opponents'|their|a|the)\s+)?(draw\s+pile|deck|decks|discard\s+pile|reserve\s+pile|reserves|reserve)$",
+        r"^(?:(your|own|holder's|opponent's|opponents'|their|one\s+player's|a\s+player's|any\s+player's|either\s+player's|a|an|any|either|the)\s+)?"
+        r"(draw\s+pile|deck|decks|discard\s+pile|reserve\s+pile|reserves|reserve)$",
         text,
         re.IGNORECASE,
     )
     if bare_zone_match:
         z_owner_tok, z_name_tok = bare_zone_match.groups()
         z_mapped = _map_zone_token(z_name_tok) or Zone.DECK
-        z_owner: Literal["controller", "opponent", "both", "either"] = "either"
+        z_owner: Literal["controller", "opponent", "both", "either"] = "controller"
         if z_owner_tok:
-            ol = z_owner_tok.lower()
-            if ol in ("your", "own", "holder's"):
+            ol = z_owner_tok.lower().strip()
+            if ol in ("your", "own", "holder's", "the"):
                 z_owner = "controller"
             elif "opponent" in ol:
                 z_owner = "opponent"
+            elif ol in ("a", "an", "any", "either", "one player's", "a player's", "any player's", "either player's"):
+                z_owner = "either"
+        elif z_name_tok.lower().strip() in ("decks", "reserves"):
+            z_owner = "both"
         return TargetSelector(
             selection_mode=SelectionMode.AUTOMATIC_ALL,
             zone_owner=z_owner,
@@ -1268,22 +1320,24 @@ def build_target_selector(
 
     # 4c. Zone-plus-Storehouse OR check (e.g. "from opponent's deck or Storehouse")
     storehouse_or_m = re.match(
-        r"^(.*?)\s+(?:from|in)\s+((?:each\s+opponent's|opponent's|opponents'|your|own|holder's|one\s+player's|a\s+player's|each\s+player's|a|an|the)\s+)?(draw\s+pile|deck|discard\s+pile|hand|reserve(?:\s+pile)?)\s*(?:,\s*)?or\s+storehouse$",
+        r"^(.*?)\s+(?:from|in)\s+((?:each\s+opponent's|opponent's|opponents'|your|own|holder's|one\s+player's|a\s+player's|each\s+player's|a|an|any|either|the)\s+)?(draw\s+pile|deck|discard\s+pile|hand|reserve(?:\s+pile)?)\s*(?:,\s*)?or\s+storehouse$",
         text,
         re.IGNORECASE,
     )
     if storehouse_or_m:
         body_part, sh_owner_raw, sh_zone_raw = storehouse_or_m.groups()
         primary_zone = _map_zone_token(sh_zone_raw) or Zone.DECK
-        sh_owner: Literal["controller", "opponent", "both", "either"] = "either"
+        sh_owner: Literal["controller", "opponent", "both", "either"] = "controller"
         if sh_owner_raw:
-            ol = sh_owner_raw.lower()
+            ol = sh_owner_raw.lower().strip()
             if "opponent" in ol:
                 sh_owner = "opponent"
             elif any(k in ol for k in ("your", "own", "holder")):
                 sh_owner = "controller"
             elif "each player" in ol or "both" in ol:
                 sh_owner = "both"
+            elif ol in ("a", "an", "any", "either", "one player's", "a player's"):
+                sh_owner = "either"
         else:
             sh_owner = default_owner or "controller"
         base_sel = build_target_selector(
@@ -1325,6 +1379,11 @@ def build_target_selector(
     # 5. Extract zone suffix(es) and owner
     has_explicit_zone = bool(MULTI_ZONE_SUFFIX_PATTERN.search(text))
     clean_target, scopes, zone_owner, extra_zone_ids = parse_target_zone_suffix(text)
+    preserve_either = bool(
+        any(z in PRIVATE_ZONES for z in scopes)
+        and zone_owner == "either"
+        and INDEFINITE_PRIVATE_ZONE_RE.search(text)
+    )
     if not has_explicit_zone and default_scope:
         scopes = list(default_scope)
     if not has_explicit_zone and default_owner and zone_owner == "either":
@@ -1370,6 +1429,7 @@ def build_target_selector(
         is_last_played=is_last_played,
         is_random=is_random,
         x_dynamic=x_dynamic,
+        preserve_either_owner=preserve_either,
     )
     if disjunctive is not None:
         return disjunctive
@@ -1382,7 +1442,15 @@ def build_target_selector(
             extra_ids.append(zid)
 
     sel_mode, count_obj, zone_owner = _resolve_count_and_mode(
-        raw_target, cnt_token, limit_val, zone_owner, is_plural, is_last_played, is_random, x_dynamic=x_dynamic
+        raw_target,
+        cnt_token,
+        limit_val,
+        zone_owner,
+        is_plural,
+        is_last_played,
+        is_random,
+        x_dynamic=x_dynamic,
+        preserve_either_owner=preserve_either,
     )
 
     return _build_selector_with_phase5a(
@@ -1464,11 +1532,11 @@ def _extract_protection_exception(clean_str: str) -> Tuple[str, List[ActionVerb]
         return base_str, [], None, [qual]
 
     # Card-source exception (e.g. 'except by an O.T. Hero', 'except warrior class').
-    exclude_sel = build_target_selector(ex_raw, "all", default_scope=[Zone.IN_PLAY], default_owner="both")
+    exclude_sel = build_target_selector(ex_raw, "all", default_scope=list(PLAYING_SURFACE_SCOPE), default_owner="both")
     exclude_sel.selection_mode = SelectionMode.AUTOMATIC_ALL
     exclude_sel.count = None
     exclude_sel.zone_owner = "both"
-    exclude_sel.scope = [Zone.IN_PLAY]
+    exclude_sel.scope = list(PLAYING_SURFACE_SCOPE)
     if re.match(r"^(?:a\s+)?females?$", ex_raw, re.IGNORECASE) and exclude_sel.target_type in (None, "card"):
         exclude_sel.target_type = "character"
     return base_str, [], exclude_sel, []
@@ -1542,7 +1610,7 @@ def parse_protection_filter(from_str: str) -> ProtectionFilter:
         )
         if has_card_noun and len(s_eval) > 1 and s_eval.lower() not in ("cards", "card", "all"):
             owner = "opponent" if re.search(r"\bopponents?'?\b", cand_lower) else "both"
-            source_sel = build_target_selector(cand_clean, "all", default_scope=[Zone.IN_PLAY], default_owner=owner)
+            source_sel = build_target_selector(cand_clean, "all", default_scope=list(PLAYING_SURFACE_SCOPE), default_owner=owner)
             if source_sel.selection_mode not in (SelectionMode.AUTOMATIC_SELF, SelectionMode.CHAINED_TARGET):
                 source_sel.selection_mode = SelectionMode.AUTOMATIC_ALL
                 source_sel.count = None
@@ -1567,7 +1635,7 @@ def parse_protection_filter(from_str: str) -> ProtectionFilter:
                 TargetSelector(
                     selection_mode=SelectionMode.AUTOMATIC_ALL,
                     zone_owner="both",
-                    scope=[Zone.IN_PLAY],
+                    scope=list(PLAYING_SURFACE_SCOPE),
                     target_type="card",
                     exclude=exclude_sel,
                 )

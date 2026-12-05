@@ -32,6 +32,12 @@ from utils.ability_patterns import (
 )
 from utils.choice_group_helper import split_modal_or_clauses
 from utils.target_parser import UNPARSED_CLAUSE_GUARD, _map_zone_token, parse_protection_filter
+from utils.reg_targeting import (
+    COMPOUND_INDEFINITE_PRIVATE_ZONE_RE,
+    INDEFINITE_PRIVATE_ZONE_RE,
+    PLAYING_SURFACE_SCOPE,
+    VERB_DEFAULT_SCOPES,
+)
 from utils.x_identifier_parser import parse_x_identifier_calculation
 
 from mappings.special_ability_overrides import SPECIAL_ABILITY_OVERRIDES
@@ -88,7 +94,7 @@ BAND_PATTERN = re.compile(
 )
 SEARCH_PATTERN = re.compile(
     r"^(?:you\s+may\s+|holder\s+may\s+)?search\s+"
-    r"((?:your\s+|opponent's\s+)?(?:deck|draw\s+pile|reserve(?:\s+pile)?|discard\s+pile)"
+    r"((?:your\s+|opponent's\s+|one\s+player's\s+|a\s+player's\s+|any\s+player's\s+|either\s+player's\s+|a\s+|an\s+|any\s+|either\s+|each\s+)?(?:deck|draw\s+pile|reserve(?:\s+pile)?|discard\s+pile)"
     r"(?:\s*(?:,\s*|\s+or\s+|\s+and\s+)(?:deck|draw\s+pile|reserve(?:\s+pile)?|discard\s+pile))*)\s+"
     rf"for\s+{_COUNT_GROUP}(?:the\s+)?([a-zA-Z0-9\s,\(\)\'\-\.]+?)"
     r"(?:\s+and\s+(?:put\s+(?:it|them)\s+in\s+|add\s+(?:it|them)\s+to\s+)(?:your\s+)?(hand|play|battle|territory))?\.?$",
@@ -278,15 +284,37 @@ def parse_colon_clause(
     if count_match:
         token = count_match.group(1) or count_match.group(2)
         insp_count = _build_count_value(token, x_dynamic=x_dynamic)
-    elif "hand" in target_desc.lower():
+    elif "hand" in target_desc.lower() or "reserve" in target_desc.lower():
         insp_count = None
     else:
         insp_count = DynamicValue.from_int(1)
-    scope_zone = Zone.HAND if "hand" in target_desc.lower() else Zone.DECK
-    owner_str = "opponent" if "opponent" in target_desc.lower() else "controller"
-    if scope_zone == Zone.HAND:
-        insp_mode = SelectionMode.MANUAL_CONTROLLER if count_match else SelectionMode.AUTOMATIC_ALL
-    elif "bottom" in target_desc.lower() and "top" not in target_desc.lower():
+    td_low = target_desc.lower()
+    if "hand" in td_low:
+        scope_zone = Zone.HAND
+    elif "reserve" in td_low:
+        scope_zone = Zone.RESERVE_PILE
+    elif "discard" in td_low:
+        scope_zone = Zone.DISCARD_PILE
+    else:
+        scope_zone = Zone.DECK
+
+    if "opponent" in td_low:
+        owner_str = "opponent"
+    elif re.search(r"\b(?:each|both|all)\s+(?:player'?s\s+)?(?:hand|deck|draw\s+pile|reserve|discard)", td_low):
+        owner_str = "both"
+    elif INDEFINITE_PRIVATE_ZONE_RE.search(target_desc) or COMPOUND_INDEFINITE_PRIVATE_ZONE_RE.search(target_desc):
+        owner_str = "either"
+    else:
+        owner_str = "controller"
+
+    if scope_zone in (Zone.HAND, Zone.RESERVE_PILE, Zone.DISCARD_PILE):
+        if "random" in td_low and count_match:
+            insp_mode = SelectionMode.RANDOM
+        elif count_match:
+            insp_mode = SelectionMode.MANUAL_CONTROLLER
+        else:
+            insp_mode = SelectionMode.AUTOMATIC_ALL
+    elif "bottom" in td_low and "top" not in td_low:
         insp_mode = SelectionMode.AUTOMATIC_LAST
     else:
         insp_mode = SelectionMode.AUTOMATIC_NEXT
@@ -438,6 +466,12 @@ def _parse_single_action_effects(
             "reserve": (ActionVerb.RESERVE, Zone.RESERVE_PILE, "as_is"),
         }
         sec_action, sec_dest, sec_pos = sec_map.get(sec_verb_str, (ActionVerb.DISCARD, Zone.DISCARD_PILE, "as_is"))
+        step1_sel = build_target_selector(
+            target_str,
+            cnt_token,
+            default_scope=list(PLAYING_SURFACE_SCOPE),
+            x_dynamic=x_dynamic,
+        )
         return (
             f"{act_verb}_and_{sec_action.value}",
             [
@@ -445,7 +479,7 @@ def _parse_single_action_effects(
                     step=1,
                     action=first_action,
                     effect_type="instant",
-                    target=build_target_selector(target_str, cnt_token, x_dynamic=x_dynamic),
+                    target=step1_sel,
                 ),
                 ActionEffect(
                     step=2,
@@ -455,7 +489,7 @@ def _parse_single_action_effects(
                     destination_position=sec_pos,
                     target=TargetSelector(
                         selection_mode=SelectionMode.CHAINED_TARGET,
-                        scope=[Zone.IN_PLAY],
+                        scope=list(step1_sel.scope),
                         ref_step=1,
                     ),
                     dependency="if_previous_successful",
@@ -504,7 +538,13 @@ def _parse_single_action_effects(
                     action=ActionVerb.DISCARD,
                     effect_type="instant",
                     destination=Zone.DISCARD_PILE,
-                    target=build_target_selector(raw_target, cnt_token, limit_val, x_dynamic=x_dynamic),
+                    target=build_target_selector(
+                        raw_target,
+                        cnt_token,
+                        limit_val,
+                        default_scope=list(PLAYING_SURFACE_SCOPE),
+                        x_dynamic=x_dynamic,
+                    ),
                 )
             ],
             None,
@@ -517,7 +557,12 @@ def _parse_single_action_effects(
         target_str = negate_match.group(2).strip()
         if _has_unparsed_clause(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.BATTLE], x_dynamic=x_dynamic)
+        sel = build_target_selector(
+            target_str,
+            cnt_token,
+            default_scope=list(PLAYING_SURFACE_SCOPE),
+            x_dynamic=x_dynamic,
+        )
         eff_type = "ongoing" if trailing_duration else "instant"
         dur = trailing_duration or Duration.INSTANT
         return (
@@ -541,7 +586,12 @@ def _parse_single_action_effects(
         target_str = interrupt_match.group(2).strip()
         if UNPARSED_CLAUSE_GUARD.search(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.BATTLE], x_dynamic=x_dynamic)
+        sel = build_target_selector(
+            target_str,
+            cnt_token,
+            default_scope=list(PLAYING_SURFACE_SCOPE),
+            x_dynamic=x_dynamic,
+        )
         return (
             "interrupt",
             [
@@ -555,14 +605,19 @@ def _parse_single_action_effects(
             None,
         )
 
-    # 6. Band (REG Game-Rule convention: default scope=[Zone.IN_PLAY, Zone.HAND], zone_owner='both')
+    # 6. Band (REG v11.1.0 line 454: default scope=[Zone.HAND, Zone.TERRITORY], zone_owner='both')
     band_match = BAND_PATTERN.match(cleaned)
     if band_match:
         cnt_token = band_match.group(1)
         target_str = band_match.group(2).strip()
         if UNPARSED_CLAUSE_GUARD.search(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY, Zone.HAND], x_dynamic=x_dynamic)
+        sel = build_target_selector(
+            target_str,
+            cnt_token,
+            default_scope=list(VERB_DEFAULT_SCOPES[ActionVerb.BAND]),
+            x_dynamic=x_dynamic,
+        )
         if sel.zone_owner == "either":
             sel.zone_owner = "both"
         return (
@@ -596,7 +651,15 @@ def _parse_single_action_effects(
 
         sel = build_target_selector(target_str, cnt_token or "1", default_scope=search_scopes, x_dynamic=x_dynamic)
         sel.scope = search_scopes
-        sel.zone_owner = "opponent" if "opponent" in zone_clause.lower() else "controller"
+        zc_low = zone_clause.lower().strip()
+        if "opponent" in zc_low:
+            sel.zone_owner = "opponent"
+        elif re.match(r"^(?:each|both|all)\b", zc_low):
+            sel.zone_owner = "both"
+        elif re.match(r"^(?:a|an|any|either|one\s+player's|a\s+player's)\b", zc_low):
+            sel.zone_owner = "either"
+        else:
+            sel.zone_owner = "controller"
 
         dest_zone = Zone.HAND
         if dest_str:
@@ -629,7 +692,7 @@ def _parse_single_action_effects(
         target_str = topdeck_match.group(2).strip()
         if UNPARSED_CLAUSE_GUARD.search(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.DECK], x_dynamic=x_dynamic)
+        sel = build_target_selector(target_str, cnt_token, default_scope=list(PLAYING_SURFACE_SCOPE), x_dynamic=x_dynamic)
         return (
             "topdeck",
             [
@@ -652,7 +715,7 @@ def _parse_single_action_effects(
         target_str = underdeck_match.group(2).strip()
         if _has_unparsed_clause(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY], x_dynamic=x_dynamic)
+        sel = build_target_selector(target_str, cnt_token, default_scope=list(PLAYING_SURFACE_SCOPE), x_dynamic=x_dynamic)
         return (
             "underdeck",
             [
@@ -674,7 +737,7 @@ def _parse_single_action_effects(
         cnt_token = reserve_match.group(1) or "1"
         target_str = reserve_match.group(2).strip()
         if not re.match(r"^(?:the\s+)?(?:top|bottom)\b", target_str, re.IGNORECASE) and not _has_unparsed_clause(target_str):
-            sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY], x_dynamic=x_dynamic)
+            sel = build_target_selector(target_str, cnt_token, default_scope=list(PLAYING_SURFACE_SCOPE), x_dynamic=x_dynamic)
             return (
                 "reserve",
                 [
@@ -695,7 +758,7 @@ def _parse_single_action_effects(
         target_str, str_tok, tgh_tok = dec_match.groups()
         target_str = target_str.strip()
         if not _has_unparsed_clause(target_str):
-            sel = build_target_selector(target_str, "all", default_scope=[Zone.BATTLE])
+            sel = build_target_selector(target_str, "all", default_scope=list(PLAYING_SURFACE_SCOPE))
             return (
                 "modify_stats",
                 [
@@ -719,7 +782,7 @@ def _parse_single_action_effects(
         target_str = take_match.group(2).strip()
         if UNPARSED_CLAUSE_GUARD.search(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.DECK], x_dynamic=x_dynamic)
+        sel = build_target_selector(target_str, cnt_token, default_scope=list(PLAYING_SURFACE_SCOPE), x_dynamic=x_dynamic)
         return (
             "take",
             [
@@ -734,14 +797,19 @@ def _parse_single_action_effects(
             None,
         )
 
-    # 11. Add to Battle (REG Game-Rule convention: default scope=[Zone.IN_PLAY])
+    # 11. Add to Battle (REG v11.1.0 line 454: default scope=[Zone.HAND, Zone.TERRITORY])
     add_match = ADD_TO_BATTLE_PATTERN.match(cleaned)
     if add_match:
         cnt_token = add_match.group(1) or "1"
         target_str = add_match.group(2).strip()
         if UNPARSED_CLAUSE_GUARD.search(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY], x_dynamic=x_dynamic)
+        sel = build_target_selector(
+            target_str,
+            cnt_token,
+            default_scope=list(VERB_DEFAULT_SCOPES[ActionVerb.ADD_TO_BATTLE]),
+            x_dynamic=x_dynamic,
+        )
         return (
             "add_to_battle",
             [
@@ -763,7 +831,7 @@ def _parse_single_action_effects(
         target_str = (rem_match.group(2) or rem_match.group(4) or rem_match.group(6) or "").strip()
         if UNPARSED_CLAUSE_GUARD.search(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY], x_dynamic=x_dynamic)
+        sel = build_target_selector(target_str, cnt_token, default_scope=list(PLAYING_SURFACE_SCOPE), x_dynamic=x_dynamic)
         return (
             "banish",
             [
@@ -785,7 +853,7 @@ def _parse_single_action_effects(
         target_str = (bounce_match.group(2) or bounce_match.group(4) or "").strip()
         if UNPARSED_CLAUSE_GUARD.search(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY], x_dynamic=x_dynamic)
+        sel = build_target_selector(target_str, cnt_token, default_scope=list(PLAYING_SURFACE_SCOPE), x_dynamic=x_dynamic)
         return (
             "bounce",
             [
@@ -807,7 +875,7 @@ def _parse_single_action_effects(
         target_str = shuf_match.group(2).strip()
         if UNPARSED_CLAUSE_GUARD.search(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY], x_dynamic=x_dynamic)
+        sel = build_target_selector(target_str, cnt_token, default_scope=list(PLAYING_SURFACE_SCOPE), x_dynamic=x_dynamic)
         return (
             "shuffle",
             [
@@ -823,14 +891,19 @@ def _parse_single_action_effects(
             None,
         )
 
-    # 15. Activate an Artifact (REG Game-Rule convention: default scope=[Zone.IN_PLAY], zone_owner='controller')
+    # 15. Activate an Artifact (REG v11.1.0 line 453: default scope=[Zone.HAND, Zone.ARTIFACT_PILE], zone_owner='controller')
     act_art_match = ACTIVATE_ARTIFACT_PATTERN.match(cleaned)
     if act_art_match:
         cnt_token = act_art_match.group(1) or "1"
         target_str = act_art_match.group(2).strip()
         if UNPARSED_CLAUSE_GUARD.search(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY], x_dynamic=x_dynamic)
+        sel = build_target_selector(
+            target_str,
+            cnt_token,
+            default_scope=list(VERB_DEFAULT_SCOPES[ActionVerb.ACTIVATE_ARTIFACT]),
+            x_dynamic=x_dynamic,
+        )
         sel.zone_owner = "controller"
         if sel.selection_mode == SelectionMode.CHAINED_TARGET:
             sel.selection_mode = SelectionMode.MANUAL_CONTROLLER
@@ -856,7 +929,7 @@ def _parse_single_action_effects(
         from_str = protect_match.group(3).strip()
         if UNPARSED_CLAUSE_GUARD.search(target_str) or UNPARSED_CLAUSE_GUARD.search(from_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY], x_dynamic=x_dynamic)
+        sel = build_target_selector(target_str, cnt_token, default_scope=list(PLAYING_SURFACE_SCOPE), x_dynamic=x_dynamic)
         if sel.selection_mode not in (SelectionMode.AUTOMATIC_SELF, SelectionMode.CHAINED_TARGET):
             sel.selection_mode = SelectionMode.AUTOMATIC_ALL
             sel.count = None
@@ -892,7 +965,7 @@ def _parse_single_action_effects(
                     target=TargetSelector(
                         selection_mode=SelectionMode.AUTOMATIC_SELF,
                         zone_owner="controller",
-                        scope=[Zone.IN_PLAY],
+                        scope=list(PLAYING_SURFACE_SCOPE),
                     ),
                     protection_filter=ProtectionFilter(actions=[prot_action]),
                 )
@@ -909,7 +982,7 @@ def _parse_single_action_effects(
         sel = TargetSelector(
             selection_mode=SelectionMode.AUTOMATIC_SELF,
             zone_owner="controller",
-            scope=[Zone.IN_PLAY],
+            scope=list(PLAYING_SURFACE_SCOPE),
         )
         prot_filter = parse_protection_filter(to_str)
         return (
@@ -961,7 +1034,7 @@ def _parse_single_action_effects(
                     target=TargetSelector(
                         selection_mode=SelectionMode.AUTOMATIC_SELF,
                         zone_owner="controller",
-                        scope=[Zone.BATTLE],
+                        scope=list(PLAYING_SURFACE_SCOPE),
                     ),
                 )
             ],
@@ -976,7 +1049,7 @@ def _parse_single_action_effects(
         pos = return_deck_match.group(3).lower()
         if UNPARSED_CLAUSE_GUARD.search(target_str):
             return None
-        sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY], x_dynamic=x_dynamic)
+        sel = build_target_selector(target_str, cnt_token, default_scope=list(PLAYING_SURFACE_SCOPE), x_dynamic=x_dynamic)
         action_verb = ActionVerb.TOPDECK if pos == "top" else ActionVerb.UNDERDECK
         return (
             action_verb.value,
@@ -1054,13 +1127,18 @@ def _parse_single_action_effects(
                 ActivationMode.STATIC,
             )
 
-    # 22. Paralyze: Cannot / may not enter battle (REG v11.1.0)
+    # 22. Paralyze: Cannot / may not enter battle (REG v11.1.0 line 463: territory)
     paralyze_ent_match = PARALYZE_ENTER_BATTLE_PATTERN.match(cleaned)
     if paralyze_ent_match:
         cnt_token = paralyze_ent_match.group(1) or "all"
         target_str = paralyze_ent_match.group(2).strip()
         if not UNPARSED_CLAUSE_GUARD.search(target_str):
-            sel = build_target_selector(target_str, cnt_token, default_scope=[Zone.IN_PLAY], x_dynamic=x_dynamic)
+            sel = build_target_selector(
+                target_str,
+                cnt_token,
+                default_scope=list(VERB_DEFAULT_SCOPES[ActionVerb.PARALYZE]),
+                x_dynamic=x_dynamic,
+            )
             return (
                 "paralyze",
                 [
@@ -1100,7 +1178,9 @@ def _parse_paralyze_blocked_by_selector(blocker_clause: str) -> Optional[TargetS
         clean_part = re.sub(r"^(?:a|an|any)\s+", "", part, flags=re.IGNORECASE).strip()
         if not clean_part or UNPARSED_CLAUSE_GUARD.search(clean_part):
             return None
-        selectors.append(build_target_selector(clean_part, "all", default_scope=[Zone.IN_PLAY]))
+        selectors.append(
+            build_target_selector(clean_part, "all", default_scope=list(VERB_DEFAULT_SCOPES[ActionVerb.PARALYZE]))
+        )
 
     if len(selectors) == 1:
         merged = selectors[0].model_copy(deep=True)

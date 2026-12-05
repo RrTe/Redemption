@@ -216,7 +216,7 @@ class TestAbilityModels(unittest.TestCase):
         """Tests REG v11 target zone, owner, and alignment resolution."""
         from scripts.utils.target_parser import build_target_selector
         t1 = build_target_selector("an evil card")
-        self.assertEqual(t1.scope, [Zone.IN_PLAY])
+        self.assertEqual(t1.scope, [Zone.IN_PLAY, Zone.SET_ASIDE])
         self.assertEqual(t1.zone_owner, "either")
         self.assertEqual(t1.alignment, "evil")
         self.assertEqual(t1.target_type, "card")
@@ -302,7 +302,7 @@ class TestAbilityModels(unittest.TestCase):
         self.assertEqual(ab_eli.effects[0].action, ActionVerb.BAND)
         self.assertEqual(ab_eli.effects[0].target.card_titles, ["Samuel"])
         self.assertEqual(ab_eli.effects[0].target.identifiers, [])
-        self.assertEqual(ab_eli.effects[0].target.scope, [Zone.IN_PLAY, Zone.HAND])
+        self.assertEqual(ab_eli.effects[0].target.scope, [Zone.HAND, Zone.TERRITORY])
         self.assertEqual(ab_eli.effects[0].target.zone_owner, "both")
 
     def test_card_hierarchy_export(self):

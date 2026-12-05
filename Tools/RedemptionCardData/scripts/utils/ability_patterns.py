@@ -493,7 +493,7 @@ def parse_protection_condition_clause(cond_clause: str) -> List[ConditionExpress
     # 3. Direct source exclusion: 'by <source>'.
     if low.startswith("by "):
         src_str = clean[3:].strip()
-        sel = _build_protection_entity_selector(src_str, default_scope=[Zone.IN_PLAY], default_owner="either")
+        sel = _build_protection_entity_selector(src_str, default_scope=[Zone.IN_PLAY, Zone.SET_ASIDE], default_owner="either")
         return [ConditionExpression(condition_type=ConditionType.ZONE_CHECK, selector=sel, operator="==")]
 
     # 4. Actor / opponent / target usage gating: 'if used by <actor>' / 'if played on/against <actor>'.
@@ -544,7 +544,7 @@ def parse_protection_condition_clause(cond_clause: str) -> List[ConditionExpress
     if m_opp_gt_one:
         cnt_val = _parse_protection_number(m_opp_gt_one.group(1))
         tgt_sel = _build_protection_entity_selector(
-            m_opp_gt_one.group(2), default_scope=[Zone.IN_PLAY], default_owner="opponent"
+            m_opp_gt_one.group(2), default_scope=[Zone.IN_PLAY, Zone.SET_ASIDE], default_owner="opponent"
         )
         return [ConditionExpression(
             condition_type=ConditionType.COUNT_COMPARISON,
@@ -604,7 +604,7 @@ def parse_protection_condition_clause(cond_clause: str) -> List[ConditionExpress
     if m_ctrl_cnt:
         cnt_val = _parse_protection_number(m_ctrl_cnt.group(1))
         tgt_sel = _build_protection_entity_selector(
-            m_ctrl_cnt.group(2), default_scope=[Zone.IN_PLAY], default_owner="controller"
+            m_ctrl_cnt.group(2), default_scope=[Zone.IN_PLAY, Zone.SET_ASIDE], default_owner="controller"
         )
         return [ConditionExpression(
             condition_type=ConditionType.COUNT_COMPARISON,
@@ -643,13 +643,14 @@ def parse_protection_condition_clause(cond_clause: str) -> List[ConditionExpress
 
     # 7. Controller ownership checks: 'if you control/have / holder has <entity> [in play]'.
     m_ctrl = re.match(
-        r'^if\s+(?:you\s+control|you\s+have|holder\s+has)\s+(.+?)(?:\s+in\s+play)?$',
+        r'^if\s+(?:you\s+control|you\s+have|holder\s+has)\s+(.+?)(\s+in\s+play)?$',
         clean,
         re.IGNORECASE,
     )
     if m_ctrl:
         ent_str = m_ctrl.group(1).strip()
-        sel = _build_protection_entity_selector(ent_str, default_scope=[Zone.IN_PLAY], default_owner="controller")
+        ctrl_scope = [Zone.IN_PLAY] if m_ctrl.group(2) else [Zone.IN_PLAY, Zone.SET_ASIDE]
+        sel = _build_protection_entity_selector(ent_str, default_scope=ctrl_scope, default_owner="controller")
         return [ConditionExpression(
             condition_type=ConditionType.ZONE_CHECK,
             selector=sel,
@@ -770,7 +771,7 @@ def parse_protection_condition_clause(cond_clause: str) -> List[ConditionExpress
             selector=TargetSelector(
                 selection_mode=SelectionMode.AUTOMATIC_ALL,
                 zone_owner="opponent",
-                scope=[Zone.IN_PLAY],
+                scope=[Zone.IN_PLAY, Zone.SET_ASIDE],
                 target_type="card",
                 identifiers=["used search ability this turn"],
             ),

@@ -270,7 +270,7 @@ class TestExportedProtectionFilterIntegrity(unittest.TestCase):
 
         ef_fr = _find_effect(self.cards_logic["-21558269"], "first_round_protect_from_rescue")
         self.assertEqual(ef_fr["protection_filter"]["card_sources"][0]["target_type"], "card")
-        self.assertEqual(ef_fr["protection_filter"]["card_sources"][0]["scope"], ["in_play"])
+        self.assertEqual(ef_fr["protection_filter"]["card_sources"][0]["scope"], ["in_play", "set_aside"])
 
         # Raw Stage-08 cards
         raw_checks = [

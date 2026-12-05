@@ -47,6 +47,17 @@ _SELF_TITLE_ALIAS_FIXES: Set[str] = {
     "boaz sandal",
 }
 
+# Exact ORDIR/printed identifier strings that must be promoted out of card_titles
+# per REG v11.1.0 lines 412-413 ("Name = Identifier") even if target_card_ids is set.
+_ORDIR_TITLE_PROMOTIONS: Dict[str, Tuple[str, Optional[str], Optional[str]]] = {
+    "herod": ("Herod", "character", None),
+    "pharaoh": ("Pharaoh", "character", None),
+    "thief": ("Thief", "character", None),
+    "roman governor": ("Roman Governor", "character", None),
+    "emperor": ("Roman Emperor", "evil_character", "evil"),
+    "son of anak": ("Son of Anak", "character", None),
+}
+
 
 def _dedupe_str_list(items: List[str]) -> List[str]:
     """Preserves order while deduplicating non-empty strings case-insensitively.
@@ -169,11 +180,37 @@ def _sanitize_selector(
     if classes:
         sel["classes"] = _dedupe_str_list(classes)
 
-    # 2. Card-title normalization (only act on selectors with empty target_card_ids)
+    # 2. Card-title normalization (Name = Identifier + automatic_self stripping + unresolved cleanup)
     titles = list(sel.get("card_titles", []))
     t_ids = list(sel.get("target_card_ids", []))
+    is_self_mode = sel.get("selection_mode") == "automatic_self"
+    base_card_name = _strip_set_tags(card_name)
+
+    if titles:
+        kept_titles: List[str] = []
+        for title in titles:
+            t_strip = title.strip()
+            t_low = t_strip.lower()
+            t_base = _strip_set_tags(t_strip)
+            if t_low in _ORDIR_TITLE_PROMOTIONS:
+                canon_ident, imp_tt, imp_al = _ORDIR_TITLE_PROMOTIONS[t_low]
+                _append_unique(sel["identifiers"], canon_ident)
+                if imp_tt and not sel.get("target_type"):
+                    sel["target_type"] = imp_tt
+                if imp_al and not sel.get("alignment"):
+                    sel["alignment"] = imp_al
+                continue
+            if is_self_mode and base_card_name and (t_base == base_card_name or t_base in base_card_name or t_low in _SELF_TITLE_ALIAS_FIXES):
+                continue
+            kept_titles.append(t_strip)
+        if kept_titles != titles:
+            sel["card_titles"] = kept_titles
+            if not kept_titles:
+                sel["target_card_ids"] = []
+            titles = kept_titles
+
+    t_ids = list(sel.get("target_card_ids", []))
     if titles and not t_ids:
-        base_card_name = _strip_set_tags(card_name)
         new_titles: List[str] = []
 
         for title in titles:
@@ -189,7 +226,6 @@ def _sanitize_selector(
                 new_titles.append(_CANONICAL_TITLE_FIXES[t_low])
                 continue
 
-            is_self_mode = sel.get("selection_mode") == "automatic_self"
             is_self_name = bool(base_card_name and t_base == base_card_name) or (t_low in _SELF_TITLE_ALIAS_FIXES)
             if is_self_mode and (is_self_name or t_base in base_card_name):
                 continue

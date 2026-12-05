@@ -379,8 +379,12 @@ class TestDatasetConditionalCannotBeIntegrity(unittest.TestCase):
         beheaded = self.dist_logic["1686944990"]["sides"]["top"]
         self.assertEqual(beheaded["abilities"][0]["conditions"], [])
         self.assertEqual(
+            [c.get("selector", {}).get("selection_mode") for c in beheaded["abilities"][1]["conditions"]],
+            ["automatic_self"],
+        )
+        self.assertEqual(
             [c.get("selector", {}).get("card_titles") for c in beheaded["abilities"][1]["conditions"]],
-            [["Beheaded"]],
+            [[]],
         )
 
 

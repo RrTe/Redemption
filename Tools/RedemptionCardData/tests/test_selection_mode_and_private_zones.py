@@ -256,7 +256,7 @@ class TestExportedSelectionModeInvariants(unittest.TestCase):
         ef_c1 = _find_effect(caleb, "underdeck_evil_giant", "underdeck")
         self.assertEqual(ef_c1["target"]["selection_mode"], "manual_controller")
         self.assertEqual(ef_c1["target"]["zone_owner"], "either")
-        self.assertEqual(ef_c1["target"]["scope"], ["in_play"])
+        self.assertEqual(ef_c1["target"]["scope"], ["in_play", "set_aside"])
 
         ef_c2 = _find_effect(caleb, "take_and_play_city", "take")
         self.assertEqual(ef_c2["target"]["selection_mode"], "manual_controller")

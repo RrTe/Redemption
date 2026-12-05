@@ -194,7 +194,7 @@ class TestStage10Hardening(unittest.TestCase):
         )
         assert compiled is not None
         compiled_scope = compiled["sides"]["top"]["abilities"][0]["effects"][0]["target"]["scope"]
-        self.assertEqual(compiled_scope, ["in_play", "hand"])
+        self.assertEqual(compiled_scope, ["hand", "territory"])
 
     def test_up_to_fact_matrix_check(self) -> None:
         """Verifies fact matrix flags rigid fixed_value on 'up to N' text and accepts DynamicValue.up_to(N)."""

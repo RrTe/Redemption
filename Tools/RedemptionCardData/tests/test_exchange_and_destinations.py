@@ -128,7 +128,7 @@ class TestStage10ExchangeGates(unittest.TestCase):
                     "target": {
                         "selection_mode": "manual_controller",
                         "zone_owner": "both",
-                        "scope": ["in_play"],
+                        "scope": ["in_play", "set_aside"],
                         "target_type": "character",
                         "alignment": "evil",
                         "count": {"fixed_value": 1},
@@ -278,7 +278,7 @@ class TestStage10ExchangeGates(unittest.TestCase):
                     "target": {
                         "selection_mode": "manual_controller",
                         "zone_owner": "both",
-                        "scope": ["in_play"],
+                        "scope": ["in_play", "set_aside"],
                         "target_type": "lost_soul",
                         "count": {"fixed_value": 2},
                     },
@@ -415,7 +415,7 @@ class TestStage10DestinationGates(unittest.TestCase):
                     "target": {
                         "selection_mode": "automatic_self",
                         "zone_owner": "controller",
-                        "scope": ["in_play"],
+                        "scope": ["in_play", "set_aside"],
                         "target_type": "enhancement",
                     },
                 },
@@ -527,9 +527,9 @@ class TestExportedExchangeAndDestinationInvariants(unittest.TestCase):
         self.assertEqual([e["action"] for e in bath_effs], ["exchange", "exchange"])
         self.assertEqual(bath_effs[1]["destination"], "in_play")
 
-        # High Places (LoC) (-1860747907): Lost Souls exchanged in_play, not hand
+        # High Places (LoC) (-1860747907): Lost Souls on playing surface, not hand
         hp_tgt = self.cards_logic["-1860747907"]["sides"]["top"]["abilities"][2]["effects"][0]["target"]
-        self.assertEqual(hp_tgt["scope"], ["in_play"])
+        self.assertEqual(hp_tgt["scope"], ["in_play", "set_aside"])
         self.assertEqual(hp_tgt["zone_owner"], "both")
         self.assertEqual(hp_tgt["selection_mode"], "manual_controller")
 
@@ -587,9 +587,9 @@ class TestExportedExchangeAndDestinationInvariants(unittest.TestCase):
         self.assertEqual(cr_effs[1]["target"]["count"]["dynamic"]["source"], "card_x_identifier")
         self.assertEqual(cr_effs[1]["target"]["count"]["dynamic"]["ref_step"], 1)
 
-        # Assyrian Forces (1825129793): in_play Lost Souls, not hand
+        # Assyrian Forces (1825129793): Lost Souls on playing surface, not hand
         af_tgt = self.cards_logic["1825129793"]["sides"]["top"]["abilities"][2]["effects"][0]["target"]
-        self.assertEqual(af_tgt["scope"], ["in_play"])
+        self.assertEqual(af_tgt["scope"], ["in_play", "set_aside"])
         self.assertEqual(af_tgt["zone_owner"], "both")
 
         # Fixed destination / action anomalies

@@ -53,11 +53,18 @@ from utils.finding_logger import log_finding
 from utils.target_phase5a_helper import UNMIGRATED_PHASE5A_IDENTIFIER_TOKENS
 from utils.ast_constants_exporter import export_ast_constants
 from utils.card_hierarchy_exporter import export_card_hierarchy
+from utils.reg_targeting import (
+    COMPOUND_INDEFINITE_PRIVATE_ZONE_RE,
+    INDEFINITE_PRIVATE_ZONE_RE,
+    PLAYING_SURFACE_DEFAULT_ACTIONS,
+    PRIVATE_ZONES,
+    normalize_private_zone_token,
+)
 from fact_matrix import extract_ast_facts, verify_fact_matrix
 
 _BAND_ZONE_RESTRICTION_RE = re.compile(
     r"\bband\b[^.;]*\b(?:in\s+play|in\s+battle|in\s+territory|in\s+territories|from\s+hand|in\s+hand|"
-    r"from\s+discard|in\s+discard|from\s+reserve|in\s+reserve|from\s+set-aside|in\s+set-aside)\b",
+    r"from\s+deck|in\s+deck|from\s+discard|in\s+discard|from\s+reserve|in\s+reserve|from\s+set-aside|in\s+set-aside)\b",
     re.IGNORECASE,
 )
 _SIDE_SUFFIX_RE = re.compile(r"_(?:top|bottom|shared|star)$", re.IGNORECASE)
@@ -348,6 +355,138 @@ def _audit_selection_mode_and_private_owner(
         )
 
 
+def _audit_reg_default_scopes(
+    ability: Any,
+    side_key: str,
+    raw_text_for_side: str,
+    issues: List[str],
+) -> None:
+    """Enforces REG v11.1.0 playing-surface vs explicit 'in play' and verb-specific defaults."""
+    if not raw_text_for_side:
+        return
+    has_any_in_play = bool(re.search(r"\b(?:in\s+play|field\s+of\s+play)\b", raw_text_for_side, re.I))
+    has_set_aside_src = bool(
+        re.search(
+            r"\b(?:from|in)\s+(?:a\s+|an\s+|the\s+|your\s+|opponent's\s+)?set[\s-]aside\b",
+            raw_text_for_side,
+            re.I,
+        )
+    )
+
+    for cond in getattr(ability, "conditions", []) or []:
+        csel = getattr(cond, "selector", None)
+        if csel and csel.scope == [Zone.IN_PLAY] and not has_any_in_play:
+            issues.append(
+                f"Condition selector uses ['in_play'] without explicit 'in play' restriction "
+                f"in '{ability.ability_id}' ({side_key}); expected ['in_play', 'set_aside']"
+            )
+
+    for step in list(getattr(ability, "costs", []) or []) + list(getattr(ability, "effects", []) or []):
+        tgt = getattr(step, "target", None)
+        if not tgt or not tgt.scope:
+            continue
+        if step.action == ActionVerb.SET_ASIDE and Zone.SET_ASIDE in tgt.scope and not has_set_aside_src:
+            issues.append(
+                f"set-aside action targets set_aside zone without explicit source location "
+                f"in '{ability.ability_id}' ({side_key})"
+            )
+        elif (
+            step.action in PLAYING_SURFACE_DEFAULT_ACTIONS
+            and tgt.selection_mode != SelectionMode.CHAINED_TARGET
+            and tgt.scope == [Zone.IN_PLAY]
+            and not has_any_in_play
+        ):
+            issues.append(
+                f"Default playing-surface action '{step.action.value}' uses bare ['in_play'] "
+                f"without explicit 'in play' in '{ability.ability_id}' ({side_key}); expected ['in_play', 'set_aside']"
+            )
+        elif (
+            step.action == ActionVerb.BAND
+            and tgt.selection_mode != SelectionMode.CHAINED_TARGET
+            and Zone.IN_PLAY in tgt.scope
+            and not _BAND_ZONE_RESTRICTION_RE.search(raw_text_for_side)
+        ):
+            issues.append(
+                f"Band action includes 'in_play' without explicit band zone restriction "
+                f"in '{ability.ability_id}' ({side_key}); expected ['hand', 'territory']"
+            )
+
+
+def _audit_private_zone_either_owner(
+    step: Any,
+    ability: Any,
+    side_key: str,
+    raw_text_for_check: str,
+    issues: List[str],
+) -> None:
+    """Flags zone_owner='controller' when relevant text uses 'a/any/either <private zone>' exclusively."""
+    tgt = getattr(step, "target", None)
+    if not tgt or not tgt.scope or not raw_text_for_check:
+        return
+    if step.action in (ActionVerb.DRAW, ActionVerb.BAND):
+        return
+    if step.action == ActionVerb.RESURRECT and not re.search(
+        r"\bresurrect\b[^.;]*\b(?:from|in)\s+(?:a|an|any|either)\s+discard\s+pile\b",
+        raw_text_for_check,
+        re.I,
+    ):
+        return
+    scope_set = set(tgt.scope)
+    if not scope_set.issubset(PRIVATE_ZONES) or tgt.zone_owner != "controller":
+        return
+
+    matched_indef_zones: set[Zone] = set()
+    for m in INDEFINITE_PRIVATE_ZONE_RE.finditer(raw_text_for_check):
+        z = normalize_private_zone_token(m.group(1))
+        if z:
+            matched_indef_zones.add(z)
+    for m in COMPOUND_INDEFINITE_PRIVATE_ZONE_RE.finditer(raw_text_for_check):
+        for grp_idx in (1, 2):
+            z = normalize_private_zone_token(m.group(grp_idx))
+            if z:
+                matched_indef_zones.add(z)
+
+    overlap = scope_set & matched_indef_zones
+    if not overlap:
+        return
+
+    if re.search(r"\byou\s+own\b", raw_text_for_check, re.I):
+        return
+
+    # Suppress multi-clause false positives where the same zone also appears with controller/unqualified/plural phrasing
+    zone_regex_map = {
+        Zone.DECK: r"(?:deck|draw\s+pile|card\s+pile)",
+        Zone.HAND: r"hand",
+        Zone.DISCARD_PILE: r"discard\s+pile",
+        Zone.RESERVE_PILE: r"reserve(?:\s+pile)?",
+    }
+    plural_zone_regex_map = {
+        Zone.DECK: r"decks",
+        Zone.HAND: r"hands",
+        Zone.DISCARD_PILE: r"discard\s+piles",
+        Zone.RESERVE_PILE: r"reserves",
+    }
+    # Strip compound indefinite patterns before single indefinite patterns so the distributed second zone is removed cleanly
+    stripped_indef = COMPOUND_INDEFINITE_PRIVATE_ZONE_RE.sub(" ", raw_text_for_check)
+    stripped_indef = INDEFINITE_PRIVATE_ZONE_RE.sub(" ", stripped_indef)
+    for z in overlap:
+        z_pat = zone_regex_map.get(z)
+        pz_pat = plural_zone_regex_map.get(z)
+        if z_pat and re.search(
+            rf"\b(?:your|own|holder's|from|in|of|into|search|at|or|and/or)\s+{z_pat}\b",
+            stripped_indef,
+            re.I,
+        ):
+            return
+        if pz_pat and re.search(rf"\b{pz_pat}\b", stripped_indef, re.I):
+            return
+
+    issues.append(
+        f"Private zone {[z.value for z in tgt.scope]} uses zone_owner='controller' despite indefinite "
+        f"'a/any/either' phrasing in '{ability.ability_id}' ({side_key}); expected 'either'"
+    )
+
+
 def _audit_dynamic_value(
     dyn_val: Any,
     context_label: str,
@@ -425,6 +564,13 @@ def _resolve_side_metadata_value(
 
 
 _LINKER_ORDIR_CACHE: Dict[int, frozenset[str]] = {}
+_ORDIR_EXACT_LOWER_CACHE: Dict[int, frozenset[str]] = {}
+_EXTRA_ORDIR_CARD_TITLE_TOKENS: frozenset[str] = frozenset({
+    "emperor",
+    "son of anak",
+    "opponent",
+    "capture",
+})
 
 
 def _get_allowed_selector_identifiers(linker: CardLinker | None = None) -> frozenset[str]:
@@ -488,6 +634,23 @@ def _audit_selector_invariants(
         issues.append(f"Temple selector cannot use target_type='site' in '{ab_id}' ({side_key})")
     if getattr(sel, "target_card_ids", None) and not getattr(sel, "card_titles", None):
         issues.append(f"target_card_ids populated without card_titles in '{ab_id}' ({side_key})")
+    if getattr(sel, "selection_mode", None) == SelectionMode.AUTOMATIC_SELF and (
+        getattr(sel, "card_titles", None) or getattr(sel, "target_card_ids", None)
+    ):
+        issues.append(
+            f"automatic_self selector must not carry card_titles or target_card_ids in '{ab_id}' ({side_key})"
+        )
+    ordir_exact_lower = _ORDIR_EXACT_LOWER_CACHE.get(id(allowed_set))
+    if ordir_exact_lower is None:
+        ordir_exact_lower = frozenset(
+            {str(x).strip().lower() for x in allowed_set} | _EXTRA_ORDIR_CARD_TITLE_TOKENS
+        )
+        _ORDIR_EXACT_LOWER_CACHE[id(allowed_set)] = ordir_exact_lower
+    for title in getattr(sel, "card_titles", None) or []:
+        if str(title).strip().lower() in ordir_exact_lower:
+            issues.append(
+                f"ORDIR identifier '{title}' placed in card_titles instead of identifiers in '{ab_id}' ({side_key})"
+            )
     any_of_branches = getattr(sel, "any_of", None) or []
     if len(any_of_branches) == 1:
         issues.append(f"any_of must have >= 2 branches in '{ab_id}' ({side_key})")
@@ -1075,8 +1238,8 @@ def verify_card_logic(
 
                 # Normalize standard BAND scope and validate against alignment hallucinations
                 if eff.action == ActionVerb.BAND and eff.target:
-                    if eff.target.scope in ([Zone.IN_PLAY], [Zone.BATTLE]) and not _BAND_ZONE_RESTRICTION_RE.search(raw_text_for_side):
-                        eff.target.scope = [Zone.IN_PLAY, Zone.HAND]
+                    if eff.target.scope in ([Zone.IN_PLAY], [Zone.BATTLE], [Zone.IN_PLAY, Zone.HAND]) and not _BAND_ZONE_RESTRICTION_RE.search(raw_text_for_side):
+                        eff.target.scope = [Zone.HAND, Zone.TERRITORY]
                     if raw_text_for_side:
                         import re as _re
                         if side_card_type in ("EE", "Evil Character", "Curse") and (
@@ -1163,8 +1326,8 @@ def verify_card_logic(
                 elif cost.action in NON_CANONICAL_EFFECT_ACTIONS:
                     issues.append(f"Non-canonical action '{cost.action.value}' in cost of '{ability.ability_id}' ({side_key})")
                 if cost.action == ActionVerb.BAND and cost.target:
-                    if cost.target.scope in ([Zone.IN_PLAY], [Zone.BATTLE]) and not _BAND_ZONE_RESTRICTION_RE.search(raw_text_for_side):
-                        cost.target.scope = [Zone.IN_PLAY, Zone.HAND]
+                    if cost.target.scope in ([Zone.IN_PLAY], [Zone.BATTLE], [Zone.IN_PLAY, Zone.HAND]) and not _BAND_ZONE_RESTRICTION_RE.search(raw_text_for_side):
+                        cost.target.scope = [Zone.HAND, Zone.TERRITORY]
                 if cost.target:
                     _audit_selector_invariants(
                         cost.target,
@@ -1180,6 +1343,15 @@ def verify_card_logic(
                         ability.ability_id,
                         side_key,
                         raw_text_for_side,
+                        issues,
+                    )
+                    _audit_private_zone_either_owner(
+                        cost,
+                        ability,
+                        side_key,
+                        (raw_abilities.get("star") or raw_text_for_side) if (raw_abilities and ability.is_star) else (
+                            (raw_abilities.get(side_key) or raw_abilities.get("shared") or raw_text_for_side) if raw_abilities else raw_text_for_side
+                        ),
                         issues,
                     )
                     _audit_dynamic_value(
@@ -1241,6 +1413,15 @@ def verify_card_logic(
                         ability.ability_id,
                         side_key,
                         raw_text_for_side,
+                        issues,
+                    )
+                    _audit_private_zone_either_owner(
+                        eff,
+                        ability,
+                        side_key,
+                        (raw_abilities.get("star") or raw_text_for_side) if (raw_abilities and ability.is_star) else (
+                            (raw_abilities.get(side_key) or raw_abilities.get("shared") or raw_text_for_side) if raw_abilities else raw_text_for_side
+                        ),
                         issues,
                     )
                     _audit_dynamic_value(
@@ -1318,6 +1499,15 @@ def verify_card_logic(
                     for ident in eff.target.identifiers:
                         if ident.lower() in ("harm", "rescue", "discard abilities", "capture abilities", "convert abilities"):
                             issues.append(f"Leaked protection cause in target.identifiers: '{ident}' in '{ability.ability_id}'")
+
+            _audit_reg_default_scopes(
+                ability,
+                side_key,
+                (raw_abilities.get("star") or raw_text_for_side) if (raw_abilities and ability.is_star) else (
+                    (raw_abilities.get(side_key) or raw_abilities.get("shared") or raw_text_for_side) if raw_abilities else raw_text_for_side
+                ),
+                issues,
+            )
 
             _audit_exchange_ability(
                 ability,
