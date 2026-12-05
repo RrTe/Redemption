@@ -1,9 +1,17 @@
 // server/src/ast/ConditionEvaluator.js
 const { ZONES } = require("../../../shared/zones");
 const { PHASES } = require("../../../shared/phases");
+const { AST_ZONE_OWNERS } = require("../../../shared/astConstants");
 const { TargetSelectionService } = require("./TargetSelectionService");
 const { AdvantageEvaluator } = require("./AdvantageEvaluator");
 const logger = require("../utils/logger");
+
+const PRIVATE_CONDITION_ZONES = new Set([
+  ZONES.DECK,
+  ZONES.HAND,
+  ZONES.DISCARD,
+  ZONES.RESERVE,
+]);
 
 /**
  * Pure evaluator for checking ability activation conditions against game state.
@@ -117,6 +125,36 @@ class ConditionEvaluator {
               : { valid: false, reason: "Actor card filter did not match bearer" };
           }
 
+          const targetValue =
+            typeof value === "number"
+              ? value
+              : (selector.count?.fixed_value ?? 1);
+          const checkCount = (matchCount) => {
+            if (!operator || operator === "==") {
+              if (value === 0 || value === false) return matchCount === 0;
+              if (typeof value === "number" && value > 1) return matchCount >= value;
+              return matchCount >= 1;
+            }
+            return this._compareNumbers(matchCount, operator, targetValue);
+          };
+
+          const privateEval = this._evaluatePrivateZoneSelector(
+            room,
+            actingPlayer,
+            selector,
+            context,
+            checkCount
+          );
+          if (privateEval !== null) {
+            if (!privateEval.valid) {
+              return {
+                valid: false,
+                reason: `Zone check selector condition failed (found ${privateEval.reportedCount}, required ${operator || "=="} ${targetValue})`,
+              };
+            }
+            return { valid: true };
+          }
+
           const eligible = TargetSelectionService.resolveEligibleTargets(
             room,
             actingPlayer,
@@ -124,24 +162,7 @@ class ConditionEvaluator {
             { room, actionType: "condition_check", card, sourceCard: card, actorCard: context.actorCard, skipProtection: true }
           );
           const matchCount = eligible?.eligibleCardIds ? eligible.eligibleCardIds.length : 0;
-          const targetValue =
-            typeof value === "number"
-              ? value
-              : (selector.count?.fixed_value ?? 1);
-
-          let valid = false;
-          if (!operator || operator === "==") {
-            if (value === 0 || value === false) {
-              valid = matchCount === 0;
-            } else if (typeof value === "number" && value > 1) {
-              valid = matchCount >= value;
-            } else {
-              // Covers value === 1, true, or undefined ("if <Entity> is in play/battle")
-              valid = matchCount >= 1;
-            }
-          } else {
-            valid = this._compareNumbers(matchCount, operator, targetValue);
-          }
+          const valid = checkCount(matchCount);
 
           if (!valid) {
             return {
@@ -163,12 +184,15 @@ class ConditionEvaluator {
           return { valid: true };
         }
 
-        if (requiredZones.includes("in_play")) {
-          const inPlayZones = [ZONES.TERRITORY, ZONES.BATTLEFIELD];
-          if (!inPlayZones.includes(currentZone)) {
+        if (requiredZones.includes("in_play") || requiredZones.includes("set_aside")) {
+          const isSetAside = TargetSelectionService.isCardSetAside(card);
+          const isInPlay = [ZONES.TERRITORY, ZONES.BATTLEFIELD].includes(currentZone) && !isSetAside;
+          const matchesInPlay = requiredZones.includes("in_play") && isInPlay;
+          const matchesSetAside = requiredZones.includes("set_aside") && isSetAside;
+          if (!matchesInPlay && !matchesSetAside) {
             return {
               valid: false,
-              reason: `Zone mismatch. Current: ${currentZone}, Required: in_play`,
+              reason: `Zone mismatch. Current: ${isSetAside ? ZONES.SET_ASIDE : currentZone}, Required: ${requiredZones.join(", ")}`,
             };
           }
           return { valid: true };
@@ -202,6 +226,29 @@ class ConditionEvaluator {
           return { valid: true };
         }
         const { actingPlayer } = this._resolvePlayers(room, card, context);
+        const targetValue =
+          typeof value === "number"
+            ? value
+            : (selector.count?.fixed_value ?? 1);
+        const checkCount = (cnt) => this._compareNumbers(cnt, operator || ">=", targetValue);
+
+        const privateEval = this._evaluatePrivateZoneSelector(
+          room,
+          actingPlayer,
+          selector,
+          context,
+          checkCount
+        );
+        if (privateEval !== null) {
+          if (!privateEval.valid) {
+            return {
+              valid: false,
+              reason: `Count comparison failed (found ${privateEval.reportedCount}, required ${operator || ">="} ${targetValue})`,
+            };
+          }
+          return { valid: true };
+        }
+
         const eligible = TargetSelectionService.resolveEligibleTargets(
           room,
           actingPlayer,
@@ -209,11 +256,7 @@ class ConditionEvaluator {
           { room, actionType: "condition_check", card, sourceCard: card, actorCard: context.actorCard, skipProtection: true }
         );
         const matchCount = eligible?.eligibleCardIds ? eligible.eligibleCardIds.length : 0;
-        const targetValue =
-          typeof value === "number"
-            ? value
-            : (selector.count?.fixed_value ?? 1);
-        const valid = this._compareNumbers(matchCount, operator || ">=", targetValue);
+        const valid = checkCount(matchCount);
         if (!valid) {
           return {
             valid: false,
@@ -469,18 +512,87 @@ class ConditionEvaluator {
   }
 
   /**
-   * Counts cards belonging to a player across requested scopes ("hand" or "in_play").
+   * Evaluates a condition selector targeting private player zones (deck, hand, discard, reserve),
+   * bypassing pile-container short-circuiting and evaluating `zone_owner: "either"` per player
+   * (REG v11.1.0 lines 482-484, e.g. Grain Tenders: "if a player has 10 or fewer cards in deck").
+   * Returns `null` when the selector does not require private-zone handling.
+   *
+   * @private
+   */
+  static _evaluatePrivateZoneSelector(room, actingPlayer, selector, context, predicate) {
+    if (!room || !selector || !selector.scope) return null;
+    const zones = TargetSelectionService._resolveTargetZones(selector.scope);
+    const isPrivateOnly = zones.length > 0 && zones.every((z) => PRIVATE_CONDITION_ZONES.has(z));
+    const isPileShaped = TargetSelectionService._isPileTargeting(
+      selector.scope,
+      selector.target_type,
+      selector,
+      { actionType: "condition_check" }
+    );
+    const isEitherPrivate = selector.zone_owner === AST_ZONE_OWNERS.EITHER && isPrivateOnly;
+    if (!isEitherPrivate && !isPileShaped) {
+      return null;
+    }
+
+    const playersToScan = TargetSelectionService._getPlayersToScan(
+      room,
+      actingPlayer,
+      selector.zone_owner || AST_ZONE_OWNERS.CONTROLLER
+    );
+    const countForPlayer = (p) => {
+      let count = 0;
+      for (const zName of zones) {
+        const zoneCards = TargetSelectionService.getLogicalZoneCards(room, p, zName);
+        for (const c of zoneCards) {
+          if (
+            TargetSelectionService.matchesFilter(c, selector, {
+              room,
+              actingPlayer,
+              card: context.card,
+              sourceCard: context.card,
+              actorCard: context.actorCard,
+              actionType: "condition_check",
+              candidateZone: zName,
+              candidateOwnerId: p.sessionId,
+              skipProtection: true,
+            })
+          ) {
+            count++;
+          }
+        }
+      }
+      return count;
+    };
+
+    if (isEitherPrivate) {
+      const perPlayerCounts = playersToScan.map(countForPlayer);
+      const valid = perPlayerCounts.some((cnt) => predicate(cnt));
+      return { valid, reportedCount: perPlayerCounts.join("/") || "0" };
+    }
+
+    const total = playersToScan.reduce((sum, p) => sum + countForPlayer(p), 0);
+    return { valid: predicate(total), reportedCount: total };
+  }
+
+  /**
+   * Counts cards belonging to a player across requested scopes ("hand", "in_play", "set_aside").
    *
    * @private
    */
   static _countPlayerZoneCards(room, player, scopes) {
-    if (scopes.includes("in_play")) {
+    if (scopes.includes("in_play") || scopes.includes("set_aside")) {
       const pid = player?.sessionId || player?.id;
-      const terrCount = TargetSelectionService.getLogicalZoneCards(room, player, ZONES.TERRITORY).length;
-      const bfCount = Array.isArray(room?.state?.battlefield)
-        ? room.state.battlefield.filter((c) => (c?.controllerId || c?.ownerId) === pid).length
-        : 0;
-      return terrCount + bfCount;
+      let total = 0;
+      if (scopes.includes("in_play")) {
+        total += TargetSelectionService.getLogicalZoneCards(room, player, ZONES.TERRITORY).length;
+        total += Array.isArray(room?.state?.battlefield)
+          ? room.state.battlefield.filter((c) => (c?.controllerId || c?.ownerId) === pid).length
+          : 0;
+      }
+      if (scopes.includes("set_aside")) {
+        total += TargetSelectionService.getLogicalZoneCards(room, player, ZONES.SET_ASIDE).length;
+      }
+      return total;
     }
     return Array.isArray(player?.hand) ? player.hand.length : 0;
   }

@@ -260,5 +260,35 @@ describe("ConditionEvaluator: Advantage, Turn, and Cost Conditions", () => {
       expect(ConditionEvaluator.evaluate([{ condition_type: "was_cost_paid", operator: "==", value: true }], { room, player: p2, card: judith }).valid).toBe(true);
       expect(ConditionEvaluator.evaluate(condJudith, { room, player: p2, card: judith, wasCostPaid: false }).valid).toBe(true);
     });
+
+    test("zone_owner: 'either' on private deck (1513746253 Grain Tenders) evaluates per player and explicit ['in_play'] (-622696180 Amminadab) excludes set-aside", () => {
+      // 1513746253 Grain Tenders: "If a player has 10 or fewer cards in deck"
+      const condGrain = AbilityLookup.getCardLogic("1513746253").sides.top.abilities[0].conditions;
+      for (let i = 0; i < 11; i++) {
+        createCard(`p1_d_${i}`, `P1 Deck ${i}`, ZONES.DECK, "p1");
+        createCard(`p2_d_${i}`, `P2 Deck ${i}`, ZONES.DECK, "p2");
+      }
+      expect(ConditionEvaluator.evaluate(condGrain, { room, player: p1 }).valid).toBe(false);
+
+      // Dropping opponent's deck to 10 cards satisfies "a player's deck <= 10"
+      p2.deck.pop();
+      expect(ConditionEvaluator.evaluate(condGrain, { room, player: p1 }).valid).toBe(true);
+
+      // -622696180 Amminadab: explicit "in play" condition (scope: ["in_play"]) excludes set-aside cards
+      const condAmminadab = AbilityLookup.getCardLogic("-622696180").sides.top.abilities[0].conditions;
+      const saOnly = createCard("sa_card", "Set Aside Hero", ZONES.TERRITORY, "p1", {
+        Type: "Hero",
+        Alignment: "Good",
+        isSetAside: true,
+      });
+      saOnly.counters.set("setaside", 1);
+      expect(ConditionEvaluator.evaluate(condAmminadab, { room, player: p1 }).valid).toBe(false);
+
+      createCard("in_play_card", "In Play Hero", ZONES.TERRITORY, "p1", {
+        Type: "Hero",
+        Alignment: "Good",
+      });
+      expect(ConditionEvaluator.evaluate(condAmminadab, { room, player: p1 }).valid).toBe(true);
+    });
   });
 });

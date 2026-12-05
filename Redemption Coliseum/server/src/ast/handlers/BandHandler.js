@@ -3,7 +3,7 @@ const { moveCard, getZoneCollection } = require("../../services/cardService");
 const { MoveCardSnapshotHelper } = require("../../commands/MoveCardSnapshotHelper");
 const { ZONES } = require("../../../../shared/zones");
 const { CARD_TYPES, ALIGNMENTS } = require("../../../../shared/card-constants");
-const { AST_ACTIONS, AST_MESSAGES, AST_SELECTION_MODES } = require("../../../../shared/astConstants");
+const { AST_ACTIONS, AST_MESSAGES } = require("../../../../shared/astConstants");
 const { TargetSelectionService } = require("../TargetSelectionService");
 const { parseTargetCount } = require("../TargetCountResolver");
 const { AttachedCardService } = require("../AttachedCardService");
@@ -11,7 +11,6 @@ const { BattleCharacterClassifier } = require("../../services/BattleCharacterCla
 const { PhasePlayTracker } = require("../../services/PhasePlayTracker");
 const { BattleService } = require("../../services/BattleService");
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
-const { ProtectionService } = require("../../../../shared/rules/ProtectionService");
 const { formatCardLink } = require("../../utils/gameLogFormatter");
 const logger = require("../../utils/logger");
 
@@ -269,97 +268,31 @@ class BandHandler {
   }
 
   /**
-   * Resolves eligible character targets for banding.
+   * Resolves eligible character targets for banding by delegating to TargetSelectionService
+   * so explicit target `scope` and `zone_owner` constraints are honored (REG lines 454, 957).
    *
    * @private
    * @param {import('../../rooms/GameRoom').GameRoom} room Active room.
    * @param {object} actingPlayer Acting player.
    * @param {object} targetDef AST target definition.
    * @param {object} [leaderCard] Character leading the band.
+   * @param {object} [sourceCard] Source card executing the ability.
+   * @param {object|null} [actorCard] Optional actor card context.
    * @returns {{ eligibleCardIds: string[], minTargets: number, maxTargets: number, requiresSelection: boolean }}
    */
   static _resolveEligibleCandidates(room, actingPlayer, targetDef, leaderCard, sourceCard = leaderCard, actorCard = null) {
     const protectionSource = sourceCard || leaderCard;
-    const isHeroLeader = BattleCharacterClassifier.isHero(leaderCard);
-    const isEvilLeader = BattleCharacterClassifier.isEvilCharacter(leaderCard);
-
-    const eligibleCardIds = [];
-
-    // Eligible zones: logical territory (excluding set-aside per REG 454) and hand
-    for (const p of room.state.players.values()) {
-      const isSelf = p.sessionId === actingPlayer.sessionId;
-      const zonesToScan = isSelf
-        ? [
-            { zoneName: ZONES.TERRITORY, cards: TargetSelectionService.getLogicalZoneCards(room, p, ZONES.TERRITORY) },
-            { zoneName: ZONES.HAND, cards: TargetSelectionService.getLogicalZoneCards(room, p, ZONES.HAND) },
-          ]
-        : [
-            { zoneName: ZONES.TERRITORY, cards: TargetSelectionService.getLogicalZoneCards(room, p, ZONES.TERRITORY) },
-          ];
-
-      for (const { zoneName, cards: zoneList } of zonesToScan) {
-        if (!zoneList) continue;
-        for (const card of zoneList) {
-          const isChar = BattleCharacterClassifier.isHero(card) || BattleCharacterClassifier.isEvilCharacter(card);
-          if (!isChar) continue;
-
-          // REG line 957: matching alignment
-          const cardAlign = (card.inGameAlignment || card.Alignment || "").toString().toLowerCase();
-          if (isHeroLeader && !cardAlign.includes("good") && !BattleCharacterClassifier.isHero(card)) continue;
-          if (isEvilLeader && !cardAlign.includes("evil") && !BattleCharacterClassifier.isEvilCharacter(card)) continue;
-
-          // Target filter matching (e.g. identifiers, brigades, relative_filters, any_of)
-          const filterCtx = {
-            room,
-            actingPlayer,
-            sourceCard: protectionSource,
-            actorCard,
-            actionType: AST_ACTIONS.BAND,
-            candidateZone: zoneName,
-            candidateOwnerId: p.sessionId,
-          };
-          if (!TargetSelectionService.matchesFilter(card, targetDef, filterCtx)) {
-            continue;
-          }
-
-          // Protection check (cannot band card protected from band or opponent)
-          if (ProtectionService.isProtected(card, protectionSource, AST_ACTIONS.BAND, { room, actorCard })) {
-            continue;
-          }
-
-          eligibleCardIds.push(card.id);
-        }
-      }
-    }
-
-    const isManual = targetDef.selection_mode === AST_SELECTION_MODES.MANUAL_CONTROLLER;
-    const { isAll, hasCustomMin, hasCustomMax, count } = parseTargetCount(targetDef, undefined, {
+    const eligible = TargetSelectionService.resolveEligibleTargets(room, actingPlayer, targetDef, {
       room,
-      player: actingPlayer,
-      sourceCard: leaderCard,
-      eligibleCount: eligibleCardIds.length,
+      sourceCard: protectionSource,
+      actorCard,
+      actionType: AST_ACTIONS.BAND,
     });
-
-    const minTargets = isAll
-      ? (isManual
-        ? (hasCustomMin ? Math.min(targetDef.count.min_value, eligibleCardIds.length) : Math.min(1, eligibleCardIds.length))
-        : eligibleCardIds.length)
-      : (hasCustomMin ? Math.min(targetDef.count.min_value, eligibleCardIds.length) : Math.min(count, Math.max(1, eligibleCardIds.length)));
-    const maxTargets = isAll
-      ? Math.max(1, eligibleCardIds.length)
-      : (hasCustomMax ? Math.max(1, Math.min(targetDef.count.max_value, eligibleCardIds.length || 1)) : Math.max(1, count));
-
-    const isOptional = hasCustomMin && targetDef.count.min_value === 0 && eligibleCardIds.length > 0;
-    const requiresSelection =
-      (isManual && eligibleCardIds.length > 0) ||
-      (isAll && eligibleCardIds.length > 1) ||
-      isOptional;
-
     return {
-      eligibleCardIds,
-      minTargets,
-      maxTargets,
-      requiresSelection,
+      eligibleCardIds: eligible.eligibleCardIds || [],
+      minTargets: eligible.minTargets ?? 0,
+      maxTargets: eligible.maxTargets ?? 1,
+      requiresSelection: Boolean(eligible.requiresSelection),
     };
   }
 }

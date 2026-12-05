@@ -508,7 +508,7 @@ describe("REG v11.1.0 & ORDIR 7.1.0 Compatibility (Durchgang 1)", () => {
         expect.objectContaining({ cardId: simon.id })
       );
 
-      // 2. Accept Simon's band -> must allow 1..3 (NOT force all 3!)
+      // 2. Accept Simon's band -> must allow 0..3 (min_value: 0 unbounded 'any number', no 'undefined' in prompt)
       client2.send.mockClear();
       new RespondOptionalAbilityCommand(room, client2).execute({
         itemId: state.effectChronicle.items[0].id,
@@ -518,8 +518,9 @@ describe("REG v11.1.0 & ORDIR 7.1.0 Compatibility (Durchgang 1)", () => {
         AST_MESSAGES.REQUEST_TARGET_SELECTION,
         expect.objectContaining({
           sourceCardId: simon.id,
-          minTargets: 1,
+          minTargets: 0,
           maxTargets: 3,
+          promptText: "Select any number of card(s) to target",
         })
       );
 

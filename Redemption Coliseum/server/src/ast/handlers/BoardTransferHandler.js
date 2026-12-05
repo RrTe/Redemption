@@ -30,8 +30,23 @@ class BoardTransferHandler {
     if (typeof effect?.turns === "number" && effect.turns > 0) {
       return effect.turns;
     }
-    const match = String(effect?.duration || "").match(/(\d+)/);
-    return match ? Math.max(1, Number(match[1])) : 1;
+    const rawDuration = String(effect?.duration || "").toLowerCase().trim();
+    const digitMatch = rawDuration.match(/(\d+)/);
+    if (digitMatch) {
+      return Math.max(1, Number(digitMatch[1]));
+    }
+    const WORD_DURATIONS = {
+      one: 1,
+      two: 2,
+      three: 3,
+      four: 4,
+      five: 5,
+    };
+    const wordMatch = rawDuration.match(/\b(one|two|three|four|five)(?:[_\s-](?:round|turn)s?)?\b/);
+    if (wordMatch) {
+      return WORD_DURATIONS[wordMatch[1]] || 1;
+    }
+    return 1;
   }
 
   /**
@@ -240,8 +255,11 @@ class BoardTransferHandler {
   static _resolveTargets(room, actingPlayer, targetDef, options, countInfo, sourceCard, action, previousSnapshot, actorCard) {
     const count = typeof countInfo === "number" ? countInfo : countInfo.count;
     const hasDynamic = Boolean(typeof countInfo === "object" && countInfo?.hasDynamic);
+    const isAutoAllPileChoice = TargetSelectionService.isEitherPrivateZoneAllChoice(targetDef, {
+      actionType: action,
+    });
 
-    if (options.targetPileId && (!Array.isArray(options.targetCardIds) || options.targetCardIds.length === 0)) {
+    if (options.targetPileId && !isAutoAllPileChoice && (!Array.isArray(options.targetCardIds) || options.targetCardIds.length === 0)) {
       const [targetOwnerId, targetZone] = options.targetPileId.split(":");
       const targetPlayer = room.state.players.get(targetOwnerId);
       const pile = targetPlayer?.[targetZone || ZONES.DECK];
@@ -264,10 +282,19 @@ class BoardTransferHandler {
     const candidates = [];
     const hasAnyOf = Array.isArray(targetDef.any_of) && targetDef.any_of.length > 0;
     const zoneOwner = hasAnyOf ? SelectorComposer.resolveScanZoneOwner(targetDef) : (targetDef.zone_owner || "either");
-    const playersToScan = TargetSelectionService._getPlayersToScan(room, actingPlayer, zoneOwner);
+    let playersToScan = TargetSelectionService._getPlayersToScan(room, actingPlayer, zoneOwner);
     const effectiveScope = hasAnyOf ? SelectorComposer.collectEffectiveScopes(targetDef, AST_SCOPES.IN_PLAY) : targetDef.scope;
     let zoneNames = TargetSelectionService.resolveZonesForAction(effectiveScope, action, targetDef);
     if (action === AST_ACTIONS.WITHDRAW) zoneNames = zoneNames.filter((z) => z !== ZONES.TERRITORY);
+
+    if (options.targetPileId && isAutoAllPileChoice) {
+      const [chosenOwnerId, chosenZone] = String(options.targetPileId).split(":");
+      const chosenPlayer = room.state.players.get(chosenOwnerId);
+      playersToScan = chosenPlayer ? [chosenPlayer] : [];
+      if (chosenZone) {
+        zoneNames = [chosenZone];
+      }
+    }
 
     const selectionMode = targetDef.selection_mode;
     const needsFullScan = hasDynamic || selectionMode === AST_SELECTION_MODES.AUTOMATIC_LAST || selectionMode === AST_SELECTION_MODES.RANDOM;

@@ -8,6 +8,7 @@ const {
 } = require("../../../shared/card-constants");
 const { PHASES } = require("../../../shared/phases");
 const { MoveValidator } = require("../../../shared/rules/MoveValidator");
+const { SideAttributeEvaluator } = require("../../../shared/rules/SideAttributeEvaluator");
 const { ArraySchema, $changes } = require("@colyseus/schema");
 const { PlayerState } = require("../state/PlayerState");
 const { ActionType } = require("../../../shared/actions");
@@ -322,13 +323,15 @@ function _drawCardsWithLostSoulRule(player, state, count, cardLookup, allowRepla
       divertedCards.push(card);
       drawOrder.push({ card, toZone: ZONES.LAND_OF_BONDAGE, isDiverted: true });
 
-      // Add available action for Lost Soul moved to Land of Bondage
-      const action = new CardAction();
-      action.id = `soul_${Date.now()}_${card.id}`;
-      action.type = ActionType.ACTIVATE_ABILITY;
-      action.description = ACTION_DESCRIPTIONS.ACTIVATE_ABILITY;
-      action.isMandatory = false;
-      addAvailableAction(state, card, action);
+      // Add available action for Lost Soul moved to Land of Bondage (skip explicit vanilla Meek cards)
+      if (!SideAttributeEvaluator.hasNoExecutableSpecialAbility(card)) {
+        const action = new CardAction();
+        action.id = `soul_${Date.now()}_${card.id}`;
+        action.type = ActionType.ACTIVATE_ABILITY;
+        action.description = ACTION_DESCRIPTIONS.ACTIVATE_ABILITY;
+        action.isMandatory = false;
+        addAvailableAction(state, card, action);
+      }
 
 
       // ✨ FIX: StateView update for Lost Soul
@@ -613,8 +616,8 @@ function _moveCardById(
     toArr.push(movedCard);
   }
 
-  // Add available action for Lost Soul moved to Land of Bondage
-  if (isDiverted) {
+  // Add available action for Lost Soul moved to Land of Bondage (skip explicit vanilla Meek cards)
+  if (isDiverted && !SideAttributeEvaluator.hasNoExecutableSpecialAbility(movedCard)) {
     const action = new CardAction();
     action.id = `soul_${Date.now()}_${movedCard.id}`;
     action.type = ActionType.ACTIVATE_ABILITY;

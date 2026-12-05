@@ -87,7 +87,7 @@ class DynamicValueResolver {
           const synthSelector = {
             selection_mode: "automatic_all",
             zone_owner: dyn.zone_owner || "either",
-            scope: Array.isArray(dyn.scope) ? dyn.scope : (dyn.scope ? [dyn.scope] : ["in_play"]),
+            scope: Array.isArray(dyn.scope) ? dyn.scope : (dyn.scope ? [dyn.scope] : ["in_play", "set_aside"]),
             ...(dyn.target_type ? { target_type: dyn.target_type } : {}),
           };
           return this._resolveMatchingCards(room, actingPlayer, synthSelector, context).length;
@@ -99,7 +99,7 @@ class DynamicValueResolver {
       }
 
       case AST_DYNAMIC_VALUE_SOURCES.COUNT_BRIGADES: {
-        const selector = dyn.selector || { selection_mode: "automatic_all", zone_owner: "either", scope: ["in_play"] };
+        const selector = dyn.selector || { selection_mode: "automatic_all", zone_owner: "either", scope: ["in_play", "set_aside"] };
         const cards = room ? this._resolveMatchingCards(room, actingPlayer, selector, context) : [];
         const brigades = new Set();
         for (const c of cards) {

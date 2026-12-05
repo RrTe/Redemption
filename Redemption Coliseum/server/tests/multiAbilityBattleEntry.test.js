@@ -586,6 +586,11 @@ describe("Multi-Ability Battle Entry Resolution & Tabletop Fallbacks", () => {
       Type: "GE",
       Alignment: "Good",
     });
+    createCard("res_card_1", "103", "Reserve Card", ZONES.RESERVE, "p2", {
+      Type: "Evil Character",
+      Alignment: "Evil",
+      IsCharacter: true,
+    });
     const scribes = createCard("scribes_1", "-627605698", "Supercilious Scribes (GoC)", ZONES.HAND, "p2", {
       Type: "Evil Character",
       Alignment: "Evil",
@@ -1010,5 +1015,57 @@ describe("Multi-Ability Battle Entry Resolution & Tabletop Fallbacks", () => {
       "capture_extra_human_if_assyrian",
     ]);
     expect(assyrian.zone).toBe(ZONES.BATTLEFIELD);
+  });
+
+  test("Per-territory 2-step optional ability (1016286290 Alliance Against Judah) preserves optional prompt on Step 2 and enforces territory scope", () => {
+    createCard("h_atk", "101", "Attacking Hero", ZONES.BATTLEFIELD, "p1", {
+      Type: "Hero",
+      Alignment: "Good",
+      IsCharacter: true,
+    });
+    createCard("ec_blk", "201", "Blocking EC", ZONES.BATTLEFIELD, "p2", {
+      Type: "Evil Character",
+      Alignment: "Evil",
+      IsCharacter: true,
+    });
+    // Controller (p2) has a character ONLY in hand (must be ignored by scope: ["territory"]) and 0 in territory
+    const p2HandEc = createCard("ec_hand_p2", "202", "Hand EC", ZONES.HAND, "p2", {
+      Type: "Evil Character",
+      Alignment: "Evil",
+      IsCharacter: true,
+    });
+    // Opponent (p1) has an Evil Character in territory (valid for Step 2: opponent territory)
+    const p1TerrEc = createCard("ec_terr_p1", "203", "Opponent Territory EC", ZONES.TERRITORY, "p1", {
+      Type: "Evil Character",
+      Alignment: "Evil",
+      IsCharacter: true,
+    });
+    const alliance = createCard("ee_all", "1016286290", "Alliance Against Judah (LoC)", ZONES.HAND, "p2", {
+      Type: "EE",
+      Alignment: "Evil",
+      IsEnhancement: true,
+    });
+
+    state.battle.initiativePlayerId = "p2";
+    client2.send.mockClear();
+    new MoveCardCommand(room, client2).execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: alliance.id });
+
+    // Step 0 (controller territory) had 0 targets and skipped; Step 1 (opponent territory, dependency: "always")
+    // MUST still ask optional confirmation rather than firing mandatorily!
+    expect(state.effectChronicle.items.length).toBe(1);
+    expect(state.effectChronicle.items[0].effectStepIndex).toBe(1);
+    expect(state.effectChronicle.items[0].isOptional).toBe(true);
+    expect(client2.send).toHaveBeenCalledWith(
+      AST_MESSAGES.REQUEST_OPTIONAL_ABILITY,
+      expect.objectContaining({ abilityId: "band_to_character_in_each_territory" })
+    );
+
+    // Accepting Step 1 bands ONLY p1TerrEc (ignoring p2HandEc in hand)
+    new RespondOptionalAbilityCommand(room, client2).execute({
+      itemId: state.effectChronicle.items[0].id,
+      accepted: true,
+    });
+    expect(room.cardLookup.get(p1TerrEc.id).zone).toBe(ZONES.BATTLEFIELD);
+    expect(room.cardLookup.get(p2HandEc.id).zone).toBe(ZONES.HAND);
   });
 });

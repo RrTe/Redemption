@@ -250,7 +250,7 @@ class AbilityResolver {
       item.isConfirmed = true;
     }
     const isStepAfterFirst = typeof item.effectStepIndex === "number" && item.effectStepIndex > 0;
-    const isOptional = !isStepAfterFirst && Boolean(targetAbility?.is_optional || item.isOptional) && !isAlreadyAccepted;
+    const isOptional = (!isStepAfterFirst || Boolean(item.isOptional)) && Boolean(targetAbility?.is_optional || item.isOptional) && !isAlreadyAccepted;
 
     if (isOptional && options.accepted === undefined && !isStarActivation) {
       const promptEffect = stepEffectForViability || firstEffect;
@@ -647,7 +647,7 @@ class AbilityResolver {
       Boolean(targetAbility?.is_star);
     const isStepAfterFirst = typeof item.effectStepIndex === "number" && item.effectStepIndex > 0;
     const isAlreadyConfirmed = Boolean(item.isConfirmed || item.accepted || item.isDeclared);
-    const isOptional = !isStepAfterFirst && Boolean(targetAbility?.is_optional || item.isOptional) && !isAlreadyConfirmed;
+    const isOptional = (!isStepAfterFirst || Boolean(item.isOptional)) && Boolean(targetAbility?.is_optional || item.isOptional) && !isAlreadyConfirmed;
 
     const sortedEffects = AbilityLookup.getOrderedAbilitySteps(targetAbility);
     const stepIdx = typeof item.effectStepIndex === "number" && item.effectStepIndex >= 0

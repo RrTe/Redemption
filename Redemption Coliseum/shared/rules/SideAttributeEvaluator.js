@@ -479,6 +479,21 @@ class SideAttributeEvaluator {
     return this._matchesGeneralBoolean(card, requiredIsMeek, context, this.resolveIsMeek, "IsMeek", "is_meek", this._inferMeek);
   }
 
+  /**
+   * Returns true when a card's printed ability text explicitly denotes a non-executable
+   * vanilla / Meek marker (e.g. "Meek (has no special ability)", "None", "-").
+   * Shared across server (Lost Soul draw / tabletop fallback) and bot (ability scoring).
+   *
+   * @param {object} card Card instance or normalized card record.
+   * @returns {boolean} True when the card explicitly has no executable special ability.
+   */
+  static hasNoExecutableSpecialAbility(card) {
+    if (!card) return false;
+    const rawText = String(card.SpecialAbility || card.specialAbility || "").trim();
+    if (!rawText) return false;
+    return /^(?:none|-|meek(?:\s*\(\s*has\s+no\s+special\s+ability\s*\))?|\(?\s*has\s+no\s+special\s+ability\s*\)?)$/i.test(rawText);
+  }
+
   /** Resolves `IsStarCard` / `is_star` for the card's active side across all card types. */
   static resolveIsStar(card, options = {}) {
     return this._resolveGeneralBoolean(card, "IsStarCard", "is_star", this._inferStar, options);

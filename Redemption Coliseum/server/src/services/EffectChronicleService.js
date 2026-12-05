@@ -198,6 +198,15 @@ class EffectChronicleService {
           "Skipped (no cost/target)",
           true
         );
+        // Preserve optional confirmation on the first remaining independent step (e.g. per-territory controller -> opponent)
+        if (item.isOptional && !item.isConfirmed) {
+          const nextSibling = chronicle.items.find(
+            (sib) => sib && sib._abilityGroupId === item._abilityGroupId
+          );
+          if (nextSibling) {
+            nextSibling.isOptional = true;
+          }
+        }
       }
     }
 
@@ -483,6 +492,11 @@ class EffectChronicleService {
     const stepEffect = sorted[sib.effectStepIndex];
     if (!stepEffect) return false;
     if (stepEffect.target?.selection_mode === "chained_target") return true;
+    const dep = String(stepEffect.dependency || "").toLowerCase().trim();
+    if (dep === "if_previous_successful" || dep === "if_you_do") return true;
+    if (dep === "always") {
+      return Array.isArray(ab.costs) && ab.costs.length > 0 && !stepEffect._isCostStep;
+    }
     return Array.isArray(ab.costs) && ab.costs.length > 0;
   }
 

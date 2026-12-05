@@ -46,9 +46,21 @@ function parseTargetCount(targetDef = {}, overrideCount = undefined, context = n
   const hasNumericShorthand = typeof rawCount === "number";
   const dynamicSpec = countObj?.dynamic && typeof countObj.dynamic === "object" ? countObj.dynamic : null;
   const hasDynamic = Boolean(dynamicSpec);
+  // REG v11.1.0 "any number": { min_value: 0 } without max/fixed/dynamic bounds
+  const isUnboundedOptional = Boolean(
+    hasCustomMin &&
+    countObj.min_value === 0 &&
+    !hasCustomMax &&
+    !hasFixedNumber &&
+    !hasNumericShorthand &&
+    !hasDynamic &&
+    !isAllKeyword(countObj?.fixed_value) &&
+    !isAllKeyword(countObj?.max_value)
+  );
 
   const isAll = Boolean(
     !hasDynamic && (
+      isUnboundedOptional ||
       safeTarget.selection_mode === AST_SELECTION_MODES.AUTOMATIC_ALL ||
         safeTarget.all === true ||
         isAllKeyword(rawCount) ||
@@ -81,13 +93,14 @@ function parseTargetCount(targetDef = {}, overrideCount = undefined, context = n
     finiteCount === 1 &&
     (!hasCustomMin || countObj.min_value !== 0);
 
-  let displayCount = isAll ? "all" : finiteCount;
+  let displayCount = isUnboundedOptional ? "any number" : (isAll ? "all" : finiteCount);
   if (hasDynamic && resolvedDynamicCount === null) {
     displayCount = dynamicSpec.offset === -1 ? "all but 1" : "X";
   }
 
   return {
     isAll,
+    isUnboundedOptional,
     hasCustomMin,
     hasCustomMax,
     hasDynamic,

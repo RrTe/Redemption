@@ -145,6 +145,82 @@ class TargetSelectionService {
     }
 
     const action = context.actionType || context.action || targetDef.action;
+    const hasExplicitBranchScope = hasAnyOf && targetDef.any_of.some((b) => Array.isArray(b.scope) ? b.scope.length > 0 : Boolean(b.scope));
+    const hasExplicitScope = Boolean(
+      (Array.isArray(targetDef.scope) && targetDef.scope.length > 0) ||
+      (typeof targetDef.scope === "string" && targetDef.scope.trim()) ||
+      hasExplicitBranchScope
+    );
+
+    // 0. Automatic self-targeting (REG lines 420-435): evaluate only context.sourceCard against scope/filters.
+    // Note: Some upstream condition_check nodes encode "if used by <character>" / "if equipped with <weapon>"
+    // using selection_mode: "automatic_self" with a target_type incompatible with sourceCard's own type;
+    // in that case fall through to zone scanning so the related card is evaluated.
+    const rawSelfType = String(targetDef.target_type || "").toLowerCase().trim();
+    const isConditionIncompatibleSelfType = Boolean(
+      action === "condition_check" &&
+      (context.sourceCard || context.card) &&
+      rawSelfType &&
+      !["self", "this card", "card", "any", "all"].includes(rawSelfType) &&
+      !SpecialTargetingRules.matchesSelfTarget(context.sourceCard || context.card, { target_type: targetDef.target_type })
+    );
+    if (targetDef.selection_mode === AST_SELECTION_MODES.AUTOMATIC_SELF && !isConditionIncompatibleSelfType) {
+      const sourceCard = context.sourceCard || context.card || null;
+      const eligibleCardIds = [];
+      let selfZone = undefined;
+      if (sourceCard) {
+        const isInBf = Boolean(
+          sourceCard.zone === ZONES.BATTLEFIELD ||
+          room?.state?.battlefield?.some?.((bc) => bc?.id === sourceCard.id)
+        );
+        const logicalZone = this.isCardSetAside(sourceCard)
+          ? ZONES.SET_ASIDE
+          : (isInBf ? ZONES.BATTLEFIELD : sourceCard.zone);
+        selfZone = logicalZone;
+        const allowedZones = this.resolveZonesForAction(
+          hasExplicitScope ? scope : undefined,
+          action,
+          targetDef
+        );
+        const srcOwnerId = sourceCard.controllerId || sourceCard.ownerId || "";
+        const ownerAllowed =
+          !srcOwnerId ||
+          playersToScan.length === 0 ||
+          playersToScan.some((p) => p.sessionId === srcOwnerId);
+        const zoneAllowed = !logicalZone || allowedZones.includes(logicalZone);
+        if (
+          ownerAllowed &&
+          zoneAllowed &&
+          this.matchesFilter(sourceCard, targetDef, {
+            ...context,
+            room,
+            actingPlayer,
+            sourceCard,
+            candidateZone: logicalZone,
+            candidateOwnerId: srcOwnerId,
+          })
+        ) {
+          eligibleCardIds.push(sourceCard.id);
+        }
+      }
+      return {
+        targetType: "card",
+        targetZone: selfZone,
+        isPileTarget: false,
+        hasSearchableNonEmptyPile: false,
+        selectingPlayerId,
+        searchedPiles: [],
+        blockedByRound1Reserve: false,
+        canInspectOpponentReserve: false,
+        eligibleCardIds,
+        eligiblePiles: [],
+        requiresSelection: false,
+        minTargets: eligibleCardIds.length,
+        maxTargets: eligibleCardIds.length,
+        canCancel: Boolean(targetDef.can_cancel),
+        promptText: targetDef.prompt_text || "",
+      };
+    }
 
     // 1. Evaluate Pile-Targeting effects (e.g. deck/discard/reserve targeting)
     if (this._isPileTargeting(scope, targetType, targetDef, context)) {
@@ -205,19 +281,16 @@ class TargetSelectionService {
     const isBand = action === AST_ACTIONS.BAND;
     const isAddToBattle = action === AST_ACTIONS.ADD_TO_BATTLE;
     const isBattleEntryTransfer = isBand || isAddToBattle;
-    const hasExplicitBranchScope = hasAnyOf && targetDef.any_of.some((b) => Array.isArray(b.scope) ? b.scope.length > 0 : Boolean(b.scope));
-    const hasExplicitScope = Boolean(
-      (Array.isArray(targetDef.scope) && targetDef.scope.length > 0) ||
-      (typeof targetDef.scope === "string" && targetDef.scope.trim()) ||
-      hasExplicitBranchScope
-    );
     const effectiveScope = isBattleEntryTransfer && !hasExplicitScope
-      ? [AST_SCOPES.IN_PLAY, AST_SCOPES.HAND]
-      : scope;
+      ? [AST_SCOPES.HAND, AST_SCOPES.TERRITORY]
+      : (hasExplicitScope ? scope : undefined);
 
     let effectivePlayersToScan = playersToScan;
     let selectedZoneOverride = null;
     let allowSelectedOpponentDeck = targetDef.zone_owner === AST_ZONE_OWNERS.OPPONENT;
+
+    const isTwoStepChoice = this.isTwoStepPileSearch(targetDef, context);
+    const isAutoAllZoneChoice = this.isEitherPrivateZoneAllChoice(targetDef, context);
 
     if (context.selectedPileId && typeof context.selectedPileId === "string") {
       const [selectedOwnerId, selectedZoneName] = context.selectedPileId.split(":");
@@ -226,7 +299,7 @@ class TargetSelectionService {
         selectedZoneOverride = selectedZoneName;
       }
       allowSelectedOpponentDeck = true;
-    } else if (this.isTwoStepPileSearch(targetDef, context)) {
+    } else if (isTwoStepChoice || isAutoAllZoneChoice) {
       const targetZones = this._resolveTargetZones(scope);
       const isRound1 =
         typeof room?.state?.round === "number" &&
@@ -266,15 +339,19 @@ class TargetSelectionService {
       }
 
       if (eligiblePiles.length > 1) {
-        const defaultTwoStepPrompt =
-          targetZones.length > 1
+        const defaultPromptForChoice = isAutoAllZoneChoice
+          ? (targetZones.length > 1
+            ? `Select a pile to ${action || "affect"}`
+            : `Select a ${this._getPileDisplayLabel(targetZones[0])} to ${action || "affect"}`)
+          : (targetZones.length > 1
             ? "Select a pile to search"
-            : `Select a ${this._getPileDisplayLabel(targetZones[0])} to search`;
+            : `Select a ${this._getPileDisplayLabel(targetZones[0])} to search`);
         return {
           targetType: "pile",
           targetZone: targetZones.length === 1 ? targetZones[0] : undefined,
           isPileTarget: false,
-          isTwoStepPileChoice: true,
+          isTwoStepPileChoice: isTwoStepChoice,
+          isAutomaticAllZoneChoice: isAutoAllZoneChoice,
           hasSearchableNonEmptyPile: eligiblePiles.length > 0,
           selectingPlayerId,
           searchedPiles: [],
@@ -286,7 +363,7 @@ class TargetSelectionService {
           minTargets: 1,
           maxTargets: 1,
           canCancel: Boolean(targetDef.can_cancel || context.isOptional),
-          promptText: targetDef.prompt_text || defaultTwoStepPrompt,
+          promptText: targetDef.prompt_text || defaultPromptForChoice,
         };
       }
 
@@ -496,7 +573,7 @@ class TargetSelectionService {
         options: context.options,
       })
       : initialCount;
-    const { isAll, hasCustomMin, hasCustomMax, count } = finalCountInfo;
+    const { isAll, isUnboundedOptional, hasCustomMin, hasCustomMax, hasDynamic, count } = finalCountInfo;
 
     const isOptionalUpTo = hasCustomMin && targetDef.count.min_value === 0;
     const minTargets = hasCustomMin
@@ -506,12 +583,25 @@ class TargetSelectionService {
         : Math.min(count, eligibleCardIds.length));
     const maxTargets = hasCustomMax
       ? Math.min(targetDef.count.max_value, eligibleCardIds.length)
-      : (isAll ? eligibleCardIds.length : count);
+      : (isAll
+        ? eligibleCardIds.length
+        : (isOptionalUpTo && hasDynamic ? Math.min(count, eligibleCardIds.length) : count));
     const requiresSelection = (isManual && (eligibleCardIds.length > 0 || isOptionalUpTo)) || (isBattleEntryTransfer && isAll && eligibleCardIds.length > 1);
 
-    const defaultPrompt = isOptionalUpTo
-      ? `Select up to ${targetDef.count.max_value} card(s) to target`
-      : (isAll ? "Select card(s) to target" : `Select ${count} card(s) to target`);
+    let defaultPrompt;
+    if (isOptionalUpTo) {
+      if (hasCustomMax) {
+        defaultPrompt = `Select up to ${targetDef.count.max_value} card(s) to target`;
+      } else if (isUnboundedOptional) {
+        defaultPrompt = "Select any number of card(s) to target";
+      } else if (hasDynamic) {
+        defaultPrompt = `Select up to ${count} card(s) to target`;
+      } else {
+        defaultPrompt = "Select card(s) to target";
+      }
+    } else {
+      defaultPrompt = isAll ? "Select card(s) to target" : `Select ${count} card(s) to target`;
+    }
 
     const normScopes = this._normalizeScopes(effectiveScope);
     const PILE_SCOPES = [
@@ -700,12 +790,19 @@ class TargetSelectionService {
     if (usedBy === "self") {
       if (!context.sourceCard) return false;
       if (card.attachedTo && card.attachedTo === context.sourceCard.id) return true;
-      return Boolean(
+      if (
         card.zone === ZONES.BATTLEFIELD &&
         !card.attachedTo &&
         cardCtrl === (context.sourceCard.controllerId || context.sourceCard.ownerId) &&
         context.actorCard?.id === context.sourceCard.id
-      );
+      ) {
+        return true;
+      }
+      const usingChars = ProtectionService._resolveUsingCharacters(card, {
+        room: context.room,
+        actorCard: context.actorCard,
+      });
+      return usingChars.some((ch) => ch?.id === context.sourceCard.id);
     }
     if (usedBy === "controller") {
       return Boolean(actingId && cardCtrl && actingId === cardCtrl);
@@ -823,6 +920,32 @@ class TargetSelectionService {
   }
 
   /**
+   * Returns true when an `automatic_all` card-filter effect targets an indeterminate
+   * player's private pile (`zone_owner: "either"`), requiring a single-step pile choice
+   * so all matching cards are affected in only ONE chosen player's pile (REG lines 482-484).
+   *
+   * @param {object} [targetDef={}] AST target definition.
+   * @param {object} [context={}] Resolution context.
+   * @returns {boolean} True when single-owner pile selection applies.
+   */
+  static isEitherPrivateZoneAllChoice(targetDef = {}, context = {}) {
+    if (!targetDef) return false;
+    if (targetDef.selection_mode !== AST_SELECTION_MODES.AUTOMATIC_ALL) return false;
+    const hasAnyOf = Array.isArray(targetDef.any_of) && targetDef.any_of.length > 0;
+    const effectiveZoneOwner = hasAnyOf
+      ? SelectorComposer.resolveScanZoneOwner(targetDef)
+      : targetDef.zone_owner;
+    if (effectiveZoneOwner !== AST_ZONE_OWNERS.EITHER) return false;
+    const scope = hasAnyOf
+      ? SelectorComposer.collectEffectiveScopes(targetDef, AST_SCOPES.IN_PLAY)
+      : (targetDef.scope || AST_SCOPES.IN_PLAY);
+    const targetType = targetDef.target_type || "";
+    if (this._isPileTargeting(scope, targetType, targetDef, context)) return false;
+    const zones = this._resolveTargetZones(scope);
+    return zones.length >= 1 && zones.every((z) => SEARCHABLE_PILE_ZONES.includes(z));
+  }
+
+  /**
    * Maps a pile zone constant to a human-readable pile label.
    *
    * @private
@@ -836,6 +959,7 @@ class TargetSelectionService {
       case ZONES.DISCARD: return "Discard Pile";
       case ZONES.BANISH: return "Banish Zone";
       case ZONES.ARTIFACT: return "Artifact Pile";
+      case ZONES.HAND: return "Hand";
       default: return "Pile";
     }
   }
@@ -908,6 +1032,23 @@ class TargetSelectionService {
 
   static matchesFilter(card, targetDef = {}, context = {}) {
     if (!card) return false;
+
+    if (
+      targetDef.selection_mode === AST_SELECTION_MODES.AUTOMATIC_SELF &&
+      context.sourceCard &&
+      card.id !== context.sourceCard.id
+    ) {
+      const rawSelfType = String(targetDef.target_type || "").toLowerCase().trim();
+      const isConditionIncompatibleSelfType = Boolean(
+        context.actionType === "condition_check" &&
+        rawSelfType &&
+        !["self", "this card", "card", "any", "all"].includes(rawSelfType) &&
+        !SpecialTargetingRules.matchesSelfTarget(context.sourceCard, { target_type: targetDef.target_type })
+      );
+      if (!isConditionIncompatibleSelfType) {
+        return false;
+      }
+    }
 
     if (targetDef.exclude_self === true && context.sourceCard && card.id === context.sourceCard.id) {
       return false;
@@ -1476,6 +1617,10 @@ class TargetSelectionService {
    * @returns {string[]} Resolved zone identifiers.
    */
   static resolveZonesForAction(scope, action = "", targetDef = {}) {
+    const hasExplicitScope = Boolean(
+      (Array.isArray(scope) && scope.length > 0) ||
+      (typeof scope === "string" && scope.trim())
+    );
     const zones = new Set(this._resolveTargetZones(scope));
     const normScopes = this._normalizeScopes(scope);
 
@@ -1484,7 +1629,11 @@ class TargetSelectionService {
       targetDef.count?.fixed_value === "all";
     const normType = String(targetDef.target_type || "").toLowerCase().trim();
 
+    // REG v11.1.0 lines 406-408 & 476-480: when no explicit scope is provided,
+    // default playing-surface targeting includes set-aside areas. When scope is
+    // explicitly provided (e.g. ["in_play"] vs ["in_play", "set_aside"]), honor it verbatim.
     if (
+      !hasExplicitScope &&
       normScopes.includes(AST_SCOPES.IN_PLAY) &&
       (SpecialTargetingRules.IN_PLAY_OR_SET_ASIDE_ACTIONS.has(action) || action === "condition_check")
     ) {

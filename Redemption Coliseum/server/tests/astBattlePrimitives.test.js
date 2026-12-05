@@ -277,7 +277,7 @@ describe("Phase 3: Battle System Primitives & Combat Rules (REG v11.0.0)", () =>
         target: {
           selection_mode: "manual_controller",
           zone_owner: "both",
-          scope: ["in_play"],
+          scope: ["hand", "territory"],
           target_type: "animal",
           brigades: [],
           identifiers: [],

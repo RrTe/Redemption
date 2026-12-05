@@ -214,9 +214,12 @@ class DiscardHandler {
   static _resolveTargets(room, actingPlayer, targetDef, options, countInfo, sourceCard = null, previousSnapshot = null, actorCard = null) {
     const count = typeof countInfo === "number" ? countInfo : countInfo.count;
     const hasDynamic = Boolean(typeof countInfo === "object" && countInfo?.hasDynamic);
+    const isAutoAllPileChoice = TargetSelectionService.isEitherPrivateZoneAllChoice(targetDef, {
+      actionType: AST_ACTIONS.DISCARD,
+    });
 
     // 1. Explicit pile target (e.g. discard top N cards of targeted deck)
-    if (options.targetPileId) {
+    if (options.targetPileId && !isAutoAllPileChoice) {
       const [targetOwnerId, targetZone] = options.targetPileId.split(":");
       const targetPlayer = room.state.players.get(targetOwnerId);
       const zoneName = targetZone || ZONES.DECK;
@@ -249,7 +252,7 @@ class DiscardHandler {
     const zoneOwner = hasAnyOf
       ? SelectorComposer.resolveScanZoneOwner(targetDef)
       : (targetDef.zone_owner || "either");
-    const playersToScan = [];
+    let playersToScan = [];
 
     for (const p of room.state.players.values()) {
       if (zoneOwner === "controller" && p.sessionId === actingPlayer.sessionId) {
@@ -264,7 +267,17 @@ class DiscardHandler {
     const effectiveScope = hasAnyOf
       ? SelectorComposer.collectEffectiveScopes(targetDef, AST_SCOPES.IN_PLAY)
       : targetDef.scope;
-    const zoneNames = TargetSelectionService.resolveZonesForAction(effectiveScope, AST_ACTIONS.DISCARD, targetDef);
+    let zoneNames = TargetSelectionService.resolveZonesForAction(effectiveScope, AST_ACTIONS.DISCARD, targetDef);
+
+    // Restrict scan to the chosen player's single pile for automatic_all + zone_owner: "either"
+    if (options.targetPileId && isAutoAllPileChoice) {
+      const [chosenOwnerId, chosenZone] = String(options.targetPileId).split(":");
+      const chosenPlayer = room.state.players.get(chosenOwnerId);
+      playersToScan = chosenPlayer ? [chosenPlayer] : [];
+      if (chosenZone) {
+        zoneNames = [chosenZone];
+      }
+    }
 
     for (const p of playersToScan) {
       for (const zName of zoneNames) {

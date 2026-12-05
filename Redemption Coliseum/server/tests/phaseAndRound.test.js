@@ -102,4 +102,51 @@ describe("Phase & Round Service", () => {
       expect(actions.length).toBeGreaterThan(0);
     });
   });
+
+  describe("Set-Aside duration 'one_round' & Upkeep counter cleanup", () => {
+    test("BoardTransferHandler maps 'one_round' to 1 turn and MatchService.handleUpkeepPhase clears isSetAside at 0", () => {
+      const { Card } = require("../src/state/Card");
+      const { BoardTransferHandler } = require("../src/ast/handlers/BoardTransferHandler");
+      const { AST_ACTIONS } = require("../../shared/astConstants");
+
+      const hero = Object.assign(new Card(), {
+        id: "h_sa_round",
+        templateId: "101",
+        Name: "David",
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+        zone: ZONES.TERRITORY,
+        ownerId: "p1",
+        originalOwnerId: "p1",
+        controllerId: "p1",
+      });
+      player1.territory.push(hero);
+      cardLookup.set(hero.id, hero);
+
+      const res = BoardTransferHandler.execute({
+        room,
+        player: player1,
+        item: { cardId: "ls_shame" },
+        effect: {
+          action: AST_ACTIONS.SET_ASIDE,
+          duration: "one_round",
+          target: { selection_mode: "manual_controller", zone_owner: "controller", scope: ["territory"], target_type: "hero" },
+        },
+        options: { targetCardIds: [hero.id] },
+      });
+
+      expect(res.success).toBe(true);
+      expect(hero.isSetAside).toBe(true);
+      expect(hero.setAsideRounds).toBe(1);
+      expect(hero.counters.get("setaside")).toBe(1);
+
+      state.activePlayer = "p1";
+      MatchService.handleUpkeepPhase(room);
+
+      expect(hero.counters.has("setaside")).toBe(false);
+      expect(hero.isSetAside).toBe(false);
+      expect(hero.setAsideRounds).toBe(0);
+    });
+  });
 });

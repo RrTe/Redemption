@@ -672,15 +672,32 @@ describe("AST Interactive Targeting - Phase 2", () => {
       expect(AdvantageEvaluator.countPlayerCards(room, player2, { includeOutOfPlayBoard: false })).toBe(0);
       expect(AdvantageEvaluator.countPlayerCards(room, player2, { includeOutOfPlayBoard: true })).toBe(1);
 
-      // All Other Effects* with scope ["in_play"] include logical set-aside cards (Point 2 transitional rule)
+      // All Other Effects* with playing-surface scope ["in_play", "set_aside"] (or omitted scope) include logical set-aside cards,
+      // while explicit ["in_play"] excludes set-aside cards per REG v11.1.0 lines 406-408 & 476-480
       for (const action of [AST_ACTIONS.DISCARD, AST_ACTIONS.BOUNCE, AST_ACTIONS.SHUFFLE, AST_ACTIONS.CAPTURE, AST_ACTIONS.MODIFY_STATS]) {
-        const eligibleInPlay = TargetSelectionService.resolveEligibleTargets(
+        const eligiblePlayingSurface = TargetSelectionService.resolveEligibleTargets(
+          room,
+          player1,
+          { scope: [AST_SCOPES.IN_PLAY, AST_SCOPES.SET_ASIDE], zone_owner: "opponent", target_type: "hero" },
+          { room, sourceCard: src, actionType: action }
+        );
+        expect(eligiblePlayingSurface.eligibleCardIds).toEqual([saHero.id]);
+
+        const eligibleDefaultFallback = TargetSelectionService.resolveEligibleTargets(
+          room,
+          player1,
+          { zone_owner: "opponent", target_type: "hero" },
+          { room, sourceCard: src, actionType: action }
+        );
+        expect(eligibleDefaultFallback.eligibleCardIds).toEqual([saHero.id]);
+
+        const eligibleExplicitInPlay = TargetSelectionService.resolveEligibleTargets(
           room,
           player1,
           { scope: [AST_SCOPES.IN_PLAY], zone_owner: "opponent", target_type: "hero" },
           { room, sourceCard: src, actionType: action }
         );
-        expect(eligibleInPlay.eligibleCardIds).toEqual([saHero.id]);
+        expect(eligibleExplicitInPlay.eligibleCardIds).toEqual([]);
       }
 
       // Explicit territory scope, Band, Add to Battle, and Set-Aside exclude logical set-aside cards
@@ -1023,6 +1040,161 @@ describe("AST Interactive Targeting - Phase 2", () => {
         { room, sourceCard: nextEnh }
       );
       expect(afterPhaseReset.eligibleCardIds).toEqual([]);
+    });
+
+    test("REG v11.1.0 targeting pass: automatic_self identity, either+automatic_all private piles, used_by self, and vanilla Meek Lost Soul", () => {
+      const { BattleTriggerService } = require("../src/services/BattleTriggerService");
+      const { ProtectionService } = require("../../shared/rules/ProtectionService");
+      const { SideAttributeEvaluator } = require("../../shared/rules/SideAttributeEvaluator");
+
+      // 1. automatic_self with empty card_titles/target_card_ids only matches sourceCard itself
+      const abelTerr = createBoardCard("c_abel", "Abel (Pi)", ZONES.TERRITORY, "p1", {
+        templateId: "-202604392",
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+      });
+      const otherHeroBf = createBoardCard("c_other_hero", "David", ZONES.BATTLEFIELD, "p1", {
+        templateId: "101",
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+      });
+      const selfBattleSelector = {
+        selection_mode: AST_SELECTION_MODES.AUTOMATIC_SELF,
+        zone_owner: AST_ZONE_OWNERS.CONTROLLER,
+        scope: [AST_SCOPES.BATTLE],
+        target_type: "hero",
+        card_titles: [],
+        target_card_ids: [],
+      };
+      expect(
+        TargetSelectionService.resolveEligibleTargets(room, player1, selfBattleSelector, {
+          room,
+          sourceCard: abelTerr,
+          actionType: "condition_check",
+        }).eligibleCardIds
+      ).toEqual([]);
+      expect(
+        TargetSelectionService.resolveEligibleTargets(room, player1, selfBattleSelector, {
+          room,
+          sourceCard: otherHeroBf,
+          actionType: "condition_check",
+        }).eligibleCardIds
+      ).toEqual([otherHeroBf.id]);
+      // trigger_subject with automatic_self rejects another card of the same type
+      expect(
+        BattleTriggerService.matchesTriggerParticipants(
+          { trigger_subject: selfBattleSelector },
+          { room, player: player1, card: abelTerr, subjectCard: otherHeroBf }
+        )
+      ).toBe(false);
+
+      // 2. zone_owner: "either" + automatic_all on private pile prompts single player pile choice and affects ONLY chosen pile
+      const p1EvilDisc = createBoardCard("p1_ed", "Own Evil Discard", ZONES.DISCARD, "p1", {
+        templateId: "201",
+        Type: "Evil Character",
+        Alignment: "Evil",
+      });
+      const p2EvilDisc = createBoardCard("p2_ed", "Opp Evil Discard", ZONES.DISCARD, "p2", {
+        templateId: "202",
+        Type: "Evil Character",
+        Alignment: "Evil",
+      });
+      const p2GoodDisc = createBoardCard("p2_gd", "Opp Good Discard", ZONES.DISCARD, "p2", {
+        templateId: "102",
+        Type: "Hero",
+        Alignment: "Good",
+      });
+      const banishEvilDiscardTarget = {
+        selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+        zone_owner: AST_ZONE_OWNERS.EITHER,
+        scope: [AST_SCOPES.DISCARD_PILE],
+        alignment: "evil",
+      };
+      const eitherEligible = TargetSelectionService.resolveEligibleTargets(
+        room,
+        player1,
+        banishEvilDiscardTarget,
+        { room, sourceCard: abelTerr, actionType: AST_ACTIONS.BANISH }
+      );
+      expect(eitherEligible.targetType).toBe("pile");
+      expect(eitherEligible.requiresSelection).toBe(true);
+      expect(eitherEligible.eligiblePiles.map((p) => p.id)).toEqual(["p1:discard", "p2:discard"]);
+
+      const banishRes = AstEffectRunner.runSingleEffect(
+        { action: AST_ACTIONS.BANISH, destination: "banish_pile", target: banishEvilDiscardTarget },
+        { room, player: player1, item: { cardId: abelTerr.id }, options: { targetPileId: "p2:discard" } }
+      );
+      expect(banishRes.handled).toBe(true);
+      // Only opponent's evil discard card banished; opponent's good discard and controller's evil discard untouched
+      expect(room.cardLookup.get(p2EvilDisc.id).zone).toBe(ZONES.BANISH);
+      expect(room.cardLookup.get(p2GoodDisc.id).zone).toBe(ZONES.DISCARD);
+      expect(room.cardLookup.get(p1EvilDisc.id).zone).toBe(ZONES.DISCARD);
+
+      // 3. Whole-deck shuffle (488630912 Japheth's Wife): automatic_all + either + scope: ["deck"]
+      createBoardCard("j_d1", "Deck A", ZONES.DECK, "p1", { templateId: "301" });
+      createBoardCard("j_d2", "Deck B", ZONES.DECK, "p2", { templateId: "302" });
+      const japhethAbility = AbilityLookup.getCardLogic("488630912").sides.top.abilities[0];
+      const deckEligible = TargetSelectionService.resolveEligibleTargets(
+        room,
+        player1,
+        japhethAbility.effects[0].target,
+        { room, sourceCard: abelTerr, actionType: AST_ACTIONS.SHUFFLE }
+      );
+      expect(deckEligible.targetType).toBe("pile");
+      expect(deckEligible.eligiblePiles.map((p) => p.id)).toEqual(["p1:deck", "p2:deck"]);
+      const shufRes = AstEffectRunner.runSingleEffect(japhethAbility.effects[0], {
+        room,
+        player: player1,
+        item: { cardId: abelTerr.id },
+        options: { targetPileId: "p2:deck" },
+      });
+      expect(shufRes.handled).toBe(true);
+      expect(shufRes.snapshot.deckOrderSnapshots.map((s) => s.playerId)).toEqual(["p2"]);
+
+      // 4. used_by: "self" recognizes unattached battle Enhancement matching source character (761540493 The Rabshakeh)
+      const rabshakeh = createBoardCard("c_rab", "The Rabshakeh", ZONES.BATTLEFIELD, "p2", {
+        templateId: "761540493",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Brigade: "Crimson",
+        IsCharacter: true,
+      });
+      const unattachedWeapon = createBoardCard("c_wpn", "Assyrian Spear", ZONES.BATTLEFIELD, "p2", {
+        templateId: "401",
+        Type: "EE",
+        Alignment: "Evil",
+        Brigade: "Crimson",
+        Class: "Weapon",
+        IsEnhancement: true,
+      });
+      expect(
+        TargetSelectionService.matchesFilter(
+          unattachedWeapon,
+          { target_type: "enhancement", classes: ["Weapon"], used_by: "self" },
+          { room, actingPlayer: player2, sourceCard: rabshakeh, candidateZone: ZONES.BATTLEFIELD }
+        )
+      ).toBe(true);
+      expect(
+        ProtectionService._matchesUsedBy(unattachedWeapon, "self", rabshakeh, { room })
+      ).toBe(true);
+
+      // 5. Vanilla Meek Lost Soul (1231901545) skips ACTIVATE_ABILITY on draw and tabletop fallback
+      player1.deck.splice(0, player1.deck.length);
+      const meekSoul = createBoardCard("ls_meek", 'Lost Soul "Meek" [Revelation 3:17]', ZONES.DECK, "p1", {
+        templateId: "1231901545",
+        Type: "Lost Soul",
+        IsMeek: true,
+        SpecialAbility: "Meek (has no special ability)",
+      });
+      expect(SideAttributeEvaluator.hasNoExecutableSpecialAbility(meekSoul)).toBe(true);
+      // Put a non-soul underneath so replacement draw terminates
+      createBoardCard("non_soul_rep", "Replacement Hero", ZONES.DECK, "p1", { templateId: "105", Type: "Hero" });
+      const drawRes = moveCard(player1, state, room.cardLookup, ZONES.DECK, ZONES.HAND, 0, 1);
+      const divertedMeek = drawRes.divertedCards.find((c) => c.id === meekSoul.id);
+      expect(divertedMeek).toBeDefined();
+      expect(divertedMeek.availableActions.length).toBe(0);
     });
   });
 });

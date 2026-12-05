@@ -472,7 +472,10 @@ class ProtectionService {
     const targetController = targetCard?.controllerId || targetCard?.ownerId;
     const sourceController = sourceCard?.controllerId || sourceCard?.ownerId;
     if (usedBy === "self") {
-      return Boolean(targetCard && sourceCard.attachedTo && sourceCard.attachedTo === targetCard.id);
+      if (!targetCard) return false;
+      if (sourceCard.attachedTo && sourceCard.attachedTo === targetCard.id) return true;
+      const usingChars = this._resolveUsingCharacters(sourceCard, context);
+      return usingChars.some((ch) => ch?.id === targetCard.id);
     }
     if (usedBy === "controller") {
       return Boolean(targetController && sourceController && targetController === sourceController);

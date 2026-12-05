@@ -8,6 +8,7 @@ const { ConditionEvaluator } = require("../ast/ConditionEvaluator");
 const { EffectLabelFormatter } = require("../ast/EffectLabelFormatter");
 const { EffectChronicleService } = require("./EffectChronicleService");
 const { BattleCharacterClassifier } = require("./BattleCharacterClassifier");
+const { SideAttributeEvaluator } = require("../../../shared/rules/SideAttributeEvaluator");
 const logger = require("../utils/logger");
 
 /**
@@ -107,7 +108,7 @@ class BattleTriggerService {
 
     // 2. Tabletop fallback: Check for non-star special abilities on the card
     const specialAbility = (card.SpecialAbility || card.specialAbility || "").trim();
-    if (!specialAbility) {
+    if (!specialAbility || SideAttributeEvaluator.hasNoExecutableSpecialAbility(card)) {
       logger.debug(
         `[BattleTriggerService] Card '${card.Name}' (${card.id}) has no special ability. Skipping.`
       );
@@ -397,7 +398,7 @@ class BattleTriggerService {
 
     // 2. Tabletop fallback for Dominants with abilities
     const specialAbility = (card.SpecialAbility || card.specialAbility || "").trim();
-    if (specialAbility) {
+    if (specialAbility && !SideAttributeEvaluator.hasNoExecutableSpecialAbility(card)) {
       logger.info(
         `[BattleTriggerService] Enqueueing tabletop special ability for Dominant '${card.Name}' (${card.id}) for '${actionType}'.`
       );

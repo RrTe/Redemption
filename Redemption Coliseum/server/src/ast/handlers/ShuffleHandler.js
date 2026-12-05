@@ -32,7 +32,10 @@ class ShuffleHandler {
     const targetDef = effect?.target || {};
     const sourceCard = item?.cardId ? room.cardLookup?.get(item.cardId) : null;
     const actorCard = options.actorCard || context.actorCard || null;
-    const isPileOnly = Boolean(options.targetPileId) || (
+    const isAutoAllPileChoice = TargetSelectionService.isEitherPrivateZoneAllChoice(targetDef, {
+      actionType: AST_ACTIONS.SHUFFLE,
+    });
+    const isPileOnly = (Boolean(options.targetPileId) && !isAutoAllPileChoice) || (
       TargetSelectionService._isPileTargeting(targetDef.scope, targetDef.target_type, targetDef, { actionType: AST_ACTIONS.SHUFFLE }) &&
       !Array.isArray(options.targetCardIds)
     );
@@ -190,9 +193,17 @@ class ShuffleHandler {
     const candidates = [];
     const hasAnyOf = Array.isArray(targetDef.any_of) && targetDef.any_of.length > 0;
     const zoneOwner = hasAnyOf ? SelectorComposer.resolveScanZoneOwner(targetDef) : (targetDef.zone_owner || "either");
-    const playersToScan = TargetSelectionService._getPlayersToScan(room, actingPlayer, zoneOwner);
+    let playersToScan = TargetSelectionService._getPlayersToScan(room, actingPlayer, zoneOwner);
     const effectiveScope = hasAnyOf ? SelectorComposer.collectEffectiveScopes(targetDef, AST_SCOPES.IN_PLAY) : targetDef.scope;
-    const zoneNames = TargetSelectionService.resolveZonesForAction(effectiveScope, AST_ACTIONS.SHUFFLE, targetDef);
+    let zoneNames = TargetSelectionService.resolveZonesForAction(effectiveScope, AST_ACTIONS.SHUFFLE, targetDef);
+    if (options.targetPileId) {
+      const [chosenOwnerId, chosenZone] = String(options.targetPileId).split(":");
+      const chosenPlayer = room.state.players.get(chosenOwnerId);
+      playersToScan = chosenPlayer ? [chosenPlayer] : [];
+      if (chosenZone) {
+        zoneNames = [chosenZone];
+      }
+    }
     const isRandom = targetDef.selection_mode === AST_SELECTION_MODES.RANDOM;
 
     for (const p of playersToScan) {

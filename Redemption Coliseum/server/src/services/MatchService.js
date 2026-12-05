@@ -203,8 +203,15 @@ class MatchService {
           const newVal = val - 1;
           if (newVal <= 0) {
             card.counters.delete(key);
+            if (key === "setaside") {
+              card.isSetAside = false;
+              card.setAsideRounds = 0;
+            }
           } else {
             card.counters.set(key, newVal);
+            if (key === "setaside") {
+              card.setAsideRounds = newVal;
+            }
           }
         }
       }

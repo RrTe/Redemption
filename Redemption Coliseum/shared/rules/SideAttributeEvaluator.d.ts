@@ -16,6 +16,7 @@ export declare class SideAttributeEvaluator {
   static matchesIsCloud(card: any, requiredIsCloud: boolean | null | undefined, context?: any): boolean;
   static resolveIsMeek(card: any, options?: { side?: string }): boolean | null;
   static matchesIsMeek(card: any, requiredIsMeek: boolean | null | undefined, context?: any): boolean;
+  static hasNoExecutableSpecialAbility(card: any): boolean;
   static resolveIsStar(card: any, options?: { side?: string }): boolean | null;
   static matchesIsStar(card: any, requiredIsStar: boolean | null | undefined, context?: any): boolean;
   static resolveIsGospel(card: any, options?: { side?: string }): boolean | null;
