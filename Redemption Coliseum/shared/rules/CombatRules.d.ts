@@ -40,10 +40,14 @@ export class CombatRules {
   static blockerGateRule(ctx: RuleContext): RuleValidationResult;
   static brigadeMatchRule(ctx: RuleContext): RuleValidationResult;
   static initiativeRule(ctx: RuleContext): RuleValidationResult;
+  static bandingRule(ctx: RuleContext): RuleValidationResult;
+  static uniqueBattleEntryRule(ctx: RuleContext): RuleValidationResult;
 
   static validate(ctx: RuleContext): RuleValidationResult;
 }
 
+export const BandingRule: RuleFunction;
+export const UniqueBattleEntryRule: RuleFunction;
 export const PhaseLockRule: RuleFunction;
 export const SpecialInitiativeRule: RuleFunction;
 export const ChronicleLockRule: RuleFunction;

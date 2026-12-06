@@ -36,6 +36,30 @@ export declare const BATTLE_RESOLUTION_OUTCOME: {
 
 export declare const BATTLE_RESCUE_SELECTION_ID: "battle_resolution_rescue";
 
+export type BattleType = "rescue_attempt" | "battle_challenge";
+
+export declare const BATTLE_TYPES: {
+  readonly RESCUE_ATTEMPT: "rescue_attempt";
+  readonly BATTLE_CHALLENGE: "battle_challenge";
+};
+
+export type BattleEntryEffect = "band" | "add to battle" | "present" | "choose opponent" | "exchange";
+
+export declare const BATTLE_ENTRY_EFFECTS: {
+  readonly BAND: "band";
+  readonly ADD_TO_BATTLE: "add to battle";
+  readonly PRESENT: "present";
+  readonly CHOOSE_OPPONENT: "choose opponent";
+  readonly EXCHANGE: "exchange";
+};
+
+export type BattleCharacterRole = "attacking" | "defending";
+
+export declare const BATTLE_CHARACTER_ROLES: {
+  readonly ATTACKING: "attacking";
+  readonly DEFENDING: "defending";
+};
+
 export declare const BATTLE_HUD_CONFIG: {
   readonly BADGE_WIDTH: number;
   readonly BADGE_HEIGHT: number;

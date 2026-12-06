@@ -173,11 +173,12 @@ class ExchangeHandler {
     }
 
     if (movedSnapshots.some((s) => s.fromZone === ZONES.BATTLEFIELD || s.toZone === ZONES.BATTLEFIELD)) BattleService.recalculate(room);
-    const phasePlaySeqs = this._triggerBattleEntries(room, enteredBattle);
+    const { battleEntryIds, phasePlaySeqs } = this._triggerBattleEntries(room, enteredBattle);
 
     const snapshot = { action: AST_ACTIONS.EXCHANGE, timestamp: Date.now(), playerId: player.sessionId, cardId: item?.cardId || "", movedCards: movedSnapshots };
     if (attachmentChanges.length > 0) snapshot.attachmentChanges = attachmentChanges;
     if (setAsideChanges.length > 0) snapshot.setAsideChanges = setAsideChanges;
+    if (battleEntryIds.length > 0) snapshot.battleEntryIds = battleEntryIds;
     if (phasePlaySeqs.length > 0) snapshot.phasePlaySeqs = phasePlaySeqs;
 
     return {
@@ -249,11 +250,12 @@ class ExchangeHandler {
     }
 
     if (movedSnapshots.some((s) => s.fromZone === ZONES.BATTLEFIELD || s.toZone === ZONES.BATTLEFIELD)) BattleService.recalculate(room);
-    const phasePlaySeqs = this._triggerBattleEntries(room, enteredBattle);
+    const { battleEntryIds, phasePlaySeqs } = this._triggerBattleEntries(room, enteredBattle);
 
     const snapshot = { action: AST_ACTIONS.EXCHANGE, timestamp: Date.now(), playerId: player.sessionId, cardId: item?.cardId || "", movedCards: movedSnapshots };
     if (attachmentChanges.length > 0) snapshot.attachmentChanges = attachmentChanges;
     if (setAsideChanges.length > 0) snapshot.setAsideChanges = setAsideChanges;
+    if (battleEntryIds.length > 0) snapshot.battleEntryIds = battleEntryIds;
     if (phasePlaySeqs.length > 0) snapshot.phasePlaySeqs = phasePlaySeqs;
 
     return {
@@ -265,21 +267,37 @@ class ExchangeHandler {
 
   /** @private */
   static _triggerBattleEntries(room, enteredBattle) {
-    if (!Array.isArray(enteredBattle) || enteredBattle.length === 0) return [];
+    if (!Array.isArray(enteredBattle) || enteredBattle.length === 0) {
+      return { battleEntryIds: [], phasePlaySeqs: [] };
+    }
     const { BattleTriggerService } = require("../../services/BattleTriggerService");
-    const seqs = [];
+    const battleEntryIds = [];
+    const phasePlaySeqs = [];
     for (const entry of enteredBattle) {
       if (PhasePlayTracker.isPlayMove(entry.card, entry.fromZone, ZONES.BATTLEFIELD)) {
         const seq = PhasePlayTracker.recordCardPlayed(room, entry.card, entry.player?.sessionId, {
           fromZone: entry.fromZone,
           toZone: ZONES.BATTLEFIELD,
         });
-        if (seq) seqs.push(seq);
+        if (seq) phasePlaySeqs.push(seq);
       }
+      const entryRec = BattleService.recordCharacterEnteredBattle(
+        room,
+        entry.player,
+        entry.card,
+        entry.fromZone,
+        ZONES.BATTLEFIELD,
+        AST_ACTIONS.EXCHANGE
+      );
+      if (entryRec?.entryId) battleEntryIds.push(entryRec.entryId);
       BattleTriggerService.onCardEnteredBattlefield(room, entry.player, [entry.card], { from: entry.fromZone, to: ZONES.BATTLEFIELD });
-      BattleService.onCardEnteredBattle(room, entry.player, entry.card, ZONES.BATTLEFIELD);
+      BattleService.onCardEnteredBattle(room, entry.player, entry.card, ZONES.BATTLEFIELD, {
+        fromZone: entry.fromZone,
+        viaEffect: AST_ACTIONS.EXCHANGE,
+        entryAlreadyRecorded: true,
+      });
     }
-    return seqs;
+    return { battleEntryIds, phasePlaySeqs };
   }
 
   /** @private */
@@ -299,7 +317,10 @@ class ExchangeHandler {
       inGameAlignment = isAttacker ? ALIGNMENTS.GOOD : ALIGNMENTS.EVIL;
     }
 
-    const result = moveCard(destPlayer, room.state, room.cardLookup, fromZone, toZone, card.id, 1, { targetPlayerId: destPlayer.sessionId }, inGameType, inGameAlignment, { isAbilityAction: true });
+    const moveOptions = toZone === ZONES.BATTLEFIELD
+      ? { isAbilityAction: true, battleEntryEffect: AST_ACTIONS.EXCHANGE }
+      : { isAbilityAction: true };
+    const result = moveCard(destPlayer, room.state, room.cardLookup, fromZone, toZone, card.id, 1, { targetPlayerId: destPlayer.sessionId }, inGameType, inGameAlignment, moveOptions);
     const moved = (result?.movedCards && result.movedCards[0]) || (result?.divertedCards && result.divertedCards[0]);
     if (!moved) return null;
 

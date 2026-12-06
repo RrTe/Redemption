@@ -167,13 +167,20 @@ class EffectChronicleService {
       }
     } else if (astResult?.reason === "CONDITIONS_UNMET") {
       logger.debug(`[EffectChronicleService] Skipping '${item.title}' (${item.abilityId || "default"}): conditions no longer met.`);
+    } else if (astResult?.limitReached || astResult?.reason === "ACTIVATION_LIMIT_REACHED") {
+      logger.debug(`[EffectChronicleService] Skipping '${item.title}' (${item.abilityId || "default"}): activation limit reached.`);
+      if (astResult.logEntries?.length) {
+        astResult.logEntries.forEach(msg => this._log(room, msg));
+      }
     } else {
       // Graceful Fallback: transparent chronicle log
       this._log(room, `${playerName} executes ${sourceTitle}${abilityText}.`);
     }
 
     const historyStatus =
-      astResult?.reason === "CONDITIONS_UNMET"
+      astResult?.reason === "CONDITIONS_UNMET" ||
+      astResult?.limitReached ||
+      astResult?.reason === "ACTIVATION_LIMIT_REACHED"
         ? CHRONICLE_STATUS.PASSED
         : CHRONICLE_STATUS.COMPLETED;
     const resultSummary = this.buildResultSummary(astResult, historyStatus, item);
@@ -189,6 +196,13 @@ class EffectChronicleService {
           chronicle,
           item._abilityGroupId,
           "Skipped (condition unmet)"
+        );
+      } else if (astResult?.limitReached || astResult?.reason === "ACTIVATION_LIMIT_REACHED") {
+        removedSiblingItems = this.skipSiblingGroupItems(
+          room,
+          chronicle,
+          item._abilityGroupId,
+          "Skipped (activation limit reached)"
         );
       } else if (astResult?.noValidTargets) {
         removedSiblingItems = this.skipSiblingGroupItems(
@@ -442,6 +456,9 @@ class EffectChronicleService {
   static buildResultSummary(astResult, status, item = null) {
     if (astResult?.reason === "CONDITIONS_UNMET") {
       return "Skipped (condition unmet)";
+    }
+    if (astResult?.limitReached || astResult?.reason === "ACTIVATION_LIMIT_REACHED") {
+      return "Skipped (activation limit reached)";
     }
     if (status === CHRONICLE_STATUS.PASSED) {
       return "Passed";

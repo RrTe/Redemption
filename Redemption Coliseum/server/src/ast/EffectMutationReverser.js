@@ -6,6 +6,8 @@ const {
 } = require("../services/cardService");
 const { ZONES } = require("../../../shared/zones");
 const { AST_ACTIONS } = require("../../../shared/astConstants");
+const { AbilityActivationTracker } = require("../../../shared/rules/AbilityActivationTracker");
+const { BattleEntryTracker } = require("../../../shared/rules/BattleEntryTracker");
 const { formatCardLink } = require("../utils/gameLogFormatter");
 
 /**
@@ -292,6 +294,23 @@ class EffectMutationReverser {
       room.state.battle.rescueAlreadySucceeded = Boolean(
         snapshot.rescueAlreadySucceededChange.prevValue
       );
+    }
+
+    // 7. Refund activation tracking and undo battle-entry records captured directly on snapshot
+    if (snapshot.activationId) {
+      AbilityActivationTracker.refundActivation(room, {
+        activationId: snapshot.activationId,
+        reason: "undo",
+      });
+    }
+    if (Array.isArray(snapshot.battleEntryIds)) {
+      for (let i = snapshot.battleEntryIds.length - 1; i >= 0; i--) {
+        BattleEntryTracker.undoBattleEntry(room.state, snapshot.battleEntryIds[i], room.cardLookup);
+        battlefieldAffected = true;
+      }
+    }
+    if (snapshot.prevBattleEntryMeta) {
+      BattleEntryTracker.restoreBattleMeta(room.state, snapshot.prevBattleEntryMeta);
     }
 
     return { reversedMovements, extraDetails, battlefieldAffected };

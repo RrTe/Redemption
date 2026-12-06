@@ -9,6 +9,8 @@ const {
 const { BattleCharacterClassifier } = require("../services/BattleCharacterClassifier");
 const { ProtectionService } = require("../../../shared/rules/ProtectionService");
 const { MovementRules } = require("../../../shared/rules/MovementRules");
+const { CombatRules } = require("../../../shared/rules/CombatRules");
+const { BattleEntryTracker } = require("../../../shared/rules/BattleEntryTracker");
 const { StatFilterEvaluator } = require("../../../shared/rules/StatFilterEvaluator");
 const { GenderEvaluator } = require("../../../shared/rules/GenderEvaluator");
 const { SideAttributeEvaluator, CANONICAL_CLASSES } = require("../../../shared/rules/SideAttributeEvaluator");
@@ -280,7 +282,9 @@ class TargetSelectionService {
     // 2. Evaluate Card-Targeting effects
     const isBand = action === AST_ACTIONS.BAND;
     const isAddToBattle = action === AST_ACTIONS.ADD_TO_BATTLE;
-    const isBattleEntryTransfer = isBand || isAddToBattle;
+    const isPresent = action === AST_ACTIONS.PRESENT;
+    const isChooseOpponent = action === AST_ACTIONS.CHOOSE_OPPONENT;
+    const isBattleEntryTransfer = isBand || isAddToBattle || isPresent || isChooseOpponent;
     const effectiveScope = isBattleEntryTransfer && !hasExplicitScope
       ? [AST_SCOPES.HAND, AST_SCOPES.TERRITORY]
       : (hasExplicitScope ? scope : undefined);
@@ -391,7 +395,9 @@ class TargetSelectionService {
             z !== ZONES.BATTLEFIELD &&
             (isSelf ||
               z !== ZONES.HAND ||
-              (isAddToBattle && hasExplicitScope && targetDef.zone_owner === AST_ZONE_OWNERS.OPPONENT))
+              ((isAddToBattle || isPresent || isChooseOpponent) &&
+                hasExplicitScope &&
+                targetDef.zone_owner === AST_ZONE_OWNERS.OPPONENT))
         )
         : defaultZoneNames;
       if (action === AST_ACTIONS.WITHDRAW && !selectedZoneOverride) {
@@ -475,10 +481,35 @@ class TargetSelectionService {
             continue;
           }
           if (isBattleEntryTransfer) {
-            // Cards already in the battle cannot be banded/added into battle
+            // Cards already in the battle cannot be banded/added/presented into battle
             if (card.zone === ZONES.BATTLEFIELD || zName === ZONES.BATTLEFIELD) continue;
             if (room?.state?.battlefield?.some((bc) => bc.id === card.id)) continue;
             if (context.sourceCard && card.id === context.sourceCard.id) continue;
+
+            const isCharCard = BattleCharacterClassifier.isHero(card) || BattleCharacterClassifier.isEvilCharacter(card);
+            if (isCharCard) {
+              if (!BattleEntryTracker.canUniqueCharacterEnterBattle(room?.state, card, { fromZone: zName }).valid) {
+                continue;
+              }
+              if (!CombatRules.conditionGuardRule({ card, toZone: ZONES.BATTLEFIELD, state: room?.state }).valid) {
+                continue;
+              }
+              const isArena = Boolean(room?.state?.isArenaMode ?? room?.state?.isSandboxMode);
+              if (!isArena && room?.state?.activePlayer) {
+                const bfChars = (room?.state?.battlefield || []).filter(
+                  (bc) => BattleCharacterClassifier.isHero(bc) || BattleCharacterClassifier.isEvilCharacter(bc)
+                );
+                if (bfChars.length === 0) {
+                  const entryControllerId =
+                    isBand || isAddToBattle
+                      ? actingPlayer?.sessionId
+                      : (card.controllerId || p.sessionId);
+                  if (entryControllerId && entryControllerId !== room.state.activePlayer) {
+                    continue;
+                  }
+                }
+              }
+            }
 
             if (isBand) {
               const isChar = BattleCharacterClassifier.isHero(card) || BattleCharacterClassifier.isEvilCharacter(card);

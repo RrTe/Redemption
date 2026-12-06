@@ -7,6 +7,8 @@ const { ChronicleHistoryService } = require("./ChronicleHistoryService");
 const { ActionTelegraphService } = require("./ActionTelegraphService");
 const { BattleService } = require("./BattleService");
 const { replaceArraySchemaOrder } = require("./cardService");
+const { AbilityActivationTracker } = require("../../../shared/rules/AbilityActivationTracker");
+const { BattleEntryTracker } = require("../../../shared/rules/BattleEntryTracker");
 const logger = require("../utils/logger");
 
 /**
@@ -48,10 +50,13 @@ class ChronicleRollbackService {
         }
       : null;
 
+    const preBattleEntryMeta = BattleEntryTracker.snapshotBattleMeta(room.state);
+
     const tx = {
       id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       meta,
       preBattleState,
+      preBattleEntryMeta,
       preChronicleState,
       entries: [],
     };
@@ -238,6 +243,18 @@ class ChronicleRollbackService {
     tx.entries.push({ type: "COST_PAID_CHANGE", cardId, prevValue: Boolean(prevValue) });
   }
 
+  static recordAbilityActivation(room, activationId) {
+    const tx = this.getActiveTransaction(room);
+    if (!tx || !activationId) return;
+    tx.entries.push({ type: "ABILITY_ACTIVATION", activationId });
+  }
+
+  static recordBattleEntry(room, entryId) {
+    const tx = this.getActiveTransaction(room);
+    if (!tx || !entryId) return;
+    tx.entries.push({ type: "BATTLE_ENTRY", entryId });
+  }
+
   /**
    * Clears the phase-scoped resolved effect registry on phase transitions.
    *
@@ -307,6 +324,20 @@ class ChronicleRollbackService {
           break;
         }
 
+        case "ABILITY_ACTIVATION": {
+          AbilityActivationTracker.refundActivation(room, {
+            activationId: entry.activationId,
+            reason: "undo",
+          });
+          break;
+        }
+
+        case "BATTLE_ENTRY": {
+          BattleEntryTracker.undoBattleEntry(room.state, entry.entryId, room.cardLookup);
+          battlefieldAffected = true;
+          break;
+        }
+
         case "ITEM_MUTATION": {
           this._rollbackItemMutation(room, chronicle, entry);
           break;
@@ -365,6 +396,9 @@ class ChronicleRollbackService {
       if (!room.state.battle.specialInitiativePlayerId) {
         room._pendingSpecialInitiativeItem = null;
       }
+    }
+    if (options.restoreBattleState !== false && tx.preBattleEntryMeta) {
+      BattleEntryTracker.restoreBattleMeta(room.state, tx.preBattleEntryMeta);
     }
 
     if ((battlefieldAffected || options.recalculateBattle) && !options.skipBattleRecalc) {

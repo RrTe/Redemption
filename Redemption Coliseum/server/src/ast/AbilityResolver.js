@@ -9,6 +9,8 @@ const { EffectLabelFormatter } = require("./EffectLabelFormatter");
 const { ActionTelegraphService } = require("../services/ActionTelegraphService");
 const { BattleCharacterClassifier } = require("../services/BattleCharacterClassifier");
 const { BattleTriggerService } = require("../services/BattleTriggerService");
+const { ChronicleRollbackService } = require("../services/ChronicleRollbackService");
+const { AbilityActivationTracker } = require("../../../shared/rules/AbilityActivationTracker");
 const { AST_MESSAGES, AST_ACTIONS, AST_SELECTION_MODES } = require("../../../shared/astConstants");
 const { ActionType } = require("../../../shared/actions");
 const { ZONES } = require("../../../shared/zones");
@@ -126,6 +128,19 @@ class AbilityResolver {
             const { evaluatedChoices, allowDecline } = this._evaluateChoiceOptions(choiceAbilities, player, card);
 
             if (evaluatedChoices.every((c) => c.disabled)) {
+              const allLimitBlocked = evaluatedChoices.every((c) => c.limitReached);
+              if (allLimitBlocked) {
+                const firstLimitCheck = AbilityActivationTracker.canActivate(this.room, {
+                  playerId: player.sessionId,
+                  card,
+                  ability: choiceAbilities[0],
+                  abilityGroupId: item._abilityGroupId || item.id || "",
+                  sideModifiers: this._getSideLimitModifiers(card),
+                });
+                if (!firstLimitCheck.allowed) {
+                  return this._handleActivationLimitReached(player, card, item, firstLimitCheck);
+                }
+              }
               return this._handleNoValidTargets(player, card, item);
             }
 
@@ -182,6 +197,17 @@ class AbilityResolver {
               `[AbilityResolver] Conditions not met for '${item.title}': ${evalResult.reason}. Triggering fallback.`
             );
             return { handled: false, reason: "CONDITIONS_UNMET" };
+          }
+
+          const limitCheck = AbilityActivationTracker.canActivate(this.room, {
+            playerId: player.sessionId,
+            card,
+            ability: targetAbility,
+            abilityGroupId: item._abilityGroupId || item.id || "",
+            sideModifiers: this._getSideLimitModifiers(card),
+          });
+          if (!limitCheck.allowed) {
+            return this._handleActivationLimitReached(player, card, item, limitCheck);
           }
 
           firstEffect = targetAbility.costs?.[0] || targetAbility.effects?.[0];
@@ -440,6 +466,22 @@ class AbilityResolver {
         };
       }
 
+      if (!currentEffect._isCostStep) {
+        const activationRec = AbilityActivationTracker.recordActivation(this.room, {
+          playerId: player.sessionId,
+          card,
+          ability: targetAbility,
+          abilityGroupId: item._abilityGroupId || item.id || "",
+          itemId: item.id,
+        });
+        if (activationRec.isNewActivation) {
+          if (stepResult.snapshot && !stepResult.snapshot.activationId) {
+            stepResult.snapshot.activationId = activationRec.activationId;
+          }
+          ChronicleRollbackService.recordAbilityActivation(this.room, activationRec.activationId);
+        }
+      }
+
       if (stepResult.snapshot) {
         item._accumulatedSnapshots.push(stepResult.snapshot);
         item._previousSnapshot = stepResult.snapshot;
@@ -492,6 +534,21 @@ class AbilityResolver {
 
     const finalSnapshots = [...item._accumulatedSnapshots];
     const finalLogs = [...item._accumulatedLogs];
+    if (targetAbility) {
+      const activationRec = AbilityActivationTracker.recordActivation(this.room, {
+        playerId: player.sessionId,
+        card,
+        ability: targetAbility,
+        abilityGroupId: item._abilityGroupId || item.id || "",
+        itemId: item.id,
+      });
+      if (activationRec.isNewActivation) {
+        if (finalSnapshots[0] && !finalSnapshots[0].activationId) {
+          finalSnapshots[0].activationId = activationRec.activationId;
+        }
+        ChronicleRollbackService.recordAbilityActivation(this.room, activationRec.activationId);
+      }
+    }
     item._currentStepIndex = 0;
     item._accumulatedSnapshots = [];
     item._accumulatedLogs = [];
@@ -1082,6 +1139,37 @@ class AbilityResolver {
     };
   }
 
+  /** @private */
+  _getSideLimitModifiers(card) {
+    if (!card?.templateId) return [];
+    return AbilityLookup.getSideLimitModifiers(card.templateId, {
+      inGameType: card.inGameType,
+      inGameAlignment: card.inGameAlignment,
+      card,
+    });
+  }
+
+  /** @private */
+  _handleActivationLimitReached(player, card, item, limitCheck) {
+    const cardTitle = card?.Name || item?.title || "Card";
+    const logTarget = card ? formatCardLink(card) : cardTitle;
+    const reason = limitCheck?.reason || "Activation limit reached.";
+    const client = this.room?.clients?.find((c) => c.sessionId === player.sessionId);
+    if (client && typeof client.send === "function") {
+      client.send("gameToast", {
+        message: `${cardTitle}: ${reason}`,
+        type: "warning",
+      });
+    }
+    return {
+      handled: true,
+      limitReached: true,
+      reason: "ACTIVATION_LIMIT_REACHED",
+      snapshots: [],
+      logEntries: [`${player.name}'s ${logTarget} cannot activate (${reason})`],
+    };
+  }
+
   /**
    * Evaluates and formats choice_group options including label disambiguation,
    * viability suffixes, and mandatory vs. optional decline policy.
@@ -1138,7 +1226,8 @@ class AbilityResolver {
       const isDisabled = !viability.viable;
       let suffix = "";
       if (isDisabled) {
-        if (viability.conditionUnmet) suffix = " (Condition not met)";
+        if (viability.limitReached) suffix = " (Limit reached)";
+        else if (viability.conditionUnmet) suffix = " (Condition not met)";
         else if (viability.blockedByRound1Reserve) suffix = " (Round 1)";
         else suffix = " (No valid targets)";
       } else if (viability.blockedByRound1Reserve && viability.canInspectOpponentReserve) {
@@ -1149,6 +1238,7 @@ class AbilityResolver {
         label: `${baseLabel}${suffix}`,
         action: ability.effects?.[0]?.action || "activate",
         disabled: isDisabled,
+        limitReached: Boolean(viability.limitReached),
         viability,
       };
     });
@@ -1189,6 +1279,25 @@ class AbilityResolver {
     }
 
     if (!options.stepEffect) {
+      const limitCheck = AbilityActivationTracker.canActivate(this.room, {
+        playerId: player?.sessionId,
+        card,
+        ability,
+        sideModifiers: this._getSideLimitModifiers(card),
+      });
+      if (!limitCheck.allowed) {
+        return {
+          viable: false,
+          limitReached: true,
+          hasSupportedTargets: false,
+          hasUnsupportedEffect: false,
+          conditionUnmet: false,
+          blockedByRound1Reserve: false,
+          canInspectOpponentReserve: false,
+          searchedPiles: [],
+        };
+      }
+
       const condEval = ConditionEvaluator.evaluate(ability.conditions, {
         room: this.room,
         player,

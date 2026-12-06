@@ -102,6 +102,7 @@ class BandHandler {
     const movedBandedCards = [];
     const bandedRecords = [];
     const movedCardEntries = [];
+    const battleEntryIds = [];
     const phasePlaySeqs = [];
     const logNames = [];
 
@@ -148,7 +149,7 @@ class BandHandler {
         {},
         inGameType,
         inGameAlignment,
-        { isAbilityAction: true, isBanded: true }
+        { isAbilityAction: true, isBanded: true, battleEntryEffect: AST_ACTIONS.BAND }
       );
 
       if (!moveResult?.movedCards || moveResult.movedCards.length === 0) {
@@ -174,6 +175,16 @@ class BandHandler {
         toZone: ZONES.BATTLEFIELD,
       });
       if (seq) phasePlaySeqs.push(seq);
+
+      const entryRec = BattleService.recordCharacterEnteredBattle(
+        room,
+        player,
+        actualCard,
+        fromZone,
+        ZONES.BATTLEFIELD,
+        AST_ACTIONS.BAND
+      );
+      if (entryRec?.entryId) battleEntryIds.push(entryRec.entryId);
 
       movedBandedCards.push(actualCard);
       bandedRecords.push({
@@ -240,7 +251,10 @@ class BandHandler {
 
     // Trigger battle entrance & recalculation for each banded character
     for (const actualCard of movedBandedCards) {
-      BattleService.onCardEnteredBattle(room, player, actualCard, ZONES.BATTLEFIELD);
+      BattleService.onCardEnteredBattle(room, player, actualCard, ZONES.BATTLEFIELD, {
+        viaEffect: AST_ACTIONS.BAND,
+        entryAlreadyRecorded: true,
+      });
     }
 
     const firstRecord = bandedRecords[0];
@@ -258,6 +272,7 @@ class BandHandler {
       bandedCards: bandedRecords,
       movedCards: movedCardEntries,
     };
+    if (battleEntryIds.length > 0) snapshot.battleEntryIds = battleEntryIds;
     if (phasePlaySeqs.length > 0) snapshot.phasePlaySeqs = phasePlaySeqs;
 
     return {

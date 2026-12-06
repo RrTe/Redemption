@@ -6,6 +6,8 @@ const { ZONES } = require("../../../shared/zones");
 const { PHASES } = require("../../../shared/phases");
 const { formatCardLink } = require("../utils/gameLogFormatter");
 const { MoveCardSnapshotHelper } = require("../commands/MoveCardSnapshotHelper");
+const { AbilityActivationTracker } = require("../../../shared/rules/AbilityActivationTracker");
+const { BattleEntryTracker } = require("../../../shared/rules/BattleEntryTracker");
 const logger = require("../utils/logger");
 
 /**
@@ -30,6 +32,48 @@ class BattleService {
   }
 
   /**
+   * Records a character entering the Field of Battle in BattleEntryTracker and registers
+   * the entry with any active Undo transaction.
+   *
+   * @param {any} room GameRoom instance.
+   * @param {object} player Acting/controlling player.
+   * @param {object} card Card entering battle.
+   * @param {string} fromZone Source zone.
+   * @param {string} toZone Destination zone.
+   * @param {string|null} [viaEffect=null] AST battle entry effect verb if applicable.
+   * @param {object} [options={}] Optional flags (`isMovingBetweenBattles`).
+   * @returns {object|null} Recorded entry metadata or null for non-characters/same-zone moves.
+   */
+  static recordCharacterEnteredBattle(
+    room,
+    player,
+    card,
+    fromZone,
+    toZone,
+    viaEffect = null,
+    options = {}
+  ) {
+    if (!room?.state || !card || toZone !== ZONES.BATTLEFIELD) return null;
+    const isChar = CombatClassifier.isHero(card) || CombatClassifier.isEvilCharacter(card);
+    if (!isChar) return null;
+
+    const playerId = player?.sessionId || card.controllerId;
+    const rec = BattleEntryTracker.recordBattleEntry(room.state, {
+      card,
+      playerId,
+      fromZone,
+      toZone,
+      viaEffect,
+      isMovingBetweenBattles: Boolean(options.isMovingBetweenBattles),
+    });
+    if (rec?.entryId && room?._undoTxStack?.length > 0) {
+      const { ChronicleRollbackService } = require("./ChronicleRollbackService");
+      ChronicleRollbackService.recordBattleEntry(room, rec.entryId);
+    }
+    return rec;
+  }
+
+  /**
    * Handles a card entering battle. Updates last card played tracker and triggers recalculation.
    * Dominants or moves outside ZONES.BATTLEFIELD never count as cards played in battle.
    *
@@ -37,8 +81,9 @@ class BattleService {
    * @param {object} player Acting player.
    * @param {object} card Card instance entering battle.
    * @param {string} toZone Destination zone.
+   * @param {object} [options={}] Optional flags (`fromZone`, `viaEffect`, `entryAlreadyRecorded`).
    */
-  static onCardEnteredBattle(room, player, card, toZone) {
+  static onCardEnteredBattle(room, player, card, toZone, options = {}) {
     if (!room || !room.state || toZone !== ZONES.BATTLEFIELD) {
       return;
     }
@@ -63,6 +108,17 @@ class BattleService {
       typeStr.includes("character") ||
       typeStr.includes("hero")
     );
+    if (isChar && !options.entryAlreadyRecorded) {
+      this.recordCharacterEnteredBattle(
+        room,
+        player,
+        card,
+        options.fromZone || "",
+        toZone,
+        options.viaEffect || null,
+        options
+      );
+    }
     if (isChar && room.state.battle) {
       if (playerId === activePlayerId) {
         room.state.battle.rescueAttemptOccurred = true;
@@ -250,13 +306,17 @@ class BattleService {
 
     const battlefieldList = state.battlefield ? Array.from(state.battlefield) : [];
 
+    const canDefenderRepresent = BattleEntryTracker.canDefenderRepresentAfterNegatedChooseOpponent(
+      state,
+      defenderPlayerId
+    );
     const result = BattleCalculator.evaluateBattle({
       battlefield: battlefieldList,
       activePlayerId,
       defenderPlayerId,
       lastBattleCardPlayerId: state.lastBattleCardPlayerId || "",
       currentPhase: state.currentPhase || PHASES.BATTLE,
-      blockOccurred: Boolean(state.battle?.blockOccurred),
+      blockOccurred: Boolean(state.battle?.blockOccurred) && !canDefenderRepresent,
     });
 
     state.battle.rescuerStrength = result.rescuer.strength;
@@ -308,6 +368,8 @@ class BattleService {
     if (room) {
       room._pendingSpecialInitiativeItem = null;
     }
+    BattleEntryTracker.resetBattle(state);
+    AbilityActivationTracker.resetBattle(state);
 
     const isArena = Boolean(state.isArenaMode ?? state.isSandboxMode);
 

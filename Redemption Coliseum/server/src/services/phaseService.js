@@ -3,6 +3,8 @@ const logger = require("../utils/logger");
 const { moveCard } = require("./cardService");
 const { ZONES } = require("../../../shared/zones");
 const { PHASES } = require("../../../shared/phases");
+const { AbilityActivationTracker } = require("../../../shared/rules/AbilityActivationTracker");
+const { BattleEntryTracker } = require("../../../shared/rules/BattleEntryTracker");
 
 /**
  * ✨ NEU: Interne Hilfsfunktion, um den Gegner zu finden.
@@ -107,7 +109,10 @@ function handleEndTurn(state, clients, cardLookup) {
 
   if (isRoundStart) {
     state.round = (state.round || 1) + 1;
+    AbilityActivationTracker.resetRound(state);
   }
+  AbilityActivationTracker.resetTurn(state);
+  BattleEntryTracker.resetTurn(state, cardLookup);
 
   logger.info(
     `Turn ended. New active player is ${state.activePlayer}. Turn: ${nextPlayerState.turn}, Round: ${state.round}`

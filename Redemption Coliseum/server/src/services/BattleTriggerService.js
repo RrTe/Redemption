@@ -9,6 +9,7 @@ const { EffectLabelFormatter } = require("../ast/EffectLabelFormatter");
 const { EffectChronicleService } = require("./EffectChronicleService");
 const { BattleCharacterClassifier } = require("./BattleCharacterClassifier");
 const { SideAttributeEvaluator } = require("../../../shared/rules/SideAttributeEvaluator");
+const { AbilityActivationTracker } = require("../../../shared/rules/AbilityActivationTracker");
 const logger = require("../utils/logger");
 
 /**
@@ -185,6 +186,12 @@ class BattleTriggerService {
     const entries = [];
     const seenChoiceGroups = new Set();
     const isMultiAbilityCard = matching.length > 1;
+    const actingId = card?.controllerId || player?.sessionId || "";
+    const sideModifiers = AbilityLookup.getSideLimitModifiers(templateId, {
+      inGameType: card.inGameType,
+      inGameAlignment: card.inGameAlignment,
+      card,
+    });
 
     for (const ability of matching) {
       if (ability.choice_group) {
@@ -194,10 +201,17 @@ class BattleTriggerService {
         const groupAbilities = abilities.filter(
           (a) => a.choice_group === ability.choice_group
         );
-        const anyConditionMet = groupAbilities.some(
-          (a) => ConditionEvaluator.evaluate(a.conditions, { room, player, card }).valid
+        const anyConditionAndLimitMet = groupAbilities.some(
+          (a) =>
+            ConditionEvaluator.evaluate(a.conditions, { room, player, card }).valid &&
+            AbilityActivationTracker.canActivate(room, {
+              playerId: actingId,
+              card,
+              ability: a,
+              sideModifiers,
+            }).allowed
         );
-        if (!anyConditionMet) continue;
+        if (!anyConditionAndLimitMet) continue;
 
         entries.push({
           ability: groupAbilities[0],
@@ -210,6 +224,14 @@ class BattleTriggerService {
         });
         continue;
       }
+
+      const limitCheck = AbilityActivationTracker.canActivate(room, {
+        playerId: actingId,
+        card,
+        ability,
+        sideModifiers,
+      });
+      if (!limitCheck.allowed) continue;
 
       const evalResult = ConditionEvaluator.evaluate(ability.conditions, {
         room,

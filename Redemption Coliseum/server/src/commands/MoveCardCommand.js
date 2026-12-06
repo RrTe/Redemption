@@ -9,6 +9,7 @@ const { AttachedCardService } = require("../ast/AttachedCardService");
 const { EffectMutationReverser } = require("../ast/EffectMutationReverser");
 const { PhasePlayTracker } = require("../services/PhasePlayTracker");
 const { VictoryService } = require("../services/VictoryService");
+const { BattleEntryTracker } = require("../../../shared/rules/BattleEntryTracker");
 const { ZONES } = require("../../../shared/zones");
 const logger = require("../utils/logger");
 
@@ -70,6 +71,7 @@ class MoveCardCommand extends BaseCommand {
           specialInitiativePlayerId: this.state.battle.specialInitiativePlayerId || "",
         }
         : null;
+      this.preBattleEntryMeta = BattleEntryTracker.snapshotBattleMeta(this.state);
       const targetCardId =
         message.cardId ??
         (typeof message.index === "string" ? message.index : null);
@@ -250,9 +252,21 @@ class MoveCardCommand extends BaseCommand {
             SpecialInitiativeService.consumeSpecialInitiativeOnPlay(this.room, player, movedCards[0]);
           }
           if (message.to === ZONES.BATTLEFIELD && message.from !== ZONES.BATTLEFIELD) {
+            for (const card of movedCards) {
+              BattleService.recordCharacterEnteredBattle(
+                this.room,
+                player,
+                card,
+                message.from,
+                message.to
+              );
+            }
             BattleTriggerService.onCardEnteredBattlefield(this.room, player, movedCards, message);
             for (const card of movedCards) {
-              BattleService.onCardEnteredBattle(this.room, player, card, message.to);
+              BattleService.onCardEnteredBattle(this.room, player, card, message.to, {
+                fromZone: message.from,
+                entryAlreadyRecorded: true,
+              });
             }
           } else if (message.from === ZONES.BATTLEFIELD || message.to === ZONES.BATTLEFIELD) {
             BattleService.recalculate(this.room);
@@ -380,6 +394,9 @@ class MoveCardCommand extends BaseCommand {
         if (!this.state.battle.specialInitiativePlayerId) {
           this.room._pendingSpecialInitiativeItem = null;
         }
+      }
+      if (this.preBattleEntryMeta) {
+        BattleEntryTracker.restoreBattleMeta(this.state, this.preBattleEntryMeta);
       }
       BattleService.recalculate(this.room);
     }

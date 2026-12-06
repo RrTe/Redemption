@@ -24,6 +24,24 @@ export const BATTLE_RESOLUTION_OUTCOME = /** @type {const} */ ({
 
 export const BATTLE_RESCUE_SELECTION_ID = "battle_resolution_rescue";
 
+export const BATTLE_TYPES = /** @type {const} */ ({
+  RESCUE_ATTEMPT: "rescue_attempt",
+  BATTLE_CHALLENGE: "battle_challenge",
+});
+
+export const BATTLE_ENTRY_EFFECTS = /** @type {const} */ ({
+  BAND: "band",
+  ADD_TO_BATTLE: "add to battle",
+  PRESENT: "present",
+  CHOOSE_OPPONENT: "choose opponent",
+  EXCHANGE: "exchange",
+});
+
+export const BATTLE_CHARACTER_ROLES = /** @type {const} */ ({
+  ATTACKING: "attacking",
+  DEFENDING: "defending",
+});
+
 export const BATTLE_HUD_CONFIG = /** @type {const} */ ({
   BADGE_WIDTH: 115,
   BADGE_HEIGHT: 36,
@@ -53,6 +71,9 @@ if (typeof module !== "undefined" && module.exports) {
     BATTLE_STATE_REASON,
     BATTLE_RESOLUTION_OUTCOME,
     BATTLE_RESCUE_SELECTION_ID,
+    BATTLE_TYPES,
+    BATTLE_ENTRY_EFFECTS,
+    BATTLE_CHARACTER_ROLES,
     BATTLE_HUD_CONFIG,
   };
 }

@@ -7,6 +7,7 @@
 const {
   BATTLE_STATE_REASON,
   BATTLE_RESOLUTION_OUTCOME,
+  BATTLE_TYPES,
 } = require("./battleConstants");
 const { PHASES } = require("./phases");
 const { ProtectionService } = require("./rules/ProtectionService");
@@ -233,6 +234,8 @@ class BattleCalculator {
     blockOccurred = false,
     rescueAttemptOccurred = false,
     rescueAlreadySucceeded = false,
+    battleType = BATTLE_TYPES.RESCUE_ATTEMPT,
+    battleChallengeDeclined = false,
   }) {
     const bf = Array.isArray(battlefield) ? battlefield : [];
     const rescuer = this.calculateSide(bf, activePlayerId);
@@ -302,6 +305,10 @@ class BattleCalculator {
         outcome = BATTLE_RESOLUTION_OUTCOME.STALEMATE;
         stateReason = BATTLE_STATE_REASON.STALEMATE;
       }
+    }
+
+    if (battleType === BATTLE_TYPES.BATTLE_CHALLENGE || battleChallengeDeclined) {
+      rescueAttemptSuccessful = false;
     }
 
     const survivingCharacterIds = new Set(

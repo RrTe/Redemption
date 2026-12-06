@@ -7,6 +7,7 @@ const { ZONES } = require("../../../shared/zones");
 const { matchesTargetType } = require("../../../shared/cardHierarchy");
 const { CombatClassifier } = require("../../../shared/rules/CombatClassifier");
 const { ProtectionService } = require("../../../shared/rules/ProtectionService");
+const { BattleEntryTracker } = require("../../../shared/rules/BattleEntryTracker");
 const { AdvantageEvaluator } = require("../ast/AdvantageEvaluator");
 const { AttachedCardService } = require("../ast/AttachedCardService");
 const { moveCard } = require("./cardService");
@@ -166,6 +167,8 @@ class BattleResolutionService {
       blockOccurred: Boolean(state.battle?.blockOccurred),
       rescueAttemptOccurred: Boolean(state.battle?.rescueAttemptOccurred),
       rescueAlreadySucceeded: Boolean(state.battle?.rescueAlreadySucceeded),
+      battleType: BattleEntryTracker.getBattleType(state),
+      battleChallengeDeclined: BattleEntryTracker.isBattleChallengeDeclined(state),
     });
 
     this._cleanupBattlefield(room, state, resolution);

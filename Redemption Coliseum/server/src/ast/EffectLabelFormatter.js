@@ -367,6 +367,14 @@ class EffectLabelFormatter {
         const addPhrase = this.formatTargetPhrase(target);
         return `Add ${addPhrase}${pileSuffix} to battle`;
       }
+      case AST_ACTIONS.CHOOSE_OPPONENT: {
+        const choosePhrase = this.formatTargetPhrase(target);
+        return `Choose opponent ${choosePhrase}`.trim();
+      }
+      case AST_ACTIONS.PRESENT: {
+        const presentPhrase = this.formatTargetPhrase(target);
+        return `Present ${presentPhrase} into battle`.trim();
+      }
       case AST_ACTIONS.PROTECT:
       case AST_ACTIONS.IMMUNE:
       case AST_ACTIONS.SET_IMMUNITY: {
@@ -516,6 +524,14 @@ class EffectLabelFormatter {
         const phrase = this.formatTargetPhrase(effect.target);
         const pileSuffix = this._formatPileScopeSuffix(effect.target);
         return `Add ${phrase}${pileSuffix} to battle?`;
+      }
+      case AST_ACTIONS.CHOOSE_OPPONENT: {
+        const phrase = this.formatTargetPhrase(effect.target);
+        return `Choose opponent ${phrase}?`;
+      }
+      case AST_ACTIONS.PRESENT: {
+        const phrase = this.formatTargetPhrase(effect.target);
+        return `Present ${phrase} into battle?`;
       }
       case AST_ACTIONS.TAKE: {
         const scope = this.formatScopeText(effect.target?.scope) || "Reserve";

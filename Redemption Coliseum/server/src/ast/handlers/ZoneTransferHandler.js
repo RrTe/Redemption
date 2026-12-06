@@ -238,6 +238,30 @@ class ZoneTransferHandler {
       }
     }
 
+    const battleEntryIds = [];
+    for (const s of transferredSnapshots) {
+      if (s.toZone === ZONES.BATTLEFIELD && s.fromZone !== ZONES.BATTLEFIELD) {
+        const enteredCard = room.cardLookup?.get(s.cardId);
+        const entryPlayer = (s.ownerId && room.state.players?.get(s.ownerId)) || player;
+        if (enteredCard) {
+          const entryRec = BattleService.recordCharacterEnteredBattle(
+            room,
+            entryPlayer,
+            enteredCard,
+            s.fromZone,
+            ZONES.BATTLEFIELD,
+            action
+          );
+          if (entryRec?.entryId) battleEntryIds.push(entryRec.entryId);
+          BattleService.onCardEnteredBattle(room, entryPlayer, enteredCard, ZONES.BATTLEFIELD, {
+            fromZone: s.fromZone,
+            viaEffect: action,
+            entryAlreadyRecorded: true,
+          });
+        }
+      }
+    }
+
     if (transferredSnapshots.some((s) => s.fromZone === ZONES.BATTLEFIELD)) {
       BattleService.recalculate(room);
     }
@@ -270,6 +294,7 @@ class ZoneTransferHandler {
     };
     if (attachmentChanges.length > 0) snapshot.attachmentChanges = attachmentChanges;
     if (setAsideChanges.length > 0) snapshot.setAsideChanges = setAsideChanges;
+    if (battleEntryIds.length > 0) snapshot.battleEntryIds = battleEntryIds;
     if (redeemedSoulChanges.length > 0) snapshot.redeemedSoulChanges = redeemedSoulChanges;
 
     return {

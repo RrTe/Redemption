@@ -5,7 +5,12 @@
 
 import { ZONES } from "../zones.js";
 import { PHASES } from "../phases.js";
+import { BATTLE_ENTRY_EFFECTS } from "../battleConstants.js";
 import { CombatClassifier } from "./CombatClassifier.js";
+import { BattleEntryTracker } from "./BattleEntryTracker.js";
+
+const VALID_BATTLE_ENTRY_EFFECTS = new Set(Object.values(BATTLE_ENTRY_EFFECTS));
+const MANUAL_CHARACTER_ENTRY_ZONES = new Set([ZONES.HAND, ZONES.TERRITORY, ZONES.BATTLEFIELD]);
 
 /**
  * Retrieves counter value safely from card schema or plain object.
@@ -111,15 +116,51 @@ export class CombatRules {
 
   static blockerGateRule(ctx) {
     const isArena = Boolean(ctx.isArena ?? (ctx.state?.isArenaMode ?? ctx.state?.isSandboxMode));
-    if (ctx.toZone === ZONES.BATTLEFIELD && !isArena) {
+    if (
+      ctx.toZone === ZONES.BATTLEFIELD &&
+      !isArena &&
+      ctx.fromZone !== ZONES.BATTLEFIELD &&
+      !ctx.options?.isMovingBetweenBattles
+    ) {
       const isAttacker = ctx.targetPlayerId === ctx.state?.activePlayer;
       const card = ctx.effectiveCard || ctx.card;
-      if (!isAttacker && CombatClassifier.isEvilCharacter(card) && ctx.fromZone !== ZONES.BATTLEFIELD) {
+      const isHero = CombatClassifier.isHero(card);
+      const isEvilChar = CombatClassifier.isEvilCharacter(card);
+      const isChar = isHero || isEvilChar;
+
+      if (!isAttacker && isEvilChar) {
         const heroesInBattle = (ctx.state?.battlefield || []).filter(
           (c) => c.controllerId === ctx.state?.activePlayer && CombatClassifier.isHero(c)
         );
         if (heroesInBattle.length === 0) {
           return { valid: false, error: "No Hero in battle to block!" };
+        }
+      }
+
+      if (isChar) {
+        const allCharsInBattle = (ctx.state?.battlefield || []).filter(
+          (c) => CombatClassifier.isHero(c) || CombatClassifier.isEvilCharacter(c)
+        );
+        const entryControllerId = ctx.targetPlayerId || ctx.cardControllerId || card?.controllerId;
+        if (
+          allCharsInBattle.length === 0 &&
+          ctx.state?.activePlayer &&
+          entryControllerId !== ctx.state.activePlayer
+        ) {
+          return {
+            valid: false,
+            error: "Only a character controlled by the active player can enter an empty Field of Battle!",
+          };
+        }
+
+        const isEffectMove = Boolean(
+          ctx.options?.isAbilityAction || ctx.options?.isBanded || ctx.options?.battleEntryEffect
+        );
+        if (!isEffectMove && ctx.fromZone && !MANUAL_CHARACTER_ENTRY_ZONES.has(ctx.fromZone)) {
+          return {
+            valid: false,
+            error: "Characters can only enter battle manually from hand or territory!",
+          };
         }
       }
     }
@@ -158,9 +199,13 @@ export class CombatRules {
 
       const isAttacker = ctx.targetPlayerId === ctx.state?.activePlayer;
       const isSpecialInit = Boolean(ctx.state?.battle?.specialInitiativePlayerId === ctx.targetPlayerId);
+      const hasValidBattleEntryEffect = Boolean(
+        ctx.options?.battleEntryEffect && VALID_BATTLE_ENTRY_EFFECTS.has(ctx.options.battleEntryEffect)
+      );
       const hasActiveEffect = Boolean(
         ctx.options?.isAbilityAction ||
         ctx.options?.isBanded ||
+        hasValidBattleEntryEffect ||
         (ctx.state?.effectChronicle?.isResolving && ctx.state.effectChronicle.priorityPlayerId === ctx.targetPlayerId)
       );
       const hasRegInit = ctx.state?.battle?.initiativePlayerId === ctx.targetPlayerId;
@@ -175,7 +220,11 @@ export class CombatRules {
       } else {
         const ecs = (ctx.state?.battlefield || []).filter((c) => c.controllerId !== ctx.state?.activePlayer && CombatClassifier.isEvilCharacter(c));
         const blockOccurred = Boolean(ctx.state?.battle?.blockOccurred);
-        const isInitialBlocker = CombatClassifier.isEvilCharacter(card) && ecs.length === 0 && !blockOccurred;
+        const canRepresent = BattleEntryTracker.canDefenderRepresentAfterNegatedChooseOpponent(
+          ctx.state,
+          ctx.targetPlayerId
+        );
+        const isInitialBlocker = CombatClassifier.isEvilCharacter(card) && ecs.length === 0 && (!blockOccurred || canRepresent);
         if (!isInitialBlocker && !hasRegInit && !isSpecialInit && !hasActiveEffect) {
           return { valid: false, error: "You do not have initiative!" };
         }
@@ -186,7 +235,12 @@ export class CombatRules {
 
   static bandingRule(ctx) {
     const isArena = Boolean(ctx.isArena ?? (ctx.state?.isArenaMode ?? ctx.state?.isSandboxMode));
-    if (ctx.toZone === ZONES.BATTLEFIELD && !isArena && ctx.fromZone !== ZONES.BATTLEFIELD) {
+    if (
+      ctx.toZone === ZONES.BATTLEFIELD &&
+      !isArena &&
+      ctx.fromZone !== ZONES.BATTLEFIELD &&
+      !ctx.options?.isMovingBetweenBattles
+    ) {
       const card = ctx.effectiveCard || ctx.card;
       const isChar = CombatClassifier.isHero(card) || CombatClassifier.isEvilCharacter(card);
 
@@ -197,18 +251,49 @@ export class CombatRules {
             ? c.controllerId === ctx.state?.activePlayer && CombatClassifier.isHero(c)
             : c.controllerId !== ctx.state?.activePlayer && CombatClassifier.isEvilCharacter(c)
         );
+        if (
+          !isAttacker &&
+          currentBattleChars.length === 0 &&
+          BattleEntryTracker.canDefenderRepresentAfterNegatedChooseOpponent(ctx.state, ctx.targetPlayerId)
+        ) {
+          return { valid: true };
+        }
+
         const alreadyEnteredThisBattle = isAttacker
           ? Boolean(ctx.state?.battle?.rescueAttemptOccurred)
           : Boolean(ctx.state?.battle?.blockOccurred);
 
         if (currentBattleChars.length > 0 || alreadyEnteredThisBattle) {
-          const isBandedMove = Boolean(
-            ctx.options?.isBanded || ctx.options?.isAbilityAction
-          );
+          const hasExplicitEntryEffect = Boolean(ctx.options?.battleEntryEffect);
+          const isValidBattleEntryEffect = hasExplicitEntryEffect
+            ? VALID_BATTLE_ENTRY_EFFECTS.has(ctx.options.battleEntryEffect)
+            : false;
+          const isBandedMove = hasExplicitEntryEffect
+            ? isValidBattleEntryEffect
+            : Boolean(ctx.options?.isBanded || ctx.options?.isAbilityAction);
           if (!isBandedMove) {
             return { valid: false, error: "Additional characters in battle must be banded!" };
           }
         }
+      }
+    }
+    return { valid: true };
+  }
+
+  static uniqueBattleEntryRule(ctx) {
+    const isArena = Boolean(ctx.isArena ?? (ctx.state?.isArenaMode ?? ctx.state?.isSandboxMode));
+    if (
+      ctx.toZone === ZONES.BATTLEFIELD &&
+      !isArena &&
+      ctx.fromZone !== ZONES.BATTLEFIELD &&
+      !ctx.options?.isMovingBetweenBattles
+    ) {
+      const card = ctx.effectiveCard || ctx.card;
+      if (CombatClassifier.isHero(card) || CombatClassifier.isEvilCharacter(card)) {
+        return BattleEntryTracker.canUniqueCharacterEnterBattle(ctx.state, card, {
+          fromZone: ctx.fromZone,
+          isMovingBetweenBattles: ctx.options?.isMovingBetweenBattles,
+        });
       }
     }
     return { valid: true };
@@ -225,6 +310,7 @@ export class CombatRules {
       this.brigadeMatchRule,
       this.initiativeRule,
       this.bandingRule,
+      this.uniqueBattleEntryRule,
     ];
     for (const rule of rules) {
       const res = rule.call(this, ctx);
@@ -235,6 +321,7 @@ export class CombatRules {
 }
 
 export const BandingRule = CombatRules.bandingRule.bind(CombatRules);
+export const UniqueBattleEntryRule = CombatRules.uniqueBattleEntryRule.bind(CombatRules);
 
 export const PhaseLockRule = CombatRules.phaseLockRule.bind(CombatRules);
 export const SpecialInitiativeRule = CombatRules.specialInitiativeRule.bind(CombatRules);
@@ -249,6 +336,7 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     CombatRules,
     BandingRule,
+    UniqueBattleEntryRule,
     PhaseLockRule,
     SpecialInitiativeRule,
     ChronicleLockRule,

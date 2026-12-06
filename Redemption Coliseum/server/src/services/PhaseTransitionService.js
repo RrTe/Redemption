@@ -6,6 +6,8 @@ const { DrawPhaseStepService } = require("./DrawPhaseStepService");
 const { EffectChronicleService } = require("./EffectChronicleService");
 const { BattleService } = require("./BattleService");
 const { PhasePlayTracker } = require("./PhasePlayTracker");
+const { AbilityActivationTracker } = require("../../../shared/rules/AbilityActivationTracker");
+const { BattleEntryTracker } = require("../../../shared/rules/BattleEntryTracker");
 const logger = require("../utils/logger");
 
 /**
@@ -78,6 +80,7 @@ class PhaseTransitionService {
 
       const prevActivePlayer = state.activePlayer;
       const prevPhase = state.currentPhase;
+      const prevRound = state.round;
 
       // Delegate phase calculation to room phaseService
       result = room.phaseService.advancePhase(
@@ -92,6 +95,11 @@ class PhaseTransitionService {
         (state.currentPhase === PHASES.DRAW && prevPhase !== PHASES.DRAW)
       ) {
         room._turnPlayedEnhancements = {};
+        AbilityActivationTracker.resetTurn(state);
+        BattleEntryTracker.resetTurn(state, room.cardLookup);
+      }
+      if (state.round !== prevRound) {
+        AbilityActivationTracker.resetRound(state);
       }
       if (state.currentPhase !== prevPhase || state.activePlayer !== prevActivePlayer) {
         PhasePlayTracker.resetPhase(room);

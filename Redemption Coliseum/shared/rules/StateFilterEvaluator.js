@@ -5,6 +5,7 @@
 const { ZONES } = require("../zones");
 const { isCharacterSideType } = require("../cardHierarchy");
 const { SideAttributeEvaluator } = require("./SideAttributeEvaluator");
+const { BattleEntryTracker } = require("./BattleEntryTracker");
 
 const TURN_RUNTIME_FLAG_KEYS = {
   played_this_turn: "playedThisTurn",
@@ -180,6 +181,12 @@ class StateFilterEvaluator {
             }
           }
           return false;
+        }
+        if (token === "entered_battle_this_turn") {
+          return (
+            BattleEntryTracker.hasEnteredBattleThisTurn(room?.state || context.state, card.id, card) ||
+            Boolean(card[camelKey] ?? card[token] ?? context[camelKey]?.includes?.(card.id))
+          );
         }
         if (camelKey) {
           return Boolean(card[camelKey] ?? card[token] ?? context[camelKey]?.includes?.(card.id));

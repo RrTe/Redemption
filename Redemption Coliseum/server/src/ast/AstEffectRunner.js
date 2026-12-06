@@ -1,10 +1,14 @@
 // server/src/ast/AstEffectRunner.js
 const { AST_ACTIONS } = require("../../../shared/astConstants");
+const { AbilityActivationTracker } = require("../../../shared/rules/AbilityActivationTracker");
+const { ChronicleRollbackService } = require("../services/ChronicleRollbackService");
 const { DrawHandler } = require("./handlers/DrawHandler");
 const { DiscardHandler } = require("./handlers/DiscardHandler");
 const { ModifyNumbersHandler } = require("./handlers/ModifyNumbersHandler");
 const { BandHandler } = require("./handlers/BandHandler");
 const { AddToBattleHandler } = require("./handlers/AddToBattleHandler");
+const { ChooseOpponentHandler } = require("./handlers/ChooseOpponentHandler");
+const { PresentHandler } = require("./handlers/PresentHandler");
 const { ImmunityHandler } = require("./handlers/ImmunityHandler");
 const { ZoneTransferHandler } = require("./handlers/ZoneTransferHandler");
 const { BoardTransferHandler } = require("./handlers/BoardTransferHandler");
@@ -27,6 +31,8 @@ class AstEffectRunner {
     [AST_ACTIONS.MODIFY_STATS]: ModifyNumbersHandler,
     [AST_ACTIONS.BAND]: BandHandler,
     [AST_ACTIONS.ADD_TO_BATTLE]: AddToBattleHandler,
+    [AST_ACTIONS.CHOOSE_OPPONENT]: ChooseOpponentHandler,
+    [AST_ACTIONS.PRESENT]: PresentHandler,
     [AST_ACTIONS.IMMUNE]: ImmunityHandler,
     [AST_ACTIONS.PROTECT]: ImmunityHandler,
     [AST_ACTIONS.SET_IMMUNITY]: ImmunityHandler,
@@ -150,6 +156,33 @@ class AstEffectRunner {
       };
     }
 
+    const { room, player, card, item } = context || {};
+    if (room && player && card) {
+      const sideModifiers = card.templateId
+        ? AbilityLookup.getSideLimitModifiers(card.templateId, {
+            inGameType: card.inGameType,
+            inGameAlignment: card.inGameAlignment,
+            card,
+          })
+        : [];
+      const limitCheck = AbilityActivationTracker.canActivate(room, {
+        playerId: player.sessionId,
+        card,
+        ability,
+        abilityGroupId: item?._abilityGroupId || item?.id || "",
+        sideModifiers,
+      });
+      if (!limitCheck.allowed) {
+        return {
+          handled: true,
+          limitReached: true,
+          reason: "ACTIVATION_LIMIT_REACHED",
+          snapshots: [],
+          logEntries: [`${player.name} cannot activate ${card.Name || "card"} (${limitCheck.reason})`],
+        };
+      }
+    }
+
     const snapshots = [];
     const logEntries = [];
     const stepSnapshots = {};
@@ -177,6 +210,22 @@ class AstEffectRunner {
       }
       if (stepRes.logEntry) {
         logEntries.push(stepRes.logEntry);
+      }
+
+      if (!effect._isCostStep && room && player && card) {
+        const activationRec = AbilityActivationTracker.recordActivation(room, {
+          playerId: player.sessionId,
+          card,
+          ability,
+          abilityGroupId: item?._abilityGroupId || item?.id || "",
+          itemId: item?.id || "",
+        });
+        if (activationRec.isNewActivation) {
+          if (stepRes.snapshot && !stepRes.snapshot.activationId) {
+            stepRes.snapshot.activationId = activationRec.activationId;
+          }
+          ChronicleRollbackService.recordAbilityActivation(room, activationRec.activationId);
+        }
       }
 
       if (effect._isCostStep) {

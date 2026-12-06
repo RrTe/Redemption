@@ -6,6 +6,7 @@ export declare const AST_ACTIONS: {
   readonly SEARCH: "search";
   readonly NEGATE: "negate";
   readonly PLAY: "play";
+  readonly REPEAT: "repeat";
   readonly MODIFY_STATS: "modify_stats";
   readonly BAND: "band";
   readonly ADD_TO_BATTLE: "add to battle";
@@ -31,6 +32,20 @@ export declare const AST_ACTIONS: {
   readonly EXCHANGE: "exchange";
   readonly DEACTIVATE: "deactivate";
   readonly BEGIN_A_NEW_PHASE: "begin a new phase";
+};
+
+export declare const MAX_INSTANT_ACTIVATIONS_PER_CARD_PER_TURN: 4;
+
+export declare const AST_EFFECT_TYPES: {
+  readonly INSTANT: "instant";
+  readonly ONGOING: "ongoing";
+};
+
+export declare const AST_LIMIT_SCOPES: {
+  readonly BATTLE: "battle";
+  readonly TURN: "turn";
+  readonly ROUND: "round";
+  readonly GAME: "game";
 };
 
 export declare const AST_DIRECTIONAL_FILTER_ACTIONS: {
@@ -167,6 +182,8 @@ export declare const CARD_GENDERS: {
 };
 
 export type AstAction = typeof AST_ACTIONS[keyof typeof AST_ACTIONS];
+export type AstEffectType = typeof AST_EFFECT_TYPES[keyof typeof AST_EFFECT_TYPES];
+export type AstLimitScope = typeof AST_LIMIT_SCOPES[keyof typeof AST_LIMIT_SCOPES];
 export type AstDirectionalFilterAction = typeof AST_DIRECTIONAL_FILTER_ACTIONS[keyof typeof AST_DIRECTIONAL_FILTER_ACTIONS];
 export type AstTargetPhase = typeof AST_TARGET_PHASES[keyof typeof AST_TARGET_PHASES];
 export type AstBattleRestriction = typeof AST_BATTLE_RESTRICTIONS[keyof typeof AST_BATTLE_RESTRICTIONS];

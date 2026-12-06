@@ -9,6 +9,7 @@ export const AST_ACTIONS = /** @type {const} */ ({
   SEARCH: "search",
   NEGATE: "negate",
   PLAY: "play",
+  REPEAT: "repeat",
   MODIFY_STATS: "modify_stats",
   BAND: "band",
   ADD_TO_BATTLE: "add to battle",
@@ -34,6 +35,29 @@ export const AST_ACTIONS = /** @type {const} */ ({
   EXCHANGE: "exchange",
   DEACTIVATE: "deactivate",
   BEGIN_A_NEW_PHASE: "begin a new phase",
+});
+
+/**
+ * Maximum number of times instant effects on the same card can be activated per turn (REG S. 91).
+ */
+export const MAX_INSTANT_ACTIVATIONS_PER_CARD_PER_TURN = 4;
+
+/**
+ * AST effect types (instant vs. ongoing).
+ */
+export const AST_EFFECT_TYPES = /** @type {const} */ ({
+  INSTANT: "instant",
+  ONGOING: "ongoing",
+});
+
+/**
+ * AST limit modifier scopes (limit_params.per).
+ */
+export const AST_LIMIT_SCOPES = /** @type {const} */ ({
+  BATTLE: "battle",
+  TURN: "turn",
+  ROUND: "round",
+  GAME: "game",
 });
 
 /**
@@ -220,6 +244,9 @@ export const CARD_GENDERS = /** @type {const} */ ({
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     AST_ACTIONS,
+    MAX_INSTANT_ACTIVATIONS_PER_CARD_PER_TURN,
+    AST_EFFECT_TYPES,
+    AST_LIMIT_SCOPES,
     AST_DIRECTIONAL_FILTER_ACTIONS,
     AST_TARGET_PHASES,
     AST_BATTLE_RESTRICTIONS,

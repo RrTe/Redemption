@@ -108,6 +108,7 @@ class AddToBattleHandler {
 
     const movedCards = [];
     const movedEntries = [];
+    const battleEntryIds = [];
     const phasePlaySeqs = [];
     const logNames = [];
 
@@ -145,7 +146,7 @@ class AddToBattleHandler {
         {},
         inGameType,
         inGameAlignment,
-        { isAbilityAction: true, isBanded: false }
+        { isAbilityAction: true, isBanded: false, battleEntryEffect: AST_ACTIONS.ADD_TO_BATTLE }
       );
 
       if (!moveResult?.movedCards || moveResult.movedCards.length === 0) {
@@ -167,6 +168,16 @@ class AddToBattleHandler {
         toZone: ZONES.BATTLEFIELD,
       });
       if (seq) phasePlaySeqs.push(seq);
+
+      const entryRec = BattleService.recordCharacterEnteredBattle(
+        room,
+        player,
+        actualCard,
+        fromZone,
+        ZONES.BATTLEFIELD,
+        AST_ACTIONS.ADD_TO_BATTLE
+      );
+      if (entryRec?.entryId) battleEntryIds.push(entryRec.entryId);
 
       movedCards.push({ card: actualCard, fromZone });
       movedEntries.push({
@@ -220,8 +231,12 @@ class AddToBattleHandler {
       { from: movedCards[0].fromZone, to: ZONES.BATTLEFIELD }
     );
 
-    for (const { card: actualCard } of movedCards) {
-      BattleService.onCardEnteredBattle(room, player, actualCard, ZONES.BATTLEFIELD);
+    for (const { card: actualCard, fromZone } of movedCards) {
+      BattleService.onCardEnteredBattle(room, player, actualCard, ZONES.BATTLEFIELD, {
+        fromZone,
+        viaEffect: AST_ACTIONS.ADD_TO_BATTLE,
+        entryAlreadyRecorded: true,
+      });
     }
 
     const snapshot = {
@@ -231,6 +246,7 @@ class AddToBattleHandler {
       cardId: item?.cardId || "",
       movedCards: movedEntries,
     };
+    if (battleEntryIds.length > 0) snapshot.battleEntryIds = battleEntryIds;
     if (phasePlaySeqs.length > 0) snapshot.phasePlaySeqs = phasePlaySeqs;
 
     return {

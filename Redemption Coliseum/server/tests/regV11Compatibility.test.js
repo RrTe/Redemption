@@ -105,12 +105,12 @@ describe("REG v11.1.0 & ORDIR 7.1.0 Compatibility (Durchgang 1)", () => {
       expect(AST_ACTIONS.DECREASE).toBeUndefined();
       expect(AST_ACTIONS.MODIFY_NUMBERS).toBeUndefined();
 
-      // New effect handlers must NOT be enabled yet (withdraw is now implemented)
+      // New effect handlers must NOT be enabled yet (withdraw, choose opponent, present are now implemented)
       expect(AstEffectRunner.isActionSupported(AST_ACTIONS.PARALYZE)).toBe(false);
       expect(AstEffectRunner.isActionSupported(AST_ACTIONS.RELEASE)).toBe(false);
       expect(AstEffectRunner.isActionSupported(AST_ACTIONS.WITHDRAW)).toBe(true);
-      expect(AstEffectRunner.isActionSupported(AST_ACTIONS.CHOOSE_OPPONENT)).toBe(false);
-      expect(AstEffectRunner.isActionSupported(AST_ACTIONS.PRESENT)).toBe(false);
+      expect(AstEffectRunner.isActionSupported(AST_ACTIONS.CHOOSE_OPPONENT)).toBe(true);
+      expect(AstEffectRunner.isActionSupported(AST_ACTIONS.PRESENT)).toBe(true);
       expect(AstEffectRunner.isActionSupported(AST_ACTIONS.DEACTIVATE)).toBe(false);
     });
   });

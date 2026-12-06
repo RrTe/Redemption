@@ -473,6 +473,29 @@ class AbilityLookup {
   }
 
   /**
+   * Extracts side- and shared-level `limit` modifiers for the active side of a template card.
+   *
+   * @param {string} templateId Card catalog ID.
+   * @param {object} [options={}] Resolution options (`activeSide`, `inGameType`, `inGameAlignment`, `card`).
+   * @returns {Array<object>} Matching `limit` modifier nodes.
+   */
+  static getSideLimitModifiers(templateId, options = {}) {
+    if (!templateId) return [];
+    const ctx = this._resolveAstSideContext(templateId, options);
+    if (!ctx) return [];
+    const mods = [];
+    for (const list of [ctx.sharedNode?.modifiers, ctx.sideNode?.modifiers]) {
+      if (!Array.isArray(list)) continue;
+      for (const m of list) {
+        if (m && m.modifier_type === "limit") {
+          mods.push(m);
+        }
+      }
+    }
+    return mods;
+  }
+
+  /**
    * Evaluates whether a card side is protected from negation, interruption, or prevention
    * via either unconditional side/ability modifiers or conditional static protection abilities.
    *
