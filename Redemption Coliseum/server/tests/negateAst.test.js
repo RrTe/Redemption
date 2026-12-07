@@ -1,0 +1,563 @@
+// server/tests/negateAst.test.js
+const { AST_ACTIONS, AST_SELECTION_MODES, AST_SCOPES } = require("../../shared/astConstants");
+const { ZONES } = require("../../shared/zones");
+const { AbilityActivationTracker } = require("../../shared/rules/AbilityActivationTracker");
+const { AstEffectRunner } = require("../src/ast/AstEffectRunner");
+const { EffectLabelFormatter } = require("../src/ast/EffectLabelFormatter");
+const { AbilityExecutionLedger, EXECUTION_STATUS } = require("../src/services/AbilityExecutionLedger");
+const { ChronicleRollbackService } = require("../src/services/ChronicleRollbackService");
+const { moveCard } = require("../src/services/cardService");
+
+function makeCard(overrides = {}) {
+  const card = {
+    id: overrides.id || `c_${Math.random().toString(36).slice(2, 7)}`,
+    templateId: overrides.templateId || "",
+    Name: overrides.Name || "Test Card",
+    Type: overrides.Type || "Hero",
+    Alignment: overrides.Alignment || "Good",
+    Brigade: overrides.Brigade || "Blue",
+    Strength: overrides.Strength ?? 5,
+    Toughness: overrides.Toughness ?? 5,
+    SpecialAbility: overrides.SpecialAbility || "",
+    zone: overrides.zone || ZONES.TERRITORY,
+    ownerId: overrides.ownerId || "p1",
+    controllerId: overrides.controllerId || overrides.ownerId || "p1",
+    originalOwnerId: overrides.originalOwnerId || overrides.ownerId || "p1",
+    counters: new Map(),
+    availableActions: [],
+    isFaceDown: false,
+    ...overrides,
+  };
+  card.clone = () => makeCard({ ...card, counters: new Map(card.counters) });
+  return card;
+}
+
+function createMockRoom() {
+  const createPlayer = (sessionId, name) => ({
+    sessionId,
+    name,
+    [ZONES.HAND]: [],
+    [ZONES.DECK]: [],
+    [ZONES.TERRITORY]: [],
+    [ZONES.DISCARD]: [],
+    [ZONES.BANISH]: [],
+    [ZONES.RESERVE]: [],
+    [ZONES.SET_ASIDE]: [],
+    [ZONES.LAND_OF_BONDAGE]: [],
+    [ZONES.LAND_OF_REDEMPTION]: [],
+    [ZONES.ARTIFACT]: [],
+    redeemedSouls: 0,
+  });
+
+  const p1 = createPlayer("p1", "Alice");
+  const p2 = createPlayer("p2", "Bob");
+  const players = new Map([
+    ["p1", p1],
+    ["p2", p2],
+  ]);
+
+  const cardLookup = new Map();
+  const telegraphs = [];
+  const state = {
+    players,
+    battlefield: [],
+    battle: { isActive: true, specialInitiativePlayerId: "", rescueAlreadySucceeded: false },
+    effectChronicle: { items: [], history: [], isResolving: false, priorityPlayerId: "" },
+    round: 2,
+  };
+
+  const room = {
+    state,
+    cardLookup,
+    clients: [],
+    broadcast: (msg, payload) => {
+      if (msg === "actionTelegraph") telegraphs.push(payload);
+    },
+    broadcastGameLog: () => {},
+  };
+
+  const addCard = (player, zone, overrides = {}) => {
+    const card = makeCard({
+      zone,
+      ownerId: player.sessionId,
+      controllerId: player.sessionId,
+      originalOwnerId: player.sessionId,
+      ...overrides,
+    });
+    if (zone === ZONES.BATTLEFIELD) {
+      state.battlefield.push(card);
+    } else {
+      player[zone].push(card);
+    }
+    cardLookup.set(card.id, card);
+    return card;
+  };
+
+  return { room, p1, p2, addCard, telegraphs };
+}
+
+describe("NegateHandler (Instant Negate & Chained Negate-on-Negate)", () => {
+  test("instant negate reverses opponent discard, refunds activation, sets ledger NEGATED, and emits telegraph", () => {
+    const { room, p1, p2, addCard, telegraphs } = createMockRoom();
+    const hero = addCard(p1, ZONES.BATTLEFIELD, { id: "hero-1", Name: "David", Type: "Hero", Alignment: "Good" });
+    const evilEnh = addCard(p2, ZONES.BATTLEFIELD, {
+      id: "ee-1",
+      Name: "Foul Spirit",
+      Type: "Evil Enhancement",
+      Alignment: "Evil",
+      SpecialAbility: "Discard a Hero in battle.",
+    });
+    const goodEnh = addCard(p1, ZONES.BATTLEFIELD, {
+      id: "ge-1",
+      Name: "A New Beginning",
+      Type: "Good Enhancement",
+      Alignment: "Good",
+    });
+
+    const discardEffect = {
+      action: AST_ACTIONS.DISCARD,
+      effect_type: "instant",
+      target: {
+        selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+        scope: [AST_SCOPES.BATTLE],
+        target_type: "hero",
+        zone_owner: "opponent",
+      },
+    };
+    const discardAb = { ability_id: "ab-discard", effects: [discardEffect] };
+    const discardRun = AstEffectRunner.runAbility(discardAb, {
+      room,
+      player: p2,
+      card: evilEnh,
+      item: { id: "item-1", cardId: evilEnh.id },
+      options: { targetCardIds: [hero.id], specialInitiativeDeclined: true },
+    });
+    expect(discardRun.handled).toBe(true);
+    expect(room.cardLookup.get(hero.id).zone).toBe(ZONES.DISCARD);
+
+    const execRec = AbilityExecutionLedger.recordExecution(room, {
+      chronicleItemId: "item-1",
+      cardId: evilEnh.id,
+      controllerId: p2.sessionId,
+      ability: discardAb,
+      snapshots: discardRun.snapshots,
+    });
+    expect(AbilityActivationTracker.getInstantActivationCount(room, p2.sessionId, evilEnh.id)).toBe(1);
+
+    const negateEffect = {
+      action: AST_ACTIONS.NEGATE,
+      effect_type: "instant",
+      target: {
+        selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+        scope: [AST_SCOPES.BATTLE],
+        target_type: "evil_enhancement",
+        zone_owner: "opponent",
+      },
+    };
+    const negateRes = AstEffectRunner.runSingleEffect(negateEffect, {
+      room,
+      player: p1,
+      card: goodEnh,
+      item: { id: "item-2", cardId: goodEnh.id },
+      ability: { ability_id: "ab-negate", effects: [negateEffect] },
+    });
+
+    expect(negateRes.handled).toBe(true);
+    expect(room.cardLookup.get(hero.id).zone).toBe(ZONES.BATTLEFIELD);
+    expect(execRec.status).toBe(EXECUTION_STATUS.NEGATED);
+    expect(AbilityActivationTracker.getInstantActivationCount(room, p2.sessionId, evilEnh.id)).toBe(0);
+    expect(negateRes.snapshot.negateRecord.affectedExecs).toHaveLength(1);
+    expect(telegraphs.some((t) => t.action === AST_ACTIONS.NEGATE && t.targetCardIds.includes(evilEnh.id))).toBe(true);
+  });
+
+  test("handles 0 active target abilities cleanly", () => {
+    const { room, p1, addCard } = createMockRoom();
+    const goodEnh = addCard(p1, ZONES.BATTLEFIELD, { id: "ge-1", Name: "Calm" });
+    const negateEffect = {
+      action: AST_ACTIONS.NEGATE,
+      effect_type: "instant",
+      target: {
+        selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+        scope: [AST_SCOPES.BATTLE],
+        target_type: "evil_enhancement",
+        zone_owner: "opponent",
+      },
+    };
+    const res = AstEffectRunner.runSingleEffect(negateEffect, {
+      room,
+      player: p1,
+      card: goodEnh,
+      item: { id: "item-0", cardId: goodEnh.id },
+    });
+    expect(res.handled).toBe(true);
+    expect(res.snapshot.negateRecord.affectedExecs).toEqual([]);
+    expect(res.logEntry).toMatch(/finds no active abilities to negate/i);
+  });
+
+  test("manual_controller returns awaitingTargetSelection without explicit targetCardIds and executes when chosen", () => {
+    const { room, p1, p2, addCard } = createMockRoom();
+    const hero = addCard(p1, ZONES.BATTLEFIELD, { id: "h1", Name: "Peter" });
+    const ee1 = addCard(p2, ZONES.BATTLEFIELD, { id: "ee1", Name: "Trap A", Type: "Evil Enhancement", Alignment: "Evil" });
+    const ee2 = addCard(p2, ZONES.BATTLEFIELD, { id: "ee2", Name: "Trap B", Type: "Evil Enhancement", Alignment: "Evil" });
+    const ge = addCard(p1, ZONES.BATTLEFIELD, { id: "ge1", Name: "Shield" });
+
+    moveCard(p1, room.state, room.cardLookup, ZONES.BATTLEFIELD, ZONES.DISCARD, hero.id);
+    const rec1 = AbilityExecutionLedger.recordExecution(room, {
+      cardId: ee1.id,
+      controllerId: p2.sessionId,
+      snapshots: [
+        {
+          action: AST_ACTIONS.DISCARD,
+          movedCards: [{ cardId: hero.id, fromZone: ZONES.BATTLEFIELD, toZone: ZONES.DISCARD, ownerId: p1.sessionId }],
+        },
+      ],
+    });
+
+    const manualNegate = {
+      action: AST_ACTIONS.NEGATE,
+      effect_type: "instant",
+      target: {
+        selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+        scope: [AST_SCOPES.BATTLE],
+        target_type: "evil_enhancement",
+        zone_owner: "opponent",
+      },
+    };
+
+    const promptRes = AstEffectRunner.runSingleEffect(manualNegate, {
+      room,
+      player: p1,
+      card: ge,
+      item: { id: "item-p", cardId: ge.id },
+    });
+    expect(promptRes.awaitingTargetSelection).toBe(true);
+    expect(promptRes.eligible.eligibleCardIds).toEqual(expect.arrayContaining([ee1.id, ee2.id]));
+
+    const execRes = AstEffectRunner.runSingleEffect(manualNegate, {
+      room,
+      player: p1,
+      card: ge,
+      item: { id: "item-p", cardId: ge.id },
+      options: { targetCardIds: [ee1.id] },
+    });
+    expect(execRes.handled).toBe(true);
+    expect(rec1.status).toBe(EXECUTION_STATUS.NEGATED);
+    expect(room.cardLookup.get(hero.id).zone).toBe(ZONES.BATTLEFIELD);
+  });
+
+  test("automatic_last targets only the most recently resolved matching ability", () => {
+    const { room, p1, p2, addCard } = createMockRoom();
+    const h1 = addCard(p1, ZONES.BATTLEFIELD, { id: "h1", Name: "Hero One" });
+    const h2 = addCard(p1, ZONES.BATTLEFIELD, { id: "h2", Name: "Hero Two" });
+    const ee1 = addCard(p2, ZONES.BATTLEFIELD, { id: "ee1", Name: "First Enh", Type: "Evil Enhancement", Alignment: "Evil" });
+    const ee2 = addCard(p2, ZONES.BATTLEFIELD, { id: "ee2", Name: "Last Enh", Type: "Evil Enhancement", Alignment: "Evil" });
+    const ge = addCard(p1, ZONES.BATTLEFIELD, { id: "ge1", Name: "Counter" });
+
+    moveCard(p1, room.state, room.cardLookup, ZONES.BATTLEFIELD, ZONES.DISCARD, h1.id);
+    const rec1 = AbilityExecutionLedger.recordExecution(room, {
+      cardId: ee1.id,
+      controllerId: p2.sessionId,
+      snapshots: [{ action: AST_ACTIONS.DISCARD, movedCards: [{ cardId: h1.id, fromZone: ZONES.BATTLEFIELD, toZone: ZONES.DISCARD, ownerId: p1.sessionId }] }],
+    });
+    moveCard(p1, room.state, room.cardLookup, ZONES.BATTLEFIELD, ZONES.DISCARD, h2.id);
+    const rec2 = AbilityExecutionLedger.recordExecution(room, {
+      cardId: ee2.id,
+      controllerId: p2.sessionId,
+      snapshots: [{ action: AST_ACTIONS.DISCARD, movedCards: [{ cardId: h2.id, fromZone: ZONES.BATTLEFIELD, toZone: ZONES.DISCARD, ownerId: p1.sessionId }] }],
+    });
+
+    const lastNegate = {
+      action: AST_ACTIONS.NEGATE,
+      effect_type: "instant",
+      target: {
+        selection_mode: AST_SELECTION_MODES.AUTOMATIC_LAST,
+        scope: [AST_SCOPES.BATTLE],
+        target_type: "evil_enhancement",
+        zone_owner: "opponent",
+      },
+    };
+    const res = AstEffectRunner.runSingleEffect(lastNegate, {
+      room,
+      player: p1,
+      card: ge,
+      item: { id: "item-last", cardId: ge.id },
+    });
+
+    expect(res.handled).toBe(true);
+    expect(rec2.status).toBe(EXECUTION_STATUS.NEGATED);
+    expect(rec1.status).toBe(EXECUTION_STATUS.COMPLETED);
+    expect(room.cardLookup.get(h2.id).zone).toBe(ZONES.BATTLEFIELD);
+    expect(room.cardLookup.get(h1.id).zone).toBe(ZONES.DISCARD);
+  });
+
+  test("ability_target_actions selectively negates only matching actions and includes star abilities by default", () => {
+    const { room, p1, p2, addCard } = createMockRoom();
+    const ec = addCard(p2, ZONES.BATTLEFIELD, { id: "ec1", Name: "Goliath", Type: "Evil Character", Alignment: "Evil" });
+    const hero = addCard(p1, ZONES.BATTLEFIELD, { id: "h1", Name: "David" });
+    const ge = addCard(p1, ZONES.BATTLEFIELD, { id: "ge1", Name: "Humility" });
+
+    ec.counters.set("strength_mod", 4);
+    ec.counters.set("toughness_mod", 4);
+    moveCard(p1, room.state, room.cardLookup, ZONES.BATTLEFIELD, ZONES.DISCARD, hero.id);
+
+    const starRec = AbilityExecutionLedger.recordExecution(room, {
+      cardId: ec.id,
+      controllerId: p2.sessionId,
+      isStarAbility: true,
+      snapshots: [
+        {
+          action: AST_ACTIONS.MODIFY_STATS,
+          modifications: [
+            { cardId: ec.id, strengthDelta: 4, toughnessDelta: 4, prevStrengthMod: 0, hadStrengthMod: false, prevToughnessMod: 0, hadToughnessMod: false },
+          ],
+        },
+        {
+          action: AST_ACTIONS.DISCARD,
+          movedCards: [{ cardId: hero.id, fromZone: ZONES.BATTLEFIELD, toZone: ZONES.DISCARD, ownerId: p1.sessionId }],
+        },
+      ],
+    });
+
+    const negateIncrease = {
+      action: AST_ACTIONS.NEGATE,
+      effect_type: "instant",
+      target: {
+        selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+        scope: [AST_SCOPES.BATTLE],
+        zone_owner: "opponent",
+        ability_target_actions: ["increase"],
+      },
+    };
+    const res = AstEffectRunner.runSingleEffect(negateIncrease, {
+      room,
+      player: p1,
+      card: ge,
+      item: { id: "item-inc", cardId: ge.id },
+    });
+
+    expect(res.handled).toBe(true);
+    expect(ec.counters.has("strength_mod")).toBe(false);
+    // Discard step was not targeted by `increase`, so hero remains in discard
+    expect(room.cardLookup.get(hero.id).zone).toBe(ZONES.DISCARD);
+    expect(starRec.steps[0].reverted).toBe(true);
+    expect(starRec.steps[1].reverted).toBe(false);
+  });
+
+  test("respects CBN, Dominant inherent CBN, CBI timing, and self-negate guard while keeping targets targetable", () => {
+    const { room, p1, p2, addCard } = createMockRoom();
+    const h1 = addCard(p1, ZONES.BATTLEFIELD, { id: "h1", Name: "Hero 1" });
+    const h2 = addCard(p1, ZONES.BATTLEFIELD, { id: "h2", Name: "Hero 2" });
+    const h3 = addCard(p1, ZONES.BATTLEFIELD, { id: "h3", Name: "Hero 3" });
+    const cbnEnh = addCard(p2, ZONES.BATTLEFIELD, { id: "ee-cbn", Name: "Unstoppable", Type: "Evil Enhancement", Alignment: "Evil" });
+    const domCard = addCard(p2, ZONES.BATTLEFIELD, { id: "dom-1", Name: "Christian Martyr", Type: "Dominant", IsDominant: true, Alignment: "Evil" });
+    const cbiEnh = addCard(p2, ZONES.BATTLEFIELD, { id: "ee-cbi", Name: "Swift Strike", Type: "Evil Enhancement", Alignment: "Evil" });
+    const ge = addCard(p1, ZONES.BATTLEFIELD, { id: "ge-1", Name: "Counter", Type: "Good Enhancement", Alignment: "Good" });
+
+    moveCard(p1, room.state, room.cardLookup, ZONES.BATTLEFIELD, ZONES.DISCARD, h1.id);
+    const cbnRec = AbilityExecutionLedger.recordExecution(room, {
+      cardId: cbnEnh.id,
+      controllerId: p2.sessionId,
+      ability: { ability_id: "ab-cbn", is_negatable: false },
+      snapshots: [{ action: AST_ACTIONS.DISCARD, movedCards: [{ cardId: h1.id, fromZone: ZONES.BATTLEFIELD, toZone: ZONES.DISCARD, ownerId: p1.sessionId }] }],
+    });
+
+    moveCard(p1, room.state, room.cardLookup, ZONES.BATTLEFIELD, ZONES.DISCARD, h2.id);
+    const domRec = AbilityExecutionLedger.recordExecution(room, {
+      cardId: domCard.id,
+      controllerId: p2.sessionId,
+      ability: { ability_id: "ab-dom" },
+      snapshots: [{ action: AST_ACTIONS.DISCARD, movedCards: [{ cardId: h2.id, fromZone: ZONES.BATTLEFIELD, toZone: ZONES.DISCARD, ownerId: p1.sessionId }] }],
+    });
+
+    moveCard(p1, room.state, room.cardLookup, ZONES.BATTLEFIELD, ZONES.DISCARD, h3.id);
+    const cbiRec = AbilityExecutionLedger.recordExecution(room, {
+      cardId: cbiEnh.id,
+      controllerId: p2.sessionId,
+      ability: { ability_id: "ab-cbi", is_interruptible: false },
+      snapshots: [{ action: AST_ACTIONS.DISCARD, movedCards: [{ cardId: h3.id, fromZone: ZONES.BATTLEFIELD, toZone: ZONES.DISCARD, ownerId: p1.sessionId }] }],
+    });
+
+    const negateAll = {
+      action: AST_ACTIONS.NEGATE,
+      effect_type: "instant",
+      target: {
+        selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+        scope: [AST_SCOPES.BATTLE],
+        zone_owner: "opponent",
+      },
+    };
+    // Later-played negate: blocked by CBN, Dominant, AND CBI (sourcePlayedAtSeq > targetPlayedAtSeq)
+    const res = AstEffectRunner.runSingleEffect(negateAll, {
+      room,
+      player: p1,
+      card: ge,
+      item: { id: "item-neg", cardId: ge.id },
+    });
+
+    expect(res.handled).toBe(true);
+    expect(cbnRec.status).toBe(EXECUTION_STATUS.COMPLETED);
+    expect(domRec.status).toBe(EXECUTION_STATUS.COMPLETED);
+    expect(cbiRec.status).toBe(EXECUTION_STATUS.COMPLETED);
+    expect(res.logEntry).toMatch(/cannot be negated/i);
+    expect(res.logEntry).toMatch(/Dominant cannot be negated/i);
+    expect(res.logEntry).toMatch(/cannot be interrupted/i);
+
+    // Pre-existing negate (sourcePlayedAtSeq < targetPlayedAtSeq) DOES affect CBI ability (REG CBI timing)
+    const preExistingRes = AstEffectRunner.runSingleEffect(negateAll, {
+      room,
+      player: p1,
+      card: ge,
+      item: { id: "item-pre", cardId: ge.id },
+      sourcePlayedAtSeq: cbiRec.playedAtSeq - 1,
+    });
+    expect(preExistingRes.handled).toBe(true);
+    expect(cbiRec.status).toBe(EXECUTION_STATUS.NEGATED);
+    expect(room.cardLookup.get(h3.id).zone).toBe(ZONES.BATTLEFIELD);
+  });
+
+  test("chained Negate-on-Negate (E1 <- N1 <- N2) reactivates E1 and re-executes its discard", () => {
+    const { room, p1, p2, addCard } = createMockRoom();
+    const hero = addCard(p1, ZONES.BATTLEFIELD, { id: "h1", Name: "Gideon", Type: "Hero", Alignment: "Good" });
+    const ee1 = addCard(p2, ZONES.BATTLEFIELD, { id: "ee1", Name: "Sword of Doom", Type: "Evil Enhancement", Alignment: "Evil" });
+    const ge1 = addCard(p1, ZONES.BATTLEFIELD, { id: "ge1", Name: "Divine Negate", Type: "Good Enhancement", Alignment: "Good" });
+    const ee2 = addCard(p2, ZONES.BATTLEFIELD, { id: "ee2", Name: "Dark Counter", Type: "Evil Enhancement", Alignment: "Evil" });
+
+    // E1: Bob discards Gideon
+    const e1Effect = {
+      action: AST_ACTIONS.DISCARD,
+      effect_type: "instant",
+      target: { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, scope: [AST_SCOPES.BATTLE], target_type: "hero", zone_owner: "opponent" },
+    };
+    const e1Ab = { ability_id: "ab-e1", effects: [e1Effect] };
+    const e1Run = AstEffectRunner.runAbility(e1Ab, {
+      room,
+      player: p2,
+      card: ee1,
+      item: { id: "i-e1", cardId: ee1.id },
+      options: { targetCardIds: [hero.id], specialInitiativeDeclined: true },
+    });
+    const e1Rec = AbilityExecutionLedger.recordExecution(room, {
+      chronicleItemId: "i-e1",
+      cardId: ee1.id,
+      controllerId: p2.sessionId,
+      ability: e1Ab,
+      snapshots: e1Run.snapshots,
+    });
+    expect(room.cardLookup.get(hero.id).zone).toBe(ZONES.DISCARD);
+
+    // N1: Alice negates E1 -> Gideon returns to battlefield
+    const n1Effect = {
+      action: AST_ACTIONS.NEGATE,
+      effect_type: "instant",
+      target: { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, scope: [AST_SCOPES.BATTLE], target_type: "evil_enhancement", zone_owner: "opponent" },
+    };
+    const n1Ab = { ability_id: "ab-n1", effects: [n1Effect] };
+    const n1Run = AstEffectRunner.runAbility(n1Ab, {
+      room,
+      player: p1,
+      card: ge1,
+      item: { id: "i-n1", cardId: ge1.id },
+      options: { targetCardIds: [ee1.id] },
+    });
+    const n1Rec = AbilityExecutionLedger.recordExecution(room, {
+      chronicleItemId: "i-n1",
+      cardId: ge1.id,
+      controllerId: p1.sessionId,
+      ability: n1Ab,
+      snapshots: n1Run.snapshots,
+    });
+    expect(e1Rec.status).toBe(EXECUTION_STATUS.NEGATED);
+    expect(room.cardLookup.get(hero.id).zone).toBe(ZONES.BATTLEFIELD);
+
+    // N2: Bob negates N1 -> E1 reactivates and discards Gideon again!
+    const n2Effect = {
+      action: AST_ACTIONS.NEGATE,
+      effect_type: "instant",
+      target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_LAST, scope: [AST_SCOPES.BATTLE], zone_owner: "opponent" },
+    };
+    const n2Run = AstEffectRunner.runAbility({ ability_id: "ab-n2", effects: [n2Effect] }, {
+      room,
+      player: p2,
+      card: ee2,
+      item: { id: "i-n2", cardId: ee2.id },
+    });
+    expect(n2Run.handled).toBe(true);
+    expect(n1Rec.status).toBe(EXECUTION_STATUS.NEGATED);
+    expect(e1Rec.status).toBe(EXECUTION_STATUS.COMPLETED);
+    expect(room.cardLookup.get(hero.id).zone).toBe(ZONES.DISCARD);
+    expect(n2Run.snapshots[0].negateRecord.reactivatedSnapshots.length).toBe(1);
+  });
+
+  test("Chronicle Undo of a Negate cleanly restores both ledger status and the negated discard", () => {
+    const { room, p1, p2, addCard } = createMockRoom();
+    const hero = addCard(p1, ZONES.BATTLEFIELD, { id: "h1", Name: "Samuel" });
+    const ee1 = addCard(p2, ZONES.BATTLEFIELD, { id: "ee1", Name: "Ambush", Type: "Evil Enhancement", Alignment: "Evil" });
+    const ge1 = addCard(p1, ZONES.BATTLEFIELD, { id: "ge1", Name: "Cancel", Type: "Good Enhancement", Alignment: "Good" });
+
+    const e1Effect = {
+      action: AST_ACTIONS.DISCARD,
+      effect_type: "instant",
+      target: { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, scope: [AST_SCOPES.BATTLE], target_type: "hero", zone_owner: "opponent" },
+    };
+    const e1Ab = { ability_id: "ab-e1", effects: [e1Effect] };
+    const e1Run = AstEffectRunner.runAbility(e1Ab, {
+      room,
+      player: p2,
+      card: ee1,
+      item: { id: "i-e1", cardId: ee1.id },
+      options: { targetCardIds: [hero.id], specialInitiativeDeclined: true },
+    });
+    const e1Rec = AbilityExecutionLedger.recordExecution(room, {
+      chronicleItemId: "i-e1",
+      cardId: ee1.id,
+      controllerId: p2.sessionId,
+      ability: e1Ab,
+      snapshots: e1Run.snapshots,
+    });
+    expect(room.cardLookup.get(hero.id).zone).toBe(ZONES.DISCARD);
+
+    const tx = ChronicleRollbackService.beginTransaction(room, { command: "NegateUndoTest" });
+    const n1Effect = {
+      action: AST_ACTIONS.NEGATE,
+      effect_type: "instant",
+      target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_LAST, scope: [AST_SCOPES.BATTLE], zone_owner: "opponent" },
+    };
+    const n1Run = AstEffectRunner.runAbility({ ability_id: "ab-n1", effects: [n1Effect] }, {
+      room,
+      player: p1,
+      card: ge1,
+      item: { id: "i-n1", cardId: ge1.id },
+    });
+    ChronicleRollbackService.recordResolution(room, {
+      itemData: { id: "i-n1", cardId: ge1.id, controllerId: p1.sessionId, actionType: AST_ACTIONS.NEGATE },
+      historyItemId: "i-n1",
+      snapshots: n1Run.snapshots,
+      action: AST_ACTIONS.NEGATE,
+      targetCardIds: [ee1.id],
+    });
+    ChronicleRollbackService.endTransaction(room, tx);
+
+    expect(e1Rec.status).toBe(EXECUTION_STATUS.NEGATED);
+    expect(room.cardLookup.get(hero.id).zone).toBe(ZONES.BATTLEFIELD);
+
+    ChronicleRollbackService.rollbackTransaction(room, tx, p1, { reprompt: false });
+    expect(e1Rec.status).toBe(EXECUTION_STATUS.COMPLETED);
+    expect(room.cardLookup.get(hero.id).zone).toBe(ZONES.DISCARD);
+  });
+
+  test("EffectLabelFormatter formats negate and interrupt labels cleanly", () => {
+    expect(
+      EffectLabelFormatter.formatSingleEffectLabel({
+        action: AST_ACTIONS.INTERRUPT,
+        target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, scope: [AST_SCOPES.BATTLE] },
+      })
+    ).toBe("Interrupt the battle");
+
+    expect(
+      EffectLabelFormatter.formatSingleEffectLabel({
+        action: AST_ACTIONS.NEGATE,
+        target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_LAST, target_type: "evil_enhancement" },
+      })
+    ).toBe("Negate last evil enhancement");
+  });
+});

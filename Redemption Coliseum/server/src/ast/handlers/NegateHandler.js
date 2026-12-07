@@ -1,0 +1,334 @@
+// server/src/ast/handlers/NegateHandler.js
+const { AST_ACTIONS } = require("../../../../shared/astConstants");
+const { MODIFIER_BLOCK_REASONS } = require("../../../../shared/rules/AbilityModifierService");
+const { AbilityExecutionLedger, EXECUTION_STATUS } = require("../../services/AbilityExecutionLedger");
+const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
+const { BattleService } = require("../../services/BattleService");
+const { SpecialInitiativeRuleHelper } = require("../../services/SpecialInitiativeRuleHelper");
+const { formatCardLink } = require("../../utils/gameLogFormatter");
+const { AbilityControlHelper } = require("./AbilityControlHelper");
+const logger = require("../../utils/logger");
+
+const BLOCK_REASON_LABELS = Object.freeze({
+  [MODIFIER_BLOCK_REASONS.DOMINANT_CBN]: "Dominant cannot be negated",
+  [MODIFIER_BLOCK_REASONS.CANNOT_BE_NEGATED]: "cannot be negated",
+  [MODIFIER_BLOCK_REASONS.CANNOT_BE_INTERRUPTED]: "cannot be interrupted",
+  [MODIFIER_BLOCK_REASONS.CARD_OR_ABILITY_PROTECTED]: "protected from negate",
+  [MODIFIER_BLOCK_REASONS.SELF_NEGATE]: "cannot negate itself",
+});
+
+/**
+ * AST handler for NEGATE effects (REG v11.1.0 Negate -> How to Play / Special Conditions).
+ * Supports instant reversal of active/completed current-phase abilities, simultaneous
+ * newest-to-oldest rollback, CBI/CBN/Dominant immunity, chained Negate-on-Negate reactivation,
+ * Negate-on-Interrupt frame abortion, and clean delegation to ongoing suppression (Slice 5).
+ */
+class NegateHandler {
+  /**
+   * Executes a NEGATE AST effect step.
+   *
+   * @param {object} context Execution context from AstEffectRunner.
+   * @param {import('../../rooms/GameRoom').GameRoom} context.room Active game room.
+   * @param {object} context.player Acting player.
+   * @param {object} context.effect AST effect node.
+   * @param {object} context.item Chronicle item being executed.
+   * @param {object} [context.ability] Resolved AST ability.
+   * @param {object} [context.options] Execution options (`targetCardIds`, etc.).
+   * @returns {{
+   *   success?: boolean,
+   *   awaitingTargetSelection?: boolean,
+   *   eligible?: object,
+   *   snapshot?: object,
+   *   logEntry?: string,
+   *   error?: string
+   * }}
+   */
+  static execute(context) {
+    const {
+      room,
+      player,
+      effect,
+      item,
+      ability = null,
+      options = {},
+      previousSnapshot = null,
+      stepSnapshots = {},
+      sourceExecId = "",
+      sourcePlayedAtSeq,
+    } = context || {};
+
+    if (!room || !player || !effect) {
+      return { success: false, snapshot: null, error: "Missing context" };
+    }
+
+    const sourceCard = context.card || (item?.cardId ? room.cardLookup?.get?.(item.cardId) : null);
+    const resolved = AbilityControlHelper.resolveTargetRecords(room, player, effect, {
+      sourceCard,
+      ability,
+      options,
+      previousSnapshot,
+      stepSnapshots,
+      sourceExecId,
+      action: AST_ACTIONS.NEGATE,
+    });
+
+    if (resolved.awaitingTargetSelection) {
+      return {
+        awaitingTargetSelection: true,
+        eligible: resolved.eligible,
+      };
+    }
+
+    const { affectable, blocked } = AbilityControlHelper.filterAffectableRecords(
+      room,
+      sourceCard,
+      ability,
+      AST_ACTIONS.NEGATE,
+      resolved.records,
+      { sourcePlayedAtSeq }
+    );
+
+    const siMatch = SpecialInitiativeRuleHelper.matchActiveSiContext(room, player, sourceCard, ability, effect, options);
+    let negatedSiContext = null;
+    if (siMatch.matched && siMatch.siCtx) {
+      SpecialInitiativeRuleHelper.markSiNegated(room, siMatch.siCtx);
+      negatedSiContext = siMatch.siCtx;
+    }
+
+    const telegraphIds = Array.from(
+      new Set([
+        ...resolved.targetCardIds,
+        ...affectable.map((r) => r.cardId).filter(Boolean),
+        ...(negatedSiContext?.sourceCardId ? [negatedSiContext.sourceCardId] : []),
+      ])
+    );
+
+    if (telegraphIds.length > 0) {
+      ActionTelegraphService.send(room, {
+        sourceCardId: sourceCard?.id || item?.cardId || "",
+        targetCardIds: telegraphIds,
+        action: AST_ACTIONS.NEGATE,
+        durationMs: 500,
+      });
+    }
+
+    // Simultaneously reverse all affectable target abilities (newest -> oldest per REG L2039-2042)
+    const revertRes = AbilityExecutionLedger.revertRecordsSimultaneously(room, affectable, player, {
+      targetStatus: EXECUTION_STATUS.NEGATED,
+      refundActivation: true,
+      requireCurrentZoneMatch: true,
+      skipDivertedLostSouls: true,
+      actionFilter: resolved.actionFilter,
+      refundReason: "negated",
+    });
+
+    // Hook 1: If an active ongoing suppression was negated (Slice 5), remove it cleanly
+    const removedSupRes = revertRes.removedSuppressionIds.length > 0
+      ? this._removeSuppressedOngoingNegates(room, revertRes.removedSuppressionIds)
+      : { restoredExecIds: [], snapshots: [], battlefieldAffected: false };
+    if (removedSupRes.battlefieldAffected) {
+      revertRes.battlefieldAffected = true;
+    }
+
+    // Hook 2: If an active Interrupt frame was negated (Slice 4), abort it and release suspended records
+    const abortedFrameReactivations = [];
+    const retriggerSiContexts = [...(revertRes.retriggerSiContexts || [])];
+    if (revertRes.abortedFrameIds.length > 0) {
+      const frameRes = this._abortInterruptedFrames(room, revertRes.abortedFrameIds);
+      abortedFrameReactivations.push(...frameRes.snapshots);
+      if (frameRes.abortedSiContexts?.length) {
+        retriggerSiContexts.push(...frameRes.abortedSiContexts);
+      }
+      if (frameRes.battlefieldAffected) {
+        revertRes.battlefieldAffected = true;
+      }
+    }
+
+    // Hook 2b: REG Special Initiative (L4638-4640) — negating the SI Enhancement triggers a new SI
+    for (const siCtx of retriggerSiContexts) {
+      SpecialInitiativeRuleHelper.retriggerSpecialInitiative(room, siCtx);
+    }
+
+    // Hook 3: Negate-on-Negate — reactivate any abilities restored by negating a prior instant Negate
+    // Exclude ongoing records already restored by removing an ongoing suppression above.
+    const alreadyRestoredSet = new Set(removedSupRes.restoredExecIds);
+    const remainingReactivateIds = revertRes.reactivateExecIds.filter((id) => !alreadyRestoredSet.has(id));
+    let reactivateRes = {
+      reactivatedExecIds: [...removedSupRes.restoredExecIds],
+      skippedExecIds: [],
+      snapshots: [],
+      logEntries: [],
+      battlefieldAffected: false,
+    };
+    if (remainingReactivateIds.length > 0) {
+      const subReact = AbilityControlHelper.reactivateRecords(room, remainingReactivateIds, {
+        onlyRevertedSteps: false,
+        skipSpecialInitiative: false,
+      });
+      reactivateRes.reactivatedExecIds.push(...subReact.reactivatedExecIds);
+      reactivateRes.skippedExecIds.push(...subReact.skippedExecIds);
+      reactivateRes.snapshots.push(...subReact.snapshots);
+      reactivateRes.logEntries.push(...subReact.logEntries);
+      reactivateRes.battlefieldAffected = subReact.battlefieldAffected;
+    }
+
+    // Hook 4: Ongoing negate suppression registration (Slice 5)
+    let createdSuppressionId = null;
+    if (AbilityControlHelper.isOngoingNegateEffect(effect)) {
+      createdSuppressionId = this._registerOngoingSuppression(room, player, sourceCard, ability, effect, {
+        targetCardIds: resolved.targetCardIds,
+        sourcePlayedAtSeq,
+        affectableRecords: affectable,
+      });
+    }
+
+    if (revertRes.battlefieldAffected || reactivateRes.battlefieldAffected) {
+      BattleService.recalculate(room);
+    }
+
+    const reactivatedSnapshots = [
+      ...removedSupRes.snapshots,
+      ...abortedFrameReactivations,
+      ...reactivateRes.snapshots,
+    ];
+
+    const snapshot = {
+      action: AST_ACTIONS.NEGATE,
+      timestamp: Date.now(),
+      playerId: player.sessionId,
+      cardId: sourceCard?.id || item?.cardId || "",
+      targetCardIds: telegraphIds,
+      negateRecord: {
+        affectedExecs: revertRes.affectedExecs,
+        createdSuppressionId,
+        reactivatedSnapshots,
+        abortedFrameIds: revertRes.abortedFrameIds,
+        negatedSiContext,
+      },
+    };
+
+    const logEntry = this._buildLogEntry(room, player, sourceCard, affectable, blocked, reactivateRes, createdSuppressionId);
+    logger.debug(`[NegateHandler] Negated ${affectable.length} record(s), blocked ${blocked.length}.`);
+
+    return {
+      success: true,
+      snapshot,
+      logEntry,
+    };
+  }
+
+  /**
+   * Optional Slice 4 hook: aborts any active Interrupt frames owned by a negated Interrupt.
+   *
+   * @private
+   */
+  static _abortInterruptedFrames(room, frameIds) {
+    try {
+      const { InterruptFrameService } = require("../../services/InterruptFrameService");
+      if (InterruptFrameService && typeof InterruptFrameService.abortFrame === "function") {
+        const snapshots = [];
+        const abortedSiContexts = [];
+        let battlefieldAffected = false;
+        for (const frameId of frameIds) {
+          const res = InterruptFrameService.abortFrame(room, frameId);
+          if (res?.snapshots?.length) snapshots.push(...res.snapshots);
+          if (res?.abortedSiContext) abortedSiContexts.push(res.abortedSiContext);
+          if (res?.battlefieldAffected) battlefieldAffected = true;
+        }
+        return { snapshots, abortedSiContexts, battlefieldAffected };
+      }
+    } catch (_err) {
+      // InterruptFrameService is introduced in Slice 4.
+    }
+    return { snapshots: [], abortedSiContexts: [], battlefieldAffected: false };
+  }
+
+  /**
+   * Optional Slice 5 hook: removes ongoing negate suppressions whose source negate was negated.
+   *
+   * @private
+   */
+  static _removeSuppressedOngoingNegates(room, suppressionIds) {
+    const out = { restoredExecIds: [], snapshots: [], battlefieldAffected: false };
+    const { NegateSuppressionService } = require("../../services/NegateSuppressionService");
+    for (const supId of suppressionIds) {
+      const res = NegateSuppressionService.removeSuppression(room, supId);
+      if (res?.restoredExecIds?.length) out.restoredExecIds.push(...res.restoredExecIds);
+      if (res?.snapshots?.length) out.snapshots.push(...res.snapshots);
+      if (res?.battlefieldAffected) out.battlefieldAffected = true;
+    }
+    return out;
+  }
+
+  /**
+   * Registers an ongoing negate suppression record via NegateSuppressionService.
+   *
+   * @private
+   */
+  static _registerOngoingSuppression(room, player, sourceCard, ability, effect, meta) {
+    const { NegateSuppressionService } = require("../../services/NegateSuppressionService");
+    const initialSuppressedExecIds = Array.isArray(meta?.affectableRecords)
+      ? meta.affectableRecords
+          .filter((r) => NegateSuppressionService.isOngoingExecutionRecord(r))
+          .map((r) => r.execId)
+      : [];
+    const rec = NegateSuppressionService.registerSuppression(room, {
+      sourceCard,
+      sourceCardId: sourceCard?.id || "",
+      controllerId: player.sessionId,
+      ability,
+      effect,
+      targetCardIds: meta?.targetCardIds || [],
+      sourcePlayedAtSeq: meta?.sourcePlayedAtSeq,
+      initialSuppressedExecIds,
+    });
+    return rec?.suppressionId || null;
+  }
+
+  /** @private */
+  static _buildLogEntry(room, player, sourceCard, affectable, blocked, reactivateRes, createdSuppressionId) {
+    const srcLabel = sourceCard ? formatCardLink(sourceCard) : "ability";
+    const parts = [];
+
+    if (affectable.length > 0) {
+      const names = Array.from(
+        new Set(
+          affectable.map((rec) => {
+            const c = rec.cardId ? room.cardLookup?.get?.(rec.cardId) : null;
+            return c ? formatCardLink(c) : (rec.abilityId || "ability");
+          })
+        )
+      );
+      parts.push(`${player.name}'s ${srcLabel} negates ${names.join(", ")}.`);
+    }
+
+    if (reactivateRes?.reactivatedExecIds?.length > 0) {
+      parts.push(`Restored ${reactivateRes.reactivatedExecIds.length} previously negated ability(ies).`);
+    }
+
+    if (blocked.length > 0) {
+      const blockedNotes = blocked
+        .filter((b) => b.reason !== MODIFIER_BLOCK_REASONS.SELF_NEGATE)
+        .map((b) => {
+          const c = b.record?.cardId ? room.cardLookup?.get?.(b.record.cardId) : null;
+          const label = c ? formatCardLink(c) : (b.record?.abilityId || "ability");
+          const reasonText = BLOCK_REASON_LABELS[b.reason] || "unaffected";
+          return `${label} (${reasonText})`;
+        });
+      if (blockedNotes.length > 0) {
+        parts.push(`Unaffected: ${blockedNotes.join(", ")}.`);
+      }
+    }
+
+    if (parts.length === 0) {
+      if (createdSuppressionId) {
+        return `${player.name}'s ${srcLabel} establishes an ongoing negate.`;
+      }
+      return `${player.name}'s ${srcLabel} finds no active abilities to negate.`;
+    }
+
+    return parts.join(" ");
+  }
+}
+
+module.exports = { NegateHandler };

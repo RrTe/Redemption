@@ -400,6 +400,27 @@ class AbilityActivationTracker {
   }
 
   /**
+   * Restores a previously refunded activation record (used when a Negate is itself negated or undone).
+   *
+   * @param {object} roomOrState GameRoom or RoomState.
+   * @param {object} [criteria={}] Match criteria (`activationId`).
+   * @returns {number} Number of restored activation records.
+   */
+  static unrefundActivation(roomOrState, { activationId = 0 } = {}) {
+    const store = this._ensureStore(roomOrState);
+    if (!store || !activationId) return 0;
+    let count = 0;
+    for (const rec of store.records) {
+      if (rec.refunded && rec.activationId === activationId) {
+        rec.refunded = false;
+        rec.refundReason = "";
+        count++;
+      }
+    }
+    return count;
+  }
+
+  /**
    * Computes total activations resulting from a `repeat` effect per REG S. 69
    * (`1 initial activation + repetitions`).
    *

@@ -8,6 +8,7 @@ export const AST_ACTIONS = /** @type {const} */ ({
   DISCARD: "discard",
   SEARCH: "search",
   NEGATE: "negate",
+  INTERRUPT: "interrupt",
   PLAY: "play",
   REPEAT: "repeat",
   MODIFY_STATS: "modify_stats",

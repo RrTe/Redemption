@@ -9,6 +9,8 @@ const { ChronicleHistoryService } = require("./ChronicleHistoryService");
 const { ChronicleRollbackService } = require("./ChronicleRollbackService");
 const { EffectChronicleService } = require("./EffectChronicleService");
 const { BattleService } = require("./BattleService");
+const { SpecialInitiativeRuleHelper } = require("./SpecialInitiativeRuleHelper");
+const { CombatClassifier } = require("../../../shared/rules/CombatClassifier");
 const { formatCardLink } = require("../utils/gameLogFormatter");
 const logger = require("../utils/logger");
 
@@ -36,6 +38,7 @@ class SpecialInitiativeService {
       !actingPlayer ||
       room.state?.currentPhase !== PHASES.BATTLE ||
       options.specialInitiativeDeclined ||
+      options.skipSpecialInitiative ||
       !Array.isArray(removingCandidates) ||
       removingCandidates.length === 0
     ) {
@@ -242,6 +245,8 @@ class SpecialInitiativeService {
           targetCardIds: EffectChronicleService.extractTargetCardIds(resumeResult?.snapshots),
         });
 
+        const { InterruptFrameService } = require("./InterruptFrameService");
+        InterruptFrameService.onItemsSettled(room, [item.id]);
         EffectChronicleService.advanceChronicle(room);
       }
     }
@@ -280,16 +285,28 @@ class SpecialInitiativeService {
 
     if (item) {
       const preItemData = ChronicleRollbackService.cloneChronicleItemData(item);
+      const isDomPlay = playedCard && CombatClassifier.isDominant(playedCard);
+      const { hasAstLogic, abilities } = SpecialInitiativeRuleHelper.resolveCardAbilities(playedCard);
+      const hasAstControlPlay =
+        !isDomPlay && hasAstLogic && SpecialInitiativeRuleHelper.extractControlPairs(abilities).length > 0;
+
+      if (hasAstControlPlay) {
+        SpecialInitiativeRuleHelper.createActiveSiContext(room, item, preItemData, playedCard, player);
+      }
+
       item.pendingSpecialInitiative = null;
       ActionTelegraphService.clear(room, { sourceCardId: item?.cardId });
 
       if (chronicle && index !== -1) {
-        const historyRec = ChronicleHistoryService.recordHistory(
-          chronicle,
-          item,
-          CHRONICLE_STATUS.COMPLETED,
-          "Interrupted by Special Initiative"
-        );
+        let historyRec = null;
+        if (!hasAstControlPlay) {
+          historyRec = ChronicleHistoryService.recordHistory(
+            chronicle,
+            item,
+            CHRONICLE_STATUS.COMPLETED,
+            "Interrupted by Special Initiative"
+          );
+        }
         chronicle.items.splice(index, 1);
         EffectChronicleService._reindexOrders(chronicle);
 
@@ -300,7 +317,13 @@ class SpecialInitiativeService {
         });
 
         if (chronicle.items.length === 0) {
-          EffectChronicleService.finishChronicle(room);
+          if (hasAstControlPlay) {
+            // Defer finishChronicle / frame draining until the SI Enhancement's own Chronicle resolves
+            chronicle.priorityPlayerId = "";
+            chronicle.isResolving = false;
+          } else {
+            EffectChronicleService.finishChronicle(room);
+          }
         }
       }
     }

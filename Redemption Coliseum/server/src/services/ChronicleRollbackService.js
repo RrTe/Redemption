@@ -9,6 +9,7 @@ const { BattleService } = require("./BattleService");
 const { replaceArraySchemaOrder } = require("./cardService");
 const { AbilityActivationTracker } = require("../../../shared/rules/AbilityActivationTracker");
 const { BattleEntryTracker } = require("../../../shared/rules/BattleEntryTracker");
+const { AbilityExecutionLedger } = require("./AbilityExecutionLedger");
 const logger = require("../utils/logger");
 
 /**
@@ -207,6 +208,20 @@ class ChronicleRollbackService {
       });
     }
 
+    if (!entry.skipLedger && Array.isArray(entry.snapshots) && entry.snapshots.length > 0) {
+      AbilityExecutionLedger.recordExecution(room, {
+        chronicleItemId: entry.itemData.id || "",
+        stepGroupKey: entry.itemData.effectStepIndex >= 0 ? String(entry.itemData.effectStepIndex) : "",
+        cardId: entry.itemData.cardId || "",
+        templateId: entry.itemData.templateId || "",
+        abilityId: entry.itemData.abilityId || entry.ability?.ability_id || "",
+        ability: entry.ability || null,
+        controllerId: entry.itemData.controllerId || "",
+        isStarAbility: Boolean(entry.isStarAbility),
+        snapshots: entry.snapshots,
+      });
+    }
+
     const tx = this.getActiveTransaction(room);
     if (tx) {
       tx.entries.push({ type: "RESOLVE_ITEM", ...entry });
@@ -255,6 +270,24 @@ class ChronicleRollbackService {
     tx.entries.push({ type: "BATTLE_ENTRY", entryId });
   }
 
+  static recordLedgerMutation(room, delta) {
+    const tx = this.getActiveTransaction(room);
+    if (!tx || !delta) return;
+    tx.entries.push({ type: "LEDGER_MUTATION", delta });
+  }
+
+  static recordFrameMutation(room, delta) {
+    const tx = this.getActiveTransaction(room);
+    if (!tx || !delta) return;
+    tx.entries.push({ type: "FRAME_MUTATION", delta });
+  }
+
+  static recordSuppressionMutation(room, delta) {
+    const tx = this.getActiveTransaction(room);
+    if (!tx || !delta) return;
+    tx.entries.push({ type: "SUPPRESSION_MUTATION", delta });
+  }
+
   /**
    * Clears the phase-scoped resolved effect registry on phase transitions.
    *
@@ -264,6 +297,11 @@ class ChronicleRollbackService {
     if (room?._phaseResolvedEffects instanceof Map) {
       room._phaseResolvedEffects.clear();
     }
+    AbilityExecutionLedger.advancePhase(room);
+    const { InterruptFrameService } = require("./InterruptFrameService");
+    InterruptFrameService.clearFrames(room);
+    const { NegateSuppressionService } = require("./NegateSuppressionService");
+    NegateSuppressionService.onPhaseEnd(room);
   }
 
   /**
@@ -338,6 +376,23 @@ class ChronicleRollbackService {
           break;
         }
 
+        case "LEDGER_MUTATION": {
+          AbilityExecutionLedger.applyUndoDelta(room, entry.delta);
+          break;
+        }
+
+        case "FRAME_MUTATION": {
+          const { InterruptFrameService } = require("./InterruptFrameService");
+          InterruptFrameService.applyUndoDelta(room, entry.delta);
+          break;
+        }
+
+        case "SUPPRESSION_MUTATION": {
+          const { NegateSuppressionService } = require("./NegateSuppressionService");
+          NegateSuppressionService.applyUndoDelta(room, entry.delta);
+          break;
+        }
+
         case "ITEM_MUTATION": {
           this._rollbackItemMutation(room, chronicle, entry);
           break;
@@ -348,6 +403,30 @@ class ChronicleRollbackService {
           reversedMovements.push(...res.reversedMovements);
           extraDetails.push(...res.extraDetails);
           if (res.battlefieldAffected) battlefieldAffected = true;
+
+          // Re-apply negated/interrupted non-control abilities when undoing a Negate or Interrupt resolution
+          const hadReactivatedSnaps = Array.isArray(entry.snapshots) &&
+            entry.snapshots.some(
+              (s) =>
+                (s?.negateRecord?.reactivatedSnapshots?.length || 0) > 0 ||
+                (s?.interruptRecord?.reactivatedSnapshots?.length || 0) > 0
+            );
+          if (res.reactivateExecIds?.length > 0 && !hadReactivatedSnaps) {
+            const { AbilityControlHelper } = require("../ast/handlers/AbilityControlHelper");
+            const restoreIds = res.reactivateExecIds.filter((eid) => {
+              const rec = AbilityExecutionLedger.getById(room, eid);
+              return rec && !rec.steps?.every((st) => st.action === "negate" || st.action === "interrupt");
+            });
+            if (restoreIds.length > 0) {
+              const reactRes = AbilityControlHelper.reactivateRecords(room, restoreIds, {
+                onlyRevertedSteps: false,
+                skipSpecialInitiative: true,
+                preserveExactTargets: true,
+                skipUndo: true,
+              });
+              if (reactRes.battlefieldAffected) battlefieldAffected = true;
+            }
+          }
 
           this._rollbackResolvedItem(room, chronicle, entry, enqueuedIdsInTx);
           break;
@@ -372,6 +451,7 @@ class ChronicleRollbackService {
           if (restored) {
             room._pendingSpecialInitiativeItem = restored;
           }
+          room._activeSpecialInitiativeContext = null;
           if (room.state?.battle) {
             room.state.battle.specialInitiativePlayerId =
               entry.prevSpecialInitiativePlayerId ||

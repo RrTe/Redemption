@@ -367,9 +367,16 @@ class BattleService {
     state.battle.lastCardPlayedPlayerId = "";
     if (room) {
       room._pendingSpecialInitiativeItem = null;
+      room._activeSpecialInitiativeContext = null;
     }
     BattleEntryTracker.resetBattle(state);
     AbilityActivationTracker.resetBattle(state);
+    const { AbilityExecutionLedger } = require("./AbilityExecutionLedger");
+    const { InterruptFrameService } = require("./InterruptFrameService");
+    const { NegateSuppressionService } = require("./NegateSuppressionService");
+    AbilityExecutionLedger.advanceBattle(roomOrState);
+    InterruptFrameService.clearFrames(roomOrState);
+    NegateSuppressionService.onBattleEnd(roomOrState);
 
     const isArena = Boolean(state.isArenaMode ?? state.isSandboxMode);
 

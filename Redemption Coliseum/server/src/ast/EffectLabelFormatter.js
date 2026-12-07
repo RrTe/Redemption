@@ -386,6 +386,30 @@ class EffectLabelFormatter {
       }
       case AST_ACTIONS.MODIFY_STATS:
         return this._formatModifyStatsLabel(effect, phrase);
+      case AST_ACTIONS.NEGATE: {
+        const scopes = Array.isArray(target.scope) ? target.scope : (target.scope ? [target.scope] : []);
+        const isLast = target.selection_mode === AST_SELECTION_MODES.AUTOMATIC_LAST;
+        if (isLast) {
+          return `Negate last ${phrase || "ability"}`.trim();
+        }
+        const battleSuffix = scopes.length === 1 && String(scopes[0]).toLowerCase() === "battle" ? " in battle" : "";
+        return `Negate ${phrase || "ability"}${battleSuffix}`.trim();
+      }
+      case AST_ACTIONS.INTERRUPT: {
+        const scopes = Array.isArray(target.scope) ? target.scope : (target.scope ? [target.scope] : []);
+        const isBattleAll =
+          scopes.length === 1 &&
+          String(scopes[0]).toLowerCase() === "battle" &&
+          target.selection_mode === AST_SELECTION_MODES.AUTOMATIC_ALL &&
+          !target.target_type;
+        if (isBattleAll) {
+          return "Interrupt the battle";
+        }
+        if (target.selection_mode === AST_SELECTION_MODES.AUTOMATIC_LAST) {
+          return `Interrupt last ${phrase || "ability"}`.trim();
+        }
+        return `Interrupt ${phrase || "ability"}`.trim();
+      }
       default: {
         const cleanVerb = String(action).replace(/_/g, " ").trim();
         const actLabel = cleanVerb.charAt(0).toUpperCase() + cleanVerb.slice(1);

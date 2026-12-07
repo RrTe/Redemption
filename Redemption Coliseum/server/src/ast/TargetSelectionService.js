@@ -807,7 +807,7 @@ class TargetSelectionService {
     if (targetDef.used_by !== undefined && targetDef.used_by !== null) {
       if (!this._matchesUsedBy(card, targetDef.used_by, context)) return false;
     }
-    if (!this._matchesAbilityMetaFilters(card, targetDef)) {
+    if (!this._matchesAbilityMetaFilters(card, targetDef, context)) {
       return false;
     }
     return true;
@@ -864,7 +864,7 @@ class TargetSelectionService {
   }
 
   /** @private */
-  static _matchesAbilityMetaFilters(card, targetDef) {
+  static _matchesAbilityMetaFilters(card, targetDef, context = {}) {
     const reqActions = Array.isArray(targetDef.ability_target_actions)
       ? targetDef.ability_target_actions.map((a) => String(a || "").toLowerCase().trim()).filter(Boolean)
       : [];
@@ -914,6 +914,32 @@ class TargetSelectionService {
       hasAnyAbility = sa.trim().length > 0;
       for (const kw of [...reqActions, ...exActions]) {
         if (kw && sa.includes(kw)) actions.push(kw);
+      }
+    }
+
+    // Supplement with active/completed current-phase ledger actions for cards without static AST entries
+    if (context?.room) {
+      const { AbilityExecutionLedger, EXECUTION_STATUS } = require("../services/AbilityExecutionLedger");
+      const ledgerRecs = AbilityExecutionLedger.queryEntries(context.room, {
+        cardId: card.id,
+        statuses: [EXECUTION_STATUS.ACTIVE, EXECUTION_STATUS.COMPLETED],
+      });
+      if (ledgerRecs.length > 0) {
+        hasAnyAbility = true;
+        for (const rec of ledgerRecs) {
+          for (const st of rec.steps || []) {
+            if (st?.reverted) continue;
+            const act = String(st?.action || st?.snapshot?.action || "").toLowerCase().trim();
+            if (!act) continue;
+            actions.push(act);
+            if (act === AST_ACTIONS.MODIFY_STATS) {
+              for (const m of st.snapshot?.modifications || []) {
+                if ((m.strengthDelta || 0) > 0 || (m.toughnessDelta || 0) > 0) actions.push("increase");
+                if ((m.strengthDelta || 0) < 0 || (m.toughnessDelta || 0) < 0) actions.push("decrease");
+              }
+            }
+          }
+        }
       }
     }
 

@@ -5,6 +5,7 @@ const { ActionType } = require("../../../shared/actions");
 const { DRAW_STEPS } = require("../../../shared/phases");
 const { ChronicleHistoryService } = require("./ChronicleHistoryService");
 const { ChronicleRollbackService } = require("./ChronicleRollbackService");
+const { InterruptFrameService } = require("./InterruptFrameService");
 const { AbilityLookup } = require("../ast/AbilityLookup");
 const { EffectLabelFormatter } = require("../ast/EffectLabelFormatter");
 const { replaceArraySchemaOrder } = require("./cardService");
@@ -93,10 +94,26 @@ class EffectChronicleService {
     }
 
     if (enqueuedIds.length > 0) {
+      if (options.prepend && chronicle.items.length > enqueuedIds.length) {
+        const current = Array.from(chronicle.items);
+        const addedCount = enqueuedIds.length;
+        const addedItems = current.splice(current.length - addedCount, addedCount);
+        const reordered = [...addedItems, ...current];
+        if (typeof chronicle.items.clear === "function") {
+          replaceArraySchemaOrder(chronicle.items, reordered);
+        } else {
+          chronicle.items.splice(0, chronicle.items.length, ...reordered);
+        }
+        this._reindexOrders(chronicle);
+      }
       ChronicleRollbackService.recordEnqueue(room, enqueuedIds);
+      InterruptFrameService.trackEnqueuedItems(room, enqueuedIds);
     }
 
-    const isFirstActive = !chronicle.isResolving || chronicle.items.length === (cards?.length || 0);
+    const isFirstActive =
+      Boolean(options.prepend) ||
+      !chronicle.isResolving ||
+      chronicle.items.length === (cards?.length || 0);
     if (isFirstActive) chronicle.priorityPlayerId = controllerId;
     chronicle.isResolving = chronicle.items.length > 0;
 
@@ -232,7 +249,14 @@ class EffectChronicleService {
       removedSiblingItems,
       action: astResult?.snapshots?.[0]?.action || item.actionType,
       targetCardIds: this.extractTargetCardIds(astResult?.snapshots),
+      ability: astResult?.ability || null,
+      isStarAbility: Boolean(astResult?.isStarAbility),
     });
+
+    InterruptFrameService.onItemsSettled(room, [
+      item.id,
+      ...removedSiblingItems.map((s) => s?.id).filter(Boolean),
+    ]);
 
     if (chronicle.items.length === 0) {
       this.finishChronicle(room);
@@ -292,6 +316,11 @@ class EffectChronicleService {
       targetCardIds: [],
     });
 
+    InterruptFrameService.onItemsSettled(room, [
+      item.id,
+      ...removedSiblingItems.map((s) => s?.id).filter(Boolean),
+    ]);
+
     if (chronicle.items.length === 0) {
       this.finishChronicle(room);
     } else {
@@ -338,6 +367,7 @@ class EffectChronicleService {
     });
 
     chronicle.items.splice(0, chronicle.items.length);
+    InterruptFrameService.onItemsSettled(room, itemsCopy.map((it) => it?.id).filter(Boolean));
     this.finishChronicle(room);
   }
 
@@ -536,6 +566,8 @@ class EffectChronicleService {
    * @param {import('../rooms/GameRoom').GameRoom} room
    */
   static finishChronicle(room) {
+    InterruptFrameService.pruneStalePendingItems(room);
+    InterruptFrameService.drainReadyFrames(room);
     const chronicle = room.state.effectChronicle;
     if (chronicle) {
       chronicle.priorityPlayerId = "";
@@ -564,6 +596,7 @@ class EffectChronicleService {
 
   static purgeHistory(room) {
     ChronicleHistoryService.purgeHistory(room);
+    ChronicleRollbackService.purgePhaseRegistry(room);
   }
 
   static hasPendingItems(room) {

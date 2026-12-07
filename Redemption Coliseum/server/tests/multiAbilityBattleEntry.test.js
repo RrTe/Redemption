@@ -316,7 +316,7 @@ describe("Multi-Ability Battle Entry Resolution & Tabletop Fallbacks", () => {
     expect(state.effectChronicle.items.length).toBe(0);
   });
 
-  test("100324668 Joanna executes discard + static immunity automatically and prompts tabletop fallback for negate", () => {
+  test("100324668 Joanna executes discard, static immunity, and automatic_all negate automatically", () => {
     const herodsDungeon = createCard("site_hd", "-810076672", "Herod's Dungeon", ZONES.TERRITORY, "p2", {
       Type: "Site",
       Alignment: "Evil",
@@ -342,26 +342,12 @@ describe("Multi-Ability Battle Entry Resolution & Tabletop Fallbacks", () => {
       cardId: joanna.id,
     });
 
-    // discard_herods_dungeon and immune_to_herods auto-executed; negate_toughness_2_or_less awaits tabletop confirmation
+    // discard_herods_dungeon, immune_to_herods, and mandatory automatic_all negate_toughness_2_or_less all auto-execute
     expect(room.cardLookup.get(herodsDungeon.id).zone).toBe(ZONES.DISCARD);
     expect(room.cardLookup.get(joanna.id).isImmune).toBe(true);
-    expect(state.effectChronicle.items.length).toBe(1);
-    expect(state.effectChronicle.items[0].abilityId).toBe("negate_toughness_2_or_less");
-    expect(client1.send).toHaveBeenCalledWith(
-      AST_MESSAGES.REQUEST_OPTIONAL_ABILITY,
-      expect.objectContaining({
-        abilityId: "negate_toughness_2_or_less",
-        action: "negate",
-        promptText: "Negate evil character?",
-      })
-    );
-
-    new RespondOptionalAbilityCommand(room, client1).execute({
-      itemId: state.effectChronicle.items[0].id,
-      accepted: true,
-    });
     expect(state.effectChronicle.items.length).toBe(0);
     expect(state.effectChronicle.isResolving).toBe(false);
+    expect(state.effectChronicle.history.some((h) => h.abilityId === "negate_toughness_2_or_less")).toBe(true);
   });
 
   test("61588602 Nebuchadnezzar applies static protect and prompts tabletop capture only when opponent has board_advantage", () => {

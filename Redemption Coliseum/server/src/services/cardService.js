@@ -594,6 +594,10 @@ function _moveCardById(
         oldView.remove(splicedCard);
       }
     }
+    if (!options?.isUndo && state?._negateSuppressions?.entries?.length > 0) {
+      const { NegateSuppressionService } = require("./NegateSuppressionService");
+      NegateSuppressionService.reevaluateSuppressions(state, { cardLookup });
+    }
     return { movedCards: [movedCard], divertedCards: [], logEntry: `${actingPlayer.name} dissolves token {{${templateId}|${movedCard.Name}}}.` };
   }
 
@@ -708,6 +712,11 @@ function _moveCardById(
     } else {
       logger.warn(`[MOVE_BY_ID] StateView for controller ${movedCard.controllerId} NOT FOUND!`);
     }
+  }
+
+  if (!options?.isUndo && state?._negateSuppressions?.entries?.length > 0) {
+    const { NegateSuppressionService } = require("./NegateSuppressionService");
+    NegateSuppressionService.reevaluateSuppressions(state, { cardLookup });
   }
 
   return {

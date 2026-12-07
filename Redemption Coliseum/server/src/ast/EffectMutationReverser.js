@@ -5,7 +5,7 @@ const {
   replaceArraySchemaOrder,
 } = require("../services/cardService");
 const { ZONES } = require("../../../shared/zones");
-const { AST_ACTIONS } = require("../../../shared/astConstants");
+const { AST_ACTIONS, AST_DIRECTIONAL_FILTER_ACTIONS } = require("../../../shared/astConstants");
 const { AbilityActivationTracker } = require("../../../shared/rules/AbilityActivationTracker");
 const { BattleEntryTracker } = require("../../../shared/rules/BattleEntryTracker");
 const { formatCardLink } = require("../utils/gameLogFormatter");
@@ -66,6 +66,40 @@ class EffectMutationReverser {
   }
 
   /**
+   * Checks whether a snapshot matches optional ability-action inclusion/exclusion filters
+   * (REG Interrupt/Negate partial effect filtering: `ability_target_actions` / `exclude_ability_actions`).
+   *
+   * @param {object} snapshot Mutation snapshot.
+   * @param {object|null} [actionFilter=null] Optional `{ abilityTargetActions, excludeAbilityActions }`.
+   * @returns {boolean} True when snapshot should be affected by reversal.
+   */
+  static matchesActionFilter(snapshot, actionFilter = null) {
+    if (!actionFilter || !snapshot) return true;
+    const action = String(snapshot.action || "").toLowerCase().trim();
+    const include = Array.isArray(actionFilter.abilityTargetActions)
+      ? actionFilter.abilityTargetActions.map((a) => String(a || "").toLowerCase().trim()).filter(Boolean)
+      : [];
+    const exclude = Array.isArray(actionFilter.excludeAbilityActions)
+      ? actionFilter.excludeAbilityActions.map((a) => String(a || "").toLowerCase().trim()).filter(Boolean)
+      : [];
+
+    const matchesList = (list) => {
+      if (list.includes(action)) return true;
+      if (action === AST_ACTIONS.MODIFY_STATS && Array.isArray(snapshot.modifications)) {
+        const hasInc = snapshot.modifications.some((m) => (m.strengthDelta || 0) > 0 || (m.toughnessDelta || 0) > 0);
+        const hasDec = snapshot.modifications.some((m) => (m.strengthDelta || 0) < 0 || (m.toughnessDelta || 0) < 0);
+        if (hasInc && list.includes(AST_DIRECTIONAL_FILTER_ACTIONS.INCREASE)) return true;
+        if (hasDec && list.includes(AST_DIRECTIONAL_FILTER_ACTIONS.DECREASE)) return true;
+      }
+      return false;
+    };
+
+    if (include.length > 0 && !matchesList(include)) return false;
+    if (exclude.length > 0 && matchesList(exclude)) return false;
+    return true;
+  }
+
+  /**
    * Reverses a single AST MutationSnapshot (movements, stat modifications, immunity/protection).
    *
    * @param {import('../rooms/GameRoom').GameRoom} room Active game room.
@@ -82,16 +116,34 @@ class EffectMutationReverser {
    * }}
    */
   static revertSnapshot(room, snapshot, actingPlayer = null, options = {}) {
-    const emptyResult = { reversedMovements: [], extraDetails: [], battlefieldAffected: false };
+    const emptyResult = {
+      reversedMovements: [],
+      extraDetails: [],
+      battlefieldAffected: false,
+      reactivateExecIds: [],
+      removedSuppressionIds: [],
+      abortedFrameIds: [],
+      retriggerSiContexts: [],
+    };
     if (!room || !room.state || !snapshot) return emptyResult;
 
     const {
       requireCurrentZoneMatch = false,
       skipDivertedLostSouls = false,
+      refundActivation = true,
+      actionFilter = null,
     } = options;
+
+    if (actionFilter && !this.matchesActionFilter(snapshot, actionFilter)) {
+      return emptyResult;
+    }
 
     const reversedMovements = [];
     const extraDetails = [];
+    const reactivateExecIds = [];
+    const removedSuppressionIds = [];
+    const abortedFrameIds = [];
+    const retriggerSiContexts = [];
     let battlefieldAffected = false;
 
     // 1. Reverse card zone movements in reverse execution order
@@ -296,11 +348,11 @@ class EffectMutationReverser {
       );
     }
 
-    // 7. Refund activation tracking and undo battle-entry records captured directly on snapshot
-    if (snapshot.activationId) {
+    // 7. Refund activation tracking (skipped for Interrupt per REG Interrupt -> How to Play)
+    if (refundActivation && snapshot.activationId) {
       AbilityActivationTracker.refundActivation(room, {
         activationId: snapshot.activationId,
-        reason: "undo",
+        reason: options.isUndo ? "undo" : (options.refundReason || "negated"),
       });
     }
     if (Array.isArray(snapshot.battleEntryIds)) {
@@ -313,7 +365,81 @@ class EffectMutationReverser {
       BattleEntryTracker.restoreBattleMeta(room.state, snapshot.prevBattleEntryMeta);
     }
 
-    return { reversedMovements, extraDetails, battlefieldAffected };
+    // 8. Chained Negate / Interrupt snapshot reversal (Negate-on-Negate, Negate-on-Interrupt, Undo)
+    if (snapshot.negateRecord) {
+      const { AbilityExecutionLedger } = require("../services/AbilityExecutionLedger");
+      const reactivatedSnaps = Array.isArray(snapshot.negateRecord.reactivatedSnapshots)
+        ? snapshot.negateRecord.reactivatedSnapshots
+        : [];
+      for (let i = reactivatedSnaps.length - 1; i >= 0; i--) {
+        const subRes = this.revertSnapshot(room, reactivatedSnaps[i], actingPlayer, {
+          ...options,
+          actionFilter: null,
+        });
+        reversedMovements.push(...subRes.reversedMovements);
+        extraDetails.push(...subRes.extraDetails);
+        if (subRes.battlefieldAffected) battlefieldAffected = true;
+      }
+
+      for (const aff of snapshot.negateRecord.affectedExecs || []) {
+        if (!aff?.execId) continue;
+        AbilityExecutionLedger.setStatus(room, aff.execId, aff.prevStatus, {
+          stepIndices: Array.isArray(aff.stepIndices) && aff.stepIndices.length > 0 ? aff.stepIndices : null,
+          markReverted: false,
+          skipUndo: Boolean(options.isUndo),
+        });
+        for (const actId of aff.prevActivationIds || []) {
+          AbilityActivationTracker.unrefundActivation(room, { activationId: actId });
+        }
+        reactivateExecIds.push(aff.execId);
+      }
+      if (snapshot.negateRecord.createdSuppressionId) {
+        removedSuppressionIds.push(snapshot.negateRecord.createdSuppressionId);
+      }
+      if (!options.isUndo && snapshot.negateRecord.negatedSiContext) {
+        retriggerSiContexts.push(snapshot.negateRecord.negatedSiContext);
+      }
+    }
+
+    if (snapshot.interruptRecord) {
+      const reactivatedSnaps = Array.isArray(snapshot.interruptRecord.reactivatedSnapshots)
+        ? snapshot.interruptRecord.reactivatedSnapshots
+        : [];
+      for (let i = reactivatedSnaps.length - 1; i >= 0; i--) {
+        const subRes = this.revertSnapshot(room, reactivatedSnaps[i], actingPlayer, {
+          ...options,
+          actionFilter: null,
+        });
+        reversedMovements.push(...subRes.reversedMovements);
+        extraDetails.push(...subRes.extraDetails);
+        if (subRes.battlefieldAffected) battlefieldAffected = true;
+      }
+      if (snapshot.interruptRecord.frameId) {
+        abortedFrameIds.push(snapshot.interruptRecord.frameId);
+      }
+      if (options.isUndo && Array.isArray(snapshot.interruptRecord.affectedExecs)) {
+        const { AbilityExecutionLedger } = require("../services/AbilityExecutionLedger");
+        for (const aff of snapshot.interruptRecord.affectedExecs) {
+          if (!aff?.execId) continue;
+          AbilityExecutionLedger.setStatus(room, aff.execId, aff.prevStatus, {
+            stepIndices: Array.isArray(aff.stepIndices) && aff.stepIndices.length > 0 ? aff.stepIndices : null,
+            markReverted: false,
+            skipUndo: true,
+          });
+          reactivateExecIds.push(aff.execId);
+        }
+      }
+    }
+
+    return {
+      reversedMovements,
+      extraDetails,
+      battlefieldAffected,
+      reactivateExecIds,
+      removedSuppressionIds,
+      abortedFrameIds,
+      retriggerSiContexts,
+    };
   }
 
   /**
@@ -332,10 +458,21 @@ class EffectMutationReverser {
   static revertSnapshots(room, snapshots, actingPlayer = null, options = {}) {
     const reversedMovements = [];
     const extraDetails = [];
+    const reactivateExecIds = [];
+    const removedSuppressionIds = [];
+    const abortedFrameIds = [];
+    const retriggerSiContexts = [];
     let battlefieldAffected = false;
 
     if (!Array.isArray(snapshots) || snapshots.length === 0) {
-      return { reversedMovements, extraDetails, battlefieldAffected };
+      return {
+        reversedMovements,
+        extraDetails,
+        battlefieldAffected,
+        reactivateExecIds,
+        removedSuppressionIds,
+        abortedFrameIds,
+      };
     }
 
     for (let i = snapshots.length - 1; i >= 0; i--) {
@@ -343,9 +480,20 @@ class EffectMutationReverser {
       if (res.reversedMovements.length > 0) reversedMovements.push(...res.reversedMovements);
       if (res.extraDetails.length > 0) extraDetails.push(...res.extraDetails);
       if (res.battlefieldAffected) battlefieldAffected = true;
+      if (res.reactivateExecIds?.length) reactivateExecIds.push(...res.reactivateExecIds);
+      if (res.removedSuppressionIds?.length) removedSuppressionIds.push(...res.removedSuppressionIds);
+      if (res.abortedFrameIds?.length) abortedFrameIds.push(...res.abortedFrameIds);
     }
 
-    return { reversedMovements, extraDetails, battlefieldAffected };
+    return {
+      reversedMovements,
+      extraDetails,
+      battlefieldAffected,
+      reactivateExecIds,
+      removedSuppressionIds,
+      abortedFrameIds,
+      retriggerSiContexts,
+    };
   }
 
   /** @private */

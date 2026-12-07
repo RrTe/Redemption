@@ -3,8 +3,10 @@ const { BaseCommand } = require("./BaseCommand");
 const { AbilityLookup } = require("../ast/AbilityLookup");
 const { TargetSelectionService } = require("../ast/TargetSelectionService");
 const { EffectChronicleService } = require("../services/EffectChronicleService");
+const { InterruptFrameService } = require("../services/InterruptFrameService");
 const { ChronicleHistoryService } = require("../services/ChronicleHistoryService");
 const { ChronicleRollbackService } = require("../services/ChronicleRollbackService");
+const { AST_ACTIONS } = require("../../../shared/astConstants");
 const { CHRONICLE_STATUS } = require("../../../shared/effectChronicleConstants");
 const {
   formatCardLink,
@@ -126,7 +128,7 @@ class SelectTargetCommand extends BaseCommand {
         : (typeof item._currentStepIndex === "number" ? item._currentStepIndex : 0);
       const targetEffect = sortedEffects[stepIdx] || sortedEffects[0];
       const targetDef = targetEffect?.target || {};
-      const eligible = TargetSelectionService.resolveEligibleTargets(
+      let eligible = TargetSelectionService.resolveEligibleTargets(
         this.room,
         controllerPlayer,
         targetDef,
@@ -137,6 +139,18 @@ class SelectTargetCommand extends BaseCommand {
           previousSnapshot: item._previousSnapshot || null,
         }
       );
+      if (targetEffect?.action === AST_ACTIONS.NEGATE || targetEffect?.action === AST_ACTIONS.INTERRUPT) {
+        const { AbilityControlHelper } = require("../ast/handlers/AbilityControlHelper");
+        const ctrlResolved = AbilityControlHelper.resolveTargetRecords(this.room, controllerPlayer, targetEffect, {
+          sourceCard: card,
+          ability: targetAbility,
+          previousSnapshot: item._previousSnapshot || null,
+          action: targetEffect.action,
+        });
+        if (ctrlResolved?.eligible) {
+          eligible = ctrlResolved.eligible;
+        }
+      }
       const validation = TargetSelectionService.validateSelection(
         { selectedCardIds, selectedPileId },
         eligible
@@ -196,6 +210,7 @@ class SelectTargetCommand extends BaseCommand {
           targetCardIds: EffectChronicleService.extractTargetCardIds(astResult?.snapshots),
         });
 
+        InterruptFrameService.onItemsSettled(this.room, [item.id]);
         EffectChronicleService.advanceChronicle(this.room);
 
         this.executedItem = preItemData;

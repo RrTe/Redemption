@@ -5,6 +5,7 @@ export declare const AST_ACTIONS: {
   readonly DISCARD: "discard";
   readonly SEARCH: "search";
   readonly NEGATE: "negate";
+  readonly INTERRUPT: "interrupt";
   readonly PLAY: "play";
   readonly REPEAT: "repeat";
   readonly MODIFY_STATS: "modify_stats";

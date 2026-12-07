@@ -1,6 +1,7 @@
 // server/src/commands/RespondOptionalAbilityCommand.js
 const { BaseCommand } = require("./BaseCommand");
 const { EffectChronicleService } = require("../services/EffectChronicleService");
+const { InterruptFrameService } = require("../services/InterruptFrameService");
 const { ChronicleHistoryService } = require("../services/ChronicleHistoryService");
 const { ChronicleRollbackService } = require("../services/ChronicleRollbackService");
 const { AbilityLookup } = require("../ast/AbilityLookup");
@@ -137,6 +138,7 @@ class RespondOptionalAbilityCommand extends BaseCommand {
             targetCardIds: EffectChronicleService.extractTargetCardIds(resumeResult?.snapshots),
           });
 
+          InterruptFrameService.onItemsSettled(this.room, [item.id]);
           EffectChronicleService.advanceChronicle(this.room);
           this.executedItem = preItemData;
           this.canUndo = true;
@@ -173,6 +175,7 @@ class RespondOptionalAbilityCommand extends BaseCommand {
           targetCardIds: [],
         });
 
+        InterruptFrameService.onItemsSettled(this.room, [item.id]);
         EffectChronicleService.advanceChronicle(this.room);
         this.executedItem = preItemData;
         this.canUndo = true;
@@ -243,6 +246,10 @@ class RespondOptionalAbilityCommand extends BaseCommand {
           targetCardIds: [],
         });
 
+        InterruptFrameService.onItemsSettled(this.room, [
+          item.id,
+          ...removedSiblingItems.map((s) => s?.id).filter(Boolean),
+        ]);
         EffectChronicleService.advanceChronicle(this.room);
         this.executedItem = preItemData;
         this.canUndo = true;
@@ -330,6 +337,10 @@ class RespondOptionalAbilityCommand extends BaseCommand {
         targetCardIds: EffectChronicleService.extractTargetCardIds(astResult?.snapshots),
       });
 
+      InterruptFrameService.onItemsSettled(this.room, [
+        item.id,
+        ...removedSiblingItems.map((s) => s?.id).filter(Boolean),
+      ]);
       EffectChronicleService.advanceChronicle(this.room);
 
       this.executedItem = preItemData;

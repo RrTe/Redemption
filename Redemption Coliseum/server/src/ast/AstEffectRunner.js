@@ -15,6 +15,9 @@ const { BoardTransferHandler } = require("./handlers/BoardTransferHandler");
 const { ShuffleHandler } = require("./handlers/ShuffleHandler");
 const { ExchangeHandler } = require("./handlers/ExchangeHandler");
 const { RescueHandler } = require("./handlers/RescueHandler");
+const { NegateHandler } = require("./handlers/NegateHandler");
+const { InterruptHandler } = require("./handlers/InterruptHandler");
+const { InterruptFrameService } = require("../services/InterruptFrameService");
 const logger = require("../utils/logger");
 
 /**
@@ -49,6 +52,8 @@ class AstEffectRunner {
     [AST_ACTIONS.RESCUE]: RescueHandler,
     [AST_ACTIONS.SHUFFLE]: ShuffleHandler,
     [AST_ACTIONS.EXCHANGE]: ExchangeHandler,
+    [AST_ACTIONS.NEGATE]: NegateHandler,
+    [AST_ACTIONS.INTERRUPT]: InterruptHandler,
   };
 
   /**
@@ -128,9 +133,20 @@ class AstEffectRunner {
       };
     }
 
+    const snapshot = result.snapshot || null;
+    if (snapshot) {
+      if (!snapshot._effect) snapshot._effect = effect;
+      if (!snapshot._selectionMode && effect?.target?.selection_mode) {
+        snapshot._selectionMode = effect.target.selection_mode;
+      }
+      if (!snapshot._selectedTargetIds && Array.isArray(context.options?.targetCardIds) && context.options.targetCardIds.length > 0) {
+        snapshot._selectedTargetIds = [...context.options.targetCardIds];
+      }
+    }
+
     return {
       handled: true,
-      snapshot: result.snapshot || null,
+      snapshot,
       logEntry: result.logEntry || null,
     };
   }
@@ -181,11 +197,22 @@ class AstEffectRunner {
           logEntries: [`${player.name} cannot activate ${card.Name || "card"} (${limitCheck.reason})`],
         };
       }
+      const { NegateSuppressionService } = require("../services/NegateSuppressionService");
+      if (!context.options?.skipSuppressionCheck && NegateSuppressionService.isAbilitySuppressed(room, card, ability)) {
+        return {
+          handled: true,
+          negatedByOngoing: true,
+          reason: "SUPPRESSED_BY_ONGOING_NEGATE",
+          snapshots: [],
+          logEntries: [`${player.name}'s ${card.Name || "card"} ability is negated by an active ongoing negate.`],
+        };
+      }
     }
 
     const snapshots = [];
     const logEntries = [];
     const stepSnapshots = {};
+    const openedFrameIds = [];
     let previousSnapshot = null;
 
     for (let i = 0; i < sortedEffects.length; i++) {
@@ -207,6 +234,9 @@ class AstEffectRunner {
         snapshots.push(stepRes.snapshot);
         previousSnapshot = stepRes.snapshot;
         stepSnapshots[effect.step || (i + 1)] = stepRes.snapshot;
+        if (stepRes.snapshot.interruptRecord?.frameId) {
+          openedFrameIds.push(stepRes.snapshot.interruptRecord.frameId);
+        }
       }
       if (stepRes.logEntry) {
         logEntries.push(stepRes.logEntry);
@@ -246,6 +276,13 @@ class AstEffectRunner {
             logEntries,
           };
         }
+      }
+    }
+
+    // Close any synchronous Interrupt frames whose paired effects finished inline (when no Chronicle items remain pending)
+    if (room && openedFrameIds.length > 0) {
+      for (let f = openedFrameIds.length - 1; f >= 0; f--) {
+        InterruptFrameService.onSynchronousAbilityComplete(room, openedFrameIds[f]);
       }
     }
 

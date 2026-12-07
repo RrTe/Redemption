@@ -320,6 +320,11 @@ describe("Durchgang 3 & 4 AST Sync Verification", () => {
         Alignment: "Evil",
         IsCharacter: true,
       });
+      createCard("ec_tgt_2", "202", "Opp Evil 2", ZONES.TERRITORY, "p2", {
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+      });
       const gabriel = createCard("gab_1", "-155125577", "Gabriel, Mouth of God [UR+] (GoC)", ZONES.HAND, "p1", {
         Type: "Hero",
         Alignment: "Good",

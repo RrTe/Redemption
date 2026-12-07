@@ -4,6 +4,7 @@ const { MoveCardSnapshotHelper } = require("./MoveCardSnapshotHelper");
 const { BattleTriggerService } = require("../services/BattleTriggerService");
 const { BattleService } = require("../services/BattleService");
 const { SpecialInitiativeService } = require("../services/SpecialInitiativeService");
+const { SpecialInitiativeRuleHelper } = require("../services/SpecialInitiativeRuleHelper");
 const { ChronicleRollbackService } = require("../services/ChronicleRollbackService");
 const { AttachedCardService } = require("../ast/AttachedCardService");
 const { EffectMutationReverser } = require("../ast/EffectMutationReverser");
@@ -104,6 +105,32 @@ class MoveCardCommand extends BaseCommand {
         targetCardId && message.from !== message.to
           ? AttachedCardService.collectAttachedCards(this.room, targetCardId)
           : [];
+
+      // REG v11.1.0 Special Initiative (L4622-4633): Validate Enhancement play against paused SI removal
+      if (
+        !isArena &&
+        message.to === ZONES.BATTLEFIELD &&
+        this.state.battle?.specialInitiativePlayerId === player.sessionId &&
+        targetCardId
+      ) {
+        const siPlayCard = this.room.cardLookup.get(targetCardId);
+        const siValidation = SpecialInitiativeRuleHelper.validateEnhancementPlay(this.room, player, siPlayCard);
+        if (!siValidation.valid) {
+          this.client.send("gameToast", {
+            message: siValidation.error,
+            type: "warning",
+          });
+          this.client.send("cardMoveFailed", {
+            cardId: targetCardId,
+            from: message.from,
+            to: message.to,
+            error: siValidation.error,
+          });
+          this.canUndo = false;
+          this.preMoveSnapshot = null;
+          return;
+        }
+      }
 
       const result = moveCard(
         player,
@@ -248,9 +275,14 @@ class MoveCardCommand extends BaseCommand {
       if (!result.error) {
         const tx = ChronicleRollbackService.beginTransaction(this.room, { command: "MoveCardCommand" });
         try {
-          if (this.state.battle?.specialInitiativePlayerId === player.sessionId && movedCards.length > 0) {
+          const wasSpecialInitiativePlay = Boolean(
+            this.state.battle?.specialInitiativePlayerId === player.sessionId && movedCards.length > 0
+          );
+          if (wasSpecialInitiativePlay) {
             SpecialInitiativeService.consumeSpecialInitiativeOnPlay(this.room, player, movedCards[0]);
           }
+          const triggerMessage = wasSpecialInitiativePlay ? { ...message, _prependChronicle: true } : message;
+          let enqueuedAnySiTrigger = false;
           if (message.to === ZONES.BATTLEFIELD && message.from !== ZONES.BATTLEFIELD) {
             for (const card of movedCards) {
               BattleService.recordCharacterEnteredBattle(
@@ -261,7 +293,13 @@ class MoveCardCommand extends BaseCommand {
                 message.to
               );
             }
-            BattleTriggerService.onCardEnteredBattlefield(this.room, player, movedCards, message);
+            const triggerResults = BattleTriggerService.onCardEnteredBattlefield(
+              this.room,
+              player,
+              movedCards,
+              triggerMessage
+            );
+            enqueuedAnySiTrigger = Array.isArray(triggerResults) && triggerResults.some((r) => Boolean(r?.triggered));
             for (const card of movedCards) {
               BattleService.onCardEnteredBattle(this.room, player, card, message.to, {
                 fromZone: message.from,
@@ -276,9 +314,21 @@ class MoveCardCommand extends BaseCommand {
           if (message.from === ZONES.HAND && movedCards.length > 0) {
             for (const card of movedCards) {
               if (BattleTriggerService.isDominant(card)) {
-                BattleTriggerService.onDominantPlayed(this.room, player, card, message);
+                const domRes = BattleTriggerService.onDominantPlayed(this.room, player, card, triggerMessage);
+                if (domRes?.triggered) enqueuedAnySiTrigger = true;
               }
             }
+          }
+
+          // If an SI play enqueued nothing while other Chronicle items remain, advance Chronicle so it never stalls
+          if (
+            wasSpecialInitiativePlay &&
+            !enqueuedAnySiTrigger &&
+            this.state.effectChronicle?.items?.length > 0 &&
+            !this.state.battle?.specialInitiativePlayerId
+          ) {
+            const { EffectChronicleService } = require("../services/EffectChronicleService");
+            EffectChronicleService.advanceChronicle(this.room);
           }
 
           // Direct card moves into Land of Redemption: sync redeemedSouls and check 5-soul victory in Standard Mode

@@ -89,7 +89,9 @@ class BattleTriggerService {
     // 1. Try finding automated AST battle entrance abilities in printed order
     const astEntries = this.findBattleEntryAstAbilities(room, player, card, actionType);
     if (astEntries.length > 0) {
-      return this._enqueueBattleAbilities(room, card, controllerId, actionType, astEntries);
+      return this._enqueueBattleAbilities(room, card, controllerId, actionType, astEntries, {
+        prepend: Boolean(message?._prependChronicle),
+      });
     }
     if (
       card.templateId &&
@@ -139,6 +141,7 @@ class BattleTriggerService {
       {
         autoExecute: true,
         autoExecuteSupported: true,
+        prepend: Boolean(message?._prependChronicle),
         abilityId: "",
         effectLabel: EffectLabelFormatter.formatTabletopFallbackLabel(card, actionType),
         isOptional: true,
@@ -294,7 +297,7 @@ class BattleTriggerService {
    *
    * @private
    */
-  static _enqueueBattleAbilities(room, card, controllerId, actionType, entries) {
+  static _enqueueBattleAbilities(room, card, controllerId, actionType, entries, enqueueOpts = {}) {
     const firstAbilityId = entries[0]?.ability?.ability_id || "";
     const abilityIds = entries.map((e) => e.ability?.ability_id).filter(Boolean);
 
@@ -355,6 +358,7 @@ class BattleTriggerService {
       {
         autoExecute: true,
         autoExecuteSupported: true,
+        prepend: Boolean(enqueueOpts.prepend),
       }
     );
 
@@ -403,7 +407,9 @@ class BattleTriggerService {
     // 1. Try finding automated AST abilities for the Dominant
     const astEntries = this.findBattleEntryAstAbilities(room, player, card, actionType);
     if (astEntries.length > 0) {
-      return this._enqueueBattleAbilities(room, card, controllerId, actionType, astEntries);
+      return this._enqueueBattleAbilities(room, card, controllerId, actionType, astEntries, {
+        prepend: Boolean(message?._prependChronicle),
+      });
     }
     if (
       card.templateId &&
@@ -432,6 +438,7 @@ class BattleTriggerService {
         {
           autoExecute: true,
           autoExecuteSupported: false,
+          prepend: Boolean(message?._prependChronicle),
           abilityId: "",
           effectLabel: EffectLabelFormatter.formatTabletopFallbackLabel(card, actionType),
           isOptional: true,

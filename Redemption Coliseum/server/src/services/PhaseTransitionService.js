@@ -97,9 +97,13 @@ class PhaseTransitionService {
         room._turnPlayedEnhancements = {};
         AbilityActivationTracker.resetTurn(state);
         BattleEntryTracker.resetTurn(state, room.cardLookup);
+        const { NegateSuppressionService } = require("./NegateSuppressionService");
+        NegateSuppressionService.onTurnEnd(room);
       }
       if (state.round !== prevRound) {
         AbilityActivationTracker.resetRound(state);
+        const { NegateSuppressionService } = require("./NegateSuppressionService");
+        NegateSuppressionService.onRoundAdvance(room);
       }
       if (state.currentPhase !== prevPhase || state.activePlayer !== prevActivePlayer) {
         PhasePlayTracker.resetPhase(room);

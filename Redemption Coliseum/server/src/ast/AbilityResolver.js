@@ -210,6 +210,17 @@ class AbilityResolver {
             return this._handleActivationLimitReached(player, card, item, limitCheck);
           }
 
+          const { NegateSuppressionService } = require("../services/NegateSuppressionService");
+          if (!options.skipSuppressionCheck && NegateSuppressionService.isAbilitySuppressed(this.room, card, targetAbility)) {
+            return {
+              handled: true,
+              negatedByOngoing: true,
+              reason: "SUPPRESSED_BY_ONGOING_NEGATE",
+              snapshots: [],
+              logEntries: [`${player.name}'s ${formatCardLink(card)} ability is negated by an active ongoing negate.`],
+            };
+          }
+
           firstEffect = targetAbility.costs?.[0] || targetAbility.effects?.[0];
         }
       }
@@ -355,7 +366,13 @@ class AbilityResolver {
       const isChainedOrSelf =
         currentEffect.action === AST_ACTIONS.DRAW ||
         currentEffect.target?.selection_mode === "chained_target" ||
-        currentEffect.target?.selection_mode === "automatic_self";
+        currentEffect.target?.selection_mode === "automatic_self" ||
+        currentEffect.target?.selection_mode === AST_SELECTION_MODES.AUTOMATIC_LAST ||
+        (
+          (currentEffect.action === AST_ACTIONS.NEGATE || currentEffect.action === AST_ACTIONS.INTERRUPT) &&
+          currentEffect.target?.selection_mode !== AST_SELECTION_MODES.MANUAL_CONTROLLER &&
+          currentEffect.target?.selection_mode !== AST_SELECTION_MODES.MANUAL_OPPONENT
+        );
 
       if (currentEffect.target && !hasExplicitTargets && !isChainedOrSelf) {
         const isStagedOptionalExchange =
@@ -452,6 +469,9 @@ class AbilityResolver {
 
       if (stepResult?.awaitingTargetSelection) {
         this._flushAccumulatedLogs(item);
+        if (stepResult.eligible) {
+          this._sendTargetSelectionPrompt(player, card, item, targetAbility, currentEffect, stepResult.eligible, stepIdx);
+        }
         return {
           handled: true,
           awaitingTargetSelection: true,
@@ -580,6 +600,8 @@ class AbilityResolver {
       handled: true,
       snapshots: finalSnapshots,
       logEntries: finalLogs,
+      ability: targetAbility,
+      isStarAbility: isStarActivation,
     };
   }
 
@@ -1449,6 +1471,19 @@ class AbilityResolver {
       return {
         isViable: true,
         hasSupportedTargets: true,
+        hasUnsupportedEffect: false,
+        blockedByRound1Reserve: false,
+        canInspectOpponentReserve: false,
+        searchedPiles: [],
+      };
+    }
+
+    if (step.action === AST_ACTIONS.NEGATE || step.action === AST_ACTIONS.INTERRUPT) {
+      const { AbilityControlHelper } = require("./handlers/AbilityControlHelper");
+      const ctrlViable = AbilityControlHelper.hasViableTargets(this.room, player, step, card);
+      return {
+        isViable: ctrlViable,
+        hasSupportedTargets: ctrlViable,
         hasUnsupportedEffect: false,
         blockedByRound1Reserve: false,
         canInspectOpponentReserve: false,
