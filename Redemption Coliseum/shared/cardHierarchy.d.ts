@@ -44,6 +44,16 @@ export declare function isBaseCardType(targetType: string): boolean;
 export declare function matchesCardSubtype(card: any, subtype: string): boolean;
 
 /**
+ * Evaluates whether a card satisfies an alignment-qualified enhancement target via `cardHierarchy.type_is_a`
+ * (Covenant IS-A GE -> good enhancement; Curse IS-A EE -> evil enhancement).
+ */
+export declare function matchesEnhancementAlignmentViaHierarchy(
+  cardTypes: string | string[],
+  targetType: string,
+  requiredAlignment: string
+): boolean;
+
+/**
  * Checks whether a card satisfies a target_type requirement.
  * Handles canonical base card types (Hero, Evil Character, etc.) via matchesCardType,
  * and character subtypes / descriptors (animal, priest, warrior, etc.) via matchesCardSubtype.

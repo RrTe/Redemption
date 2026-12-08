@@ -66,6 +66,7 @@ export declare const AST_TARGET_PHASES: {
 export declare const AST_BATTLE_RESTRICTIONS: {
   readonly RESCUE_ATTEMPT: "rescue_attempt";
   readonly BATTLE_CHALLENGE: "battle_challenge";
+  readonly ATTACK: "attack";
 };
 
 export declare const AST_STAT_MOD_OPERATIONS: {
@@ -207,4 +208,185 @@ export interface StatFilter {
   operator?: AstStatFilterOperator;
   value?: number | null;
   variable?: string | null;
+}
+
+export type StateFilter =
+  | "attacking"
+  | "blocking"
+  | "rescuing"
+  | "opposed"
+  | "unblocked"
+  | "blocked"
+  | "in_battle"
+  | "not_in_battle"
+  | "banded"
+  | "lone"
+  | "activated"
+  | "inactive"
+  | "captured"
+  | "face_down"
+  | "face_up"
+  | "set_aside"
+  | "equipped"
+  | "holding_weapon"
+  | "occupied"
+  | "unoccupied"
+  | "protected"
+  | "immune"
+  | "converted"
+  | "poisoned"
+  | "diseased"
+  | "revealed"
+  | "about_to_be_discarded"
+  | "lowest_toughness"
+  | "not_owned_by_controller"
+  | "successful_in_battle"
+  | "side_battle_loser"
+  | "treated_as_evil_character"
+  | "treated_as_lost_soul"
+  | "single_brigade"
+  | "multi_brigade"
+  | "attached_to_self"
+  | "held_by_self"
+  | "in_same_zone"
+  | "played_this_turn"
+  | "played_this_battle"
+  | "drawn_this_turn"
+  | "entered_battle_this_turn"
+  | "first_played_this_battle"
+  | "first_played_this_turn"
+  | "next_played"
+  | "last_played";
+
+export type ConditionType =
+  | "zone_check"
+  | "count_comparison"
+  | "brigade_count"
+  | "hand_advantage"
+  | "board_advantage"
+  | "brigade_advantage"
+  | "play_advantage"
+  | "lost_soul_advantage"
+  | "redeemed_soul_advantage"
+  | "was_cost_paid"
+  | "is_turn_of"
+  | "calendar_month";
+
+export type RelativeFilterAttribute =
+  | "gender"
+  | "brigade"
+  | "alignment"
+  | "strength"
+  | "toughness"
+  | "testament"
+  | "type"
+  | "controller"
+  | "title"
+  | "book"
+  | "church"
+  | "identifier";
+
+export type RelativeFilterRelation =
+  | "same"
+  | "different"
+  | "opposite"
+  | "<"
+  | "<="
+  | "=="
+  | "!="
+  | ">"
+  | ">=";
+
+export type RelativeFilterReference =
+  | "self"
+  | "actor"
+  | "chained_target"
+  | "selected"
+  | "bearer"
+  | "trigger_subject"
+  | { ref_step: number };
+
+export interface RelativeFilter {
+  attribute: RelativeFilterAttribute;
+  relation: RelativeFilterRelation;
+  reference: RelativeFilterReference;
+}
+
+export interface TargetSelectorBranch {
+  selection_mode?: AstSelectionMode;
+  zone_owner?: AstZoneOwner;
+  scope?: AstScope | AstScope[];
+  target_type?: string;
+  brigades?: string[];
+  alignment?: AstAlignment;
+  testament?: "OT" | "NT";
+  gender?: AstGender;
+  is_generic?: boolean;
+  is_human?: boolean;
+  is_cloud?: boolean;
+  is_meek?: boolean;
+  is_star?: boolean;
+  is_gospel?: boolean;
+  is_dual_icon?: boolean;
+  classes?: string[];
+  references?: string[];
+  identifiers?: string[];
+  card_titles?: string[];
+  target_card_ids?: string[];
+  stat_filters?: StatFilter[];
+  exclude_self?: boolean;
+  exclude?: TargetSelector;
+  state_filters?: StateFilter[];
+  relative_filters?: RelativeFilter[];
+  used_by?: "self" | "controller" | "opponent" | TargetSelector;
+  targets_abilities?: boolean;
+  ability_target_actions?: string[];
+  exclude_ability_actions?: string[];
+  ability_text_contains?: string[];
+  any_of?: TargetSelectorBranch[];
+  count?: number | string | {
+    fixed_value?: number | string | null;
+    min_value?: number | null;
+    max_value?: number | string | null;
+    dynamic?: Record<string, unknown> | null;
+  };
+  ref_step?: number;
+  prompt_text?: string;
+  can_cancel?: boolean;
+}
+
+export interface TargetSelector extends TargetSelectorBranch {}
+
+export interface AbilityCondition {
+  condition_type: ConditionType | "phase_check";
+  selector?: TargetSelector;
+  operator?: AstStatFilterOperator;
+  value?: number | boolean | string;
+  phase?: string;
+  zone?: string | string[];
+}
+
+export interface ActionEffect {
+  step?: number;
+  action: string;
+  effect_type?: AstEffectType;
+  duration?: string;
+  target?: TargetSelector;
+  destination?: AstScope | string;
+  destination_position?: "top" | "bottom" | "random" | "as_is";
+  target_phase?: AstTargetPhase;
+  battle_restriction?: AstBattleRestriction;
+  creates_context_scope?: boolean;
+  dependency?: string;
+  conditions?: AbilityCondition[];
+  strength_mod?: number | { dynamic?: Record<string, unknown> };
+  toughness_mod?: number | { dynamic?: Record<string, unknown> };
+  protection_filter?: {
+    all_cards?: boolean;
+    all_abilities?: boolean;
+    from_harm?: boolean;
+    actions?: string[];
+    except_actions?: string[];
+    card_sources?: TargetSelector[];
+  };
 }

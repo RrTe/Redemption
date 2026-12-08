@@ -9,11 +9,18 @@ const { BattleTriggerService } = require("../src/services/BattleTriggerService")
 const { StatFilterEvaluator } = require("../../shared/rules/StatFilterEvaluator");
 const {
   AST_ACTIONS,
+  AST_BATTLE_RESTRICTIONS,
   AST_SCOPES,
   AST_SELECTION_MODES,
   AST_STAT_FILTER_STATS,
   AST_STAT_FILTER_OPERATORS,
 } = require("../../shared/astConstants");
+const astConstantsJson = require("../../shared/ast_constants.json");
+const { StateFilterEvaluator } = require("../../shared/rules/StateFilterEvaluator");
+const { RelativeFilterEvaluator } = require("../../shared/rules/RelativeFilterEvaluator");
+const { SelectorComposer } = require("../../shared/rules/SelectorComposer");
+const { CardRepository } = require("../../shared/CardRepository");
+const { cardDatabase } = require("../src/data/cardDatabase");
 const { ActionType } = require("../../shared/actions");
 const { ZONES } = require("../../shared/zones");
 
@@ -245,14 +252,14 @@ describe("Upstream Card Ability AST & Schema Updates", () => {
         })
       ).toBe(false);
 
-      // Word boundary check: "Man" must NOT match "Roman"
+      // Strict ORDIR matching: "Man" must NOT match "Roman", exact "Roman" matches
       const romanCard = {
         id: "c2",
         Name: "Cornelius",
         Type: "Hero",
         Alignment: "Good",
         Class: "Roman",
-        ORDIR: ["Roman Centurion"],
+        ORDIR: ["Roman", "Roman Centurion"],
         Identifier: "Roman",
       };
       expect(
@@ -1072,6 +1079,283 @@ describe("Upstream Card Ability AST & Schema Updates", () => {
       expect(eligible.eligibleCardIds).toEqual(["egyptian_strong"]);
       expect(eligible.eligibleCardIds).not.toContain("egyptian_weak");
       expect(eligible.eligibleCardIds).not.toContain("babylonian_strong");
+    });
+  });
+
+  describe("8. Upstream RedemptionCardData Sync (Strict ORDIR, Dual-Icon, Text, State/Relative Filters, Icons & Errata)", () => {
+    beforeAll(() => {
+      if (!CardRepository.isInitialized) {
+        CardRepository.initialize(cardDatabase);
+      }
+      AbilityLookup._cardsLogic = null;
+    });
+
+    test("ast_constants.json has empty printed_selector_identifiers and AST_BATTLE_RESTRICTIONS includes 'attack'", () => {
+      expect(astConstantsJson.printed_selector_identifiers).toEqual([]);
+      expect(AST_BATTLE_RESTRICTIONS.ATTACK).toBe("attack");
+      expect(astConstantsJson.battle_restrictions).toContain("attack");
+    });
+
+    test("Strict ORDIR identifier matching rejects substring/name/identifier false positives and honors materialized ORDIR + strict Token", () => {
+      // Materialized Son of Anak (2122456661 Ahiman, son of Anak)
+      const ahiman = { id: "c_ahiman", templateId: "2122456661", Type: "Evil Character", Alignment: "Evil" };
+      expect(TargetSelectionService.matchesFilter(ahiman, { identifiers: ["Son of Anak"] })).toBe(true);
+
+      // Queen must NOT match King with "King or Queen of Judah" in ORDIR
+      const kingOfJudah = {
+        id: "c_king",
+        Name: "King of Judah",
+        Type: "Hero",
+        Alignment: "Good",
+        ORDIR: ["King", "King or Queen of Judah", "Royalty"],
+      };
+      expect(TargetSelectionService.matchesFilter(kingOfJudah, { identifiers: ["Queen"] })).toBe(false);
+      expect(TargetSelectionService.matchesFilter(kingOfJudah, { identifiers: ["King"] })).toBe(true);
+
+      // Minor Prophet must NOT match Major Prophet with "Major or Minor Prophet" in ORDIR
+      const daniel = {
+        id: "c_daniel",
+        Name: "Daniel",
+        Type: "Hero",
+        Alignment: "Good",
+        ORDIR: ["Major Prophet", "Major or Minor Prophet", "Prophet"],
+      };
+      expect(TargetSelectionService.matchesFilter(daniel, { identifiers: ["Minor Prophet"] })).toBe(false);
+      expect(TargetSelectionService.matchesFilter(daniel, { identifiers: ["Major Prophet"] })).toBe(true);
+
+      // Token strictly requires IsToken === true or "Token" in ORDIR (not Identifier mentioning "Token")
+      const nonTokenCard = {
+        id: "c_harvest",
+        Name: "Angel of the Harvest",
+        Type: "Hero",
+        Alignment: "Good",
+        IsToken: false,
+        isToken: false,
+        Identifier: 'Token ("Harvest", John 4:35)',
+        ORDIR: ["Angel", "Generic Character"],
+      };
+      const trueToken = {
+        id: "c_tok",
+        Name: "Follower Token",
+        Type: "Hero Token",
+        Alignment: "Good",
+        IsToken: true,
+        isToken: true,
+        ORDIR: ["Token"],
+      };
+      expect(TargetSelectionService.matchesFilter(nonTokenCard, { identifiers: ["Token"] })).toBe(false);
+      expect(TargetSelectionService.matchesFilter(trueToken, { identifiers: ["Token"] })).toBe(true);
+
+      // Name fallback is disabled for identifiers
+      const nameOnlyCard = {
+        id: "c_name_only",
+        Name: "Queen's Servant",
+        Type: "Hero",
+        Alignment: "Good",
+        ORDIR: ["Servant"],
+      };
+      expect(TargetSelectionService.matchesFilter(nameOnlyCard, { identifiers: ["Queen"] })).toBe(false);
+    });
+
+    test("is_dual_icon and ability_text_contains filter cards and inherit through SelectorComposer any_of branches", () => {
+      const covenant = {
+        id: "c_cov",
+        templateId: "973131797",
+        Name: "Covenant of Eden (PoC)",
+        Type: ["Covenant", "GE"],
+        Alignment: ["Neutral", "Good"],
+        SpecialAbility: "Negate other dual icon cards.",
+      };
+      const curse = {
+        id: "c_curse",
+        Name: "All the Curses",
+        Type: "Curse",
+        Alignment: "Neutral",
+        SpecialAbility: "May repeat this ability once.",
+      };
+      const singleHero = {
+        id: "c_hero",
+        Name: "Regular Hero",
+        Type: "Hero",
+        Alignment: "Good",
+        SpecialAbility: "Draw 1 card.",
+      };
+
+      expect(TargetSelectionService.matchesFilter(covenant, { is_dual_icon: true })).toBe(true);
+      expect(TargetSelectionService.matchesFilter(curse, { is_dual_icon: true })).toBe(true);
+      expect(TargetSelectionService.matchesFilter(singleHero, { is_dual_icon: true })).toBe(false);
+      expect(TargetSelectionService.matchesFilter(singleHero, { is_dual_icon: false })).toBe(true);
+
+      // ability_text_contains: OR-linked case-insensitive substring check
+      expect(
+        TargetSelectionService.matchesFilter(covenant, { ability_text_contains: ["repeat", "NEGATE"] })
+      ).toBe(true);
+      expect(
+        TargetSelectionService.matchesFilter(singleHero, { ability_text_contains: ["repeat", "negate"] })
+      ).toBe(false);
+
+      // SelectorComposer inherits is_dual_icon and ability_text_contains across any_of branches
+      const merged = SelectorComposer.mergeBranch(
+        { is_dual_icon: true, ability_text_contains: ["negate"] },
+        { target_type: "enhancement" }
+      );
+      expect(merged.is_dual_icon).toBe(true);
+      expect(merged.ability_text_contains).toEqual(["negate"]);
+
+      // ProtectionService card_sources honors both fields
+      const protHero = {
+        id: "h_prot",
+        controllerId: "p1",
+        Alignment: "Good",
+        isProtected: true,
+        _protection: {
+          card_sources: [{ is_dual_icon: true, ability_text_contains: ["negate"] }],
+        },
+      };
+      expect(ProtectionService.isProtected(protHero, covenant, "negate")).toBe(true);
+      expect(ProtectionService.isProtected(protHero, singleHero, "negate")).toBe(false);
+    });
+
+    test("Bible/Skull icon selectors (enhancement + good/evil) honor cardHierarchy.type_is_a for Covenants & Curses and Evil Dominants", () => {
+      const covenantInPlay = {
+        id: "cov_ip",
+        Name: "Covenant Artifact Side",
+        Type: "Covenant",
+        inGameType: "Covenant",
+        Alignment: "Neutral",
+        inGameAlignment: "Neutral",
+        zone: ZONES.TERRITORY,
+      };
+      const curseInPlay = {
+        id: "curse_ip",
+        Name: "Curse Artifact Side",
+        Type: "Curse",
+        inGameType: "Curse",
+        Alignment: "Neutral",
+        inGameAlignment: "Neutral",
+        zone: ZONES.TERRITORY,
+      };
+      const evilDom = {
+        id: "grim_dom",
+        Name: "Falling Away",
+        Type: "Dominant",
+        Alignment: "Evil",
+      };
+
+      expect(
+        TargetSelectionService.matchesFilter(covenantInPlay, { target_type: "enhancement", alignment: "good" })
+      ).toBe(true);
+      expect(
+        TargetSelectionService.matchesFilter(covenantInPlay, { target_type: "enhancement", alignment: "evil" })
+      ).toBe(false);
+      expect(
+        TargetSelectionService.matchesFilter(curseInPlay, { target_type: "enhancement", alignment: "evil" })
+      ).toBe(true);
+      expect(
+        TargetSelectionService.matchesFilter(curseInPlay, { target_type: "enhancement", alignment: "good" })
+      ).toBe(false);
+      expect(
+        TargetSelectionService.matchesFilter(evilDom, { target_type: "dominant", alignment: "evil" })
+      ).toBe(true);
+    });
+
+    test("New StateFilters: lowest_toughness (pool & ties), not_owned_by_controller, successful_in_battle, side_battle_loser, treated_as_evil_character, treated_as_lost_soul", () => {
+      const heroLow1 = { id: "h_low1", Type: "Hero", Alignment: "Good", Toughness: "3", zone: ZONES.BATTLEFIELD, controllerId: "p1" };
+      const heroLow2 = { id: "h_low2", Type: "Hero", Alignment: "Good", Toughness: "3", zone: ZONES.BATTLEFIELD, controllerId: "p1" };
+      const heroHigh = { id: "h_high", Type: "Hero", Alignment: "Good", Toughness: "7", zone: ZONES.BATTLEFIELD, controllerId: "p1" };
+      const p1 = { sessionId: "p1", name: "P1", territory: [], hand: [] };
+      const room = {
+        state: {
+          activePlayer: "p1",
+          players: new Map([["p1", p1]]),
+          battlefield: [heroLow1, heroLow2, heroHigh],
+          battle: { rescueAlreadySucceeded: true, blockOccurred: false },
+        },
+        cardLookup: new Map([
+          ["h_low1", heroLow1],
+          ["h_low2", heroLow2],
+          ["h_high", heroHigh],
+        ]),
+      };
+
+      // Pool-level lowest_toughness preserves tied minimum-toughness heroes
+      const eligible = TargetSelectionService.resolveEligibleTargets(room, p1, {
+        selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+        zone_owner: "controller",
+        scope: [AST_SCOPES.BATTLE],
+        target_type: "hero",
+        state_filters: ["lowest_toughness"],
+      });
+      expect(eligible.eligibleCardIds).toEqual(["h_low1", "h_low2"]);
+
+      // not_owned_by_controller
+      const stolen = { id: "stolen_1", controllerId: "p1", originalOwnerId: "p2" };
+      const owned = { id: "owned_1", controllerId: "p1", originalOwnerId: "p1" };
+      expect(StateFilterEvaluator.matchesStateFilters(stolen, ["not_owned_by_controller"])).toBe(true);
+      expect(StateFilterEvaluator.matchesStateFilters(owned, ["not_owned_by_controller"])).toBe(false);
+
+      // successful_in_battle
+      expect(StateFilterEvaluator.matchesStateFilters(heroLow1, ["successful_in_battle"], { room })).toBe(true);
+      expect(StateFilterEvaluator.matchesStateFilters({ id: "x", successfulInBattle: false }, ["successful_in_battle"], { room })).toBe(false);
+
+      // side_battle_loser
+      expect(StateFilterEvaluator.matchesStateFilters({ id: "sb1", sideBattleLoser: true }, ["side_battle_loser"])).toBe(true);
+      expect(StateFilterEvaluator.matchesStateFilters({ id: "sb2" }, ["side_battle_loser"], { sideBattleLoserCardIds: ["sb2"] })).toBe(true);
+      expect(StateFilterEvaluator.matchesStateFilters({ id: "sb3" }, ["side_battle_loser"])).toBe(false);
+
+      // treated_as_evil_character
+      const convertedHero = { id: "conv_h", Type: "Hero", inGameType: "Evil Character" };
+      expect(StateFilterEvaluator.matchesStateFilters(convertedHero, ["treated_as_evil_character"])).toBe(true);
+      expect(StateFilterEvaluator.matchesStateFilters({ id: "norm_ec", Type: "Evil Character", inGameType: "Evil Character" }, ["treated_as_evil_character"])).toBe(false);
+
+      // treated_as_lost_soul (captured human vs captured non-human vs printed Lost Soul)
+      const capHuman = { id: "cap_h", Type: "Hero", IsHuman: true, zone: ZONES.LAND_OF_BONDAGE };
+      const capAngel = { id: "cap_a", Type: "Hero", IsHuman: false, zone: ZONES.LAND_OF_BONDAGE };
+      const printedLS = { id: "ls_1", Type: "Lost Soul", isLostSoul: true, zone: ZONES.LAND_OF_BONDAGE };
+      expect(StateFilterEvaluator.matchesStateFilters(capHuman, ["treated_as_lost_soul"])).toBe(true);
+      expect(StateFilterEvaluator.matchesStateFilters(capAngel, ["treated_as_lost_soul"])).toBe(false);
+      expect(StateFilterEvaluator.matchesStateFilters(printedLS, ["treated_as_lost_soul"])).toBe(false);
+    });
+
+    test("RelativeFilter attribute 'identifier' (Doctrine Like Leaven) ignores meta/book ORDIR tags and 'title' + 'selected' supports named cards", () => {
+      const refPharisee = {
+        id: "ref_p",
+        Name: "Nicodemus",
+        ORDIR: ["Generic Character", "Mark Card", "Pharisee"],
+      };
+      const sameTraitPharisee = {
+        id: "cand_p",
+        Name: "Doom Speakers",
+        ORDIR: ["Generic Character", "Luke Card", "Pharisee", "Star Card"],
+      };
+      const diffTraitSadducee = {
+        id: "cand_s",
+        Name: "Captain of the Guard",
+        ORDIR: ["Generic Character", "Mark Card", "Sadducee"],
+      };
+      const relIdentFilter = [{ attribute: "identifier", relation: "same", reference: "selected" }];
+      expect(RelativeFilterEvaluator.matchesRelativeFilters(sameTraitPharisee, relIdentFilter, { selectedCard: refPharisee })).toBe(true);
+      expect(RelativeFilterEvaluator.matchesRelativeFilters(diffTraitSadducee, relIdentFilter, { selectedCard: refPharisee })).toBe(false);
+
+      // Named Card via title + reference: "selected" (both selectedCard and selectedTitle)
+      const relTitleFilter = [{ attribute: "title", relation: "same", reference: "selected" }];
+      const davidA = { id: "d1", Name: "David (Roots)" };
+      const davidB = { id: "d2", Name: "David [Promo]" };
+      const moses = { id: "m1", Name: "Moses" };
+      expect(RelativeFilterEvaluator.matchesRelativeFilters(davidB, relTitleFilter, { selectedCard: davidA })).toBe(true);
+      expect(RelativeFilterEvaluator.matchesRelativeFilters(moses, relTitleFilter, { selectedCard: davidA })).toBe(false);
+      expect(RelativeFilterEvaluator.matchesRelativeFilters(davidB, relTitleFilter, { selectedTitle: "David" })).toBe(true);
+      expect(RelativeFilterEvaluator.matchesRelativeFilters(moses, relTitleFilter, { selectedTitle: "David" })).toBe(false);
+    });
+
+    test("REL-1.0.0 Errata: Unfaithful Priests (435480305) models banish up to 2 from discard + prevent Feast/Offering", () => {
+      const logic = AbilityLookup.getCardLogic("435480305");
+      expect(logic).toBeDefined();
+      const effects = logic.sides.top.abilities[0].effects;
+      expect(effects[0].action).toBe(AST_ACTIONS.BANISH);
+      expect(effects[0].target.count).toEqual({ min_value: 0, max_value: 2 });
+      expect(effects[1].action).toBe("prevent");
+      expect(effects[1].target.any_of).toEqual([{ identifiers: ["Feast"] }, { identifiers: ["Offering"] }]);
     });
   });
 });

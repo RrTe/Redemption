@@ -1,23 +1,30 @@
 /**
  * @module shared/DeckValidator
- * Provides shared deck validation logic for client and server.
+ * Provides shared canonical deck validation logic for client (Deck Editor),
+ * server (BotDeckAuditService), and bot scripts.
  */
 
 import { DECK_VALIDATION_RULES } from "./deck-validation-rules.js";
 import { CardRepository } from "./CardRepository.js";
+import {
+  evaluateCopyLimits,
+  hasCardType,
+  isBannedCard,
+  isHopperLostSoul,
+} from "./rules/Type1DeckRules.js";
 
 /**
  * Normalizes deck input lists (either raw card definitions or DeckEntry structures)
- * into a uniform array of { card, quantity }.
- * 
- * @param {Array} input 
- * @returns {Array<{card: Object, quantity: Number}>}
+ * into a uniform array of `{ card, quantity }`.
+ *
+ * @param {Array} input Raw card IDs, card objects, or `{ card, quantity }` entries.
+ * @returns {Array<{ card: object | string, quantity: number }>} Normalized deck entries.
  */
 function normalizeDeckInput(input) {
   if (!Array.isArray(input)) return [];
-  return input.map(item => {
-    let rawCard = item && item.card ? item.card : item;
-    let quantity = item && item.card ? (item.quantity || 1) : 1;
+  return input.map((item) => {
+    const rawCard = item && item.card ? item.card : item;
+    const quantity = item && item.card ? (item.quantity || 1) : 1;
     let resolvedCard = rawCard;
     if (typeof rawCard === "string" || typeof rawCard === "number") {
       resolvedCard = CardRepository.get(rawCard) || rawCard;
@@ -27,28 +34,13 @@ function normalizeDeckInput(input) {
 }
 
 /**
- * Checks if a card matches the specified card type (handles string and array type properties).
- * 
- * @param {Object} card 
- * @param {String} type 
- * @returns {Boolean}
+ * Calculates the required Lost Souls based on deck size and format formula.
+ *
+ * @param {number} deckSize Total cards in Main Deck.
+ * @param {object} formula Lost Soul formula configuration.
+ * @returns {number} Required number of Lost Souls.
  */
-function isCardType(card, type) {
-  if (!card || !card.Type) return false;
-  if (Array.isArray(card.Type)) {
-    return card.Type.includes(type);
-  }
-  return typeof card.Type === 'string' && card.Type.includes(type);
-}
-
-/**
- * Calculates the minimum required Lost Souls based on deck size and format formula.
- * 
- * @param {Number} deckSize 
- * @param {Object} formula 
- * @returns {Number}
- */
-function getMinRequiredLostSouls(deckSize, formula) {
+function getRequiredLostSouls(deckSize, formula) {
   if (!formula) return 0;
   const extraCards = Math.max(deckSize - formula.baseDeckSize, 0);
   const steps = Math.floor(extraCards / formula.cardsPerAdditionalSoul);
@@ -58,9 +50,9 @@ function getMinRequiredLostSouls(deckSize, formula) {
 export class DeckValidator {
   /**
    * Retrieves the rules for a given format ID.
-   * 
-   * @param {String} [formatId] 
-   * @returns {Object|null}
+   *
+   * @param {string} [formatId] Format identifier (defaults to `type_1`).
+   * @returns {object | null} Format rules configuration.
    */
   static getRules(formatId) {
     const format = formatId || DECK_VALIDATION_RULES.defaultFormat;
@@ -70,11 +62,11 @@ export class DeckValidator {
 
   /**
    * Validates a deck and reserve list against the specified format rules.
-   * 
-   * @param {Array} deckInput 
-   * @param {Array} reserveInput 
-   * @param {String} [formatId] 
-   * @returns {Object} Validation results
+   *
+   * @param {Array} deckInput Main deck card list.
+   * @param {Array} reserveInput Reserve card list.
+   * @param {string | null} [formatId=null] Format identifier.
+   * @returns {object} Detailed validation results.
    */
   static validate(deckInput, reserveInput, formatId = null) {
     const rules = this.getRules(formatId);
@@ -84,59 +76,91 @@ export class DeckValidator {
 
     const normalizedDeck = normalizeDeckInput(deckInput);
     const normalizedReserve = normalizeDeckInput(reserveInput);
+    const combinedEntries = [...normalizedDeck, ...normalizedReserve];
+    const siteCityTypes = rules.cardTypeLimits.sitesAndCities?.types || ["Site", "City"];
 
     let numDeck = 0;
     let numDoms = 0;
-    let numSouls = 0;
+    let numCountingSouls = 0;
+    let numSitesAndCities = 0;
 
-    normalizedDeck.forEach(entry => {
+    for (const entry of normalizedDeck) {
       numDeck += entry.quantity;
-      if (isCardType(entry.card, "Dominant")) {
-        numDoms += entry.quantity;
+      if (hasCardType(entry.card, "Dominant")) numDoms += entry.quantity;
+      if (hasCardType(entry.card, "Lost Soul") && !isHopperLostSoul(entry.card)) {
+        numCountingSouls += entry.quantity;
       }
-      if (isCardType(entry.card, "Lost Soul")) {
-        numSouls += entry.quantity;
+      if (siteCityTypes.some((t) => hasCardType(entry.card, t))) {
+        numSitesAndCities += entry.quantity;
       }
-    });
+    }
 
     let numReserve = 0;
-    normalizedReserve.forEach(entry => {
+    const disallowedTypes = rules.reserve.disallowedTypes || [];
+    let hasDisallowedInReserve = false;
+
+    for (const entry of normalizedReserve) {
       numReserve += entry.quantity;
-    });
+      if (disallowedTypes.some((type) => hasCardType(entry.card, type))) {
+        hasDisallowedInReserve = true;
+      }
+      if (siteCityTypes.some((t) => hasCardType(entry.card, t))) {
+        numSitesAndCities += entry.quantity;
+      }
+    }
+
+    const bannedCardNames = [];
+    for (const entry of combinedEntries) {
+      if (isBannedCard(entry.card)) {
+        bannedCardNames.push(entry.card.Name || String(entry.card.id || "Unknown"));
+      }
+    }
 
     // 1. Deck size validation
     const deckMin = rules.deck.minCards;
     const deckMax = rules.deck.maxCards;
     const isDeckSizeValid = numDeck >= deckMin && (deckMax === null || numDeck <= deckMax);
 
-    // 2. Reserve size validation
+    // 2. Reserve size & type validation
     const reserveMin = rules.reserve.minCards;
     const reserveMax = rules.reserve.maxCards;
-    const isReserveSizeValid = numReserve >= reserveMin && (reserveMax === null || numReserve <= reserveMax);
-
-    // 2b. Reserve disallowed types validation
-    const disallowedTypes = rules.reserve.disallowedTypes || [];
-    let hasDisallowedInReserve = false;
-    normalizedReserve.forEach(entry => {
-      disallowedTypes.forEach(type => {
-        if (isCardType(entry.card, type)) {
-          hasDisallowedInReserve = true;
-        }
-      });
-    });
+    const isReserveSizeValid =
+      numReserve >= reserveMin && (reserveMax === null || numReserve <= reserveMax);
     const isReserveTypesValid = !hasDisallowedInReserve;
 
-    // 3. Dominants limit validation (ratio or max total)
-    const maxRatio = rules.cardTypeLimits.dominant.maxRatioToLostSouls;
-    const maxDomsAllowed = Math.floor(numSouls * maxRatio);
+    // 3. Lost Souls formula validation (exact match in Type I)
+    const lsConfig = rules.cardTypeLimits.lostSoul;
+    const requiredSouls = getRequiredLostSouls(numDeck, lsConfig.formula);
+    const exactMatch = Boolean(lsConfig.exactMatch);
+    const areLostSoulsValid = exactMatch
+      ? numCountingSouls === requiredSouls
+      : numCountingSouls >= requiredSouls;
+
+    // 4. Dominants limit validation (combined Good + Evil <= counting Lost Souls)
+    const maxDomRatio = rules.cardTypeLimits.dominant.maxRatioToLostSouls;
+    const maxDomsAllowed = Math.floor(numCountingSouls * maxDomRatio);
     const areDominantsValid = numDoms <= maxDomsAllowed;
 
-    // 4. Lost souls formula validation
-    const formula = rules.cardTypeLimits.lostSoul.formula;
-    const minRequiredSouls = getMinRequiredLostSouls(numDeck, formula);
-    const areLostSoulsValid = numSouls >= minRequiredSouls;
+    // 5. Sites & Cities limit validation (Main + Reserve <= counting Lost Souls)
+    const siteCityRatio = rules.cardTypeLimits.sitesAndCities?.maxRatioToLostSouls ?? 1.0;
+    const maxSitesAndCitiesAllowed = Math.floor(numCountingSouls * siteCityRatio);
+    const areSitesAndCitiesValid = numSitesAndCities <= maxSitesAndCitiesAllowed;
 
-    const isValid = isDeckSizeValid && isReserveSizeValid && isReserveTypesValid && areDominantsValid && areLostSoulsValid;
+    // 6. Copy limits across Main + Reserve
+    const copyLimits = evaluateCopyLimits(combinedEntries, numDeck, rules.copyLimits);
+
+    // 7. Banned cards check
+    const areNoBannedCards = bannedCardNames.length === 0;
+
+    const isValid =
+      isDeckSizeValid &&
+      isReserveSizeValid &&
+      isReserveTypesValid &&
+      areDominantsValid &&
+      areLostSoulsValid &&
+      areSitesAndCitiesValid &&
+      copyLimits.isValid &&
+      areNoBannedCards;
 
     return {
       isValid,
@@ -144,33 +168,45 @@ export class DeckValidator {
         current: numDeck,
         min: deckMin,
         max: deckMax,
-        isValid: isDeckSizeValid
+        isValid: isDeckSizeValid,
       },
       reserveSize: {
         current: numReserve,
         min: reserveMin,
         max: reserveMax,
         isValid: isReserveSizeValid && isReserveTypesValid,
-        hasDisallowedTypes: hasDisallowedInReserve
+        hasDisallowedTypes: hasDisallowedInReserve,
       },
       dominants: {
         current: numDoms,
         maxAllowed: maxDomsAllowed,
-        isValid: areDominantsValid
+        isValid: areDominantsValid,
       },
       lostSouls: {
-        current: numSouls,
-        minRequired: minRequiredSouls,
-        isValid: areLostSoulsValid
-      }
+        current: numCountingSouls,
+        minRequired: requiredSouls,
+        required: requiredSouls,
+        exactMatch,
+        isValid: areLostSoulsValid,
+      },
+      sitesAndCities: {
+        current: numSitesAndCities,
+        maxAllowed: maxSitesAndCitiesAllowed,
+        isValid: areSitesAndCitiesValid,
+      },
+      copyLimits,
+      bannedCards: {
+        cards: bannedCardNames,
+        isValid: areNoBannedCards,
+      },
     };
   }
 
   /**
    * Generates human-readable rule violation messages from a validation result object.
-   * 
-   * @param {Object} result The object returned by DeckValidator.validate
-   * @returns {Array<String>} List of violation message strings
+   *
+   * @param {object} result Validation result returned by `DeckValidator.validate`.
+   * @returns {string[]} List of violation message strings.
    */
   static getRuleViolationMessages(result) {
     if (!result || result.isValid) return [];
@@ -197,12 +233,32 @@ export class DeckValidator {
       }
     }
 
-    if (result.dominants && !result.dominants.isValid) {
-      messages.push(`Dominants: ${result.dominants.current} (maximum ${result.dominants.maxAllowed} allowed)`);
+    if (result.lostSouls && !result.lostSouls.isValid) {
+      const target = result.lostSouls.required ?? result.lostSouls.minRequired;
+      const qualifier = result.lostSouls.exactMatch ? "exactly" : "minimum";
+      messages.push(`Lost Souls: ${result.lostSouls.current} (${qualifier} ${target} required)`);
     }
 
-    if (result.lostSouls && !result.lostSouls.isValid) {
-      messages.push(`Lost Souls: ${result.lostSouls.current} (minimum ${result.lostSouls.minRequired} required)`);
+    if (result.dominants && !result.dominants.isValid) {
+      messages.push(
+        `Dominants: ${result.dominants.current} (maximum ${result.dominants.maxAllowed} allowed)`,
+      );
+    }
+
+    if (result.sitesAndCities && !result.sitesAndCities.isValid) {
+      messages.push(
+        `Sites & Cities: ${result.sitesAndCities.current} (maximum ${result.sitesAndCities.maxAllowed} allowed)`,
+      );
+    }
+
+    if (result.copyLimits && !result.copyLimits.isValid) {
+      for (const v of result.copyLimits.violations || []) {
+        messages.push(`Copy limit exceeded for '${v.name}': ${v.count} (maximum ${v.maxAllowed} allowed)`);
+      }
+    }
+
+    if (result.bannedCards && !result.bannedCards.isValid) {
+      messages.push(`Banned cards not allowed: ${(result.bannedCards.cards || []).join(", ")}`);
     }
 
     return messages;

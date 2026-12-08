@@ -6,7 +6,14 @@ import type { RequestTargetSelectionMessage } from "../../../../shared/messages"
 import type { GameNetworkManager } from "../../network/GameNetworkManager";
 import { TargetingHUD } from "./TargetingHUD";
 import { TargetingFocusManager } from "./TargetingFocusManager";
+import {
+  collectPileCardsForRequest,
+  collectCardsForSpecificPile,
+  formatPileDisplayName,
+  launchPileSelectionDialog,
+} from "./TargetingPileDialogHelper";
 import type { StackedPileUI } from "../StackedPileUI";
+import type { PileUI } from "../PileUI";
 import type { CardUI } from "../CardUI";
 import type { CardRenderer } from "../renderers/CardRenderer";
 import type { ElementManager } from "./ElementManager";
@@ -36,7 +43,7 @@ export class TargetingManager {
   private activeRequest: RequestTargetSelectionMessage | null = null;
   private selectedCardIds: Set<string> = new Set();
   private selectedPileId: string | null = null;
-  private activePiles: StackedPileUI[] = [];
+  private activePiles: Array<StackedPileUI | PileUI> = [];
 
   // Visual Targeting Arrow Effect
   private arrowEffect: TargetingArrowEffect | null = null;
@@ -126,92 +133,25 @@ export class TargetingManager {
 
     if (isPileTarget && request.targetType !== "pile") {
       const primaryZone = (request.targetZone as any) || ZONES.RESERVE;
-      const eligibleSet = new Set(request.eligibleCardIds || []);
-      const cardsToPresent: any[] = [];
-      const pileZonesToCheck = [
-        ZONES.RESERVE,
-        ZONES.DECK,
-        ZONES.DISCARD,
-        ZONES.BANISH,
-        ZONES.ARTIFACT,
-      ];
-
-      if (Array.isArray(request.pileCards) && request.pileCards.length > 0) {
-        for (const card of request.pileCards) {
-          if (card?.id && !cardsToPresent.some((c) => c.id === card.id)) {
-            cardsToPresent.push(card);
-          }
-        }
-      } else if (this.room.state?.players) {
-        if (request.searchedPiles && request.searchedPiles.length > 0) {
-          for (const pileSpec of request.searchedPiles) {
-            const [ownerId, zoneName] = pileSpec.split(":");
-            const p = this.room.state.players.get(ownerId);
-            if (!p) continue;
-            const pile = (p as any)[zoneName] || [];
-            for (const card of pile) {
-              if (!cardsToPresent.some((c) => c.id === card.id)) {
-                cardsToPresent.push(card);
-              }
-            }
-          }
-        } else {
-          for (const player of this.room.state.players.values()) {
-            for (const zone of pileZonesToCheck) {
-              const pile = (player as any)[zone] || [];
-              for (const card of pile) {
-                if (eligibleSet.has(card.id) && !cardsToPresent.some((c) => c.id === card.id)) {
-                  cardsToPresent.push(card);
-                }
-              }
-            }
-          }
-        }
-      }
-
-      if (cardsToPresent.length > 18 && eligibleSet.size > 0) {
-        cardsToPresent.sort((a, b) => {
-          const aEl = eligibleSet.has(a.id) ? 0 : 1;
-          const bEl = eligibleSet.has(b.id) ? 0 : 1;
-          return aEl - bEl;
-        });
-      }
-
-      if (cardsToPresent.length === 0 && request.eligibleCardIds) {
-        for (const id of request.eligibleCardIds) {
-          cardsToPresent.push({ id, Name: "Card", zone: primaryZone });
-        }
-      }
-
+      const cardsToPresent = collectPileCardsForRequest(this.room, request, primaryZone);
       const isReadOnlyInspection =
         (request.eligibleCardIds || []).length === 0 && (request.maxTargets ?? 1) === 0;
-
-      if (this.scene.scene.isActive("SelectionDialogScene")) {
-        this.scene.scene.stop("SelectionDialogScene");
-      }
-
       const maxSelectionTargets = request.maxTargets ?? 1;
-      this.isPileSelectionOpen = true;
-      this.scene.scene.pause("CardGame");
-      this.scene.scene.launch("SelectionDialogScene", {
+
+      launchPileSelectionDialog(this.scene, this.room, {
         title: request.promptText || `Select card from ${primaryZone}`,
-        cards: cardsToPresent,
-        eligibleCardIds: request.eligibleCardIds,
-        room: this.room,
+        cardsToPresent,
+        eligibleCardIds: request.eligibleCardIds || [],
+        primaryZone,
         showCloseButton: Boolean(request.canCancel || isReadOnlyInspection),
-        confirmButtonLabel: isReadOnlyInspection ? undefined : "Confirm",
-        hidePlayerLabels: true,
-        isInteractive: !isReadOnlyInspection,
-        isMyAction: true,
-        fromZone: primaryZone,
-        autoReplaceOnMax: maxSelectionTargets === 1,
-        selectionRules: {
-          min: request.minTargets ?? 1,
-          max: maxSelectionTargets,
+        isReadOnly: isReadOnlyInspection,
+        minTargets: request.minTargets ?? 1,
+        maxTargets: maxSelectionTargets,
+        onOpen: () => {
+          this.isPileSelectionOpen = true;
         },
-        onComplete: (result: any) => {
+        onComplete: (selectedIds) => {
           this.isPileSelectionOpen = false;
-          const selectedIds = (result?.selectedCards || []).map((c: any) => c.id);
           this.networkManager.sendSelectTarget({
             abilityId: request.abilityId,
             itemId: request.itemId,
@@ -287,7 +227,19 @@ export class TargetingManager {
         .filter(({ id }) => allowedIds.has(id))
         .map(({ pile }) => pile);
     } else {
-      this.focusManager.activate("card", request.eligibleCardIds || [], undefined, sourceCardId);
+      const searchablePileIds = new Set(request.searchedPiles || []);
+      this.focusManager.activate(
+        "card",
+        request.eligibleCardIds || [],
+        searchablePileIds.size > 0 ? searchablePileIds : undefined,
+        sourceCardId,
+      );
+      this.activePiles = searchablePileIds.size > 0
+        ? this.focusManager
+            .getPileEntries()
+            .filter(({ id }) => searchablePileIds.has(id))
+            .map(({ pile }) => pile)
+        : [];
     }
   }
 
@@ -299,10 +251,16 @@ export class TargetingManager {
       return;
     }
 
-    // Snap to hovered eligible card or follow cursor
+    // Snap to hovered eligible card or eligible pile, otherwise follow cursor
     const hoveredCard = this.findHoveredEligibleCard(pointer.worldX, pointer.worldY);
     if (hoveredCard) {
       this.arrowEffect.setTarget(POINTER_TARGET_ID, hoveredCard, false);
+      return;
+    }
+
+    const hoveredPile = this.findHoveredEligiblePile(pointer.worldX, pointer.worldY);
+    if (hoveredPile) {
+      this.arrowEffect.setTarget(POINTER_TARGET_ID, hoveredPile, false);
     } else {
       this.arrowEffect.setTarget(
         POINTER_TARGET_ID,
@@ -310,6 +268,19 @@ export class TargetingManager {
         false
       );
     }
+  }
+
+  private findHoveredEligiblePile(worldX: number, worldY: number): StackedPileUI | PileUI | undefined {
+    for (const pile of this.activePiles) {
+      if (!pile || !pile.active) continue;
+      const mat = pile.getWorldTransformMatrix();
+      const halfW = ((pile.displayWidth || pile.width) * (pile.scaleX || 1)) / 2;
+      const halfH = ((pile.displayHeight || pile.height) * (pile.scaleY || 1)) / 2;
+      if (Math.abs(worldX - mat.tx) <= halfW && Math.abs(worldY - mat.ty) <= halfH) {
+        return pile;
+      }
+    }
+    return undefined;
   }
 
   private findHoveredEligibleCard(worldX: number, worldY: number): CardUI | undefined {
@@ -341,18 +312,103 @@ export class TargetingManager {
   }
 
   public handlePileClicked(pileId: string): void {
-    if (!this.activeRequest || this.activeRequest.targetType !== "pile") return;
+    if (!this.activeRequest) return;
 
-    const allowed = (this.activeRequest.eligiblePiles || []).some((p) => p.id === pileId);
-    if (!allowed) return;
+    if (this.activeRequest.targetType === "pile") {
+      const allowed = (this.activeRequest.eligiblePiles || []).some((p) => p.id === pileId);
+      if (!allowed) return;
 
-    this.selectedPileId = pileId;
-    const pileEntry = this.focusManager.getPileEntries().find((e) => e.id === pileId);
-    if (pileEntry && this.arrowEffect) {
-      this.arrowEffect.setTarget(pileId, pileEntry.pile, true);
+      this.selectedPileId = pileId;
+      const pileEntry = this.focusManager.getPileEntries().find((e) => e.id === pileId);
+      if (pileEntry && this.arrowEffect) {
+        this.arrowEffect.setTarget(pileId, pileEntry.pile, true);
+      }
+
+      this.confirmSelection();
+      return;
     }
 
-    this.confirmSelection();
+    if (
+      this.activeRequest.targetType === "card" &&
+      (this.activeRequest.searchedPiles || []).includes(pileId)
+    ) {
+      this.openHybridPileDialog(pileId);
+    }
+  }
+
+  private openHybridPileDialog(pileId: string): void {
+    const request = this.activeRequest;
+    if (!request) return;
+
+    const [ownerId, zoneName] = pileId.split(":");
+    const cardsInPile = collectCardsForSpecificPile(this.room, request, pileId);
+    const pileCardIdSet = new Set(cardsInPile.map((c) => c.id));
+    const pileEligibleIds = (request.eligibleCardIds || []).filter((id) => pileCardIdSet.has(id));
+
+    const maxTargets = request.maxTargets ?? 1;
+    const preSelectedInPile = Array.from(this.selectedCardIds).filter((id) => pileCardIdSet.has(id));
+    const selectedOutsidePileCount = this.selectedCardIds.size - preSelectedInPile.length;
+    const maxSelectableFromPile = Math.max(0, maxTargets - selectedOutsidePileCount);
+
+    const isReadOnly =
+      pileEligibleIds.length === 0 ||
+      (maxTargets > 1 && maxSelectableFromPile === 0 && preSelectedInPile.length === 0);
+    const pileLabel = formatPileDisplayName(this.room, ownerId, zoneName);
+    const title = pileEligibleIds.length === 0
+      ? `No matching cards in ${pileLabel} (View Only)`
+      : (request.promptText || `Select card from ${pileLabel}`);
+
+    const minForDialog = isReadOnly
+      ? 0
+      : (maxTargets === 1 ? Math.max(1, request.minTargets ?? 1) : 0);
+    const maxForDialog = isReadOnly
+      ? 0
+      : (maxTargets === 1 ? 1 : maxSelectableFromPile);
+
+    launchPileSelectionDialog(this.scene, this.room, {
+      title,
+      cardsToPresent: cardsInPile,
+      eligibleCardIds: pileEligibleIds,
+      primaryZone: zoneName,
+      showCloseButton: true,
+      isReadOnly,
+      minTargets: minForDialog,
+      maxTargets: maxForDialog,
+      preSelectedCardIds: preSelectedInPile.length > 0 ? preSelectedInPile : undefined,
+      onOpen: () => {
+        this.isPileSelectionOpen = true;
+      },
+      onComplete: (chosenFromPile) => {
+        this.isPileSelectionOpen = false;
+        if (!this.activeRequest) return;
+        if (maxTargets === 1) {
+          if (chosenFromPile.length > 0) {
+            this.networkManager.sendSelectTarget({
+              abilityId: request.abilityId,
+              itemId: request.itemId,
+              selectedCardIds: chosenFromPile,
+            });
+            this.stopTargeting(true);
+          }
+          return;
+        }
+
+        for (const prevId of preSelectedInPile) {
+          this.selectedCardIds.delete(prevId);
+        }
+        for (const chosenId of chosenFromPile) {
+          if (this.selectedCardIds.size < maxTargets) {
+            this.selectedCardIds.add(chosenId);
+          }
+        }
+        this.refreshSelectionBadges();
+        this.hud.updateSelectedCount(this.selectedCardIds.size);
+      },
+      onCancel: () => {
+        this.isPileSelectionOpen = false;
+        // Return to active board/hand targeting without cancelling the server request
+      },
+    });
   }
 
   public isTargetingActive(): boolean {

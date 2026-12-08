@@ -2620,6 +2620,7 @@
             "Duplicate Card",
             "I Samuel Card",
             "King or Queen of Judah",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -2629,6 +2630,7 @@
         "Duplicate Card",
         "I Samuel Card",
         "King or Queen of Judah",
+        "Queen",
         "Royalty"
       ]
     },
@@ -2672,6 +2674,7 @@
             "Duplicate Card",
             "I Samuel Card",
             "King or Queen of Judah",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -2681,6 +2684,7 @@
         "Duplicate Card",
         "I Samuel Card",
         "King or Queen of Judah",
+        "Queen",
         "Royalty"
       ]
     },
@@ -2724,6 +2728,7 @@
             "Duplicate Card",
             "I Samuel Card",
             "King or Queen of Judah",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -2733,6 +2738,7 @@
         "Duplicate Card",
         "I Samuel Card",
         "King or Queen of Judah",
+        "Queen",
         "Royalty"
       ]
     },
@@ -2776,6 +2782,7 @@
             "Duplicate Card",
             "I Samuel Card",
             "King or Queen of Judah",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -2785,6 +2792,7 @@
         "Duplicate Card",
         "I Samuel Card",
         "King or Queen of Judah",
+        "Queen",
         "Royalty"
       ]
     },
@@ -3078,12 +3086,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -3200,10 +3208,10 @@
       },
       "CardSides": {
         "shared": {
+          "Gender": "male",
           "Classes": [
             "Warrior"
           ],
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -4553,7 +4561,12 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "Hero starts as Abram.  After he makes a successful rescue, he becomes Abraham and can interrupt and prevent all special abilities on all Lost Soul cards except the Proverbs 22:14 Lost Souls card.",
+          "Alignment": "Good",
+          "Gender": "male",
+          "Brigades": [
+            "Blue"
+          ],
+          "Type": "Hero",
           "ORDIR": [
             "Duplicate Card",
             "Genesis 12-24 Character",
@@ -4561,12 +4574,7 @@
             "Patriarch",
             "Prophet"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
-          "Brigades": [
-            "Blue"
-          ],
-          "Gender": "male",
+          "SpecialAbility": "Hero starts as Abram.  After he makes a successful rescue, he becomes Abraham and can interrupt and prevent all special abilities on all Lost Soul cards except the Proverbs 22:14 Lost Souls card.",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -5035,12 +5043,14 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Corinth Church"
           ],
           "Gender": "male"
         }
       },
       "ORDIR": [
+        "Church",
         "Corinth Church"
       ]
     },
@@ -5251,13 +5261,13 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Territory",
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -5523,12 +5533,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -6246,6 +6256,7 @@
           "IsMeek": true,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Prophet"
@@ -6255,6 +6266,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Prophet"
@@ -6299,6 +6311,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Prophet"
@@ -6308,6 +6321,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Prophet"
@@ -7017,7 +7031,8 @@
           "ORDIR": [
             "Canaanite",
             "Giant",
-            "Numbers Card"
+            "Numbers Card",
+            "Son of Anak"
           ],
           "Gender": "male"
         }
@@ -7025,7 +7040,8 @@
       "ORDIR": [
         "Canaanite",
         "Giant",
-        "Numbers Card"
+        "Numbers Card",
+        "Son of Anak"
       ]
     },
     {
@@ -8635,10 +8651,10 @@
       },
       "CardSides": {
         "shared": {
+          "Gender": "male",
           "Classes": [
             "Warrior"
           ],
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -9033,12 +9049,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -9228,6 +9244,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Prophet"
           ],
           "Gender": "male"
@@ -9236,6 +9253,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Prophet"
       ]
     },
@@ -9282,6 +9300,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Prophet",
             "Star Card"
           ],
@@ -9291,6 +9310,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Prophet",
         "Star Card"
       ]
@@ -9482,6 +9502,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Damascus Church",
             "Martyr"
           ],
@@ -9490,6 +9511,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Damascus Church",
         "Martyr"
       ]
@@ -9532,6 +9554,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Damascus Church",
             "Martyr"
           ],
@@ -9540,6 +9563,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Damascus Church",
         "Martyr"
       ]
@@ -9666,6 +9690,7 @@
           "IsCloud": false,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -9677,6 +9702,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -9722,6 +9748,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -9733,6 +9760,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -9764,8 +9792,11 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "You may reveal a good Dominant from hand to negate characters (except disciples). You may convert this card to meek to negate Enhancements.",
+          "Alignment": "Good",
+          "Gender": "male",
+          "Type": "Hero",
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -9773,9 +9804,7 @@
             "Martyr",
             "Missionary"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
+          "SpecialAbility": "You may reveal a good Dominant from hand to negate characters (except disciples). You may convert this card to meek to negate Enhancements.",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -9799,6 +9828,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -14044,6 +14074,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Corinth Church",
             "Ephesus Church",
             "Missionary"
@@ -14053,6 +14084,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Corinth Church",
         "Ephesus Church",
         "Missionary"
@@ -14096,6 +14128,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Corinth Church",
             "Ephesus Church",
             "Missionary"
@@ -14105,6 +14138,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Corinth Church",
         "Ephesus Church",
         "Missionary"
@@ -14147,6 +14181,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Colossae Church",
             "Martyr"
           ],
@@ -14154,6 +14189,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Colossae Church",
         "Martyr"
       ]
@@ -14330,6 +14366,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Missionary",
             "Roman",
             "Rome Church"
@@ -14339,6 +14376,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Missionary",
         "Roman",
         "Rome Church"
@@ -14382,6 +14420,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Missionary",
             "Roman",
             "Rome Church"
@@ -14391,6 +14430,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Missionary",
         "Roman",
         "Rome Church"
@@ -14599,6 +14639,7 @@
           "IsCloud": false,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Colossae Church",
             "Martyr"
           ],
@@ -14606,6 +14647,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Colossae Church",
         "Martyr"
       ]
@@ -14650,6 +14692,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Colossae Church",
             "Martyr"
           ],
@@ -14657,6 +14700,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Colossae Church",
         "Martyr"
       ]
@@ -14845,6 +14889,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Thessalonica Church"
           ],
           "Gender": "male"
@@ -14852,6 +14897,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Thessalonica Church"
       ]
     },
@@ -15540,12 +15586,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -15916,17 +15962,17 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Warrior",
             "Star"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
           "Brigades": [
             "Purple",
             "Red"
           ],
-          "Gender": "male",
+          "Type": "Hero",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -16380,6 +16426,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
             "Duplicate Card",
             "Genesis 37-50 Card",
             "Genesis Card",
@@ -16390,6 +16437,7 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
         "Duplicate Card",
         "Genesis 37-50 Card",
         "Genesis Card",
@@ -16434,6 +16482,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
             "Duplicate Card",
             "Genesis 37-50 Card",
             "Genesis Card",
@@ -16444,6 +16493,7 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
         "Duplicate Card",
         "Genesis 37-50 Card",
         "Genesis Card",
@@ -17754,6 +17804,7 @@
             "Duplicate Card",
             "II Kings Card",
             "King or Queen of Judah",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -17763,6 +17814,7 @@
         "Duplicate Card",
         "II Kings Card",
         "King or Queen of Judah",
+        "Queen",
         "Royalty"
       ]
     },
@@ -17809,6 +17861,7 @@
             "Duplicate Card",
             "II Kings Card",
             "King or Queen of Judah",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -17818,6 +17871,7 @@
         "Duplicate Card",
         "II Kings Card",
         "King or Queen of Judah",
+        "Queen",
         "Royalty"
       ]
     },
@@ -18540,10 +18594,10 @@
       },
       "CardSides": {
         "shared": {
+          "Gender": "male",
           "Classes": [
             "Warrior"
           ],
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -18619,12 +18673,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -21026,6 +21080,7 @@
           "IsMeek": true,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Missionary",
@@ -21036,6 +21091,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Missionary",
@@ -21080,6 +21136,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Missionary",
@@ -21090,6 +21147,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Missionary",
@@ -21135,6 +21193,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Missionary",
@@ -21145,6 +21204,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Missionary",
@@ -21188,6 +21248,7 @@
           "IsMeek": true,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Missionary",
@@ -21198,6 +21259,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Missionary",
@@ -21242,6 +21304,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Missionary",
@@ -21252,6 +21315,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Missionary",
@@ -21297,6 +21361,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Martyr",
@@ -21308,6 +21373,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Martyr",
@@ -21352,6 +21418,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -21363,6 +21430,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -21393,7 +21461,11 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
+          "Type": "Hero",
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -21401,9 +21473,6 @@
             "Martyr",
             "Missionary"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -21430,6 +21499,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -21475,6 +21545,7 @@
           "IsCloud": false,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -21486,6 +21557,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -21727,6 +21799,7 @@
             "Duplicate Card",
             "II Samuel Card",
             "King or Queen of Judah",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -21736,6 +21809,7 @@
         "Duplicate Card",
         "II Samuel Card",
         "King or Queen of Judah",
+        "Queen",
         "Royalty"
       ]
     },
@@ -21779,6 +21853,7 @@
             "Duplicate Card",
             "II Samuel Card",
             "King or Queen of Judah",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -21788,6 +21863,7 @@
         "Duplicate Card",
         "II Samuel Card",
         "King or Queen of Judah",
+        "Queen",
         "Royalty"
       ]
     },
@@ -21814,13 +21890,13 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "female",
           "Classes": [
             "Territory",
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -21837,6 +21913,7 @@
           "ORDIR": [
             "Duplicate Card",
             "King or Queen of Judah",
+            "Queen",
             "Royalty",
             "Star Card"
           ]
@@ -21854,6 +21931,7 @@
           "ORDIR": [
             "Duplicate Card",
             "King or Queen of Judah",
+            "Queen",
             "Royalty"
           ]
         }
@@ -21861,6 +21939,7 @@
       "ORDIR": [
         "Duplicate Card",
         "King or Queen of Judah",
+        "Queen",
         "Royalty",
         "Star Card"
       ],
@@ -23591,13 +23670,13 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "Negate an opponent's card. Protect this character from capture. Cannot be prevented by a human Hero.",
           "Name": "Behemoth (RoJ AB)",
           "ORDIR": [
             "Animal",
             "Generic Character",
             "Job Card"
           ],
+          "SpecialAbility": "Negate an opponent's card. Protect this character from capture. Cannot be prevented by a human Hero.",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -23653,15 +23732,15 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "Negate an opponent's card. Protect this character from capture. Cannot be prevented by a human Hero.",
-          "Name": "Behemoth (RoJ)",
           "Strength": 1,
-          "Toughness": 6,
+          "Name": "Behemoth (RoJ)",
           "ORDIR": [
             "Animal",
             "Generic Character",
             "Job Card"
           ],
+          "SpecialAbility": "Negate an opponent's card. Protect this character from capture. Cannot be prevented by a human Hero.",
+          "Toughness": 6,
           "IsCloud": false,
           "IsMeek": false
         },
@@ -24345,6 +24424,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
             "Duplicate Card",
             "Genesis 37-50 Card",
             "Genesis Card",
@@ -24355,6 +24435,7 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
         "Duplicate Card",
         "Genesis 37-50 Card",
         "Genesis Card",
@@ -24399,6 +24480,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
             "Duplicate Card",
             "Genesis 37-50 Card",
             "Genesis Card",
@@ -24409,6 +24491,7 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
         "Duplicate Card",
         "Genesis 37-50 Card",
         "Genesis Card",
@@ -24509,6 +24592,7 @@
           "ORDIR": [
             "Acts Card",
             "Berea Church",
+            "Church",
             "Generic Character"
           ],
           "Gender": "male"
@@ -24517,6 +24601,7 @@
       "ORDIR": [
         "Acts Card",
         "Berea Church",
+        "Church",
         "Generic Character"
       ]
     },
@@ -24558,6 +24643,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Queen",
             "Roman",
             "Royalty"
           ],
@@ -24566,6 +24652,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Queen",
         "Roman",
         "Royalty"
       ]
@@ -26101,14 +26188,14 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "You may draw 2. If this character is discarded, you may discard a character of opposite alignment.",
           "Name": "Blood Avenger",
+          "Gender": "male",
           "ORDIR": [
             "Generic Character",
             "Numbers Card",
             "Wilderness Character"
           ],
-          "Gender": "male",
+          "SpecialAbility": "You may draw 2. If this character is discarded, you may discard a character of opposite alignment.",
           "IsGeneric": true,
           "IsHuman": true,
           "IsCloud": false,
@@ -26680,12 +26767,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -33094,16 +33181,16 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "You may capture this character to opponent's Land of Bondage to look at opponent's hand or Reserve add a human of matching brigade to battle.",
-          "Name": "Captive Princes",
           "Strength": 2,
-          "Toughness": 2,
+          "Name": "Captive Princes",
+          "Gender": "male",
           "ORDIR": [
             "Generic Character",
             "II Kings Card",
             "Royalty"
           ],
-          "Gender": "male",
+          "SpecialAbility": "You may capture this character to opponent's Land of Bondage to look at opponent's hand or Reserve add a human of matching brigade to battle.",
+          "Toughness": 2,
           "IsGeneric": true,
           "IsHuman": true,
           "IsCloud": false,
@@ -35870,12 +35957,14 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Corinth Church"
           ],
           "Gender": "female"
         }
       },
       "ORDIR": [
+        "Church",
         "Corinth Church"
       ]
     },
@@ -35916,12 +36005,14 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Corinth Church"
           ],
           "Gender": "female"
         }
       },
       "ORDIR": [
+        "Church",
         "Corinth Church"
       ]
     },
@@ -36921,6 +37012,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Roman",
             "Rome Church"
@@ -36929,6 +37021,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Roman",
         "Rome Church"
@@ -36971,6 +37064,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Roman",
             "Rome Church"
@@ -36979,6 +37073,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Roman",
         "Rome Church"
@@ -37021,6 +37116,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Roman",
             "Rome Church"
@@ -37029,6 +37125,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Roman",
         "Rome Church"
@@ -37216,12 +37313,14 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Philippi Church"
           ],
           "Gender": "male"
         }
       },
       "ORDIR": [
+        "Church",
         "Philippi Church"
       ]
     },
@@ -40061,6 +40160,7 @@
           "ORDIR": [
             "Acts Card",
             "Caesarea Church",
+            "Church",
             "Roman",
             "Roman Centurion",
             "Roman Soldier"
@@ -40071,6 +40171,7 @@
       "ORDIR": [
         "Acts Card",
         "Caesarea Church",
+        "Church",
         "Roman",
         "Roman Centurion",
         "Roman Soldier"
@@ -40114,6 +40215,7 @@
           "ORDIR": [
             "Acts Card",
             "Caesarea Church",
+            "Church",
             "Roman",
             "Roman Centurion",
             "Roman Soldier"
@@ -40124,6 +40226,7 @@
       "ORDIR": [
         "Acts Card",
         "Caesarea Church",
+        "Church",
         "Roman",
         "Roman Centurion",
         "Roman Soldier"
@@ -40172,6 +40275,7 @@
           "ORDIR": [
             "Acts Card",
             "Caesarea Church",
+            "Church",
             "Roman",
             "Roman Centurion",
             "Roman Soldier"
@@ -40182,6 +40286,7 @@
       "ORDIR": [
         "Acts Card",
         "Caesarea Church",
+        "Church",
         "Roman",
         "Roman Centurion",
         "Roman Soldier"
@@ -40225,6 +40330,7 @@
           "ORDIR": [
             "Acts Card",
             "Caesarea Church",
+            "Church",
             "Roman",
             "Roman Centurion",
             "Roman Soldier"
@@ -40235,6 +40341,7 @@
       "ORDIR": [
         "Acts Card",
         "Caesarea Church",
+        "Church",
         "Roman",
         "Roman Centurion",
         "Roman Soldier"
@@ -42821,6 +42928,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Corinth Church",
             "Priest"
           ],
@@ -42829,6 +42937,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Corinth Church",
         "Priest"
       ]
@@ -44226,6 +44335,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
             "Duplicate Card",
             "Genesis 37-50 Card",
             "Genesis Card",
@@ -44236,6 +44346,7 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
         "Duplicate Card",
         "Genesis 37-50 Card",
         "Genesis Card",
@@ -44280,6 +44391,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
             "Duplicate Card",
             "Genesis 37-50 Card",
             "Genesis Card",
@@ -44290,6 +44402,7 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
         "Duplicate Card",
         "Genesis 37-50 Card",
         "Genesis Card",
@@ -44550,6 +44663,7 @@
           "ORDIR": [
             "Daniel Card",
             "Duplicate Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Prophet"
           ],
@@ -44559,6 +44673,7 @@
       "ORDIR": [
         "Daniel Card",
         "Duplicate Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Prophet"
       ]
@@ -44607,6 +44722,7 @@
             "Cloud Card",
             "Daniel Card",
             "Duplicate Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Prophet"
           ],
@@ -44617,6 +44733,7 @@
         "Cloud Card",
         "Daniel Card",
         "Duplicate Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Prophet"
       ]
@@ -44665,6 +44782,7 @@
             "Cloud Card",
             "Daniel Card",
             "Duplicate Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Prophet"
           ],
@@ -44675,6 +44793,7 @@
         "Cloud Card",
         "Daniel Card",
         "Duplicate Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Prophet"
       ]
@@ -44717,6 +44836,7 @@
           "ORDIR": [
             "Daniel Card",
             "Duplicate Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Prophet"
           ],
@@ -44726,6 +44846,7 @@
       "ORDIR": [
         "Daniel Card",
         "Duplicate Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Prophet"
       ]
@@ -44770,6 +44891,7 @@
           "ORDIR": [
             "Daniel Card",
             "Duplicate Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Prophet"
           ],
@@ -44779,6 +44901,7 @@
       "ORDIR": [
         "Daniel Card",
         "Duplicate Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Prophet"
       ]
@@ -44827,6 +44950,7 @@
             "Cloud Card",
             "Daniel Card",
             "Duplicate Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Prophet"
           ],
@@ -44837,6 +44961,7 @@
         "Cloud Card",
         "Daniel Card",
         "Duplicate Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Prophet"
       ]
@@ -46176,14 +46301,14 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Warrior",
             "Cloud",
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": true
@@ -46276,14 +46401,14 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Warrior",
             "Cloud",
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": true
@@ -46376,18 +46501,18 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Warrior",
             "Cloud",
             "Star"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
           "Brigades": [
             "Purple",
             "Red"
           ],
-          "Gender": "male",
+          "Type": "Hero",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": true
@@ -48487,20 +48612,20 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "If put in play (or if played from a territory), negate a good card this turn. If it is an Enhancement, discard it. You may convert this Enhancement to an Evil Character.",
+          "Alignment": "Evil",
           "Name": "Deafening Spirit (GoC)",
           "Classes": [
             "Territory"
+          ],
+          "Brigades": [
+            "Orange"
           ],
           "ORDIR": [
             "Demon",
             "Generic Character",
             "Mark Card"
           ],
-          "Alignment": "Evil",
-          "Brigades": [
-            "Orange"
-          ],
+          "SpecialAbility": "If put in play (or if played from a territory), negate a good card this turn. If it is an Enhancement, discard it. You may convert this Enhancement to an Evil Character.",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -52729,12 +52854,16 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
+            "Child of Leah",
             "Genesis Card"
           ],
           "Gender": "female"
         }
       },
       "ORDIR": [
+        "Child of Jacob",
+        "Child of Leah",
         "Genesis Card"
       ]
     },
@@ -56116,12 +56245,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -58394,6 +58523,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Generic Character",
             "Jerusalem Church"
           ],
@@ -58401,6 +58531,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Generic Character",
         "Jerusalem Church"
       ]
@@ -58977,17 +59108,17 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Warrior",
             "Star"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
           "Brigades": [
             "Gold",
             "Red"
           ],
-          "Gender": "male",
+          "Type": "Hero",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -59637,12 +59768,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -60401,17 +60532,17 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Warrior",
             "Star"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
           "Brigades": [
             "Gold",
             "Red"
           ],
-          "Gender": "male",
+          "Type": "Hero",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -62446,14 +62577,14 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Territory",
             "Cloud",
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": true
@@ -62529,13 +62660,13 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Territory",
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -62872,12 +63003,14 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Colossae Church"
           ],
           "Gender": "male"
         }
       },
       "ORDIR": [
+        "Church",
         "Colossae Church"
       ]
     },
@@ -62918,12 +63051,14 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Colossae Church"
           ],
           "Gender": "male"
         }
       },
       "ORDIR": [
+        "Church",
         "Colossae Church"
       ]
     },
@@ -62964,12 +63099,14 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Philippi Church"
           ],
           "Gender": "male"
         }
       },
       "ORDIR": [
+        "Church",
         "Philippi Church"
       ]
     },
@@ -63013,12 +63150,14 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Philippi Church"
           ],
           "Gender": "male"
         }
       },
       "ORDIR": [
+        "Church",
         "Philippi Church"
       ]
     },
@@ -63104,6 +63243,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Ephesus Church",
             "Generic Character"
           ],
@@ -63111,6 +63251,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Ephesus Church",
         "Generic Character"
       ]
@@ -63152,6 +63293,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
             "Genesis 37-50 Card",
             "Genesis Card",
             "Patriarch",
@@ -63161,6 +63303,7 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
         "Genesis 37-50 Card",
         "Genesis Card",
         "Patriarch",
@@ -63678,6 +63821,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Persian",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -63686,6 +63830,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Persian",
+        "Queen",
         "Royalty"
       ]
     },
@@ -63781,6 +63926,7 @@
             "Duplicate Card",
             "Esther Card",
             "Persian",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -63790,6 +63936,7 @@
         "Duplicate Card",
         "Esther Card",
         "Persian",
+        "Queen",
         "Royalty"
       ]
     },
@@ -64130,6 +64277,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Ethiopia Church"
           ],
@@ -64138,6 +64286,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Ethiopia Church"
       ]
@@ -64180,6 +64329,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Ethiopia Church"
           ],
@@ -64188,6 +64338,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Ethiopia Church"
       ]
@@ -64229,6 +64380,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Lystra Church"
           ],
@@ -64236,6 +64388,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Lystra Church"
       ]
@@ -64276,12 +64429,14 @@
           "IsCloud": false,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Philippi Church"
           ],
           "Gender": "female"
         }
       },
       "ORDIR": [
+        "Church",
         "Philippi Church"
       ]
     },
@@ -64322,12 +64477,14 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Philippi Church"
           ],
           "Gender": "female"
         }
       },
       "ORDIR": [
+        "Church",
         "Philippi Church"
       ]
     },
@@ -66604,6 +66761,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Ezekiel Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Priest",
             "Prophet"
@@ -66614,6 +66772,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Ezekiel Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Priest",
         "Prophet"
@@ -66658,6 +66817,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Ezekiel Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Priest",
             "Prophet"
@@ -66668,6 +66828,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Ezekiel Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Priest",
         "Prophet"
@@ -66711,6 +66872,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Ezekiel Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Priest",
             "Prophet"
@@ -66721,6 +66883,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Ezekiel Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Priest",
         "Prophet"
@@ -66765,6 +66928,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Ezekiel Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Priest",
             "Prophet"
@@ -66775,6 +66939,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Ezekiel Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Priest",
         "Prophet"
@@ -66826,6 +66991,7 @@
             "Cloud Card",
             "Duplicate Card",
             "Ezekiel Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Priest",
             "Prophet",
@@ -66838,6 +67004,7 @@
         "Cloud Card",
         "Duplicate Card",
         "Ezekiel Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Priest",
         "Prophet",
@@ -69869,6 +70036,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Generic Character",
             "Jerusalem Church",
             "Priest"
@@ -69878,6 +70046,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Generic Character",
         "Jerusalem Church",
         "Priest"
@@ -71967,14 +72136,14 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Warrior",
             "Cloud",
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": true
@@ -72050,14 +72219,14 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Warrior",
             "Cloud",
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": true
@@ -73296,6 +73465,7 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
           "Name": "Fifth Seal (Justice Seekers) (RoJ AB)",
           "Classes": [
             "Territory"
@@ -73303,7 +73473,6 @@
           "ORDIR": [
             "Revelation Card"
           ],
-          "Alignment": "Good",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -73354,9 +73523,9 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Fifth Seal, Justice Seekers (RoJ)",
+          "Alignment": "Good",
           "Strength": 5,
-          "Toughness": 5,
+          "Name": "Fifth Seal, Justice Seekers (RoJ)",
           "Classes": [
             "Territory"
           ],
@@ -73366,7 +73535,7 @@
             "Martyr",
             "Revelation Card"
           ],
-          "Alignment": "Good",
+          "Toughness": 5,
           "IsCloud": false,
           "IsMeek": false
         },
@@ -73504,19 +73673,19 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "Shuffle a Site. If opponent used a special ability to draw, exchange, or search this turn, protect Lost Souls from opponent. If used by Samson, remove a male and a female Evil Character from the game.",
-          "Name": "Fire Foxes",
           "Strength": 2,
-          "Toughness": 2,
+          "Name": "Fire Foxes",
+          "Brigades": [
+            "Black"
+          ],
           "ORDIR": [
             "Animal",
             "Gender",
             "Generic Character",
             "Judges Card"
           ],
-          "Brigades": [
-            "Black"
-          ],
+          "SpecialAbility": "Shuffle a Site. If opponent used a special ability to draw, exchange, or search this turn, protect Lost Souls from opponent. If used by Samson, remove a male and a female Evil Character from the game.",
+          "Toughness": 2,
           "IsCloud": false,
           "IsMeek": false
         },
@@ -73562,16 +73731,16 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "Shuffle a Site. If opponent used a special ability to draw, exchange, or search this turn, protect Lost Souls from opponent. If used by Samson, remove a male and a female Evil Character from the game.",
-          "Name": "Fire Foxes (CoW AB)",
           "Strength": 2,
-          "Toughness": 2,
+          "Name": "Fire Foxes (CoW AB)",
           "ORDIR": [
             "Animal",
             "Gender",
             "Generic Character",
             "Judges Card"
           ],
+          "SpecialAbility": "Shuffle a Site. If opponent used a special ability to draw, exchange, or search this turn, protect Lost Souls from opponent. If used by Samson, remove a male and a female Evil Character from the game.",
+          "Toughness": 2,
           "IsCloud": false,
           "IsMeek": false
         },
@@ -74140,8 +74309,8 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "First Seal, Conquer (RoJ)",
           "Strength": 3,
+          "Name": "First Seal, Conquer (RoJ)",
           "Toughness": 1,
           "IsCloud": false,
           "IsMeek": false
@@ -75176,14 +75345,17 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Follower Token",
-          "Strength": 6,
-          "Toughness": 8,
           "Alignment": "Good",
+          "Strength": 6,
+          "Name": "Follower Token",
+          "Gender": "male",
           "Brigades": [
             "Clay"
           ],
-          "Gender": "male",
+          "ORDIR": [
+            "Token"
+          ],
+          "Toughness": 8,
           "IsGeneric": true,
           "IsHuman": true,
           "IsCloud": false,
@@ -75196,7 +75368,9 @@
           "Type": "Hero Token"
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Token"
+      ]
     },
     {
       "Id": "1062777984",
@@ -76362,6 +76536,7 @@
             "Generic Character",
             "King or Queen of Judah",
             "Moabite",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -76374,6 +76549,7 @@
         "Generic Character",
         "King or Queen of Judah",
         "Moabite",
+        "Queen",
         "Royalty"
       ]
     },
@@ -76420,6 +76596,7 @@
             "Generic Character",
             "King or Queen of Judah",
             "Moabite",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -76432,6 +76609,7 @@
         "Generic Character",
         "King or Queen of Judah",
         "Moabite",
+        "Queen",
         "Royalty"
       ]
     },
@@ -77273,12 +77451,14 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Corinth Church"
           ],
           "Gender": "male"
         }
       },
       "ORDIR": [
+        "Church",
         "Corinth Church"
       ]
     },
@@ -78153,14 +78333,14 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Fourth Seal, Death (RoJ)",
           "Strength": 4,
-          "Toughness": 1,
+          "Name": "Fourth Seal, Death (RoJ)",
           "ORDIR": [
             "Duplicate Card",
             "Revelation Card",
             "Symbolic Character"
           ],
+          "Toughness": 1,
           "IsCloud": false,
           "IsMeek": false
         },
@@ -79362,6 +79542,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
             "Genesis 37-50 Card",
             "Genesis Card",
             "Patriarch",
@@ -79371,6 +79552,7 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
         "Genesis 37-50 Card",
         "Genesis Card",
         "Patriarch",
@@ -86779,6 +86961,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Musician",
             "Prophet"
           ],
@@ -86787,6 +86970,7 @@
       },
       "ORDIR": [
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Musician",
         "Prophet"
       ]
@@ -86828,6 +87012,7 @@
           "IsMeek": true,
           "ORDIR": [
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Musician",
             "Prophet"
           ],
@@ -86836,6 +87021,7 @@
       },
       "ORDIR": [
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Musician",
         "Prophet"
       ]
@@ -86878,6 +87064,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Musician",
             "Prophet"
           ],
@@ -86886,6 +87073,7 @@
       },
       "ORDIR": [
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Musician",
         "Prophet"
       ]
@@ -87141,6 +87329,7 @@
             "Duplicate Card",
             "Esther Card",
             "Persian",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -87150,6 +87339,7 @@
         "Duplicate Card",
         "Esther Card",
         "Persian",
+        "Queen",
         "Royalty"
       ]
     },
@@ -87279,6 +87469,7 @@
           "ORDIR": [
             "Haggai Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Postexilic",
             "Prophet"
           ],
@@ -87288,6 +87479,7 @@
       "ORDIR": [
         "Haggai Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Postexilic",
         "Prophet"
       ]
@@ -87331,6 +87523,7 @@
           "ORDIR": [
             "Haggai Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Postexilic",
             "Prophet"
           ],
@@ -87340,6 +87533,7 @@
       "ORDIR": [
         "Haggai Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Postexilic",
         "Prophet"
       ]
@@ -89700,14 +89894,17 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Heavenly Host Token",
-          "Strength": 1,
-          "Toughness": 9,
           "Alignment": "Good",
+          "Strength": 1,
+          "Name": "Heavenly Host Token",
+          "Gender": "male",
           "Brigades": [
             "Silver"
           ],
-          "Gender": "male",
+          "ORDIR": [
+            "Token"
+          ],
+          "Toughness": 9,
           "IsGeneric": true,
           "IsHuman": false,
           "IsCloud": false,
@@ -89720,7 +89917,9 @@
           "Type": "Hero Token"
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Token"
+      ]
     },
     {
       "Id": "-1197427029",
@@ -92735,17 +92934,17 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Warrior",
             "Star"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
           "Brigades": [
             "Purple",
             "Red"
           ],
-          "Gender": "male",
+          "Type": "Hero",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -92894,12 +93093,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -94973,14 +95172,14 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Hope",
+          "Alignment": "Good",
           "Strength": 0,
-          "Toughness": 12,
+          "Name": "Hope",
           "ORDIR": [
             "Generic Character",
             "Symbolic Character"
           ],
-          "Alignment": "Good",
+          "Toughness": 12,
           "IsCloud": false,
           "IsMeek": false
         },
@@ -95283,6 +95482,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Prophet",
             "Star Card"
           ],
@@ -95291,6 +95491,7 @@
       },
       "ORDIR": [
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Prophet",
         "Star Card"
       ]
@@ -95333,6 +95534,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Prophet"
           ],
           "Gender": "male"
@@ -95340,6 +95542,7 @@
       },
       "ORDIR": [
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Prophet"
       ]
     },
@@ -95380,6 +95583,7 @@
           "IsMeek": true,
           "ORDIR": [
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Prophet"
           ],
           "Gender": "male"
@@ -95387,6 +95591,7 @@
       },
       "ORDIR": [
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Prophet"
       ]
     },
@@ -99819,13 +100024,13 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Cloud",
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": true
@@ -99924,6 +100129,7 @@
             "Cloud Card",
             "Duplicate Card",
             "Isaiah Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Musician",
             "Prophet",
@@ -99936,6 +100142,7 @@
         "Cloud Card",
         "Duplicate Card",
         "Isaiah Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Musician",
         "Prophet",
@@ -99981,6 +100188,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Isaiah Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Musician",
             "Prophet"
@@ -99991,6 +100199,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Isaiah Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Musician",
         "Prophet"
@@ -100034,6 +100243,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Isaiah Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Musician",
             "Prophet"
@@ -100044,6 +100254,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Isaiah Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Musician",
         "Prophet"
@@ -100088,6 +100299,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Isaiah Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Musician",
             "Prophet"
@@ -100098,6 +100310,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Isaiah Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Musician",
         "Prophet"
@@ -100906,6 +101119,8 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
+            "Child of Leah",
             "Genesis 37-50 Card",
             "Genesis Card",
             "Patriarch",
@@ -100915,6 +101130,8 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
+        "Child of Leah",
         "Genesis 37-50 Card",
         "Genesis Card",
         "Patriarch",
@@ -101658,12 +101875,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -101732,14 +101949,14 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Warrior",
             "Cloud",
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": true
@@ -102966,23 +103183,27 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
             "Luke Card",
             "Martyr",
-            "Missionary"
+            "Missionary",
+            "Son of Zebedee"
           ],
           "Gender": "male"
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
         "Luke Card",
         "Martyr",
-        "Missionary"
+        "Missionary",
+        "Son of Zebedee"
       ]
     },
     {
@@ -103022,6 +103243,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "James Card",
             "Jerusalem Church",
@@ -103031,6 +103253,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "James Card",
         "Jerusalem Church",
@@ -103073,6 +103296,7 @@
           "IsCloud": false,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -103084,6 +103308,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -103129,23 +103354,27 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
             "Luke Card",
             "Martyr",
-            "Missionary"
+            "Missionary",
+            "Son of Zebedee"
           ],
           "Gender": "male"
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
         "Luke Card",
         "Martyr",
-        "Missionary"
+        "Missionary",
+        "Son of Zebedee"
       ]
     },
     {
@@ -103185,23 +103414,27 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
             "Luke Card",
             "Martyr",
-            "Missionary"
+            "Missionary",
+            "Son of Zebedee"
           ],
           "Gender": "male"
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
         "Luke Card",
         "Martyr",
-        "Missionary"
+        "Missionary",
+        "Son of Zebedee"
       ]
     },
     {
@@ -103244,6 +103477,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "James Card",
             "Jerusalem Church",
@@ -103253,6 +103487,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "James Card",
         "Jerusalem Church",
@@ -103296,6 +103531,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -103307,6 +103543,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -103338,13 +103575,13 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Territory",
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -103359,6 +103596,7 @@
           "SpecialAbility": "While you control a meek disciple, negate neutral cards. You may convert this card to meek to band to a disciple.",
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -103377,6 +103615,7 @@
           "Toughness": 10,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -103387,6 +103626,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -103419,7 +103659,11 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
+          "Type": "Hero",
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -103427,9 +103671,6 @@
             "Martyr",
             "Missionary"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -103456,6 +103697,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -103752,12 +103994,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -104032,6 +104274,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Thessalonica Church"
           ],
           "Gender": "male"
@@ -104039,6 +104282,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Thessalonica Church"
       ]
     },
@@ -104669,17 +104913,17 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Warrior",
             "Star"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
           "Brigades": [
             "Purple",
             "Red"
           ],
-          "Gender": "male",
+          "Type": "Hero",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -105207,6 +105451,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Jeremiah Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Priest",
             "Prophet",
@@ -105219,6 +105464,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Jeremiah Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Priest",
         "Prophet",
@@ -105265,6 +105511,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Jeremiah Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Priest",
             "Prophet",
@@ -105277,6 +105524,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Jeremiah Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Priest",
         "Prophet",
@@ -105322,6 +105570,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Jeremiah Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Priest",
             "Prophet",
@@ -105334,6 +105583,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Jeremiah Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Priest",
         "Prophet",
@@ -105381,6 +105631,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Jeremiah Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Priest",
             "Prophet",
@@ -105393,6 +105644,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Jeremiah Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Priest",
         "Prophet",
@@ -105446,6 +105698,7 @@
             "Cloud Card",
             "Duplicate Card",
             "Jeremiah Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Priest",
             "Prophet",
@@ -105460,6 +105713,7 @@
         "Cloud Card",
         "Duplicate Card",
         "Jeremiah Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Priest",
         "Prophet",
@@ -105507,6 +105761,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Jeremiah Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Priest",
             "Prophet",
@@ -105519,6 +105774,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Jeremiah Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Priest",
         "Prophet",
@@ -105960,13 +106216,13 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Territory",
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -106386,6 +106642,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Canaanite",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -106393,6 +106650,7 @@
       },
       "ORDIR": [
         "Canaanite",
+        "Queen",
         "Royalty"
       ]
     },
@@ -106554,8 +106812,8 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "Protect Joab from underdeck. After battle, you may discard a warrior class Evil Character. May band to an O.T. warrior class character matching Joab's brigade.",
           "Name": "Joab (CoW AB)",
+          "Gender": "male",
           "Classes": [
             "Warrior"
           ],
@@ -106563,7 +106821,7 @@
             "Duplicate Card",
             "I Chronicles Card"
           ],
-          "Gender": "male",
+          "SpecialAbility": "Protect Joab from underdeck. After battle, you may discard a warrior class Evil Character. May band to an O.T. warrior class character matching Joab's brigade.",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -106616,10 +106874,9 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "Protect Joab from underdeck. After battle, you may discard a warrior class Evil Character. May band to an O.T. warrior class character matching Joab's brigade.",
-          "Name": "Joab (CoW)",
           "Strength": 11,
-          "Toughness": 10,
+          "Name": "Joab (CoW)",
+          "Gender": "male",
           "Classes": [
             "Warrior"
           ],
@@ -106627,7 +106884,8 @@
             "Duplicate Card",
             "I Chronicles Card"
           ],
-          "Gender": "male",
+          "SpecialAbility": "Protect Joab from underdeck. After battle, you may discard a warrior class Evil Character. May band to an O.T. warrior class character matching Joab's brigade.",
+          "Toughness": 10,
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -106832,6 +107090,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Empty Tomb Hero",
             "Jerusalem Church",
@@ -106841,6 +107100,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Empty Tomb Hero",
         "Jerusalem Church",
@@ -106884,6 +107144,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Empty Tomb Hero",
             "Jerusalem Church",
@@ -106893,6 +107154,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Empty Tomb Hero",
         "Jerusalem Church",
@@ -106922,16 +107184,17 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "If blocked from hand, toss the next evil Enhancement played in battle. You may convert this card to meek to draw 2 (or take a good N.T. card from Reserve).",
+          "Alignment": "Good",
+          "Gender": "female",
+          "Type": "Hero",
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Empty Tomb Hero",
             "Jerusalem Church",
             "Luke Card"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "female",
+          "SpecialAbility": "If blocked from hand, toss the next evil Enhancement played in battle. You may convert this card to meek to draw 2 (or take a good N.T. card from Reserve).",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -106955,6 +107218,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Empty Tomb Hero",
         "Jerusalem Church",
@@ -106985,7 +107249,7 @@
       "CardSides": {
         "shared": {
           "Strength": 7,
-          "Toughness": 7,
+          "Gender": "male",
           "ORDIR": [
             "Duplicate Card",
             "II Chronicles Card",
@@ -106993,7 +107257,7 @@
             "King or Queen of Judah",
             "Royalty"
           ],
-          "Gender": "male",
+          "Toughness": 7,
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -107712,6 +107976,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Prophet"
           ],
           "Gender": "male"
@@ -107720,6 +107985,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Prophet"
       ]
     },
@@ -107766,6 +108032,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Prophet",
             "Star Card"
           ],
@@ -107775,6 +108042,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Prophet",
         "Star Card"
       ]
@@ -107864,6 +108132,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Empty Tomb Hero",
@@ -107876,6 +108145,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Empty Tomb Hero",
@@ -107922,25 +108192,29 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Empty Tomb Hero",
             "Jerusalem Church",
             "Luke Card",
             "Missionary",
-            "Prophet"
+            "Prophet",
+            "Son of Zebedee"
           ],
           "Gender": "male"
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Empty Tomb Hero",
         "Jerusalem Church",
         "Luke Card",
         "Missionary",
-        "Prophet"
+        "Prophet",
+        "Son of Zebedee"
       ]
     },
     {
@@ -107979,6 +108253,7 @@
           "IsCloud": false,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Empty Tomb Hero",
@@ -107991,6 +108266,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Empty Tomb Hero",
@@ -108037,6 +108313,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Empty Tomb Hero",
@@ -108050,6 +108327,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Empty Tomb Hero",
@@ -108255,10 +108533,15 @@
           "IsHuman": true,
           "IsCloud": false,
           "IsMeek": false,
+          "ORDIR": [
+            "Son of Zebedee"
+          ],
           "Gender": "male"
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Son of Zebedee"
+      ]
     },
     {
       "Id": "1033238627",
@@ -108298,25 +108581,29 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Empty Tomb Hero",
             "Jerusalem Church",
             "John Card",
             "Missionary",
-            "Prophet"
+            "Prophet",
+            "Son of Zebedee"
           ],
           "Gender": "male"
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Empty Tomb Hero",
         "Jerusalem Church",
         "John Card",
         "Missionary",
-        "Prophet"
+        "Prophet",
+        "Son of Zebedee"
       ]
     },
     {
@@ -108357,25 +108644,29 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Empty Tomb Hero",
             "Jerusalem Church",
             "John Card",
             "Missionary",
-            "Prophet"
+            "Prophet",
+            "Son of Zebedee"
           ],
           "Gender": "male"
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Empty Tomb Hero",
         "Jerusalem Church",
         "John Card",
         "Missionary",
-        "Prophet"
+        "Prophet",
+        "Son of Zebedee"
       ]
     },
     {
@@ -108401,12 +108692,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -108422,6 +108713,7 @@
           "SpecialAbility": "You may reveal a good Dominant from hand to toss the next evil Enhancement played this battle. You may draw 2.",
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Empty Tomb Hero",
@@ -108441,6 +108733,7 @@
           "Toughness": 9,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Empty Tomb Hero",
@@ -108452,6 +108745,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Empty Tomb Hero",
@@ -108501,25 +108795,29 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Empty Tomb Hero",
             "Jerusalem Church",
             "Missionary",
             "Prophet",
-            "Revelation Card"
+            "Revelation Card",
+            "Son of Zebedee"
           ],
           "Gender": "male"
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Empty Tomb Hero",
         "Jerusalem Church",
         "Missionary",
         "Prophet",
-        "Revelation Card"
+        "Revelation Card",
+        "Son of Zebedee"
       ]
     },
     {
@@ -108676,6 +108974,7 @@
           "ORDIR": [
             "Jonah Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Prophet"
           ],
           "Gender": "male"
@@ -108684,6 +108983,7 @@
       "ORDIR": [
         "Jonah Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Prophet"
       ]
     },
@@ -108730,6 +109030,7 @@
           "ORDIR": [
             "Jonah Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Prophet",
             "Star Card"
           ],
@@ -108739,6 +109040,7 @@
       "ORDIR": [
         "Jonah Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Prophet",
         "Star Card"
       ]
@@ -109187,6 +109489,7 @@
           "IsCloud": true,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
             "Cloud Card",
             "Duplicate Card",
             "Genesis 37-50 Card",
@@ -109200,6 +109503,7 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
         "Cloud Card",
         "Duplicate Card",
         "Genesis 37-50 Card",
@@ -109252,6 +109556,7 @@
           "IsCloud": true,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
             "Cloud Card",
             "Duplicate Card",
             "Genesis 37-50 Card",
@@ -109265,6 +109570,7 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
         "Cloud Card",
         "Duplicate Card",
         "Genesis 37-50 Card",
@@ -109313,6 +109619,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
             "Duplicate Card",
             "Genesis 37-50 Card",
             "Genesis Card",
@@ -109325,6 +109632,7 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
         "Duplicate Card",
         "Genesis 37-50 Card",
         "Genesis Card",
@@ -109371,6 +109679,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
             "Duplicate Card",
             "Genesis 37-50 Card",
             "Genesis Card",
@@ -109383,6 +109692,7 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
         "Duplicate Card",
         "Genesis 37-50 Card",
         "Genesis Card",
@@ -109662,6 +109972,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Empty Tomb Hero",
             "Jerusalem Church",
@@ -109672,6 +109983,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Empty Tomb Hero",
         "Jerusalem Church",
@@ -109702,20 +110014,21 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "If an opponent uses a search ability, you may bounce a character in a territory. If attacking, you may convert this card to meek to choose an evil human to block.",
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Territory"
           ],
+          "Type": "Hero",
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Empty Tomb Hero",
             "Jerusalem Church",
             "John Card",
             "Joseph in the Title or Scripture Verse"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
+          "SpecialAbility": "If an opponent uses a search ability, you may bounce a character in a territory. If attacking, you may convert this card to meek to choose an evil human to block.",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -109739,6 +110052,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Empty Tomb Hero",
         "Jerusalem Church",
@@ -109887,6 +110201,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
             "Duplicate Card",
             "Genesis 37-50 Card",
             "Genesis Card",
@@ -109899,6 +110214,7 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
         "Duplicate Card",
         "Genesis 37-50 Card",
         "Genesis Card",
@@ -109950,6 +110266,7 @@
           "IsCloud": true,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
             "Cloud Card",
             "Duplicate Card",
             "Genesis 37-50 Card",
@@ -109964,6 +110281,7 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
         "Cloud Card",
         "Duplicate Card",
         "Genesis 37-50 Card",
@@ -109998,15 +110316,15 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
           "Brigades": [
             "Red"
           ],
-          "Gender": "male",
+          "Type": "Hero",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -110837,17 +111155,17 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Warrior",
             "Star"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
           "Brigades": [
             "Purple",
             "Red"
           ],
-          "Gender": "male",
+          "Type": "Hero",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -111017,17 +111335,17 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Warrior",
             "Star"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
           "Brigades": [
             "Purple",
             "Red"
           ],
-          "Gender": "male",
+          "Type": "Hero",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -111373,6 +111691,8 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
+            "Child of Leah",
             "Duplicate Card",
             "Genesis 37-50 Card",
             "Genesis Card",
@@ -111383,6 +111703,8 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
+        "Child of Leah",
         "Duplicate Card",
         "Genesis 37-50 Card",
         "Genesis Card",
@@ -111413,12 +111735,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -111433,6 +111755,8 @@
           "SpecialAbility": "Negate an evil or neutral card in play or set aside area. May band to a patriarch. Cannot be interrupted.",
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
+            "Child of Leah",
             "Duplicate Card",
             "Genesis Card",
             "Patriarch",
@@ -111451,6 +111775,8 @@
           "SpecialAbility": "Meek",
           "IsMeek": true,
           "ORDIR": [
+            "Child of Jacob",
+            "Child of Leah",
             "Duplicate Card",
             "Genesis Card",
             "Patriarch",
@@ -111459,6 +111785,8 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
+        "Child of Leah",
         "Duplicate Card",
         "Genesis Card",
         "Patriarch",
@@ -111504,6 +111832,8 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
+            "Child of Leah",
             "Duplicate Card",
             "Genesis 37-50 Card",
             "Genesis Card",
@@ -111514,6 +111844,8 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
+        "Child of Leah",
         "Duplicate Card",
         "Genesis 37-50 Card",
         "Genesis Card",
@@ -111832,10 +112164,10 @@
       },
       "CardSides": {
         "shared": {
+          "Gender": "male",
           "Classes": [
             "Territory"
           ],
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -111964,6 +112296,7 @@
           "IsCloud": false,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Martyr"
@@ -111972,6 +112305,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Martyr"
@@ -112014,6 +112348,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Martyr"
@@ -112022,6 +112357,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Martyr"
@@ -112579,12 +112915,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -112958,10 +113294,9 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "If you control a priest or Temple Artifact, negate Sites. If your rescue attempt is successful, take an opponent's Site. If blocking, decrease a Hero X/X.",
-          "Name": "King Abijam",
           "Strength": 7,
-          "Toughness": 3,
+          "Name": "King Abijam",
+          "Gender": "male",
           "Classes": [
             "Warrior"
           ],
@@ -112971,7 +113306,8 @@
             "King or Queen of Judah",
             "Royalty"
           ],
-          "Gender": "male",
+          "SpecialAbility": "If you control a priest or Temple Artifact, negate Sites. If your rescue attempt is successful, take an opponent's Site. If blocking, decrease a Hero X/X.",
+          "Toughness": 3,
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -115527,9 +115863,8 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "You may exchange Jehu with a non-royal human in territory to discard an evil royal human. Once per battle, if Jehu uses an O.T. Enhancement, opponent must discard an evil card from hand or territory.",
           "Name": "King Jehu (FoM)",
-          "Toughness": 6,
+          "Gender": "male",
           "Classes": [
             "Warrior"
           ],
@@ -115539,7 +115874,8 @@
             "King of Israel",
             "Royalty"
           ],
-          "Gender": "male",
+          "SpecialAbility": "You may exchange Jehu with a non-royal human in territory to discard an evil royal human. Once per battle, if Jehu uses an O.T. Enhancement, opponent must discard an evil card from hand or territory.",
+          "Toughness": 6,
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -117283,8 +117619,8 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "You may draw 1. May band to a I Samuel character matching King Saul's brigade, or you may toss the next evil Enhancement you play in battle. Cannot be interrupted.",
           "Name": "King Saul (CoW AB)",
+          "Gender": "male",
           "Classes": [
             "Warrior"
           ],
@@ -117295,7 +117631,7 @@
             "King or Queen of Judah",
             "Royalty"
           ],
-          "Gender": "male",
+          "SpecialAbility": "You may draw 1. May band to a I Samuel character matching King Saul's brigade, or you may toss the next evil Enhancement you play in battle. Cannot be interrupted.",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -117351,10 +117687,9 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "You may draw 1. May band to a I Samuel character matching King Saul's brigade, or you may toss the next evil Enhancement you play in battle. Cannot be interrupted.",
-          "Name": "King Saul (CoW)",
           "Strength": 10,
-          "Toughness": 10,
+          "Name": "King Saul (CoW)",
+          "Gender": "male",
           "Classes": [
             "Warrior"
           ],
@@ -117365,7 +117700,8 @@
             "King or Queen of Judah",
             "Royalty"
           ],
-          "Gender": "male",
+          "SpecialAbility": "You may draw 1. May band to a I Samuel character matching King Saul's brigade, or you may toss the next evil Enhancement you play in battle. Cannot be interrupted.",
+          "Toughness": 10,
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -120533,12 +120869,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -121399,6 +121735,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "John Card"
@@ -121407,6 +121744,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "John Card"
@@ -121449,6 +121787,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "John Card"
@@ -121457,6 +121796,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "John Card"
@@ -121485,12 +121825,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -121505,6 +121845,7 @@
           "SpecialAbility": "You may convert a Bethany Hero to meek to negate evil cards. You may draw X. May band to Mary of Bethany.",
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "John Card",
@@ -121520,6 +121861,7 @@
           "Toughness": 6,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "John Card"
@@ -121527,6 +121869,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "John Card",
@@ -121732,12 +122075,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "female",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -122601,6 +122944,8 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
+            "Child of Leah",
             "Duplicate Card",
             "Genesis Card",
             "Patriarch",
@@ -122610,6 +122955,8 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
+        "Child of Leah",
         "Duplicate Card",
         "Genesis Card",
         "Patriarch",
@@ -122653,6 +123000,8 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
+            "Child of Leah",
             "Duplicate Card",
             "Genesis 37-50 Card",
             "Genesis Card",
@@ -122663,6 +123012,8 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
+        "Child of Leah",
         "Duplicate Card",
         "Genesis 37-50 Card",
         "Genesis Card",
@@ -122741,15 +123092,15 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "If your Job character blocks, you may take an evil Job card from Reserve. If your animal blocks, you may take an animal from deck. Protect Job animals from opponents' Dominants. Cannot be negated.",
-          "Name": "Leviathan (FoM)",
           "Strength": 13,
-          "Toughness": 13,
+          "Name": "Leviathan (FoM)",
           "ORDIR": [
             "Animal",
             "Generic Character",
             "Job Card"
           ],
+          "SpecialAbility": "If your Job character blocks, you may take an evil Job card from Reserve. If your animal blocks, you may take an animal from deck. Protect Job animals from opponents' Dominants. Cannot be negated.",
+          "Toughness": 13,
           "IsCloud": false,
           "IsMeek": false
         },
@@ -124052,6 +124403,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Lystra Church"
           ],
@@ -124059,6 +124411,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Lystra Church"
       ]
@@ -132777,6 +133130,9 @@
         "shared": {
           "Alignment": "Neutral",
           "Name": "Lost Soul Token \"Harvest\" [John 4:35]",
+          "ORDIR": [
+            "Token"
+          ],
           "IsCloud": false,
           "IsMeek": true
         },
@@ -132787,7 +133143,9 @@
           "Type": "Lost Soul Token"
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Token"
+      ]
     },
     {
       "Id": "-507552507",
@@ -132814,6 +133172,9 @@
         "shared": {
           "Alignment": "Neutral",
           "Name": "Lost Soul Token \"Lost Souls\" [Proverbs 2:16-17]",
+          "ORDIR": [
+            "Token"
+          ],
           "IsCloud": false,
           "IsMeek": true
         },
@@ -132824,7 +133185,9 @@
           "Type": "Lost Soul Token"
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Token"
+      ]
     },
     {
       "Id": "-941150517",
@@ -132851,6 +133214,9 @@
         "shared": {
           "Alignment": "Neutral",
           "Name": "Lost Soul Token NT (Majestic Heavens)",
+          "ORDIR": [
+            "Token"
+          ],
           "IsCloud": false,
           "IsMeek": true
         },
@@ -132861,7 +133227,9 @@
           "Type": "Lost Soul Token"
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Token"
+      ]
     },
     {
       "Id": "1864427213",
@@ -132888,6 +133256,9 @@
         "shared": {
           "Alignment": "Neutral",
           "Name": "Lost Soul Token OT (Majestic Heavens)",
+          "ORDIR": [
+            "Token"
+          ],
           "IsCloud": false,
           "IsMeek": true
         },
@@ -132898,7 +133269,9 @@
           "Type": "Lost Soul Token"
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Token"
+      ]
     },
     {
       "Id": "914210033",
@@ -134505,6 +134878,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Philippi Church",
             "Roman"
           ],
@@ -134513,6 +134887,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Philippi Church",
         "Roman"
       ]
@@ -134555,6 +134930,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Philippi Church",
             "Roman"
           ],
@@ -134563,6 +134939,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Philippi Church",
         "Roman"
       ]
@@ -134605,6 +134982,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Philippi Church",
             "Roman"
           ],
@@ -134613,6 +134991,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Philippi Church",
         "Roman"
       ]
@@ -135409,12 +135788,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -135718,6 +136097,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Postexilic",
             "Prophet"
           ],
@@ -135727,6 +136107,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Postexilic",
         "Prophet"
       ]
@@ -135771,6 +136152,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Postexilic",
             "Prophet",
             "Star Card"
@@ -135781,6 +136163,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Postexilic",
         "Prophet",
         "Star Card"
@@ -135961,15 +136344,15 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "You may reveal your hand. If you do, N.T. Enhancements used by this character cannot be negated.",
-          "Name": "Man with Withered Hand (GoC)",
           "Strength": 6,
-          "Toughness": 6,
+          "Name": "Man with Withered Hand (GoC)",
+          "Gender": "male",
           "ORDIR": [
             "Generic Character",
             "Luke Card"
           ],
-          "Gender": "male",
+          "SpecialAbility": "You may reveal your hand. If you do, N.T. Enhancements used by this character cannot be negated.",
+          "Toughness": 6,
           "IsGeneric": true,
           "IsHuman": true,
           "IsCloud": false,
@@ -136087,6 +136470,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
             "Genesis 37-50 Card",
             "Genesis Card",
             "Patriarch",
@@ -136096,6 +136480,7 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
         "Genesis 37-50 Card",
         "Genesis Card",
         "Patriarch",
@@ -136125,10 +136510,10 @@
       },
       "CardSides": {
         "shared": {
+          "Gender": "male",
           "Classes": [
             "Warrior"
           ],
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -136385,6 +136770,7 @@
           "IsCloud": false,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Jerusalem Church",
             "Martyr",
             "Missionary"
@@ -136393,6 +136779,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Jerusalem Church",
         "Martyr",
         "Missionary"
@@ -136437,6 +136824,7 @@
           "ORDIR": [
             "Acts 12 Card",
             "Acts Card",
+            "Church",
             "Jerusalem Church",
             "Martyr",
             "Missionary"
@@ -136447,6 +136835,7 @@
       "ORDIR": [
         "Acts 12 Card",
         "Acts Card",
+        "Church",
         "Jerusalem Church",
         "Martyr",
         "Missionary"
@@ -136488,6 +136877,7 @@
           "IsCloud": false,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Jerusalem Church",
             "Martyr",
             "Missionary"
@@ -136496,6 +136886,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Jerusalem Church",
         "Martyr",
         "Missionary"
@@ -136537,6 +136928,7 @@
           "IsCloud": false,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Jerusalem Church",
             "Martyr",
             "Missionary"
@@ -136545,6 +136937,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Jerusalem Church",
         "Martyr",
         "Missionary"
@@ -136784,6 +137177,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Luke Card"
@@ -136792,6 +137186,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Luke Card"
@@ -136833,6 +137228,7 @@
           "IsCloud": false,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Luke Card"
@@ -136841,6 +137237,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Luke Card"
@@ -136869,12 +137266,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "female",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -136889,6 +137286,7 @@
           "SpecialAbility": "Opponent must reserve an evil card from hand. May band to Lazarus. Bethany Heroes cannot be negated in battle.",
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Luke Card",
@@ -136904,6 +137302,7 @@
           "Toughness": 4,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Luke Card"
@@ -136911,6 +137310,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Luke Card",
@@ -136954,6 +137354,7 @@
           "IsCloud": false,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Luke Card",
@@ -136963,6 +137364,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Luke Card",
@@ -137005,6 +137407,7 @@
           "IsCloud": false,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Luke Card",
@@ -137014,6 +137417,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Luke Card",
@@ -137056,6 +137460,7 @@
           "IsCloud": false,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Luke Card",
@@ -137065,6 +137470,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Luke Card",
@@ -137108,6 +137514,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Luke Card",
@@ -137117,6 +137524,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Luke Card",
@@ -137159,6 +137567,7 @@
           "IsCloud": false,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Luke Card",
@@ -137168,6 +137577,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Luke Card",
@@ -137211,6 +137621,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Empty Tomb Hero",
             "Jerusalem Church",
@@ -137220,6 +137631,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Empty Tomb Hero",
         "Jerusalem Church",
@@ -137263,6 +137675,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Connected with Demons",
             "Duplicate Card",
             "Empty Tomb Hero",
@@ -137273,6 +137686,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Connected with Demons",
         "Duplicate Card",
         "Empty Tomb Hero",
@@ -137319,6 +137733,7 @@
           "ORDIR": [
             "Acts 12 Card",
             "Acts Card",
+            "Church",
             "Jerusalem Church"
           ],
           "Gender": "female"
@@ -137327,6 +137742,7 @@
       "ORDIR": [
         "Acts 12 Card",
         "Acts Card",
+        "Church",
         "Jerusalem Church"
       ]
     },
@@ -137367,6 +137783,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Luke Card"
@@ -137375,6 +137792,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Luke Card"
@@ -137403,13 +137821,13 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "female",
           "Classes": [
             "Territory",
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -137424,6 +137842,7 @@
           "SpecialAbility": "Negate other characters in territories. While in battle, restrict evil Dominants. May band to Martha.",
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Luke Card",
@@ -137439,6 +137858,7 @@
           "Toughness": 10,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Luke Card"
@@ -137446,6 +137866,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Luke Card",
@@ -137490,6 +137911,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Empty Tomb Hero",
             "Jerusalem Church",
@@ -137499,6 +137921,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Empty Tomb Hero",
         "Jerusalem Church",
@@ -137528,16 +137951,16 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "female",
           "Classes": [
             "Territory",
             "Star"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
           "Brigades": [
             "Red"
           ],
-          "Gender": "female",
+          "Type": "Hero",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -137549,6 +137972,7 @@
           "SpecialAbility": "While you do not control a good Enhancement in battle, protect your meek Heroes from harm.",
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Luke Card",
@@ -137563,6 +137987,7 @@
           "SpecialAbility": "Meek",
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Luke Card",
@@ -137571,6 +137996,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Luke Card",
@@ -137601,15 +138027,16 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "female",
+          "Type": "Hero",
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Luke Card",
             "Nativity Card"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -137636,6 +138063,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Luke Card",
@@ -137666,16 +138094,17 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "If blocked from hand, good Gospel Enhancements cannot be negated. You may convert this card to meek to band to any number of empty tomb females.",
+          "Alignment": "Good",
+          "Gender": "female",
+          "Type": "Hero",
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Empty Tomb Hero",
             "Jerusalem Church",
             "Mark Card"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "female",
+          "SpecialAbility": "If blocked from hand, good Gospel Enhancements cannot be negated. You may convert this card to meek to band to any number of empty tomb females.",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -137699,6 +138128,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Empty Tomb Hero",
         "Jerusalem Church",
@@ -137728,16 +138158,17 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "If blocked from hand, you may take a good N.T. card from deck. You may convert this card to meek to negate characters (except empty tomb Heroes) and Enhancements.",
+          "Alignment": "Good",
+          "Gender": "female",
+          "Type": "Hero",
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Empty Tomb Hero",
             "Jerusalem Church",
             "John Card"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "female",
+          "SpecialAbility": "If blocked from hand, you may take a good N.T. card from deck. You may convert this card to meek to negate characters (except empty tomb Heroes) and Enhancements.",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -137761,6 +138192,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Empty Tomb Hero",
         "Jerusalem Church",
@@ -138663,18 +139095,18 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
           "Strength": 6,
+          "Gender": "male",
           "Classes": [
             "Warrior",
             "Star"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
           "Brigades": [
             "Gold",
             "Red"
           ],
-          "Gender": "male",
+          "Type": "Hero",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -138748,6 +139180,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -138759,6 +139192,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -138804,6 +139238,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -138816,6 +139251,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -138847,9 +139283,9 @@
       },
       "CardSides": {
         "shared": {
-          "Type": "Hero",
           "Alignment": "Good",
           "Gender": "male",
+          "Type": "Hero",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -138864,6 +139300,7 @@
           "SpecialAbility": "You may convert this card to meek or reveal a good Dominant from hand. If you do, you may reveal opponent's hand: Draw X. Cannot be interrupted.",
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -138882,6 +139319,7 @@
           "SpecialAbility": "Meek",
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -138893,6 +139331,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -139028,6 +139467,7 @@
           "IsMeek": true,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Disciple",
             "Jerusalem Church",
             "Martyr",
@@ -139038,6 +139478,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Disciple",
         "Jerusalem Church",
         "Martyr",
@@ -139082,6 +139523,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Disciple",
             "Jerusalem Church",
             "Martyr",
@@ -139092,6 +139534,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Disciple",
         "Jerusalem Church",
         "Martyr",
@@ -139120,17 +139563,18 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
           "Name": "Matthias (GoC)",
+          "Gender": "male",
+          "Type": "Hero",
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Disciple",
             "Jerusalem Church",
             "Martyr",
             "Missionary"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -139154,6 +139598,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Disciple",
         "Jerusalem Church",
         "Martyr",
@@ -140495,6 +140940,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Ephesus Church"
           ],
@@ -140502,6 +140948,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Ephesus Church"
       ]
@@ -141201,6 +141648,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Generic Character",
             "Joppa Church"
           ],
@@ -141209,6 +141657,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Generic Character",
         "Joppa Church"
       ]
@@ -141236,12 +141685,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -141322,6 +141771,7 @@
           "ORDIR": [
             "Major or Minor Prophet",
             "Micah Card",
+            "Minor Prophet",
             "Prophet"
           ],
           "Gender": "male"
@@ -141330,6 +141780,7 @@
       "ORDIR": [
         "Major or Minor Prophet",
         "Micah Card",
+        "Minor Prophet",
         "Prophet"
       ]
     },
@@ -141373,6 +141824,7 @@
           "ORDIR": [
             "Major or Minor Prophet",
             "Micah Card",
+            "Minor Prophet",
             "Prophet",
             "Star Card"
           ],
@@ -141382,6 +141834,7 @@
       "ORDIR": [
         "Major or Minor Prophet",
         "Micah Card",
+        "Minor Prophet",
         "Prophet",
         "Star Card"
       ]
@@ -142101,6 +142554,7 @@
             "Connected with David",
             "II Samuel Card",
             "King or Queen of Judah",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -142110,6 +142564,7 @@
         "Connected with David",
         "II Samuel Card",
         "King or Queen of Judah",
+        "Queen",
         "Royalty"
       ]
     },
@@ -142152,6 +142607,7 @@
           "ORDIR": [
             "I Samuel Card",
             "King or Queen of Judah",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -142160,6 +142616,7 @@
       "ORDIR": [
         "I Samuel Card",
         "King or Queen of Judah",
+        "Queen",
         "Royalty"
       ]
     },
@@ -142202,6 +142659,7 @@
           "ORDIR": [
             "I Samuel Card",
             "King or Queen of Judah",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -142210,6 +142668,7 @@
       "ORDIR": [
         "I Samuel Card",
         "King or Queen of Judah",
+        "Queen",
         "Royalty"
       ]
     },
@@ -146525,6 +146984,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Ephesians Card",
             "Ephesus Church",
             "Generic Character",
@@ -146534,6 +146994,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Ephesians Card",
         "Ephesus Church",
         "Generic Character",
@@ -146581,6 +147042,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Ephesians Card",
             "Ephesus Church",
             "Musician"
@@ -146589,6 +147051,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Ephesians Card",
         "Ephesus Church",
         "Musician"
@@ -146883,20 +147346,20 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "If Naaman is discarded, heal and convert him to a red Hero. Limit once. O.T. Enhancements used by Naaman cannot be negated.",
-          "Name": "Naaman (PoC)",
+          "Alignment": "Evil",
           "Strength": 8,
-          "Toughness": 7,
+          "Name": "Naaman (PoC)",
+          "Gender": "male",
           "Classes": [
             "Warrior"
           ],
+          "Type": "Evil Character",
           "ORDIR": [
             "II Kings Card",
             "Syrian"
           ],
-          "Type": "Evil Character",
-          "Alignment": "Evil",
-          "Gender": "male",
+          "SpecialAbility": "If Naaman is discarded, heal and convert him to a red Hero. Limit once. O.T. Enhancements used by Naaman cannot be negated.",
+          "Toughness": 7,
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -147286,13 +147749,13 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Territory",
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -147358,12 +147821,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -147447,6 +147910,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Prophet"
           ],
           "Gender": "male"
@@ -147454,6 +147918,7 @@
       },
       "ORDIR": [
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Prophet"
       ]
     },
@@ -147498,6 +147963,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Prophet"
           ],
           "Gender": "male"
@@ -147505,6 +147971,7 @@
       },
       "ORDIR": [
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Prophet"
       ]
     },
@@ -147838,6 +148305,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
             "Genesis 37-50 Card",
             "Genesis Card",
             "Patriarch",
@@ -147847,6 +148315,7 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
         "Genesis 37-50 Card",
         "Genesis Card",
         "Patriarch",
@@ -148131,20 +148600,20 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "If a Daniel Hero is in play, you may convert this character to a Hero after battle. May band to a Babylonian, or you may toss the next Enhancement played by opponent. Cannot be negated.",
+          "Alignment": "Evil",
           "Name": "Nebuchadnezzar (PoC)",
+          "Gender": "male",
           "Classes": [
             "Warrior"
           ],
+          "Type": "Evil Character",
           "ORDIR": [
             "Babylonian",
             "Daniel Card",
             "King",
             "Royalty"
           ],
-          "Type": "Evil Character",
-          "Alignment": "Evil",
-          "Gender": "male",
+          "SpecialAbility": "If a Daniel Hero is in play, you may convert this character to a Hero after battle. May band to a Babylonian, or you may toss the next Enhancement played by opponent. Cannot be negated.",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -149655,6 +150124,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Deacon",
             "Jerusalem Church"
           ],
@@ -149663,6 +150133,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Deacon",
         "Jerusalem Church"
       ]
@@ -149705,6 +150176,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Deacon",
             "Jerusalem Church"
           ],
@@ -149713,6 +150185,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Deacon",
         "Jerusalem Church"
       ]
@@ -149840,12 +150313,12 @@
       },
       "CardSides": {
         "shared": {
+          "Gender": "male",
           "ORDIR": [
             "Duplicate Card",
             "Empty Tomb Hero",
             "Pharisee"
           ],
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -149963,6 +150436,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Deacon",
             "Greek",
             "Jerusalem Church"
@@ -149972,6 +150446,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Deacon",
         "Greek",
         "Jerusalem Church"
@@ -150015,6 +150490,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Deacon",
             "Greek",
             "Jerusalem Church"
@@ -150024,6 +150500,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Deacon",
         "Greek",
         "Jerusalem Church"
@@ -150343,16 +150820,16 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "You may exchange a card from hand with an O.T. Enhancement matching this card's brigade from Reserve. After battle, you may convert Ninevites to a Hero. Cannot be negated if a prophet is in play.",
+          "Alignment": "Evil",
           "Name": "Ninevites",
+          "Gender": "male",
+          "Type": "Evil Character",
           "ORDIR": [
             "Assyrian",
             "Generic Character",
             "Jonah Card"
           ],
-          "Type": "Evil Character",
-          "Alignment": "Evil",
-          "Gender": "male",
+          "SpecialAbility": "You may exchange a card from hand with an O.T. Enhancement matching this card's brigade from Reserve. After battle, you may convert Ninevites to a Hero. Cannot be negated if a prophet is in play.",
           "IsGeneric": true,
           "IsHuman": true,
           "IsCloud": false,
@@ -150996,13 +151473,13 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Cloud",
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": true
@@ -151342,6 +151819,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Generic Character",
             "Thessalonica Church"
           ],
@@ -151350,6 +151828,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Generic Character",
         "Thessalonica Church"
       ]
@@ -151841,6 +152320,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Prophet"
           ],
           "Gender": "male"
@@ -151848,6 +152328,7 @@
       },
       "ORDIR": [
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Prophet"
       ]
     },
@@ -151889,6 +152370,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Prophet"
           ],
           "Gender": "male"
@@ -151896,6 +152378,7 @@
       },
       "ORDIR": [
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Prophet"
       ]
     },
@@ -152003,13 +152486,13 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Territory",
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -153471,6 +153954,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Colossae Church",
             "Martyr"
           ],
@@ -153478,6 +153962,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Colossae Church",
         "Martyr"
       ]
@@ -153522,6 +154007,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Colossae Church",
             "Martyr"
           ],
@@ -153529,6 +154015,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Colossae Church",
         "Martyr"
       ]
@@ -153570,12 +154057,14 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Ephesus Church"
           ],
           "Gender": "male"
         }
       },
       "ORDIR": [
+        "Church",
         "Ephesus Church"
       ]
     },
@@ -155794,6 +156283,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Deacon",
             "Jerusalem Church",
             "Martyr"
@@ -155803,6 +156293,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Deacon",
         "Jerusalem Church",
         "Martyr"
@@ -155846,6 +156337,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Deacon",
             "Jerusalem Church",
             "Martyr"
@@ -155855,6 +156347,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Deacon",
         "Jerusalem Church",
         "Martyr"
@@ -156942,6 +157435,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Damascus Church",
             "Generic Character",
             "Paul in the Title"
@@ -156951,6 +157445,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Damascus Church",
         "Generic Character",
         "Paul in the Title"
@@ -157037,6 +157532,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Jerusalem Church",
             "Paul in the Title"
           ],
@@ -157045,6 +157541,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Jerusalem Church",
         "Paul in the Title"
       ]
@@ -157508,12 +158005,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -157667,12 +158164,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -157926,17 +158423,17 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "You may draw 2 or discard an Artifact. If a Persian is in play, you may take an O.T. brown Enhancement from Reserve.",
+          "Alignment": "Evil",
           "Strength": 2,
-          "Toughness": 2,
           "Classes": [
             "Warrior",
             "Weapon"
           ],
-          "Alignment": "Evil",
           "Brigades": [
             "Brown"
           ],
+          "SpecialAbility": "You may draw 2 or discard an Artifact. If a Persian is in play, you may take an O.T. brown Enhancement from Reserve.",
+          "Toughness": 2,
           "IsCloud": false,
           "IsMeek": false
         },
@@ -158232,6 +158729,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Empty Tomb Hero",
@@ -158245,6 +158743,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Empty Tomb Hero",
@@ -158296,6 +158795,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Empty Tomb Hero",
@@ -158309,6 +158809,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Empty Tomb Hero",
@@ -158355,6 +158856,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Empty Tomb Hero",
@@ -158368,6 +158870,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Empty Tomb Hero",
@@ -159745,10 +160248,9 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "You may take Moses from deck or Reserve. Your Exodus characters of matching alignment and Exodus Enhancements used by them cannot be prevented. Cannot be interrupted.",
-          "Name": "Pharaoh's Daughter (FoM)",
           "Strength": 2,
-          "Toughness": 5,
+          "Name": "Pharaoh's Daughter (FoM)",
+          "Gender": "female",
           "Classes": [
             "Territory"
           ],
@@ -159758,7 +160260,8 @@
             "Generic Character",
             "Royalty"
           ],
-          "Gender": "female",
+          "SpecialAbility": "You may take Moses from deck or Reserve. Your Exodus characters of matching alignment and Exodus Enhancements used by them cannot be prevented. Cannot be interrupted.",
+          "Toughness": 5,
           "IsGeneric": true,
           "IsHuman": true,
           "IsCloud": false,
@@ -160502,6 +161005,7 @@
           "IsCloud": false,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Colossae Church",
             "Martyr"
           ],
@@ -160509,6 +161013,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Colossae Church",
         "Martyr"
       ]
@@ -160550,6 +161055,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Colossae Church",
             "Martyr"
           ],
@@ -160557,6 +161063,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Colossae Church",
         "Martyr"
       ]
@@ -160742,6 +161249,7 @@
           "IsCloud": false,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -160753,6 +161261,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -160798,6 +161307,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -160809,6 +161319,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -160839,7 +161350,11 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
+          "Type": "Hero",
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -160847,9 +161362,6 @@
             "Martyr",
             "Missionary"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -160876,6 +161388,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -160924,6 +161437,7 @@
           "ORDIR": [
             "Acts Card",
             "Caesarea Church",
+            "Church",
             "Deacon",
             "Jerusalem Church",
             "Missionary"
@@ -160934,6 +161448,7 @@
       "ORDIR": [
         "Acts Card",
         "Caesarea Church",
+        "Church",
         "Deacon",
         "Jerusalem Church",
         "Missionary"
@@ -160978,6 +161493,7 @@
           "ORDIR": [
             "Acts Card",
             "Caesarea Church",
+            "Church",
             "Deacon",
             "Jerusalem Church",
             "Missionary"
@@ -160988,6 +161504,7 @@
       "ORDIR": [
         "Acts Card",
         "Caesarea Church",
+        "Church",
         "Deacon",
         "Jerusalem Church",
         "Missionary"
@@ -161031,6 +161548,7 @@
           "ORDIR": [
             "Acts Card",
             "Caesarea Church",
+            "Church",
             "Prophet"
           ],
           "Gender": "female"
@@ -161039,6 +161557,7 @@
       "ORDIR": [
         "Acts Card",
         "Caesarea Church",
+        "Church",
         "Prophet"
       ]
     },
@@ -161082,6 +161601,7 @@
           "ORDIR": [
             "Acts Card",
             "Caesarea Church",
+            "Church",
             "Prophet"
           ],
           "Gender": "female"
@@ -161090,6 +161610,7 @@
       "ORDIR": [
         "Acts Card",
         "Caesarea Church",
+        "Church",
         "Prophet"
       ]
     },
@@ -162839,12 +163360,14 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Corinth Church"
           ],
           "Gender": "female"
         }
       },
       "ORDIR": [
+        "Church",
         "Corinth Church"
       ]
     },
@@ -168970,6 +169493,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Missionary",
             "Roman",
             "Rome Church"
@@ -168979,6 +169503,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Missionary",
         "Roman",
         "Rome Church"
@@ -169022,6 +169547,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Missionary",
             "Roman",
             "Rome Church"
@@ -169031,6 +169557,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Missionary",
         "Roman",
         "Rome Church"
@@ -169074,6 +169601,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Missionary",
             "Roman",
             "Rome Church"
@@ -169083,6 +169611,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Missionary",
         "Roman",
         "Rome Church"
@@ -169259,15 +169788,15 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "You may capture this character to opponent's Land of Bondage to take an O.T. card of matching brigade from Reserve and add your human of matching brigade to battle.",
-          "Name": "Prisoner at Gaza",
           "Strength": 5,
-          "Toughness": 2,
+          "Name": "Prisoner at Gaza",
+          "Gender": "male",
           "ORDIR": [
             "Generic Character",
             "Judges Card"
           ],
-          "Gender": "male",
+          "SpecialAbility": "You may capture this character to opponent's Land of Bondage to take an O.T. card of matching brigade from Reserve and add your human of matching brigade to battle.",
+          "Toughness": 2,
           "IsGeneric": true,
           "IsHuman": true,
           "IsCloud": false,
@@ -169477,6 +170006,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Deacon",
             "Jerusalem Church"
           ],
@@ -169485,6 +170015,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Deacon",
         "Jerusalem Church"
       ]
@@ -169526,6 +170057,7 @@
           "IsMeek": true,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Deacon",
             "Jerusalem Church"
           ],
@@ -169534,6 +170066,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Deacon",
         "Jerusalem Church"
       ]
@@ -170046,14 +170579,17 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Proselyte Token",
-          "Strength": 2,
-          "Toughness": 2,
           "Alignment": "Evil",
+          "Strength": 2,
+          "Name": "Proselyte Token",
+          "Gender": "male",
           "Brigades": [
             "Gray"
           ],
-          "Gender": "male",
+          "ORDIR": [
+            "Token"
+          ],
+          "Toughness": 2,
           "IsGeneric": true,
           "IsHuman": true,
           "IsCloud": false,
@@ -170066,7 +170602,9 @@
           "Type": "Evil Character Token"
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Token"
+      ]
     },
     {
       "Id": "-672268190",
@@ -171395,6 +171933,7 @@
             "Duplicate Card",
             "II Chronicles Card",
             "King or Queen of Judah",
+            "Queen",
             "Royalty",
             "Star Card"
           ],
@@ -171405,6 +171944,7 @@
         "Duplicate Card",
         "II Chronicles Card",
         "King or Queen of Judah",
+        "Queen",
         "Royalty",
         "Star Card"
       ]
@@ -171448,6 +171988,7 @@
           "ORDIR": [
             "Duplicate Card",
             "King or Queen of Judah",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -171456,6 +171997,7 @@
       "ORDIR": [
         "Duplicate Card",
         "King or Queen of Judah",
+        "Queen",
         "Royalty"
       ]
     },
@@ -171497,6 +172039,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Duplicate Card",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -171504,6 +172047,7 @@
       },
       "ORDIR": [
         "Duplicate Card",
+        "Queen",
         "Royalty"
       ]
     },
@@ -171545,6 +172089,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Egyptian",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -171552,6 +172097,7 @@
       },
       "ORDIR": [
         "Egyptian",
+        "Queen",
         "Royalty"
       ]
     },
@@ -171594,6 +172140,7 @@
           "ORDIR": [
             "Esther Card",
             "Persian",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -171602,6 +172149,7 @@
       "ORDIR": [
         "Esther Card",
         "Persian",
+        "Queen",
         "Royalty"
       ]
     },
@@ -172241,17 +172789,17 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "female",
           "Classes": [
             "Cloud",
             "Star"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
           "Brigades": [
             "Red",
             "White"
           ],
-          "Gender": "female",
+          "Type": "Hero",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": true
@@ -172813,12 +173361,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -173754,12 +174302,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "female",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -175770,13 +176318,13 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Territory",
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -175856,6 +176404,8 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
+            "Child of Leah",
             "Duplicate Card",
             "Genesis 37-50 Card",
             "Genesis Card",
@@ -175866,6 +176416,8 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
+        "Child of Leah",
         "Duplicate Card",
         "Genesis 37-50 Card",
         "Genesis Card",
@@ -175910,6 +176462,8 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
+            "Child of Leah",
             "Duplicate Card",
             "Genesis 37-50 Card",
             "Genesis Card",
@@ -175920,6 +176474,8 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
+        "Child of Leah",
         "Duplicate Card",
         "Genesis 37-50 Card",
         "Genesis Card",
@@ -176279,6 +176835,7 @@
           "ORDIR": [
             "Acts 12 Card",
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Jerusalem Church"
           ],
@@ -176288,6 +176845,7 @@
       "ORDIR": [
         "Acts 12 Card",
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Jerusalem Church"
       ]
@@ -176331,6 +176889,7 @@
           "ORDIR": [
             "Acts 12 Card",
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Jerusalem Church"
           ],
@@ -176340,6 +176899,7 @@
       "ORDIR": [
         "Acts 12 Card",
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Jerusalem Church"
       ]
@@ -177007,6 +177567,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Philippi Church",
             "Roman",
@@ -177017,6 +177578,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Philippi Church",
         "Roman",
@@ -178048,12 +178610,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "female",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -179257,12 +179819,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -179394,6 +179956,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Empty Tomb Hero",
             "Jerusalem Church",
@@ -179403,6 +179966,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Empty Tomb Hero",
         "Jerusalem Church",
@@ -179531,16 +180095,17 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "If blocked from hand, protect Lost Souls and this card from evil cards. Good Enhancements are regardless of protect abilities if you convert this card to meek.",
+          "Alignment": "Good",
+          "Gender": "female",
+          "Type": "Hero",
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Empty Tomb Hero",
             "Jerusalem Church",
             "Mark Card"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "female",
+          "SpecialAbility": "If blocked from hand, protect Lost Souls and this card from evil cards. Good Enhancements are regardless of protect abilities if you convert this card to meek.",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -179564,6 +180129,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Empty Tomb Hero",
         "Jerusalem Church",
@@ -181929,11 +182495,11 @@
       },
       "CardSides": {
         "shared": {
-          "Strength": 11,
-          "Toughness": 10,
-          "Type": "Evil Character",
           "Alignment": "Evil",
+          "Strength": 11,
           "Gender": "male",
+          "Type": "Evil Character",
+          "Toughness": 10,
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -182771,13 +183337,13 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Second Seal, War (RoJ)",
           "Strength": 5,
-          "Toughness": 2,
+          "Name": "Second Seal, War (RoJ)",
           "ORDIR": [
             "Revelation Card",
             "Symbolic Character"
           ],
+          "Toughness": 2,
           "IsCloud": false,
           "IsMeek": false
         },
@@ -182888,6 +183454,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Thessalonica Church"
           ],
           "Gender": "male"
@@ -182895,6 +183462,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Thessalonica Church"
       ]
     },
@@ -184520,12 +185088,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -184994,13 +185562,13 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Territory",
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -186728,12 +187296,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -186957,12 +187525,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -187190,12 +187758,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -187525,7 +188093,8 @@
           "ORDIR": [
             "Canaanite",
             "Giant",
-            "Numbers Card"
+            "Numbers Card",
+            "Son of Anak"
           ],
           "Gender": "male"
         }
@@ -187533,7 +188102,8 @@
       "ORDIR": [
         "Canaanite",
         "Giant",
-        "Numbers Card"
+        "Numbers Card",
+        "Son of Anak"
       ]
     },
     {
@@ -189332,6 +189902,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Missionary",
@@ -189342,6 +189913,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Missionary",
@@ -189387,6 +189959,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Missionary",
@@ -189397,6 +189970,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Missionary",
@@ -189440,6 +190014,7 @@
           "IsMeek": true,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Missionary",
@@ -189450,6 +190025,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Missionary",
@@ -189493,6 +190069,7 @@
           "IsMeek": true,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Missionary",
@@ -189503,6 +190080,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Missionary",
@@ -189731,6 +190309,8 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
+            "Child of Leah",
             "Duplicate Card",
             "Genesis Card",
             "Patriarch",
@@ -189740,6 +190320,8 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
+        "Child of Leah",
         "Duplicate Card",
         "Genesis Card",
         "Patriarch",
@@ -189933,6 +190515,8 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
+            "Child of Leah",
             "Duplicate Card",
             "Genesis 37-50 Card",
             "Genesis Card",
@@ -189943,6 +190527,8 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
+        "Child of Leah",
         "Duplicate Card",
         "Genesis 37-50 Card",
         "Genesis Card",
@@ -190065,12 +190651,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -190086,6 +190672,7 @@
           "SpecialAbility": "You may convert this card to meek to play a good N.T. Fortress from deck. May band to a disciple. Cannot be negated.",
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Empty Tomb Hero",
@@ -190105,6 +190692,7 @@
           "Toughness": 12,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Empty Tomb Hero",
@@ -190116,6 +190704,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Empty Tomb Hero",
@@ -190316,6 +190905,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Joppa Church"
           ],
           "Gender": "male"
@@ -190323,6 +190913,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Joppa Church"
       ]
     },
@@ -190363,6 +190954,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -190374,6 +190966,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -190420,6 +191013,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -190431,6 +191025,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -190461,7 +191056,11 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
+          "Type": "Hero",
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -190469,9 +191068,6 @@
             "Martyr",
             "Missionary"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -190498,6 +191094,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -191658,8 +192255,8 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Sixth Seal, Terror (RoJ)",
           "Strength": 6,
+          "Name": "Sixth Seal, Terror (RoJ)",
           "Toughness": 1,
           "IsCloud": false,
           "IsMeek": false
@@ -191887,15 +192484,15 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "You may capture this character to opponent's Land of Bondage to take an Exodus Fortress from deck or Reserve and add an Exodus character to battle.",
-          "Name": "Slaves in Egypt",
           "Strength": 1,
-          "Toughness": 1,
+          "Name": "Slaves in Egypt",
+          "Gender": "male",
           "ORDIR": [
             "Exodus Card",
             "Generic Character"
           ],
-          "Gender": "male",
+          "SpecialAbility": "You may capture this character to opponent's Land of Bondage to take an Exodus Fortress from deck or Reserve and add an Exodus character to battle.",
+          "Toughness": 1,
           "IsGeneric": true,
           "IsHuman": true,
           "IsCloud": false,
@@ -192950,10 +193547,10 @@
       },
       "CardSides": {
         "shared": {
+          "Gender": "male",
           "Classes": [
             "Territory"
           ],
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -196579,12 +197176,14 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Corinth Church"
           ],
           "Gender": "male"
         }
       },
       "ORDIR": [
+        "Church",
         "Corinth Church"
       ]
     },
@@ -196625,6 +197224,7 @@
           "IsMeek": true,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Deacon",
             "Jerusalem Church",
             "Martyr"
@@ -196634,6 +197234,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Deacon",
         "Jerusalem Church",
         "Martyr"
@@ -196677,6 +197278,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Deacon",
             "Jerusalem Church",
             "Martyr"
@@ -196686,6 +197288,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Deacon",
         "Jerusalem Church",
         "Martyr"
@@ -199645,13 +200248,13 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Evil",
           "Name": "Suicidal Swine Stampede (GoC)",
           "ORDIR": [
             "Animal",
             "Generic Character",
             "Luke Card"
           ],
-          "Alignment": "Evil",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -201647,12 +202250,14 @@
           "IsCloud": false,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Philippi Church"
           ],
           "Gender": "female"
         }
       },
       "ORDIR": [
+        "Church",
         "Philippi Church"
       ]
     },
@@ -201693,12 +202298,14 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Philippi Church"
           ],
           "Gender": "female"
         }
       },
       "ORDIR": [
+        "Church",
         "Philippi Church"
       ]
     },
@@ -202083,6 +202690,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Joppa Church"
           ],
           "Gender": "female"
@@ -202090,6 +202698,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Joppa Church"
       ]
     },
@@ -202131,6 +202740,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Joppa Church"
           ],
           "Gender": "female"
@@ -202138,6 +202748,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Joppa Church"
       ]
     },
@@ -202732,7 +203343,8 @@
           "ORDIR": [
             "Canaanite",
             "Giant",
-            "Numbers Card"
+            "Numbers Card",
+            "Son of Anak"
           ],
           "Gender": "male"
         }
@@ -202740,7 +203352,8 @@
       "ORDIR": [
         "Canaanite",
         "Giant",
-        "Numbers Card"
+        "Numbers Card",
+        "Son of Anak"
       ]
     },
     {
@@ -202766,12 +203379,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "female",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -204443,12 +205056,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -204902,6 +205515,7 @@
           "IsCloud": false,
           "IsMeek": true,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -204913,6 +205527,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -204943,7 +205558,11 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
+          "Type": "Hero",
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -204951,9 +205570,6 @@
             "Matthew Card",
             "Missionary"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -204980,6 +205596,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -205026,6 +205643,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -205037,6 +205655,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -206858,11 +207477,11 @@
       "CardSides": {
         "shared": {
           "Strength": 6,
-          "Toughness": 5,
+          "Gender": "male",
           "Classes": [
             "Warrior"
           ],
-          "Gender": "male",
+          "Toughness": 5,
           "IsHuman": true,
           "IsCloud": false,
           "IsMeek": false
@@ -206988,11 +207607,11 @@
       "CardSides": {
         "shared": {
           "Strength": 9,
-          "Toughness": 10,
+          "Gender": "male",
           "Classes": [
             "Warrior"
           ],
-          "Gender": "male",
+          "Toughness": 10,
           "IsHuman": true,
           "IsCloud": false,
           "IsMeek": false
@@ -208698,6 +209317,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Ephesus Church"
           ],
           "Gender": "male"
@@ -208705,6 +209325,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Ephesus Church"
       ]
     },
@@ -208745,6 +209366,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Ephesus Church"
           ],
@@ -208752,6 +209374,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Ephesus Church"
       ]
@@ -208794,6 +209417,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Ethiopia Church"
           ],
@@ -208802,6 +209426,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Ethiopia Church"
       ]
@@ -209868,10 +210493,10 @@
       },
       "CardSides": {
         "shared": {
+          "Gender": "female",
           "ORDIR": [
             "John Card"
           ],
-          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -210367,12 +210992,14 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Philippi Church"
           ],
           "Gender": "male"
         }
       },
       "ORDIR": [
+        "Church",
         "Philippi Church"
       ]
     },
@@ -210935,8 +211562,8 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "The Great Fish",
           "Strength": 0,
+          "Name": "The Great Fish",
           "ORDIR": [
             "Animal",
             "Jonah Card"
@@ -212098,20 +212725,20 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "You may play Nineveh from deck. If opponent has board advantage, they must discard X cards from territory. If Jonah is in play, convert this character to a Hero after battle. Cannot be negated.",
+          "Alignment": "Evil",
           "Name": "The King of Nineveh",
+          "Gender": "male",
           "Classes": [
             "Warrior"
           ],
+          "Type": "Evil Character",
           "ORDIR": [
             "Assyrian",
             "Jonah Card",
             "King",
             "Royalty"
           ],
-          "Type": "Evil Character",
-          "Alignment": "Evil",
-          "Gender": "male",
+          "SpecialAbility": "You may play Nineveh from deck. If opponent has board advantage, they must discard X cards from territory. If Jonah is in play, convert this character to a Hero after battle. Cannot be negated.",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -214214,10 +214841,10 @@
       "CardSides": {
         "shared": {
           "Name": "The Prodigal Son (GoC)",
+          "Gender": "male",
           "ORDIR": [
             "Luke Card"
           ],
-          "Gender": "male",
           "IsGeneric": true,
           "IsHuman": true,
           "IsCloud": false,
@@ -214484,6 +215111,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Duplicate Card",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -214491,6 +215119,7 @@
       },
       "ORDIR": [
         "Duplicate Card",
+        "Queen",
         "Royalty"
       ]
     },
@@ -215054,8 +215683,8 @@
       "CardSides": {
         "shared": {
           "Strength": 3,
-          "Toughness": 4,
           "Gender": "male",
+          "Toughness": 4,
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -215259,6 +215888,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Philippi Church",
             "Roman",
@@ -215269,6 +215899,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Philippi Church",
         "Roman",
@@ -219195,6 +219826,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Revelation Card"
@@ -219203,6 +219835,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Revelation Card"
@@ -219245,6 +219878,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Revelation Card"
@@ -219253,6 +219887,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Revelation Card"
@@ -219621,8 +220256,8 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Third Seal, Famine (RoJ)",
           "Strength": 3,
+          "Name": "Third Seal, Famine (RoJ)",
           "Toughness": 2,
           "IsCloud": false,
           "IsMeek": false
@@ -219763,6 +220398,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -219774,6 +220410,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -219819,6 +220456,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -219830,6 +220468,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -219860,10 +220499,14 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Territory"
           ],
+          "Type": "Hero",
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Jerusalem Church",
@@ -219871,9 +220514,6 @@
             "Martyr",
             "Missionary"
           ],
-          "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -219900,6 +220540,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Jerusalem Church",
@@ -220665,6 +221306,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Deacon",
             "Jerusalem Church",
             "Martyr"
@@ -220674,6 +221316,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Deacon",
         "Jerusalem Church",
         "Martyr"
@@ -220717,6 +221360,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Deacon",
             "Jerusalem Church",
             "Martyr"
@@ -220726,6 +221370,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Deacon",
         "Jerusalem Church",
         "Martyr"
@@ -220768,6 +221413,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Ephesus Church",
             "Martyr",
@@ -220777,6 +221423,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Ephesus Church",
         "Martyr",
@@ -220820,6 +221467,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Ephesus Church",
             "Martyr",
@@ -220829,6 +221477,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Ephesus Church",
         "Martyr",
@@ -220872,6 +221521,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Ephesus Church",
             "Martyr",
@@ -220881,6 +221531,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Ephesus Church",
         "Martyr",
@@ -221066,6 +221717,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Corinth Church"
           ],
           "Gender": "male"
@@ -221073,6 +221725,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Corinth Church"
       ]
     },
@@ -226826,14 +227479,17 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Violent Possessor Token",
-          "Strength": 2,
-          "Toughness": 2,
           "Alignment": "Evil",
+          "Strength": 2,
+          "Name": "Violent Possessor Token",
+          "Gender": "male",
           "Brigades": [
             "Orange"
           ],
-          "Gender": "male",
+          "ORDIR": [
+            "Token"
+          ],
+          "Toughness": 2,
           "IsGeneric": true,
           "IsHuman": false,
           "IsCloud": false,
@@ -226846,7 +227502,9 @@
           "Type": "Evil Character Token"
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Token"
+      ]
     },
     {
       "Id": "1613679896",
@@ -230290,14 +230948,17 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Wicked Spirit Token",
-          "Strength": 1,
-          "Toughness": 3,
           "Alignment": "Evil",
+          "Strength": 1,
+          "Name": "Wicked Spirit Token",
+          "Gender": "male",
           "Brigades": [
             "Orange"
           ],
-          "Gender": "male",
+          "ORDIR": [
+            "Token"
+          ],
+          "Toughness": 3,
           "IsGeneric": true,
           "IsHuman": false,
           "IsCloud": false,
@@ -230310,7 +230971,9 @@
           "Type": "Evil Character Token"
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Token"
+      ]
     },
     {
       "Id": "-143408033",
@@ -230806,6 +231469,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Generic Character",
             "Joppa Church"
           ],
@@ -230814,6 +231478,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Generic Character",
         "Joppa Church"
       ]
@@ -231091,8 +231756,8 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Wild Ox (LoC)",
           "Strength": 3,
+          "Name": "Wild Ox (LoC)",
           "ORDIR": [
             "Animal",
             "Generic Character",
@@ -231931,12 +232596,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Evil",
           "Name": "Withered Plant (The Worm)",
           "ORDIR": [
             "Animal",
             "Jonah Card"
           ],
-          "Alignment": "Evil",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -234452,10 +235117,10 @@
       },
       "CardSides": {
         "shared": {
+          "Gender": "male",
           "Classes": [
             "Territory"
           ],
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -234781,12 +235446,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -235002,6 +235667,8 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
+            "Child of Leah",
             "Duplicate Card",
             "Genesis 37-50 Card",
             "Genesis Card",
@@ -235012,6 +235679,8 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
+        "Child of Leah",
         "Duplicate Card",
         "Genesis 37-50 Card",
         "Genesis Card",
@@ -235056,6 +235725,8 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Child of Jacob",
+            "Child of Leah",
             "Duplicate Card",
             "Genesis 37-50 Card",
             "Genesis Card",
@@ -235066,6 +235737,8 @@
         }
       },
       "ORDIR": [
+        "Child of Jacob",
+        "Child of Leah",
         "Duplicate Card",
         "Genesis 37-50 Card",
         "Genesis Card",
@@ -235112,6 +235785,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Postexilic",
             "Priest",
             "Prophet",
@@ -235125,6 +235799,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Postexilic",
         "Priest",
         "Prophet",
@@ -235171,6 +235846,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Postexilic",
             "Priest",
             "Prophet",
@@ -235184,6 +235860,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Postexilic",
         "Priest",
         "Prophet",
@@ -235232,6 +235909,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Postexilic",
             "Priest",
             "Prophet",
@@ -235245,6 +235923,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Postexilic",
         "Priest",
         "Prophet",
@@ -235356,6 +236035,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Postexilic",
             "Priest",
             "Prophet",
@@ -235370,6 +236050,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Postexilic",
         "Priest",
         "Prophet",
@@ -235657,6 +236338,7 @@
           "IsMeek": true,
           "ORDIR": [
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Prophet"
           ],
           "Gender": "male"
@@ -235664,6 +236346,7 @@
       },
       "ORDIR": [
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Prophet"
       ]
     },
@@ -235706,6 +236389,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Prophet",
             "Star Card"
           ],
@@ -235714,6 +236398,7 @@
       },
       "ORDIR": [
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Prophet",
         "Star Card"
       ]
@@ -235979,12 +236664,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -236053,12 +236738,12 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Good",
+          "Gender": "male",
           "Classes": [
             "Star"
           ],
           "Type": "Hero",
-          "Alignment": "Good",
-          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -237653,8 +238338,8 @@
       },
       "CardSides": {
         "shared": {
-          "SpecialAbility": "You may draw 1 or discard an Enhancement of opposite alignment from a deck. While equipped, prevent the next Enhancement of opposite alignment played in battle.",
           "Name": "Joab, the General",
+          "Gender": "male",
           "Classes": [
             "Warrior"
           ],
@@ -237662,7 +238347,7 @@
             "Duplicate Card",
             "II Samuel Card"
           ],
-          "Gender": "male",
+          "SpecialAbility": "You may draw 1 or discard an Enhancement of opposite alignment from a deck. While equipped, prevent the next Enhancement of opposite alignment played in battle.",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -242957,6 +243642,9 @@
         "shared": {
           "Alignment": "Neutral",
           "Name": "Lost Soul Token OT [2024 - Nationals]",
+          "ORDIR": [
+            "Token"
+          ],
           "IsCloud": false,
           "IsMeek": true
         },
@@ -242967,7 +243655,9 @@
           "Type": "Lost Soul Token"
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Token"
+      ]
     },
     {
       "Id": "1342529542",
@@ -243007,6 +243697,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Egyptian",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -243014,6 +243705,7 @@
       },
       "ORDIR": [
         "Egyptian",
+        "Queen",
         "Royalty"
       ]
     },
@@ -244439,11 +245131,11 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Evil",
           "Name": "Rulers over Earth",
           "Classes": [
             "Warrior"
           ],
-          "Alignment": "Evil",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -244769,6 +245461,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Prophet"
           ],
           "Gender": "male"
@@ -244777,6 +245470,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Prophet"
       ]
     },
@@ -244818,6 +245512,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Isaiah Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Musician",
             "Prophet"
@@ -244828,6 +245523,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Isaiah Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Musician",
         "Prophet"
@@ -244872,6 +245568,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Ezekiel Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Priest",
             "Prophet"
@@ -244882,6 +245579,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Ezekiel Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Priest",
         "Prophet"
@@ -244926,6 +245624,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Postexilic",
             "Priest",
             "Prophet",
@@ -244939,6 +245638,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Postexilic",
         "Priest",
         "Prophet",
@@ -244986,6 +245686,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Postexilic",
             "Prophet"
           ],
@@ -244995,6 +245696,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Postexilic",
         "Prophet"
       ]
@@ -245038,6 +245740,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Prophet"
           ],
           "Gender": "male"
@@ -245046,6 +245749,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Prophet"
       ]
     },
@@ -245088,6 +245792,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Jeremiah Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Priest",
             "Prophet",
@@ -245100,6 +245805,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Jeremiah Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Priest",
         "Prophet",
@@ -246175,6 +246881,7 @@
           "ORDIR": [
             "Daniel Card",
             "Duplicate Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Prophet"
           ],
@@ -246184,6 +246891,7 @@
       "ORDIR": [
         "Daniel Card",
         "Duplicate Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Prophet"
       ]
@@ -250826,6 +251534,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Disciple",
             "Duplicate Card",
             "Empty Tomb Hero",
@@ -250839,6 +251548,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Disciple",
         "Duplicate Card",
         "Empty Tomb Hero",
@@ -251917,11 +252627,11 @@
       },
       "CardSides": {
         "shared": {
+          "Alignment": "Evil",
           "Name": "Rulers over Earth [T2C AB]",
           "Classes": [
             "Warrior"
           ],
-          "Alignment": "Evil",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -252247,6 +252957,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Prophet"
           ],
           "Gender": "male"
@@ -252255,6 +252966,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Prophet"
       ]
     },
@@ -252296,6 +253008,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Isaiah Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Musician",
             "Prophet"
@@ -252306,6 +253019,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Isaiah Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Musician",
         "Prophet"
@@ -252350,6 +253064,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Ezekiel Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Priest",
             "Prophet"
@@ -252360,6 +253075,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Ezekiel Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Priest",
         "Prophet"
@@ -252404,6 +253120,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Postexilic",
             "Priest",
             "Prophet",
@@ -252417,6 +253134,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Postexilic",
         "Priest",
         "Prophet",
@@ -252464,6 +253182,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Postexilic",
             "Prophet"
           ],
@@ -252473,6 +253192,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Postexilic",
         "Prophet"
       ]
@@ -252516,6 +253236,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Major or Minor Prophet",
+            "Minor Prophet",
             "Prophet"
           ],
           "Gender": "male"
@@ -252524,6 +253245,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Major or Minor Prophet",
+        "Minor Prophet",
         "Prophet"
       ]
     },
@@ -252566,6 +253288,7 @@
           "ORDIR": [
             "Duplicate Card",
             "Jeremiah Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Priest",
             "Prophet",
@@ -252578,6 +253301,7 @@
       "ORDIR": [
         "Duplicate Card",
         "Jeremiah Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Priest",
         "Prophet",
@@ -253653,6 +254377,7 @@
           "ORDIR": [
             "Daniel Card",
             "Duplicate Card",
+            "Major Prophet",
             "Major or Minor Prophet",
             "Prophet"
           ],
@@ -253662,6 +254387,7 @@
       "ORDIR": [
         "Daniel Card",
         "Duplicate Card",
+        "Major Prophet",
         "Major or Minor Prophet",
         "Prophet"
       ]
@@ -257495,6 +258221,7 @@
             "Duplicate Card",
             "I Samuel Card",
             "King or Queen of Judah",
+            "Queen",
             "Royalty"
           ],
           "Gender": "female"
@@ -257504,6 +258231,7 @@
         "Duplicate Card",
         "I Samuel Card",
         "King or Queen of Judah",
+        "Queen",
         "Royalty"
       ]
     },
@@ -257760,6 +258488,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Prophet"
@@ -257769,6 +258498,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Prophet"
@@ -258055,6 +258785,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Damascus Church",
             "Martyr"
           ],
@@ -258063,6 +258794,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Damascus Church",
         "Martyr"
       ]
@@ -258879,6 +259611,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Martyr",
@@ -258890,6 +259623,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Martyr",
@@ -263172,6 +263906,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Martyr"
@@ -263180,6 +263915,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Martyr"
@@ -263996,6 +264732,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Luke Card",
@@ -264005,6 +264742,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Luke Card",
@@ -264870,6 +265608,7 @@
           "ORDIR": [
             "Acts Card",
             "Caesarea Church",
+            "Church",
             "Prophet"
           ],
           "Gender": "female"
@@ -264878,6 +265617,7 @@
       "ORDIR": [
         "Acts Card",
         "Caesarea Church",
+        "Church",
         "Prophet"
       ]
     },
@@ -265419,6 +266159,7 @@
           "ORDIR": [
             "Acts 12 Card",
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Jerusalem Church"
           ],
@@ -265428,6 +266169,7 @@
       "ORDIR": [
         "Acts 12 Card",
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Jerusalem Church"
       ]
@@ -266091,6 +266833,7 @@
           "IsMeek": false,
           "ORDIR": [
             "Acts Card",
+            "Church",
             "Duplicate Card",
             "Jerusalem Church",
             "Missionary",
@@ -266101,6 +266844,7 @@
       },
       "ORDIR": [
         "Acts Card",
+        "Church",
         "Duplicate Card",
         "Jerusalem Church",
         "Missionary",
@@ -267157,6 +267901,7 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
             "Duplicate Card",
             "Ephesus Church",
             "Martyr",
@@ -267166,6 +267911,7 @@
         }
       },
       "ORDIR": [
+        "Church",
         "Duplicate Card",
         "Ephesus Church",
         "Martyr",

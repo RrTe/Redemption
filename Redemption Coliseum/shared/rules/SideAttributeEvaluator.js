@@ -8,8 +8,10 @@ const {
   matchesCardType,
   isBaseCardType,
   isCharacterSideType,
+  matchesEnhancementAlignmentViaHierarchy,
   resolveActiveSideIndex,
 } = require("../cardHierarchy");
+const { isDualSided } = require("../CardRepository");
 const astConstantsJson = require("../ast_constants.json");
 const { ZONES } = require("../zones");
 
@@ -236,7 +238,8 @@ class SideAttributeEvaluator {
     const reqAlign = String(targetDef?.alignment || "").trim().toLowerCase();
     if (reqAlign && reqAlign !== "either" && reqAlign !== "any") {
       const sideAlign = String(side.Alignment || side.alignment || "").toLowerCase();
-      if (!sideAlign.includes(reqAlign)) return false;
+      const impliedByHierarchy = matchesEnhancementAlignmentViaHierarchy(sideType, targetDef?.target_type, reqAlign);
+      if (!sideAlign.includes(reqAlign) && !impliedByHierarchy) return false;
     }
 
     const reqType = String(targetDef?.target_type || "").trim().toLowerCase();
@@ -512,6 +515,170 @@ class SideAttributeEvaluator {
   /** Evaluates a TargetSelector `is_gospel` filter against a card. */
   static matchesIsGospel(card, requiredIsGospel, context = {}) {
     return this._matchesGeneralBoolean(card, requiredIsGospel, context, this.resolveIsGospel, "IsGospel", "is_gospel", this._inferGospel);
+  }
+
+  /**
+   * Resolves whether a card is a Dual-Icon card (Covenant, Curse, or Dual-Side card).
+   *
+   * @param {object} card Card instance, normalized card, or raw DB card.
+   * @returns {boolean} True when the card is a Dual-Icon card.
+   */
+  static resolveIsDualIcon(card) {
+    if (!card || typeof card !== "object") return false;
+    if (typeof card.IsDualIcon === "boolean") return card.IsDualIcon;
+    if (typeof card.is_dual_icon === "boolean") return card.is_dual_icon;
+
+    const sides = this.extractSides(card);
+    if (sides.length > 1) return true;
+
+    const dbCard = this.lookupDbCard(card);
+    if (typeof dbCard?.IsDualIcon === "boolean") return dbCard.IsDualIcon;
+    if (Array.isArray(dbCard?.sides) && dbCard.sides.length > 1) return true;
+    if (dbCard?.CardSides?.bottom) return true;
+
+    const typesToCheck = [card.inGameType, card.Type, dbCard?.Type].filter(Boolean);
+    for (const t of typesToCheck) {
+      if (matchesCardType(t, "covenant") || matchesCardType(t, "curse")) {
+        return true;
+      }
+    }
+
+    return isDualSided(card) || (dbCard ? isDualSided(dbCard) : false);
+  }
+
+  /**
+   * Evaluates a TargetSelector `is_dual_icon` filter against a card.
+   *
+   * @param {object} card Candidate card.
+   * @param {boolean} requiredIsDualIcon Required dual-icon flag.
+   * @returns {boolean} True when card satisfies `is_dual_icon`.
+   */
+  static matchesIsDualIcon(card, requiredIsDualIcon) {
+    if (typeof requiredIsDualIcon !== "boolean") return true;
+    if (!card) return false;
+    return this.resolveIsDualIcon(card) === requiredIsDualIcon;
+  }
+
+  /**
+   * Evaluates a TargetSelector `ability_text_contains` filter (disjunctive case-insensitive
+   * substring match against printed SpecialAbility text).
+   *
+   * @param {object} card Candidate card.
+   * @param {string[]} requiredTerms Terms to match (OR semantics).
+   * @param {object} [context={}] Optional evaluation context.
+   * @returns {boolean} True when at least one term appears in the card's SpecialAbility.
+   */
+  static matchesAbilityTextContains(card, requiredTerms, context = {}) {
+    if (!Array.isArray(requiredTerms) || requiredTerms.length === 0) return true;
+    if (!card) return false;
+
+    const normalizedTerms = requiredTerms
+      .map((t) => String(t || "").trim().toLowerCase())
+      .filter(Boolean);
+    if (normalizedTerms.length === 0) return true;
+
+    const texts = [];
+    const sides = this.extractSides(card);
+    if (sides.length > 1 && this.hasRuntimeSide(card, context)) {
+      const activeSide = sides[resolveActiveSideIndex(card, sides)];
+      if (activeSide?.SpecialAbility) texts.push(String(activeSide.SpecialAbility));
+    } else if (sides.length > 0) {
+      for (const s of sides) {
+        if (s?.SpecialAbility) texts.push(String(s.SpecialAbility));
+      }
+    }
+
+    if (card.SpecialAbility) texts.push(String(card.SpecialAbility));
+    if (card.specialAbility) texts.push(String(card.specialAbility));
+    if (texts.length === 0) {
+      const dbCard = this.lookupDbCard(card);
+      if (dbCard?.SpecialAbility) texts.push(String(dbCard.SpecialAbility));
+      if (Array.isArray(dbCard?.sides)) {
+        for (const s of dbCard.sides) {
+          if (s?.SpecialAbility) texts.push(String(s.SpecialAbility));
+        }
+      }
+    }
+
+    const haystack = texts.join("\n").toLowerCase();
+    if (!haystack) return false;
+    return normalizedTerms.some((term) => haystack.includes(term));
+  }
+
+  /**
+   * Resolves the canonical ORDIR array for a card, respecting active side in play
+   * and falling back to CardRepository metadata when runtime schema stripped ORDIR.
+   *
+   * @param {object} card Candidate card.
+   * @param {object} [context={}] Optional evaluation context.
+   * @returns {string[]} Resolved ORDIR tag list.
+   */
+  static resolveOrdirList(card, context = {}) {
+    if (!card || typeof card !== "object") return [];
+    const dbCard = this.lookupDbCard(card);
+    const sides = this.extractSides(card);
+
+    if (sides.length > 1 && this.hasRuntimeSide(card, context)) {
+      const activeSide = sides[resolveActiveSideIndex(card, sides)];
+      if (Array.isArray(activeSide?.ORDIR) && activeSide.ORDIR.length > 0) {
+        return activeSide.ORDIR;
+      }
+    }
+
+    if (Array.isArray(card.ORDIR) && card.ORDIR.length > 0) {
+      return card.ORDIR;
+    }
+    if (Array.isArray(dbCard?.ORDIR) && dbCard.ORDIR.length > 0) {
+      return dbCard.ORDIR;
+    }
+    if (sides.length > 0) {
+      const combined = sides.flatMap((s) => (Array.isArray(s?.ORDIR) ? s.ORDIR : []));
+      if (combined.length > 0) return Array.from(new Set(combined));
+    }
+    return [];
+  }
+
+  /**
+   * Evaluates a single AST TargetSelector identifier strictly against the card's ORDIR array
+   * (100% strict case-insensitive exact match; `Token` also honors runtime `isToken`/`IsToken === true`).
+   * For synthetic unit-test mocks without a CardRepository entry or ORDIR array, falls back to
+   * exact token matching on `card.Identifier` / `card.Class` (never card Name).
+   *
+   * @param {object} card Candidate card.
+   * @param {string} identifier Canonical ORDIR identifier string.
+   * @param {object} [context={}] Optional evaluation context (`targetDef`).
+   * @returns {boolean} True when the card possesses the exact ORDIR identifier.
+   */
+  static matchesOrdirIdentifier(card, identifier, context = {}) {
+    if (!card || !identifier) return false;
+    const needle = String(identifier).trim().toLowerCase();
+    if (!needle) return false;
+
+    const dbCard = this.lookupDbCard(card);
+    const ordirList = this.resolveOrdirList(card, context);
+    if (ordirList.some((item) => String(item || "").trim().toLowerCase() === needle)) {
+      return true;
+    }
+
+    if (needle === "token") {
+      return card.isToken === true || card.IsToken === true || dbCard?.IsToken === true;
+    }
+
+    if (needle === "human" || needle === "humans") {
+      return this.resolveIsHuman(card, context) === true;
+    }
+
+    // Real catalog cards (and mocks with explicit ORDIR) match 100% strictly against ORDIR only.
+    if (dbCard || Array.isArray(card.ORDIR)) {
+      return false;
+    }
+
+    // Lightweight synthetic mocks without ORDIR/templateId: match exact tokens in Identifier / Class (no Name fallback).
+    const rawTokens = [
+      ...String(card.Identifier || "").split(/[,;/]/),
+      ...(Array.isArray(card.Class) ? card.Class : String(card.Class || "").split(/[,;/]/)),
+    ];
+    return rawTokens.some((tok) => String(tok || "").trim().toLowerCase() === needle);
   }
 
   /**

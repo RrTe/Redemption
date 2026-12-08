@@ -1,7 +1,7 @@
 // server/src/ast/SpecialTargetingRules.js
 const { ZONES } = require("../../../shared/zones");
 const { AST_ACTIONS, AST_SELECTION_MODES, AST_SCOPES } = require("../../../shared/astConstants");
-const { matchesTargetType } = require("../../../shared/cardHierarchy");
+const { matchesTargetType, matchesEnhancementAlignmentViaHierarchy } = require("../../../shared/cardHierarchy");
 const { SideAttributeEvaluator } = require("../../../shared/rules/SideAttributeEvaluator");
 const { BattleCharacterClassifier } = require("../services/BattleCharacterClassifier");
 
@@ -335,7 +335,8 @@ class SpecialTargetingRules {
     if (targetDef.alignment) {
       let cardAlign = sourceCard.inGameAlignment || sourceCard.Alignment || "";
       if (Array.isArray(cardAlign)) cardAlign = cardAlign.join("/");
-      if (!String(cardAlign).toLowerCase().includes(String(targetDef.alignment).toLowerCase())) {
+      const impliedByHierarchy = matchesEnhancementAlignmentViaHierarchy(activeType, rawType, targetDef.alignment);
+      if (!String(cardAlign).toLowerCase().includes(String(targetDef.alignment).toLowerCase()) && !impliedByHierarchy) {
         return false;
       }
     }

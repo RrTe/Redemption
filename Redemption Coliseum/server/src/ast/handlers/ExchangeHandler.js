@@ -61,7 +61,14 @@ class ExchangeHandler {
     }
 
     const countInfo = parseTargetCount(targetDef, effect?.count, { room, player, sourceCard, previousSnapshot, options });
-    const targets = this._resolveTargets(room, player, targetDef, options, countInfo, sourceCard, previousSnapshot, actorCard);
+    const isSingleStepSelfExchange =
+      effect?.destination === AST_SCOPES.IN_PLAY &&
+      nextEffect?.action !== AST_ACTIONS.EXCHANGE &&
+      nextEffect?.action !== AST_ACTIONS.TAKE &&
+      targetDef.selection_mode !== AST_SELECTION_MODES.AUTOMATIC_SELF;
+    const targets = this._resolveTargets(room, player, targetDef, options, countInfo, sourceCard, previousSnapshot, actorCard, {
+      excludeSourceCard: isSingleStepSelfExchange,
+    });
     if (targets.length === 0) {
       logger.info("[ExchangeHandler] No eligible targets found for exchange.");
       return this._emptySuccess(player, item, "finds no eligible targets for exchange.");
@@ -86,7 +93,7 @@ class ExchangeHandler {
 
     // Mode 3: Step 1 of mixed multi-step (exchange -> take)
     if (nextEffect?.action === AST_ACTIONS.TAKE) {
-      return this._executePreTakeMove(room, player, effect, nextEffect, targets, item, options);
+      return this._executePreTakeMove(room, player, effect, nextEffect, targets, item, options, sourceCard);
     }
 
     // Mode 4: Single-step 2-target same-selector exchange (e.g. "exchange two Lost Souls")
@@ -128,10 +135,31 @@ class ExchangeHandler {
     return this._executeAtomicSwap(room, player, pairs, item, options, targetsB.slice(0, pairCount).map((t) => t.card.id));
   }
 
+  /**
+   * Resolves a concrete destination zone for an exchange effect.
+   * For `destination: "in_play"`, dynamically mirrors the source card's current in-play zone
+   * (`battlefield` or `territory`).
+   *
+   * @private
+   */
+  static _resolveDestinationZone(destination, sourceCard, fallbackZone = ZONES.DISCARD) {
+    if (destination === AST_SCOPES.IN_PLAY) {
+      if (sourceCard?.zone === ZONES.BATTLEFIELD || sourceCard?.zone === ZONES.TERRITORY) {
+        return sourceCard.zone;
+      }
+      return ZONES.TERRITORY;
+    }
+    return DEST_TO_ZONE[destination] || fallbackZone;
+  }
+
   /** @private */
-  static _executePreTakeMove(room, player, effect, nextEffect, targets, item, options) {
+  static _executePreTakeMove(room, player, effect, nextEffect, targets, item, options, sourceCard = null) {
     const nextScopes = TargetSelectionService._normalizeScopes(nextEffect?.target?.scope);
-    const destZone = DEST_TO_ZONE[effect?.destination] || DEST_TO_ZONE[nextScopes[0]] || ZONES.DISCARD;
+    const destZone = this._resolveDestinationZone(
+      effect?.destination,
+      sourceCard,
+      DEST_TO_ZONE[nextScopes[0]] || ZONES.DISCARD
+    );
 
     const siResult = SpecialInitiativeService.checkAndTrigger(room, player, targets, item, options, "targeted for exchange");
     if (siResult) return siResult;
@@ -404,7 +432,7 @@ class ExchangeHandler {
   }
 
   /** @private */
-  static _resolveTargets(room, actingPlayer, targetDef, options, countInfo, sourceCard, previousSnapshot, actorCard) {
+  static _resolveTargets(room, actingPlayer, targetDef, options, countInfo, sourceCard, previousSnapshot, actorCard, resolveOpts = {}) {
     const count = typeof countInfo === "number" ? countInfo : countInfo.count;
     const hasDynamic = Boolean(typeof countInfo === "object" && countInfo?.hasDynamic);
 
@@ -428,6 +456,7 @@ class ExchangeHandler {
         const zoneCards = TargetSelectionService.getLogicalZoneCards(room, p, zName);
         for (const card of zoneCards) {
           if (stagedIds.has(card.id)) continue;
+          if (resolveOpts.excludeSourceCard && sourceCard && card.id === sourceCard.id) continue;
           if (explicitIds.length > 0 && !explicitIds.includes(card.id)) continue;
           const filterCtx = { room, actingPlayer, sourceCard, actorCard, actionType: AST_ACTIONS.EXCHANGE, candidateZone: zName, candidateOwnerId: p.sessionId, previousSnapshot };
           if (TargetSelectionService.matchesFilter(card, targetDef, filterCtx)) {

@@ -1495,4 +1495,95 @@ describe("Paket 1 AST Zone & Board Handlers", () => {
       ).toBe(false);
     });
   });
+
+  describe("ExchangeHandler destination: 'in_play' vs 'territory'", () => {
+    test("163645209 Jeiel (destination: 'in_play') dynamically swaps against battlefield when in battle and territory when in territory, excluding self", () => {
+      const jeiel = addToZone(p1, ZONES.BATTLEFIELD, {
+        id: "jeiel_bf",
+        templateId: "163645209",
+        Name: "Jeiel, the Gatekeeper [RR2]",
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "White",
+        Strength: "5",
+        Toughness: "5",
+        IsCharacter: true,
+        ORDIR: ["Musician"],
+      });
+      const deckMusician = addToZone(p1, ZONES.DECK, {
+        id: "deck_mus",
+        Name: "Asaph",
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "White",
+        Identifier: "Musician",
+        Strength: "6",
+        Toughness: "6",
+        IsCharacter: true,
+      });
+      const jeielAb = AbilityLookup.resolveAbilities("163645209", { card: jeiel })[0];
+      const exchangeStep = jeielAb.effects.find((e) => e.action === AST_ACTIONS.EXCHANGE);
+      expect(exchangeStep.destination).toBe(AST_SCOPES.IN_PLAY);
+
+      // 1. Source in BATTLEFIELD -> swaps dynamically with battlefield
+      const resBattle = AstEffectRunner.runSingleEffect(exchangeStep, {
+        room,
+        player: p1,
+        item: { cardId: jeiel.id },
+        options: { targetCardIds: [deckMusician.id] },
+      });
+      expect(resBattle.handled).toBe(true);
+      expect(state.battlefield.some((c) => c.id === deckMusician.id)).toBe(true);
+      expect(p1.deck.some((c) => c.id === jeiel.id)).toBe(true);
+
+      // Roll back and test source in TERRITORY -> swaps dynamically with territory (and excludes Jeiel himself from eligible targets)
+      EffectMutationReverser.revertSnapshots(room, [resBattle.snapshot], p1);
+      const liveJeiel = room.cardLookup.get(jeiel.id);
+      state.battlefield.splice(0, state.battlefield.length);
+      liveJeiel.zone = ZONES.TERRITORY;
+      p1.territory.push(liveJeiel);
+
+      const eligibleInTerr = TargetSelectionService.resolveEligibleTargets(room, p1, exchangeStep.target, {
+        room,
+        sourceCard: liveJeiel,
+        actionType: AST_ACTIONS.EXCHANGE,
+        effect: exchangeStep,
+      });
+      expect(eligibleInTerr.eligibleCardIds).toContain(deckMusician.id);
+      expect(eligibleInTerr.eligibleCardIds).not.toContain(liveJeiel.id);
+
+      const resTerr = AstEffectRunner.runSingleEffect(exchangeStep, {
+        room,
+        player: p1,
+        item: { cardId: liveJeiel.id },
+        options: { targetCardIds: [deckMusician.id] },
+      });
+      expect(resTerr.handled).toBe(true);
+      expect(p1.territory.some((c) => c.id === deckMusician.id)).toBe(true);
+      expect(p1.deck.some((c) => c.id === liveJeiel.id)).toBe(true);
+
+      // Territory-only destination ("territory") still rejects battlefield self-exchange
+      const terrOnlyStep = { ...exchangeStep, destination: AST_SCOPES.TERRITORY };
+      const jeielInDeck = room.cardLookup.get(liveJeiel.id);
+      p1.deck.splice(0, p1.deck.length);
+      jeielInDeck.zone = ZONES.BATTLEFIELD;
+      state.battlefield.push(jeielInDeck);
+      const handMusician = addToZone(p1, ZONES.HAND, {
+        id: "hand_mus",
+        Name: "Heman",
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "White",
+        Identifier: "Musician",
+        IsCharacter: true,
+      });
+      const resRejected = AstEffectRunner.runSingleEffect(terrOnlyStep, {
+        room,
+        player: p1,
+        item: { cardId: jeielInDeck.id },
+        options: { targetCardIds: [handMusician.id] },
+      });
+      expect(resRejected.handled).toBe(false);
+    });
+  });
 });

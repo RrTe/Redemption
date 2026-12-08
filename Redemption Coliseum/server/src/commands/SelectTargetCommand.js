@@ -135,6 +135,7 @@ class SelectTargetCommand extends BaseCommand {
         {
           sourceCard: card,
           actionType: targetEffect?.action,
+          effect: targetEffect,
           selectedPileId: item._selectedPileId || undefined,
           previousSnapshot: item._previousSnapshot || null,
         }

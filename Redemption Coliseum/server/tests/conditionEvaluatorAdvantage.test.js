@@ -290,5 +290,54 @@ describe("ConditionEvaluator: Advantage, Turn, and Cost Conditions", () => {
       });
       expect(ConditionEvaluator.evaluate(condAmminadab, { room, player: p1 }).valid).toBe(true);
     });
+
+    test("brigade_advantage (1038198688 The Depraved) compares distinct in-play brigades between opponent and controller", () => {
+      const condDepraved = AbilityLookup.getCardLogic("1038198688").sides.top.abilities[1].conditions
+        .filter((c) => c.condition_type === "brigade_advantage");
+      expect(condDepraved).toHaveLength(1);
+
+      createCard("p1_b1", "White Hero", ZONES.TERRITORY, "p1", { Type: "Hero", Alignment: "Good", Brigade: "White" });
+      createCard("p1_b2", "White Hero 2", ZONES.TERRITORY, "p1", { Type: "Hero", Alignment: "Good", Brigade: "White" });
+      createCard("p2_b1", "Black EC", ZONES.TERRITORY, "p2", { Type: "Evil Character", Alignment: "Evil", Brigade: "Black" });
+
+      // Tied at 1 distinct brigade each -> opponent does NOT have brigade advantage
+      expect(ConditionEvaluator.evaluate(condDepraved, { room, player: p1 }).valid).toBe(false);
+
+      // Opponent gains second distinct brigade -> opponent has brigade advantage (2 > 1)
+      createCard("p2_b2", "Crimson EC", ZONES.BATTLEFIELD, "p2", { Type: "Evil Character", Alignment: "Evil", Brigade: "Crimson" });
+      expect(ConditionEvaluator.evaluate(condDepraved, { room, player: p1 }).valid).toBe(true);
+    });
+
+    test("brigade_count (-1402023733 Lost Soul Jeremiah 17:9) counts distinct brigades across selector matches", () => {
+      const condPunisher = AbilityLookup.getCardLogic("-1402023733").sides.top.abilities[0].conditions;
+      createCard("opp_g1", "Blue Hero", ZONES.TERRITORY, "p2", { Type: "Hero", Alignment: "Good", Brigade: "Blue" });
+      createCard("opp_g2", "Gold/Silver Hero", ZONES.TERRITORY, "p2", { Type: "Hero", Alignment: "Good", Brigade: "Gold/Silver" });
+      createCard("opp_e1", "Black EC", ZONES.TERRITORY, "p2", { Type: "Evil Character", Alignment: "Evil", Brigade: "Black" });
+
+      // 3 distinct good brigades (Blue, Gold, Silver) -> NOT > 3
+      expect(ConditionEvaluator.evaluate(condPunisher, { room, player: p1 }).valid).toBe(false);
+
+      // 4th distinct good brigade (White) -> > 3 passes
+      createCard("opp_g3", "White Hero", ZONES.BATTLEFIELD, "p2", { Type: "Hero", Alignment: "Good", Brigade: "White" });
+      expect(ConditionEvaluator.evaluate(condPunisher, { room, player: p1 }).valid).toBe(true);
+    });
+
+    test("calendar_month (1699807031 Mary Promo) evaluates real/injected calendar month with == and !=", () => {
+      const condMary = AbilityLookup.getCardLogic("1699807031").sides.top.abilities[0].conditions
+        .filter((c) => c.condition_type === "calendar_month");
+      expect(condMary).toHaveLength(1);
+
+      const decDate = new Date("2026-12-15T12:00:00Z");
+      const novDate = new Date("2026-11-15T12:00:00Z");
+      expect(ConditionEvaluator.evaluate(condMary, { room, player: p1, now: decDate }).valid).toBe(true);
+      expect(ConditionEvaluator.evaluate(condMary, { room, player: p1, now: novDate }).valid).toBe(false);
+      expect(
+        ConditionEvaluator.evaluate([{ condition_type: "calendar_month", operator: "!=", value: "december" }], {
+          room,
+          player: p1,
+          now: novDate,
+        }).valid
+      ).toBe(true);
+    });
   });
 });

@@ -3,7 +3,7 @@
  * Evaluator for immune and protect rules in accordance with official
  * Redemption REG v11.1.0 guidelines (lines 1723ff and Harm line 3889ff).
  */
-const { matchesTargetType } = require("../cardHierarchy");
+const { matchesTargetType, matchesEnhancementAlignmentViaHierarchy } = require("../cardHierarchy");
 const { AST_ACTIONS, AST_DIRECTIONAL_FILTER_ACTIONS } = require("../astConstants");
 const { ZONES } = require("../zones");
 const { CombatClassifier } = require("./CombatClassifier");
@@ -248,47 +248,20 @@ class ProtectionService {
       }
     }
 
-    // Identifiers & ORDIR descriptors check (Bucket 2: Subtypes, Nationalities, Roles)
+    // Identifiers & ORDIR descriptors check (Bucket 2: 100% strict ORDIR matching)
     if (Array.isArray(sourceDef.identifiers) && sourceDef.identifiers.length > 0) {
-      let srcIdent = String(sourceCard.Identifier || "").toLowerCase();
-      let srcOrdirList = Array.isArray(sourceCard.ORDIR) ? sourceCard.ORDIR : [];
-      let srcClass = String(sourceCard.Class || "").toLowerCase();
-      let srcSpecialAbility = String(sourceCard.SpecialAbility || "").toLowerCase();
-      const dbCard = SideAttributeEvaluator.lookupDbCard(sourceCard);
-      if (dbCard) {
-        if (!srcOrdirList.length && Array.isArray(dbCard.ORDIR)) srcOrdirList = dbCard.ORDIR;
-        if (!srcIdent && dbCard.Identifier) srcIdent = String(dbCard.Identifier).toLowerCase();
-        if (!srcClass && dbCard.Class) srcClass = String(dbCard.Class).toLowerCase();
-        if (!srcSpecialAbility && dbCard.SpecialAbility) srcSpecialAbility = String(dbCard.SpecialAbility).toLowerCase();
-      }
-      const srcOrdir = srcOrdirList.join(" ").toLowerCase();
+      const warriorClass = CANONICAL_CLASSES.find((c) => /^warrior$/i.test(c)) || "Warrior";
+      const weaponClass = CANONICAL_CLASSES.find((c) => /^weapon$/i.test(c)) || "Weapon";
       const hasMatch = sourceDef.identifiers.some((id) => {
         const needle = String(id).trim().toLowerCase();
         if (!needle) return false;
-
-        if (needle === "human" || needle === "humans") {
-          return SideAttributeEvaluator.resolveIsHuman(sourceCard, { targetDef: sourceDef }) === true;
-        }
-        if (needle === "token") {
-          return Boolean(sourceCard.isToken || sourceCard.IsToken || /token/i.test(String(sourceCard.inGameType || sourceCard.Type || "")));
-        }
-        if (needle.startsWith("ability text:")) {
-          const term = needle.slice("ability text:".length).trim();
-          return Boolean(term && srcSpecialAbility.includes(term));
-        }
-        const warriorClass = CANONICAL_CLASSES.find((c) => /^warrior$/i.test(c)) || "Warrior";
-        const weaponClass = CANONICAL_CLASSES.find((c) => /^weapon$/i.test(c)) || "Weapon";
         if (/^non-warrior(?:\s+class)?$/i.test(needle)) {
           return !SideAttributeEvaluator.matchesClasses(sourceCard, [warriorClass], { targetDef: sourceDef });
         }
         if (/^non-weapon(?:\s+class)?$/i.test(needle)) {
           return !SideAttributeEvaluator.matchesClasses(sourceCard, [weaponClass], { targetDef: sourceDef });
         }
-
-        const esc = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const regex = new RegExp(`(^|[^a-zA-Z0-9])${esc}([^a-zA-Z0-9]|$)`, "i");
-        return regex.test(srcIdent) || regex.test(srcOrdir) || regex.test(srcClass) ||
-          srcOrdirList.some((item) => String(item).trim().toLowerCase() === needle);
+        return SideAttributeEvaluator.matchesOrdirIdentifier(sourceCard, id, { targetDef: sourceDef });
       });
       if (!hasMatch) return false;
     }
@@ -346,10 +319,12 @@ class ProtectionService {
       }
     }
 
-    // 2. Alignment check
+    // 2. Alignment check (including cardHierarchy.type_is_a: Covenant IS-A GE, Curse IS-A EE)
     if (sourceDef.alignment) {
       const srcAlign = (sourceCard.inGameAlignment || sourceCard.Alignment || "").toString().toLowerCase();
-      if (!srcAlign.includes(sourceDef.alignment.toLowerCase())) {
+      const srcType = sourceCard.inGameType || sourceCard.Type || SideAttributeEvaluator.lookupDbCard(sourceCard)?.Type || "";
+      const impliedByHierarchy = matchesEnhancementAlignmentViaHierarchy(srcType, sourceDef.target_type, sourceDef.alignment);
+      if (!srcAlign.includes(sourceDef.alignment.toLowerCase()) && !impliedByHierarchy) {
         return false;
       }
     }
@@ -439,6 +414,14 @@ class ProtectionService {
     }
     if (typeof sourceDef.is_gospel === "boolean" && !SideAttributeEvaluator.matchesIsGospel(sourceCard, sourceDef.is_gospel, { targetDef: sourceDef })) {
       return false;
+    }
+    if (typeof sourceDef.is_dual_icon === "boolean" && !SideAttributeEvaluator.matchesIsDualIcon(sourceCard, sourceDef.is_dual_icon)) {
+      return false;
+    }
+    if (Array.isArray(sourceDef.ability_text_contains) && sourceDef.ability_text_contains.length > 0) {
+      if (!SideAttributeEvaluator.matchesAbilityTextContains(sourceCard, sourceDef.ability_text_contains, { ...context, targetDef: sourceDef })) {
+        return false;
+      }
     }
 
     // 8. Stat filters check on source card

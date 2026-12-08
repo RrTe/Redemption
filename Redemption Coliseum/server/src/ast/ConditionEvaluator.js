@@ -13,6 +13,21 @@ const PRIVATE_CONDITION_ZONES = new Set([
   ZONES.RESERVE,
 ]);
 
+const CALENDAR_MONTHS = [
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
+];
+
 /**
  * Pure evaluator for checking ability activation conditions against game state.
  */
@@ -456,12 +471,124 @@ class ConditionEvaluator {
           : { valid: false, reason: `Cost payment check failed (actual=${actualPaid}, expected=${expected})` };
       }
 
+      case "brigade_advantage": {
+        const { selector } = condition;
+        const { actingPlayer, opponentPlayer } = this._resolvePlayers(room, card, context);
+        if (!actingPlayer || !opponentPlayer) {
+          return { valid: false, reason: "Missing controller or opponent for brigade advantage comparison" };
+        }
+        const controllerBrigades = AdvantageEvaluator.countDistinctBrigades(room, actingPlayer, {
+          selector: selector || null,
+        });
+        const opponentBrigades = AdvantageEvaluator.countDistinctBrigades(room, opponentPlayer, {
+          selector: selector || null,
+        });
+        const valid = AdvantageEvaluator.evaluateAdvantageComparison(
+          controllerBrigades,
+          opponentBrigades,
+          condition,
+          this._compareNumbers.bind(this),
+          { allowUndefinedAsOpponent: true }
+        );
+        return valid
+          ? { valid: true }
+          : { valid: false, reason: `Brigade advantage check failed (controller=${controllerBrigades}, opponent=${opponentBrigades})` };
+      }
+
+      case "brigade_count": {
+        const { selector, value } = condition;
+        if (!selector || typeof selector !== "object") {
+          return { valid: true };
+        }
+        const { actingPlayer } = this._resolvePlayers(room, card, context);
+        const targetValue =
+          typeof value === "number"
+            ? value
+            : (selector.count?.fixed_value ?? 1);
+        const checkBrigades = (cnt) => this._compareNumbers(cnt, operator || ">=", targetValue);
+
+        if (selector.zone_owner === AST_ZONE_OWNERS.EITHER) {
+          const playersToScan = TargetSelectionService._getPlayersToScan(room, actingPlayer, AST_ZONE_OWNERS.EITHER);
+          const perPlayerCounts = playersToScan.map((p) =>
+            AdvantageEvaluator.countDistinctBrigades(room, p, { selector })
+          );
+          const valid = perPlayerCounts.some((cnt) => checkBrigades(cnt));
+          return valid
+            ? { valid: true }
+            : { valid: false, reason: `Brigade count failed (found ${perPlayerCounts.join("/") || "0"}, required ${operator || ">="} ${targetValue})` };
+        }
+
+        const eligible = TargetSelectionService.resolveEligibleTargets(
+          room,
+          actingPlayer,
+          selector,
+          { room, actionType: "condition_check", card, sourceCard: card, actorCard: context.actorCard, skipProtection: true }
+        );
+        const matchedCards = (eligible?.eligibleCardIds || [])
+          .map((cid) => this._lookupRoomCard(room, cid))
+          .filter(Boolean);
+        const distinctBrigades = AdvantageEvaluator.collectDistinctBrigadesFromCards(matchedCards).size;
+        const valid = checkBrigades(distinctBrigades);
+        return valid
+          ? { valid: true }
+          : { valid: false, reason: `Brigade count failed (found ${distinctBrigades}, required ${operator || ">="} ${targetValue})` };
+      }
+
+      case "calendar_month": {
+        const rawVal = condition.value;
+        if (rawVal === undefined || rawVal === null || rawVal === "") {
+          return { valid: true };
+        }
+        const rawDate = context.now ?? context.date ?? room?.state?.currentDate ?? new Date();
+        const dateObj = rawDate instanceof Date ? rawDate : new Date(rawDate);
+        if (Number.isNaN(dateObj.getTime())) {
+          return { valid: false, reason: "Invalid date for calendar_month condition" };
+        }
+        const currentMonthIdx = dateObj.getMonth();
+        const currentMonthName = CALENDAR_MONTHS[currentMonthIdx];
+        let matchesMonth = false;
+        if (typeof rawVal === "number") {
+          matchesMonth = currentMonthIdx + 1 === rawVal;
+        } else {
+          const targetMonth = String(rawVal).trim().toLowerCase();
+          matchesMonth = currentMonthName === targetMonth || String(currentMonthIdx + 1) === targetMonth;
+        }
+        const valid = operator === "!=" ? !matchesMonth : matchesMonth;
+        return valid
+          ? { valid: true }
+          : { valid: false, reason: `Calendar month check failed (current=${currentMonthName}, required ${operator || "=="} ${rawVal})` };
+      }
+
       default:
         logger.debug(
           `[ConditionEvaluator] Unhandled condition type '${condition_type}', passing conditionally.`
         );
         return { valid: true };
     }
+  }
+
+  /**
+   * Resolves a card instance by ID from `room.cardLookup` or room zone collections.
+   *
+   * @private
+   */
+  static _lookupRoomCard(room, cardId) {
+    if (!room || !cardId) return null;
+    if (room.cardLookup?.get) {
+      const found = room.cardLookup.get(cardId);
+      if (found) return found;
+    }
+    const bfMatch = (room.state?.battlefield || []).find?.((c) => c?.id === cardId);
+    if (bfMatch) return bfMatch;
+    if (room.state?.players && typeof room.state.players.values === "function") {
+      for (const p of room.state.players.values()) {
+        for (const z of Object.values(ZONES)) {
+          const found = p[z]?.find?.((c) => c?.id === cardId);
+          if (found) return found;
+        }
+      }
+    }
+    return null;
   }
 
   /**

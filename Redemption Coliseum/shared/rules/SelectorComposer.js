@@ -16,6 +16,7 @@ const INHERITABLE_SCALAR_KEYS = [
   "is_meek",
   "is_star",
   "is_gospel",
+  "is_dual_icon",
   "exclude_self",
   "used_by",
   "targets_abilities",
@@ -39,6 +40,7 @@ const INHERITABLE_ARRAY_KEYS = [
   "relative_filters",
   "ability_target_actions",
   "exclude_ability_actions",
+  "ability_text_contains",
 ];
 
 /**

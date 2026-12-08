@@ -114,8 +114,6 @@ function matchesCardSubtype(card, subtype) {
   if (!needle) return false;
 
   let ordirList = card.ORDIR;
-  let cardIdent = card.Identifier;
-  let cardClass = card.Class;
 
   if (card.templateId) {
     try {
@@ -123,47 +121,52 @@ function matchesCardSubtype(card, subtype) {
       const dbCard = CardRepository.getById(card.templateId) || CardRepository.get(card.templateId);
       if (dbCard) {
         if (!ordirList || ordirList.length === 0) ordirList = dbCard.ORDIR;
-        if (!cardIdent) cardIdent = dbCard.Identifier;
-        if (!cardClass) cardClass = dbCard.Class;
       }
     } catch (_e) {}
   }
 
-  // Dual card in play: use active side ORDIR/Identifier/Class if available
+  // Dual card in play: use active side ORDIR if available
   const isInPlay = card.zone === "battle" || card.zone === "territory" || card.zone === "battlefield";
   if (isInPlay && Array.isArray(card.sides) && card.sides.length > 1) {
     const activeSideIndex = resolveActiveSideIndex(card, card.sides);
     const side = card.sides[activeSideIndex];
-    if (side) {
-      if (Array.isArray(side.ORDIR) && side.ORDIR.length > 0) ordirList = side.ORDIR;
-      if (side.Identifier) cardIdent = side.Identifier;
-      if (side.Class) cardClass = side.Class;
+    if (side && Array.isArray(side.ORDIR) && side.ORDIR.length > 0) {
+      ordirList = side.ORDIR;
     }
   }
 
-  // 1. Regex word boundary matching on Identifier and Class
-  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const regex = new RegExp(`(^|[^a-zA-Z0-9])${escaped}([^a-zA-Z0-9]|$)`, "i");
-
-  if (cardIdent && regex.test(String(cardIdent))) return true;
-  if (cardClass && regex.test(String(cardClass))) return true;
-
-  // 2. ORDIR array matching (exact match or word boundary regex)
+  // 1. Strict ORDIR array matching (case-insensitive exact entry match; no card-name fallback)
   if (Array.isArray(ordirList)) {
     for (const item of ordirList) {
-      const itemStr = String(item || "").trim().toLowerCase();
-      if (itemStr === needle || regex.test(itemStr)) {
+      if (String(item || "").trim().toLowerCase() === needle) {
         return true;
       }
     }
   }
 
-  // 3. Card Name matching (fallback if name explicitly includes the descriptor or vice versa)
-  const cardName = String(card.Name || card.card_name || "").toLowerCase();
-  if (cardName && (regex.test(cardName) || cardName.includes(needle) || needle.includes(cardName))) {
-    return true;
-  }
+  return false;
+}
 
+/**
+ * Evaluates whether a card satisfies an alignment-qualified enhancement target via `cardHierarchy.type_is_a`
+ * (e.g., Covenant IS-A GE -> matches `target_type: "enhancement", alignment: "good"`;
+ * Curse IS-A EE -> matches `target_type: "enhancement", alignment: "evil"`).
+ *
+ * @param {string|string[]} cardTypes Card type(s) to evaluate.
+ * @param {string} targetType AST target_type string.
+ * @param {string} requiredAlignment AST alignment string ("good" | "evil").
+ * @returns {boolean} True when type hierarchy implies the requested enhancement alignment.
+ */
+function matchesEnhancementAlignmentViaHierarchy(cardTypes, targetType, requiredAlignment) {
+  if (!cardTypes || !targetType || !requiredAlignment) return false;
+  if (normalizeTypeName(targetType) !== "enhancement") return false;
+  const alignNorm = String(requiredAlignment).trim().toLowerCase();
+  if (alignNorm === "good") {
+    return matchesCardType(cardTypes, "GE");
+  }
+  if (alignNorm === "evil") {
+    return matchesCardType(cardTypes, "EE");
+  }
   return false;
 }
 
@@ -289,6 +292,7 @@ if (typeof module !== "undefined" && module.exports) {
     matchesCardType,
     isBaseCardType,
     matchesCardSubtype,
+    matchesEnhancementAlignmentViaHierarchy,
     matchesTargetType,
     isCharacterSideType,
     getValidCardGenders,

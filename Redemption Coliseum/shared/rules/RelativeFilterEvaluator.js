@@ -8,6 +8,21 @@ const { SideAttributeEvaluator } = require("./SideAttributeEvaluator");
 const { ZONES } = require("../zones");
 
 const PRE_RESOLVED_DYNAMIC_REFS = new Set(["chained_target", "selected", "trigger_subject"]);
+const NON_TRAIT_ORDIR_EXACT = new Set([
+  "generic character",
+  "duplicate card",
+  "star card",
+  "cloud card",
+  "meek card",
+  "gospel card",
+  "ot character",
+  "nt character",
+  "ot hero",
+  "nt hero",
+  "ot evil character",
+  "nt evil character",
+]);
+const NON_TRAIT_ORDIR_SUFFIX_REGEX = /\b(?:card|enhancement|site or fortress|in the title or scripture verse)$/i;
 
 /**
  * Pure service evaluating relative comparisons between candidate cards and a reference entity.
@@ -102,8 +117,23 @@ class RelativeFilterEvaluator {
       return GenderEvaluator.matchesOppositeGender(card, refCard, context);
     }
 
+    const refKey = typeof filter.reference === "string" ? filter.reference.trim().toLowerCase() : "";
+
+    // Support explicit selected title / identifier values (e.g. Named Card or selected trait) without a refCard object
+    if (!refCard && refKey === "selected") {
+      if (attr === "title" && (context.selectedTitle || context.namedCardTitle)) {
+        const chosenTitle = context.selectedTitle || context.namedCardTitle;
+        return this._compareTitle(card, { Name: chosenTitle }, rel);
+      }
+      if (attr === "identifier" && context.selectedIdentifier) {
+        const chosen = Array.isArray(context.selectedIdentifier)
+          ? context.selectedIdentifier.map((x) => String(x || "").trim().toLowerCase()).filter(Boolean)
+          : [String(context.selectedIdentifier).trim().toLowerCase()].filter(Boolean);
+        return this._compareSetAttribute(this._getIdentifiers(card, context), chosen, rel);
+      }
+    }
+
     if (!refCard) {
-      const refKey = typeof filter.reference === "string" ? filter.reference.trim().toLowerCase() : "";
       const isDynamicStepRef = typeof filter.reference === "object" || PRE_RESOLVED_DYNAMIC_REFS.has(refKey);
       return isDynamicStepRef && !context.strictRelativeReference;
     }
@@ -130,6 +160,8 @@ class RelativeFilterEvaluator {
         return this._compareSetAttribute(this._getBooks(card), this._getBooks(refCard), rel);
       case "church":
         return this._compareSetAttribute(this._getChurches(card), this._getChurches(refCard), rel);
+      case "identifier":
+        return this._compareSetAttribute(this._getIdentifiers(card, context), this._getIdentifiers(refCard, context), rel);
       default:
         return true;
     }
@@ -279,6 +311,14 @@ class RelativeFilterEvaluator {
     return ordir
       .map((tag) => String(tag || "").trim().toLowerCase())
       .filter((tag) => tag.endsWith(" church"));
+  }
+
+  /** @private */
+  static _getIdentifiers(card, context = {}) {
+    const ordir = SideAttributeEvaluator.resolveOrdirList(card, context);
+    return ordir
+      .map((tag) => String(tag || "").trim().toLowerCase())
+      .filter((tag) => tag && !NON_TRAIT_ORDIR_EXACT.has(tag) && !NON_TRAIT_ORDIR_SUFFIX_REGEX.test(tag));
   }
 }
 

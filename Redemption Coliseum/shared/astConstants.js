@@ -87,6 +87,7 @@ export const AST_TARGET_PHASES = /** @type {const} */ ({
 export const AST_BATTLE_RESTRICTIONS = /** @type {const} */ ({
   RESCUE_ATTEMPT: "rescue_attempt",
   BATTLE_CHALLENGE: "battle_challenge",
+  ATTACK: "attack",
 });
 
 /**

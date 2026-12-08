@@ -138,7 +138,8 @@
   ],
   "battle_restrictions": [
     "rescue_attempt",
-    "battle_challenge"
+    "battle_challenge",
+    "attack"
   ],
   "stat_mod_operations": [
     "add",
@@ -341,13 +342,16 @@
   "condition_types": [
     "zone_check",
     "count_comparison",
+    "brigade_count",
     "hand_advantage",
     "board_advantage",
+    "brigade_advantage",
     "play_advantage",
     "lost_soul_advantage",
     "redeemed_soul_advantage",
     "was_cost_paid",
-    "is_turn_of"
+    "is_turn_of",
+    "calendar_month"
   ],
   "dependencies": [
     "always",
@@ -417,6 +421,12 @@
     "diseased",
     "revealed",
     "about_to_be_discarded",
+    "lowest_toughness",
+    "not_owned_by_controller",
+    "successful_in_battle",
+    "side_battle_loser",
+    "treated_as_evil_character",
+    "treated_as_lost_soul",
     "single_brigade",
     "multi_brigade",
     "attached_to_self",
@@ -442,7 +452,8 @@
     "controller",
     "title",
     "book",
-    "church"
+    "church",
+    "identifier"
   ],
   "relative_filter_relations": [
     "same",
@@ -463,51 +474,5 @@
     "bearer",
     "trigger_subject"
   ],
-  "printed_selector_identifiers": [
-    "Token",
-    "Bible icon",
-    "Skull icon",
-    "Dual icon",
-    "Minor Prophet",
-    "Major Prophet",
-    "Son of Anak",
-    "Son of Zebedee",
-    "Child of Leah",
-    "Child of Jacob",
-    "Queen",
-    "Church",
-    "Number Enhancement",
-    "Sacrifice Enhancement",
-    "Side Battle Loser",
-    "Lowest Toughness",
-    "Smallest Toughness",
-    "Named Card",
-    "Rescuing Player",
-    "Month: December",
-    "Board Advantage",
-    "Treated as Lost Soul",
-    "Treated as Evil Character",
-    "Hand Advantage",
-    "Successful in Battle",
-    "Opponent: >3 Brigades",
-    "Hand > 10 Cards",
-    "Hand > 4 Cards",
-    "Not Owned by Controller",
-    "Type Set Aside",
-    "Has Scripture Reference",
-    "Restrict: attack",
-    "Restrict: control",
-    "Ability Text: negated",
-    "Ability Text: cannot be negated",
-    "Ability Text: interrupt",
-    "Ability Text: ignore",
-    "Ability Text: repel",
-    "Ability Text: repeat",
-    "Ability Text: place",
-    "Ability Text: capture",
-    "Ability Text: discard",
-    "Ability Text: immune",
-    "Ability Text: prevent",
-    "Ability Text: end the battle"
-  ]
+  "printed_selector_identifiers": []
 }

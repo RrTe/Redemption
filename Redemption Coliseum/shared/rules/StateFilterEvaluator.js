@@ -149,6 +149,55 @@ class StateFilterEvaluator {
           Boolean(room?.state?.revealedCards?.some?.((c) => c.id === card.id));
       case "about_to_be_discarded":
         return Boolean(card.aboutToBeDiscarded || (context.aboutToBeDiscardedCardId && context.aboutToBeDiscardedCardId === card.id));
+      case "lowest_toughness":
+        return this._matchesLowestToughness(card, context);
+      case "not_owned_by_controller": {
+        const origOwner = card.originalOwnerId || card.ownerId || "";
+        const currentCtrl = card.controllerId || context.candidateOwnerId || context.actingPlayer?.sessionId || "";
+        if (!origOwner || !currentCtrl) return Boolean(card.notOwnedByController);
+        return origOwner !== currentCtrl;
+      }
+      case "successful_in_battle": {
+        if (typeof card.successfulInBattle === "boolean") return card.successfulInBattle;
+        if (typeof card.wasSuccessfulInBattle === "boolean") return card.wasSuccessfulInBattle;
+        if (context.successfulInBattleCardIds?.includes?.(card.id)) return true;
+        const battle = room?.state?.battle;
+        if (isInBattle && battle) {
+          const isAttacker = activePlayer ? controllerId === activePlayer : this._isGoodCharacterLike(card);
+          if (isAttacker && battle.rescueAlreadySucceeded) return true;
+          if (!isAttacker && battle.blockOccurred && !battle.rescueAlreadySucceeded && battle.stateReason === "blocker_winning") {
+            return true;
+          }
+        }
+        return false;
+      }
+      case "side_battle_loser":
+        return Boolean(
+          card.sideBattleLoser ||
+          card.isSideBattleLoser ||
+          context.sideBattleLoserCardIds?.includes?.(card.id) ||
+          context.previousSnapshot?.sideBattleLoserIds?.includes?.(card.id)
+        );
+      case "treated_as_evil_character": {
+        if (typeof card.treatedAsEvilCharacter === "boolean") return card.treatedAsEvilCharacter;
+        if (context.treatedAsEvilCharacterCardIds?.includes?.(card.id)) return true;
+        const inGame = String(card.inGameType || "").toLowerCase();
+        const printed = Array.isArray(card.Type) ? card.Type.join("/").toLowerCase() : String(card.Type || "").toLowerCase();
+        return Boolean(
+          inGame &&
+          (inGame.includes("evil character") || inGame === "ec") &&
+          printed &&
+          !printed.includes("evil character")
+        );
+      }
+      case "treated_as_lost_soul": {
+        if (typeof card.treatedAsLostSoul === "boolean") return card.treatedAsLostSoul;
+        if (context.treatedAsLostSoulCardIds?.includes?.(card.id)) return true;
+        const isCaptured = card.zone === ZONES.LAND_OF_BONDAGE || Boolean(card.isCaptured);
+        const printed = Array.isArray(card.Type) ? card.Type.join("/").toLowerCase() : String(card.Type || "").toLowerCase();
+        const isPrintedLS = Boolean(card.isLostSoul) || printed.includes("lost soul");
+        return Boolean(isCaptured && !isPrintedLS && SideAttributeEvaluator.resolveIsHuman(card) !== false);
+      }
       default: {
         const camelKey = TURN_RUNTIME_FLAG_KEYS[token];
         if (token === "last_played" && Array.isArray(room?._phasePlayedCards)) {
@@ -194,6 +243,31 @@ class StateFilterEvaluator {
         return Boolean(card[token]);
       }
     }
+  }
+
+  /** @private */
+  static _matchesLowestToughness(card, context = {}) {
+    if (context.deferPoolStateFilters === true) {
+      return true;
+    }
+    const { StatFilterEvaluator } = require("./StatFilterEvaluator");
+    const myToughness = StatFilterEvaluator.getCardStats(card).toughness;
+    if (typeof context.lowestToughness === "number") {
+      return myToughness === context.lowestToughness;
+    }
+    if (Array.isArray(context.candidateCards) && context.candidateCards.length > 0) {
+      let minT = Infinity;
+      for (const c of context.candidateCards) {
+        if (!c) continue;
+        const t = StatFilterEvaluator.getCardStats(c).toughness;
+        if (t < minT) minT = t;
+      }
+      return myToughness === minT;
+    }
+    if (typeof card.isLowestToughness === "boolean") {
+      return card.isLowestToughness;
+    }
+    return true;
   }
 
   /** @private */

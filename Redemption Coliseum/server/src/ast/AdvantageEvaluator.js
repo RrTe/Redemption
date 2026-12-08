@@ -1,6 +1,6 @@
 // server/src/ast/AdvantageEvaluator.js
 const { ZONES } = require("../../../shared/zones");
-const { matchesTargetType } = require("../../../shared/cardHierarchy");
+const { matchesTargetType, resolveActiveSideIndex } = require("../../../shared/cardHierarchy");
 const { SideAttributeEvaluator } = require("../../../shared/rules/SideAttributeEvaluator");
 const { BattleCharacterClassifier } = require("../services/BattleCharacterClassifier");
 const { TargetSelectionService } = require("./TargetSelectionService");
@@ -121,6 +121,103 @@ class AdvantageEvaluator {
       zones.push(ZONES.SET_ASIDE, ZONES.LAND_OF_REDEMPTION);
     }
     return zones;
+  }
+
+  /**
+   * Extracts normalized non-neutral brigade identifiers from a card instance,
+   * honoring active side brigades when dual-sided in play and falling back to CardRepository.
+   *
+   * @param {object} card Card instance.
+   * @returns {string[]} Normalized lowercase brigade identifiers.
+   */
+  static extractCardBrigades(card) {
+    if (!card || typeof card !== "object") return [];
+    let raw = Array.isArray(card.Brigades) && card.Brigades.length > 0
+      ? card.Brigades
+      : card.Brigade;
+    if (!raw || (Array.isArray(raw) && raw.length === 0)) {
+      const dbCard = SideAttributeEvaluator.lookupDbCard(card);
+      if (dbCard) {
+        const isInPlay = card.zone === ZONES.BATTLEFIELD || card.zone === ZONES.TERRITORY;
+        if (isInPlay && Array.isArray(dbCard.sides) && dbCard.sides.length > 1) {
+          const activeSide = dbCard.sides[resolveActiveSideIndex(card, dbCard.sides)];
+          raw = activeSide?.Brigade;
+        } else {
+          raw = Array.isArray(dbCard.Brigades) && dbCard.Brigades.length > 0 ? dbCard.Brigades : dbCard.Brigade;
+        }
+      }
+    }
+    const list = Array.isArray(raw) ? raw : (typeof raw === "string" ? raw.split("/") : []);
+    return list
+      .flatMap((b) => String(b || "").split("/"))
+      .map((b) => b.trim().toLowerCase())
+      .filter((b) => b && b !== "none" && b !== "neutral" && b !== "colorless");
+  }
+
+  /**
+   * Collects the deduplicated set of distinct brigades across a collection of cards.
+   *
+   * @param {Array<object>} cards Card instances.
+   * @returns {Set<string>} Distinct lowercase brigade names.
+   */
+  static collectDistinctBrigadesFromCards(cards = []) {
+    const brigades = new Set();
+    for (const c of cards) {
+      if (!c) continue;
+      for (const b of this.extractCardBrigades(c)) {
+        brigades.add(b);
+      }
+    }
+    return brigades;
+  }
+
+  /**
+   * Counts distinct brigades controlled by a player in play (optionally filtered by AST selector).
+   *
+   * @param {import('../rooms/GameRoom').GameRoom} room Active room.
+   * @param {object} player Target player state.
+   * @param {object} [options={}] Counting options.
+   * @param {object|null} [options.selector=null] Optional AST selector filter.
+   * @returns {number} Distinct brigade count.
+   */
+  static countDistinctBrigades(room, player, { selector = null } = {}) {
+    if (!player) return 0;
+    const targetTypeNorm = String(selector?.target_type || "").toLowerCase();
+    const excludeSouls = !["lost_soul", "redeemed_soul"].includes(targetTypeNorm);
+    const zoneNames = this._resolveZoneList(selector?.scope, false);
+    const seenIds = new Set();
+    const matchedCards = [];
+
+    const inspectCard = (card) => {
+      if (!card) return;
+      if (card.id) {
+        if (seenIds.has(card.id)) return;
+        seenIds.add(card.id);
+      }
+      if (excludeSouls && this.isSoulCard(card)) return;
+      if (
+        selector &&
+        !TargetSelectionService.matchesFilter(card, { ...selector, zone_owner: "controller" }, {
+          room,
+          actionType: "condition_check",
+          skipProtection: true,
+        })
+      ) {
+        return;
+      }
+      matchedCards.push(card);
+    };
+
+    for (const zName of zoneNames) {
+      const zoneCards = TargetSelectionService.getLogicalZoneCards(room, player, zName);
+      if (zoneCards && typeof zoneCards.forEach === "function") {
+        zoneCards.forEach(inspectCard);
+      } else if (Array.isArray(zoneCards)) {
+        zoneCards.forEach(inspectCard);
+      }
+    }
+
+    return this.collectDistinctBrigadesFromCards(matchedCards).size;
   }
 
   /**

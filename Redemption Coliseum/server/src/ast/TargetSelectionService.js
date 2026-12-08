@@ -20,7 +20,10 @@ const { RelativeFilterEvaluator } = require("../../../shared/rules/RelativeFilte
 const { parseTargetCount } = require("./TargetCountResolver");
 const { SpecialTargetingRules } = require("./SpecialTargetingRules");
 const { PhasePlayTracker } = require("../services/PhasePlayTracker");
-const { matchesTargetType, resolveActiveSideIndex } = require("../../../shared/cardHierarchy");
+const {
+  matchesTargetType,
+  matchesEnhancementAlignmentViaHierarchy,
+} = require("../../../shared/cardHierarchy");
 
 const RESERVE_REMOVAL_ACTIONS = [
   AST_ACTIONS.TAKE,
@@ -44,6 +47,13 @@ const SEARCHABLE_PILE_ZONES = [
   ZONES.DISCARD,
   ZONES.BANISH,
   ZONES.ARTIFACT,
+];
+
+const INTERACTIVE_PILE_ZONES = [
+  ZONES.RESERVE,
+  ZONES.DECK,
+  ZONES.DISCARD,
+  ZONES.BANISH,
 ];
 
 const CONSTRAINT_IDENT_REGEX = /^(?:non-warrior(?:\s+class)?|non-weapon(?:\s+class)?|except\s+(?:(?:a|an)\s+)?(?:human|non-human|warrior(?:\s+class)?|weapon(?:\s+class)?|good\s+warriors?|good\s+weapons?|lost\s+souls?))$/i;
@@ -382,7 +392,9 @@ class TargetSelectionService {
       ? [selectedZoneOverride]
       : this.resolveZonesForAction(effectiveScope, action, targetDef);
     const eligibleCardIds = [];
+    const scannedCardsById = new Map();
     const searchedPiles = [];
+    const nonEmptyInteractivePiles = [];
     let blockedByRound1Reserve = false;
     let canInspectOpponentReserve = false;
     let hasSearchableNonEmptyPile = false;
@@ -445,15 +457,20 @@ class TargetSelectionService {
           }
         }
 
-        if (
-          [ZONES.RESERVE, ZONES.DISCARD, ZONES.BANISH, ZONES.DECK, ZONES.ARTIFACT].includes(zName)
-        ) {
+        if (SEARCHABLE_PILE_ZONES.includes(zName)) {
           if (zoneCards.length > 0) {
             hasSearchableNonEmptyPile = true;
           }
           const pileKey = `${p.sessionId}:${zName}`;
           if (!searchedPiles.includes(pileKey)) {
             searchedPiles.push(pileKey);
+          }
+          if (
+            zoneCards.length > 0 &&
+            INTERACTIVE_PILE_ZONES.includes(zName) &&
+            !nonEmptyInteractivePiles.includes(pileKey)
+          ) {
+            nonEmptyInteractivePiles.push(pileKey);
           }
         }
 
@@ -475,8 +492,12 @@ class TargetSelectionService {
           }
           if (
             action === AST_ACTIONS.EXCHANGE &&
-            context.previousSnapshot?.exchangePhase === "staged" &&
-            context.previousSnapshot.stagedTargets?.some((t) => t.cardId === card.id)
+            ((context.previousSnapshot?.exchangePhase === "staged" &&
+              context.previousSnapshot.stagedTargets?.some((t) => t.cardId === card.id)) ||
+              (context.effect?.destination === AST_SCOPES.IN_PLAY &&
+                targetDef.selection_mode !== AST_SELECTION_MODES.AUTOMATIC_SELF &&
+                context.sourceCard &&
+                card.id === context.sourceCard.id))
           ) {
             continue;
           }
@@ -547,9 +568,11 @@ class TargetSelectionService {
             actingPlayer,
             candidateZone: zName,
             candidateOwnerId: p.sessionId,
+            deferPoolStateFilters: true,
           };
           if (this.matchesFilter(card, targetDef, filterContext)) {
             eligibleCardIds.push(card.id);
+            scannedCardsById.set(card.id, card);
           }
         }
       }
@@ -591,6 +614,31 @@ class TargetSelectionService {
           eligibleCardIds.push(card.id);
           break;
         }
+      }
+    }
+
+    // Pool-level state filter: `lowest_toughness` retains only cards tied for the minimum effective toughness
+    const wantsLowestToughness =
+      stateFilters.includes("lowest_toughness") ||
+      (Array.isArray(targetDef.any_of) &&
+        targetDef.any_of.some((b) =>
+          Array.isArray(b?.state_filters) &&
+          b.state_filters.some((s) => String(s || "").toLowerCase().trim() === "lowest_toughness")
+        ));
+    if (wantsLowestToughness && eligibleCardIds.length > 1) {
+      let minToughness = Infinity;
+      const toughnessById = new Map();
+      for (const cid of eligibleCardIds) {
+        const card = scannedCardsById.get(cid) || room?.cardLookup?.get?.(cid);
+        if (!card) continue;
+        const t = StatFilterEvaluator.getCardStats(card).toughness;
+        toughnessById.set(cid, t);
+        if (t < minToughness) minToughness = t;
+      }
+      if (Number.isFinite(minToughness)) {
+        const filtered = eligibleCardIds.filter((cid) => toughnessById.get(cid) === minToughness);
+        eligibleCardIds.length = 0;
+        eligibleCardIds.push(...filtered);
       }
     }
 
@@ -669,7 +717,10 @@ class TargetSelectionService {
       isPileTarget,
       hasSearchableNonEmptyPile,
       selectingPlayerId,
-      searchedPiles: isPileTarget ? searchedPiles : [],
+      searchedPiles:
+        isPileTarget || (canInspectOpponentReserve && eligibleCardIds.length === 0)
+          ? searchedPiles
+          : nonEmptyInteractivePiles,
       blockedByRound1Reserve,
       canInspectOpponentReserve,
       eligibleCardIds,
@@ -791,6 +842,12 @@ class TargetSelectionService {
     }
     if (typeof targetDef.is_gospel === "boolean") {
       if (!SideAttributeEvaluator.matchesIsGospel(card, targetDef.is_gospel, { targetDef })) return false;
+    }
+    if (typeof targetDef.is_dual_icon === "boolean") {
+      if (!SideAttributeEvaluator.matchesIsDualIcon(card, targetDef.is_dual_icon)) return false;
+    }
+    if (Array.isArray(targetDef.ability_text_contains) && targetDef.ability_text_contains.length > 0) {
+      if (!SideAttributeEvaluator.matchesAbilityTextContains(card, targetDef.ability_text_contains, { ...context, targetDef })) return false;
     }
     if (Array.isArray(targetDef.classes) && targetDef.classes.length > 0) {
       if (!SideAttributeEvaluator.matchesClasses(card, targetDef.classes, { targetDef })) return false;
@@ -1184,12 +1241,21 @@ class TargetSelectionService {
       return false;
     }
 
-    // 2. Check alignment filter
+    // 2. Check alignment filter (including cardHierarchy.type_is_a: Covenant IS-A GE, Curse IS-A EE)
     if (targetDef.alignment) {
       let cardAlign = card.inGameAlignment || card.Alignment || "";
       if (Array.isArray(cardAlign)) cardAlign = cardAlign.join("/");
       cardAlign = String(cardAlign).toLowerCase();
-      if (!cardAlign.includes(targetDef.alignment.toLowerCase())) {
+      const activeTypeForAlign =
+        ((card.zone === ZONES.BATTLEFIELD || card.zone === ZONES.TERRITORY) && card.inGameType)
+          ? card.inGameType
+          : (card.Type || SideAttributeEvaluator.lookupDbCard(card)?.Type || "");
+      const impliedByHierarchy = matchesEnhancementAlignmentViaHierarchy(
+        activeTypeForAlign,
+        targetDef.target_type,
+        targetDef.alignment
+      );
+      if (!cardAlign.includes(targetDef.alignment.toLowerCase()) && !impliedByHierarchy) {
         return false;
       }
     }
@@ -1285,7 +1351,7 @@ class TargetSelectionService {
       }
     }
 
-    // 8. Check identifiers & ORDIR filter (Bucket 2: Subtypes, Nationalities, Roles & Printed Identifiers)
+    // 8. Check identifiers & ORDIR filter (Bucket 2: 100% strict ORDIR matching)
     if (Array.isArray(targetDef.identifiers) && targetDef.identifiers.length > 0) {
       let idents = targetDef.identifiers;
       if (act === AST_ACTIONS.SET_IMMUNITY || act === AST_ACTIONS.PROTECT || act === AST_ACTIONS.IMMUNE || act.includes("protect") || act.includes("immune")) {
@@ -1297,29 +1363,6 @@ class TargetSelectionService {
         });
       }
       if (idents.length > 0) {
-        let ordirList = card.ORDIR;
-        let cardIdent = card.Identifier;
-        let cardClass = card.Class;
-        let specialAbility = card.SpecialAbility;
-        const dbCard = SideAttributeEvaluator.lookupDbCard(card);
-        if (dbCard) {
-          if (!ordirList || ordirList.length === 0) ordirList = dbCard.ORDIR;
-          if (!cardIdent) cardIdent = dbCard.Identifier;
-          if (!cardClass) cardClass = dbCard.Class;
-          if (!specialAbility) specialAbility = dbCard.SpecialAbility;
-        }
-        // Dual card in play: use active side ORDIR if available
-        const isInPlay = card.zone === ZONES.BATTLEFIELD || card.zone === ZONES.TERRITORY;
-        if (isInPlay && Array.isArray(card.sides) && card.sides.length > 1) {
-          const activeSideIndex = resolveActiveSideIndex(card, card.sides);
-          const side = card.sides[activeSideIndex];
-          if (side) {
-            if (Array.isArray(side.ORDIR) && side.ORDIR.length > 0) ordirList = side.ORDIR;
-            if (side.Identifier) cardIdent = side.Identifier;
-            if (side.Class) cardClass = side.Class;
-            if (side.SpecialAbility) specialAbility = side.SpecialAbility;
-          }
-        }
         const normalizedIdents = idents.filter((id) => {
           const l = String(id || "").trim().toLowerCase();
           if (l === "or" && (Array.isArray(targetDef.classes) && targetDef.classes.length > 0 || targetDef.gender || typeof targetDef.is_generic === "boolean" || typeof targetDef.is_human === "boolean")) {
@@ -1366,30 +1409,9 @@ class TargetSelectionService {
         }
 
         if (standardIdents.length > 0) {
-          const cardIdentStr = String(cardIdent || "").toLowerCase();
-          const ordirStr = Array.isArray(ordirList) ? ordirList.join(" ").toLowerCase() : "";
-          const cardClassStr = String(cardClass || "").toLowerCase();
-          const cardAbilityStr = String(specialAbility || "").toLowerCase();
-          const hasIdentMatch = standardIdents.some((id) => {
-            const needle = String(id).trim().toLowerCase();
-            if (!needle) return false;
-
-            if (needle === "human" || needle === "humans") {
-              return SideAttributeEvaluator.resolveIsHuman(card, { targetDef }) === true;
-            }
-            if (needle === "token") {
-              return Boolean(card.isToken || card.IsToken || /token/i.test(String(card.inGameType || card.Type || "")));
-            }
-            if (needle.startsWith("ability text:")) {
-              const term = needle.slice("ability text:".length).trim();
-              return Boolean(term && cardAbilityStr.includes(term));
-            }
-
-            const esc = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-            const regex = new RegExp(`(^|[^a-zA-Z0-9])${esc}([^a-zA-Z0-9]|$)`, "i");
-            return regex.test(cardIdentStr) || regex.test(cardClassStr) || regex.test(ordirStr) ||
-              (Array.isArray(ordirList) && ordirList.some((item) => String(item).trim().toLowerCase() === needle));
-          });
+          const hasIdentMatch = standardIdents.some((id) =>
+            SideAttributeEvaluator.matchesOrdirIdentifier(card, id, { targetDef })
+          );
           if (!hasIdentMatch) return false;
         }
       }
@@ -1540,6 +1562,8 @@ class TargetSelectionService {
       typeof targetDef.is_meek === "boolean" ||
       typeof targetDef.is_star === "boolean" ||
       typeof targetDef.is_gospel === "boolean" ||
+      typeof targetDef.is_dual_icon === "boolean" ||
+      (Array.isArray(targetDef.ability_text_contains) && targetDef.ability_text_contains.length > 0) ||
       (Array.isArray(targetDef.classes) && targetDef.classes.length > 0) ||
       targetDef.testament
     );

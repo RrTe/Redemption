@@ -388,6 +388,7 @@ class AbilityResolver {
             sourceCard: card,
             actorCard: options.actorCard,
             actionType: currentEffect.action,
+            effect: currentEffect,
             isOptional: Boolean((targetAbility.is_optional || item.isOptional) && (stepIdx === 0 || isStagedOptionalExchange)),
             selectedPileId: item._selectedPileId || undefined,
             previousSnapshot: item._previousSnapshot || null,
@@ -758,6 +759,7 @@ class AbilityResolver {
             room: this.room,
             sourceCard: card,
             actionType: activeEffect.action,
+            effect: activeEffect,
             isOptional: Boolean((targetAbility?.is_optional || item.isOptional) && (stepIdx === 0 || isStagedOptionalExchange)),
             selectedPileId: item._selectedPileId || undefined,
             previousSnapshot: item._previousSnapshot || null,
@@ -808,10 +810,12 @@ class AbilityResolver {
       currentEffect.action === AST_ACTIONS.ADD_TO_BATTLE;
     const { isSingleTarget: isOriginalSingleTarget } = parseTargetCount(currentEffect.target);
 
+    const hasSearchedPiles = Array.isArray(eligible.searchedPiles) && eligible.searchedPiles.length > 0;
     const isAutoBandSingleChoice =
       isBandAction &&
       !isFallbackBand &&
       !eligible.isPileTarget &&
+      !hasSearchedPiles &&
       !currentEffect.target?.can_cancel &&
       currentEffect.target?.count?.min_value !== 0 &&
       eligible.minTargets === 1 &&
@@ -829,6 +833,7 @@ class AbilityResolver {
       isStepMandatory &&
       !isFallbackBand &&
       !eligible.isPileTarget &&
+      !hasSearchedPiles &&
       eligible.minTargets > 0 &&
       eligible.minTargets === eligible.maxTargets &&
       eligible.eligibleCardIds.length === eligible.maxTargets;
@@ -955,6 +960,8 @@ class AbilityResolver {
           IsGospel: Boolean(c.IsGospel),
           IsStarCard: Boolean(c.IsStarCard),
           zone: c.zone || zoneName,
+          pileId: pileSpec,
+          pileOwnerId: ownerId,
           controllerId: c.controllerId || ownerId,
           originalOwnerId: c.originalOwnerId || ownerId,
           isFaceUp: Boolean(c.isFaceUp),
@@ -990,9 +997,14 @@ class AbilityResolver {
 
   /** @private */
   _sendEmptyPileInspectPrompt(player, card, item, targetAbility, eligible) {
+    const firstSearchedPile = Array.isArray(eligible.searchedPiles) && eligible.searchedPiles.length > 0
+      ? eligible.searchedPiles[0]
+      : undefined;
+    const fallbackZone = firstSearchedPile ? firstSearchedPile.split(":")[1] : undefined;
+    const displayZone = eligible.targetZone || fallbackZone || ZONES.RESERVE;
     const pileDisplayLabel =
-      this._formatSearchedPileOwnerLabel(player, item?._selectedPileId) ||
-      TargetSelectionService._getPileDisplayLabel(eligible.targetZone);
+      this._formatSearchedPileOwnerLabel(player, item?._selectedPileId || firstSearchedPile) ||
+      TargetSelectionService._getPileDisplayLabel(displayZone);
     const client = this.room.clients?.find((c) => c.sessionId === player.sessionId);
     if (client && typeof client.send === "function") {
       client.send(AST_MESSAGES.REQUEST_TARGET_SELECTION, {
@@ -1001,7 +1013,7 @@ class AbilityResolver {
         sourceCardId: card?.id || item?.cardId,
         promptText: `${card.Name || item.title}: No matching cards in ${pileDisplayLabel} (View Only)`,
         targetType: "card",
-        targetZone: eligible.targetZone || ZONES.RESERVE,
+        targetZone: displayZone,
         isPileTarget: true,
         searchedPiles: eligible.searchedPiles,
         pileCards: this._collectAuthoritativePileCards(eligible.searchedPiles),
@@ -1058,7 +1070,8 @@ class AbilityResolver {
           eligible.canCancel ||
           ((targetAbility.is_optional || item.isOptional) && allowOptionalCancel)
         );
-      const pileCards = eligible.isPileTarget && eligible.targetType === "card"
+      const hasSearchedPiles = Array.isArray(eligible.searchedPiles) && eligible.searchedPiles.length > 0;
+      const pileCards = (eligible.isPileTarget || hasSearchedPiles) && eligible.targetType === "card"
         ? this._collectAuthoritativePileCards(eligible.searchedPiles)
         : undefined;
       targetClient.send(AST_MESSAGES.REQUEST_TARGET_SELECTION, {
@@ -1529,6 +1542,7 @@ class AbilityResolver {
         room: this.room,
         sourceCard: card,
         actionType: step.action,
+        effect: step,
         isOptional: Boolean(ability.is_optional),
         previousSnapshot: null,
       }
@@ -1538,9 +1552,10 @@ class AbilityResolver {
       (Array.isArray(eligible.eligibleCardIds) && eligible.eligibleCardIds.length > 0) ||
       (Array.isArray(eligible.eligiblePiles) && eligible.eligiblePiles.length > 0);
     const canInspect = Boolean(eligible.canInspectOpponentReserve);
+    const hasSearchedPiles = Array.isArray(eligible.searchedPiles) && eligible.searchedPiles.length > 0;
     const canFailToFindSearch = Boolean(
       eligible.targetType === "card" &&
-      eligible.isPileTarget &&
+      (eligible.isPileTarget || hasSearchedPiles) &&
       eligible.hasSearchableNonEmptyPile &&
       !eligible.blockedByRound1Reserve
     );

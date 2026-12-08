@@ -110,6 +110,9 @@ export class TargetingFocusManager {
         if (typeof pile.setAlpha === "function") pile.setAlpha(isEligible ? 1.0 : 0.45);
         if (isEligible) {
           this.elevateObject(pile);
+          if (pile.badgeContainer) {
+            this.elevateObject(pile.badgeContainer, ELEVATED_DEPTH + 1);
+          }
         }
       });
     } else {
@@ -124,8 +127,16 @@ export class TargetingFocusManager {
         }
       });
 
-      this.getPileEntries().forEach(({ pile }) => {
-        if (typeof pile.setAlpha === "function") pile.setAlpha(0.45);
+      this.getPileEntries().forEach(({ pile, id }) => {
+        const isEligiblePile = this.currentEligiblePileIds ? this.currentEligiblePileIds.has(id) : false;
+        if (typeof pile.showTargetingBorder === "function") pile.showTargetingBorder(isEligiblePile);
+        if (typeof pile.setAlpha === "function") pile.setAlpha(isEligiblePile ? 1.0 : 0.45);
+        if (isEligiblePile) {
+          this.elevateObject(pile);
+          if (pile.badgeContainer) {
+            this.elevateObject(pile.badgeContainer, ELEVATED_DEPTH + 1);
+          }
+        }
       });
     }
   }
@@ -190,13 +201,13 @@ export class TargetingFocusManager {
     return entries;
   }
 
-  private elevateObject(obj: any): void {
+  private elevateObject(obj: any, depth: number = ELEVATED_DEPTH): void {
     if (!obj || !("setDepth" in obj)) return;
     const isAlreadyElevated = this.elevatedObjects.some((entry) => entry.obj === obj);
     if (!isAlreadyElevated) {
       const originalDepth = obj.depth || 0;
       this.elevatedObjects.push({ obj, originalDepth });
     }
-    obj.setDepth(ELEVATED_DEPTH);
+    obj.setDepth(depth);
   }
 }
