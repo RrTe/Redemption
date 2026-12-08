@@ -91,8 +91,16 @@ _UNMIGRATED_CLASS_TOKENS = {
 _UNMIGRATED_GROUP_BOOL_TOKENS = {
     "meek", "gospel", "cloud", "cloud card", "cloud cards",
     "star", "star card", "star cards", "*", "* card", "* cards",
+    "dual icon", "dual-icon", "dual icon card", "dual-icon card",
+    "dual icon cards", "dual-icon cards",
 }
-_UNMIGRATED_LAMB_ICON_TOKENS = {"lamb icon", "lamb icon card", "lamb icon cards"}
+_UNMIGRATED_LAMB_ICON_TOKENS = {
+    "lamb icon", "lamb icon card", "lamb icon cards",
+    "bible icon", "bible icon card", "bible icon cards",
+    "skull icon", "skull icon card", "skull icon cards",
+    "grim-reaper icon", "grim-reaper icon card", "grim-reaper icon cards",
+    "grim reaper", "grim reaper card", "grim reaper cards",
+}
 _UNMIGRATED_ROYAL_TOKENS = {
     "royal", "royals", "royal family",
     "member of any royal family", "members of any royal family",
@@ -238,14 +246,23 @@ def _audit_zone_move_destination(
         )
 
 
+_TERRITORY_RESTRICTED_SELF_EXCHANGE_RE = re.compile(
+    r"\b(?:if\s+this\s+card\s+is\s+(?:put\s+)?in\s+your\s+territory|"
+    r"while\s+(?:this\s+card\s+is\s+)?in\s+(?:a\s+|your\s+)?territory|"
+    r"preparation\s+phase)\b",
+    re.IGNORECASE,
+)
+
+
 def _audit_exchange_ability(
     ability: Any,
     side_key: str,
     card_name: str,
     raw_text: str,
     issues: List[str],
+    side_card_type: str = "",
 ) -> None:
-    """Validates canonical 2-step exchange structure and rejects split/hybrid/hand-LS swaps.
+    """Validates canonical exchange structure and rejects split/hybrid/hand-LS/over-restricted swaps.
 
     Args:
         ability: Validated Ability instance.
@@ -253,6 +270,7 @@ def _audit_exchange_ability(
         card_name: Display name of the card being verified.
         raw_text: Combined raw ability text for this side.
         issues: Mutable list collecting blocking verification errors.
+        side_card_type: Canonical card type of the owning side (e.g. 'Hero', 'Evil Character').
     """
     cost_exchanges = [c for c in ability.costs if c.action == ActionVerb.EXCHANGE]
     eff_exchanges = [e for e in ability.effects if e.action == ActionVerb.EXCHANGE]
@@ -272,6 +290,11 @@ def _audit_exchange_ability(
         )
         return
 
+    is_char_side = side_card_type in CHARACTER_SIDE_TYPES
+    is_territory_restricted = bool(
+        raw_text and _TERRITORY_RESTRICTED_SELF_EXCHANGE_RE.search(raw_text)
+    )
+
     if len(eff_exchanges) == 2:
         ex1, ex2 = eff_exchanges[0], eff_exchanges[1]
         s1 = (ex1.target.scope if ex1.target else []) or []
@@ -280,6 +303,31 @@ def _audit_exchange_ability(
             issues.append(
                 f"Degenerate 2-step exchange with identical source scope {[z.value for z in s1]} "
                 f"and no-op destination '{ex2.destination.value}' in '{ability.ability_id}' ({side_key})"
+            )
+        if (
+            is_char_side
+            and not is_territory_restricted
+            and ex1.target is not None
+            and ex1.target.selection_mode == SelectionMode.AUTOMATIC_SELF
+            and ex2.destination == Zone.TERRITORY
+        ):
+            issues.append(
+                f"Overly restrictive destination='territory' on character self-exchange "
+                f"in '{ability.ability_id}' ({side_key}); use 'in_play'"
+            )
+        return
+
+    if len(cost_exchanges) == 1 and not eff_exchanges:
+        ex_cost = cost_exchanges[0]
+        if (
+            is_char_side
+            and not is_territory_restricted
+            and ex_cost.destination == Zone.TERRITORY
+            and (not raw_text or _is_self_exchange_text(raw_text, card_name))
+        ):
+            issues.append(
+                f"Overly restrictive destination='territory' on character self-exchange "
+                f"in '{ability.ability_id}' ({side_key}); use 'in_play'"
             )
         return
 
@@ -315,6 +363,16 @@ def _audit_exchange_ability(
                 issues.append(
                     f"Incomplete 1-step non-self exchange in '{ability.ability_id}' ({side_key}); "
                     f"model both swapped targets as sequential exchange effects"
+                )
+            elif (
+                is_char_side
+                and not is_territory_restricted
+                and ex.destination == Zone.TERRITORY
+                and (not raw_text or _is_self_exchange_text(raw_text, card_name))
+            ):
+                issues.append(
+                    f"Overly restrictive destination='territory' on character self-exchange "
+                    f"in '{ability.ability_id}' ({side_key}); use 'in_play'"
                 )
 
 
@@ -574,10 +632,13 @@ _EXTRA_ORDIR_CARD_TITLE_TOKENS: frozenset[str] = frozenset({
 
 
 def _get_allowed_selector_identifiers(linker: CardLinker | None = None) -> frozenset[str]:
-    """Returns canonical exact-match ORDIR tags plus approved non-ORDIR printed tokens.
+    """Returns exact canonical ORDIR tags present in the extended card database.
+
+    When a CardLinker is supplied, enforces that every TargetSelector.identifiers
+    value matches at least one actual card ORDIR tag in cards_extended_with_ordir_fuzzy.json.
 
     Args:
-        linker: Optional CardLinker whose card list may supply additional ORDIR tags.
+        linker: Optional CardLinker whose card list supplies authoritative ORDIR tags.
 
     Returns:
         Frozen set of exact permitted TargetSelector.identifiers strings.
@@ -587,8 +648,8 @@ def _get_allowed_selector_identifiers(linker: CardLinker | None = None) -> froze
     if cached is not None:
         return cached
 
-    allowed = set(get_default_ordir_lookup().values()) | set(PRINTED_SELECTOR_IDENTIFIERS)
     if linker is not None and getattr(linker, "cards", None):
+        allowed: set[str] = set()
         for card in linker.cards:
             if not isinstance(card, dict):
                 continue
@@ -600,6 +661,8 @@ def _get_allowed_selector_identifiers(linker: CardLinker | None = None) -> froze
                     for cat in side.get("ORDIR") or []:
                         if cat:
                             allowed.add(str(cat).strip())
+    else:
+        allowed = set(get_default_ordir_lookup().values()) | set(PRINTED_SELECTOR_IDENTIFIERS)
     frozen = frozenset(allowed)
     _LINKER_ORDIR_CACHE[cache_key] = frozen
     return frozen
@@ -1515,6 +1578,7 @@ def verify_card_logic(
                 resolved_card_name,
                 raw_text_for_side,
                 issues,
+                side_card_type=side_card_type,
             )
 
             # Check for completely empty ability clause

@@ -28,8 +28,8 @@ def get_default_ordir_lookup() -> Dict[str, str]:
         if str(cat).strip()
     }
     candidates = (
-        _PROJECT_ROOT / "data" / "dist" / "cards_extended_with_ordir_fuzzy.json",
         _PROJECT_ROOT / "data" / "cards_extended_with_ordir_fuzzy.json",
+        _PROJECT_ROOT / "data" / "dist" / "cards_extended_with_ordir_fuzzy.json",
     )
     for cand in candidates:
         if not cand.exists():
@@ -55,60 +55,12 @@ def get_default_ordir_lookup() -> Dict[str, str]:
             continue
     return lookup
 
-# Explicitly approved non-ORDIR printed selector identifiers exported in ast_constants.json.
-# Stage 10 enforces that every TargetSelector.identifiers token belongs either to the
-# canonical ORDIR set from cards_extended_with_ordir_fuzzy.json or this fixed allowlist.
-PRINTED_SELECTOR_IDENTIFIERS: Tuple[str, ...] = (
-    "Token",
-    "Bible icon",
-    "Skull icon",
-    "Dual icon",
-    "Minor Prophet",
-    "Major Prophet",
-    "Son of Anak",
-    "Son of Zebedee",
-    "Child of Leah",
-    "Child of Jacob",
-    "Queen",
-    "Church",
-    "Number Enhancement",
-    "Sacrifice Enhancement",
-    "Side Battle Loser",
-    "Lowest Toughness",
-    "Smallest Toughness",
-    "Named Card",
-    "Rescuing Player",
-    "Month: December",
-    "Board Advantage",
-    "Treated as Lost Soul",
-    "Treated as Evil Character",
-    "Hand Advantage",
-    "Successful in Battle",
-    "Opponent: >3 Brigades",
-    "Hand > 10 Cards",
-    "Hand > 4 Cards",
-    "Not Owned by Controller",
-    "Type Set Aside",
-    "Has Scripture Reference",
-    "Restrict: attack",
-    "Restrict: control",
-    "Ability Text: negated",
-    "Ability Text: cannot be negated",
-    "Ability Text: interrupt",
-    "Ability Text: ignore",
-    "Ability Text: repel",
-    "Ability Text: repeat",
-    "Ability Text: place",
-    "Ability Text: capture",
-    "Ability Text: discard",
-    "Ability Text: immune",
-    "Ability Text: prevent",
-    "Ability Text: end the battle",
-)
+# Retired non-ORDIR allowlist: all legitimate traits are now materialized as canonical
+# ORDIR tags in cards_extended_with_ordir_fuzzy.json (Phase 1) and all structural
+# predicates live in typed AST fields (Phase 2).
+PRINTED_SELECTOR_IDENTIFIERS: Tuple[str, ...] = ()
 
-PRINTED_SELECTOR_IDENTIFIERS_LOWER: Dict[str, str] = {
-    item.lower(): item for item in PRINTED_SELECTOR_IDENTIFIERS
-}
+PRINTED_SELECTOR_IDENTIFIERS_LOWER: Dict[str, str] = {}
 
 # Exact phrase/short-form aliases mapped to canonical ORDIR categories (matched lowercased).
 _ORDIR_ALIAS_MAP: Dict[str, str] = {
@@ -119,6 +71,9 @@ _ORDIR_ALIAS_MAP: Dict[str, str] = {
     "javelins": "Bows, Arrows, Spears, Javelins and Darts",
     "darts": "Bows, Arrows, Spears, Javelins and Darts",
     "centurion": "Roman Centurion",
+    "child of jacob": "Child of Jacob",
+    "child of leah": "Child of Leah",
+    "church": "Church",
     "colossae": "Colossae Church",
     "corinth": "Corinth Church",
     "depict an idol": "Depicting an Idol",
@@ -132,11 +87,19 @@ _ORDIR_ALIAS_MAP: Dict[str, str] = {
     "king of judah": "King or Queen of Judah",
     "kings of israel": "King of Israel",
     "magicins": "Magician",
+    "major prophet": "Major Prophet",
+    "minor prophet": "Minor Prophet",
     "sorcerer": "Magician",
     "nativity": "Nativity Card",
     "philippi": "Philippi Church",
     "philosopher": "Scholars or Philosophers in the Title",
+    "queen": "Queen",
     "scholar": "Scholars or Philosophers in the Title",
+    "son of anak": "Son of Anak",
+    "son of zebedee": "Son of Zebedee",
+    "sons of zebedee": "Son of Zebedee",
+    "token": "Token",
+    "tokens": "Token",
     "with scholar": "Scholars or Philosophers in the Title",
     "prophecy": "Based on Prophecy",
     "soldier": "Roman Soldier",
@@ -149,50 +112,21 @@ _ORDIR_ALIAS_MAP: Dict[str, str] = {
     "known as one of jesus' 12 disciples": "Disciple",
 }
 
-# Exact phrase to printed non-ORDIR allowlist canonical token.
-_PRINTED_ALIAS_MAP: Dict[str, str] = {
-    "token": "Token",
-    "tokens": "Token",
-    "bible icon": "Bible icon",
-    "skull icon": "Skull icon",
-    "grim-reaper icon": "Skull icon",
-    "grim reaper": "Skull icon",
-    "dual icon": "Dual icon",
-    "dual-icon": "Dual icon",
-    "minor prophet": "Minor Prophet",
-    "major prophet": "Major Prophet",
-    "son of anak": "Son of Anak",
-    "child of leah": "Child of Leah",
-    "child of jacob": "Child of Jacob",
-    "queen": "Queen",
-    "church": "Church",
-    "number": "Number Enhancement",
-    "sacrifice": "Sacrifice Enhancement",
-    "son of zebedee": "Son of Zebedee",
-    "sons of zebedee": "Son of Zebedee",
-    "loser": "Side Battle Loser",
-    "lowest toughness": "Lowest Toughness",
-    "smallest toughness": "Smallest Toughness",
-    "named card": "Named Card",
-    "named hero": "Named Card",
-    "rescuing player": "Rescuing Player",
-    "rescuer": "Rescuing Player",
-    "with \"negated\" in the special ability": "Ability Text: negated",
-    "negated": "Ability Text: negated",
-    "cannot be negated": "Ability Text: cannot be negated",
-    "interrupt in special ability": "Ability Text: interrupt",
-    "contains the word place in the special ability": "Ability Text: place",
-    "december": "Month: December",
-    "board advantage": "Board Advantage",
-    "version of any character that has been successful in battle": "Successful in Battle",
-    "any opponent with more than three brigades": "Opponent: >3 Brigades",
-    "with more than 10 cards in hand": "Hand > 10 Cards",
-    "more than 4 cards in hand": "Hand > 4 Cards",
-    "not owned": "Not Owned by Controller",
-    "type set aside": "Type Set Aside",
-    "with an reference": "Has Scripture Reference",
-    "attack": "Restrict: attack",
-    "controlling": "Restrict: control",
+# Ability-text keyword phrases mapped cleanly into TargetSelector.ability_text_contains.
+_ABILITY_TEXT_PHRASE_MAP: Dict[str, str] = {
+    "with \"negated\" in the special ability": "negated",
+    "negated": "negated",
+    "cannot be negated": "cannot be negated",
+    "interrupt in special ability": "interrupt",
+    "contains the word place in the special ability": "place",
+}
+
+# Exact icon phrases mapped to structured (target_type, alignment) or is_dual_icon.
+_ICON_SELECTOR_MAP: Dict[str, Tuple[str, str]] = {
+    "bible icon": ("enhancement", "good"),
+    "skull icon": ("enhancement", "evil"),
+    "grim-reaper icon": ("dominant", "evil"),
+    "grim reaper": ("dominant", "evil"),
 }
 
 # Tokens that map deterministically to structured ActionVerb ability filters.
@@ -556,6 +490,17 @@ _EXTRA_STATE_FILTER_MAP: Dict[str, str] = {
     "in it": StateFilter.HELD_BY_SELF.value,
     "it": StateFilter.HELD_BY_SELF.value,
     "fighting": StateFilter.IN_BATTLE.value,
+    "lowest toughness": StateFilter.LOWEST_TOUGHNESS.value,
+    "smallest toughness": StateFilter.LOWEST_TOUGHNESS.value,
+    "not owned": StateFilter.NOT_OWNED_BY_CONTROLLER.value,
+    "not owned by controller": StateFilter.NOT_OWNED_BY_CONTROLLER.value,
+    "successful in battle": StateFilter.SUCCESSFUL_IN_BATTLE.value,
+    "version of any character that has been successful in battle": StateFilter.SUCCESSFUL_IN_BATTLE.value,
+    "loser": StateFilter.SIDE_BATTLE_LOSER.value,
+    "side battle loser": StateFilter.SIDE_BATTLE_LOSER.value,
+    "treated as evil character": StateFilter.TREATED_AS_EVIL_CHARACTER.value,
+    "treated as lost soul": StateFilter.TREATED_AS_LOST_SOUL.value,
+    "treated as a lost soul": StateFilter.TREATED_AS_LOST_SOUL.value,
 }
 
 # Named host container Fortresses/Sites -> structured `used_by` TargetSelector + scope.
@@ -1023,26 +968,85 @@ def promote_phase5b_fields(
             continue
         if low == "capture" and action == "discard" and "discard" in low_all:
             # Haman's Plot Exposed: word 'capture' or 'discard' in special ability
-            _append_unique(kept_idents, ["Ability Text: capture", "Ability Text: discard"])
+            ab_terms = list(sel.get("ability_text_contains") or [])
+            _append_unique(ab_terms, ["capture", "discard"])
+            sel["ability_text_contains"] = ab_terms
             continue
         if low == "discard" and action == "discard" and "capture" in low_all:
-            _append_unique(kept_idents, ["Ability Text: capture", "Ability Text: discard"])
+            ab_terms = list(sel.get("ability_text_contains") or [])
+            _append_unique(ab_terms, ["capture", "discard"])
+            sel["ability_text_contains"] = ab_terms
             continue
         if low == "repeat" and action == "protect":
-            _append_unique(kept_idents, ["Ability Text: repeat"])
+            ab_terms = list(sel.get("ability_text_contains") or [])
+            _append_unique(ab_terms, ["repeat"])
+            sel["ability_text_contains"] = ab_terms
             continue
         if low == "ignores" and action in {"search", "play"}:
-            _append_unique(kept_idents, ["Ability Text: ignore"])
+            ab_terms = list(sel.get("ability_text_contains") or [])
+            _append_unique(ab_terms, ["ignore"])
+            sel["ability_text_contains"] = ab_terms
             continue
         if low == "ignore" and action == "gain":
-            _append_unique(kept_idents, ["Ability Text: ignore"])
+            ab_terms = list(sel.get("ability_text_contains") or [])
+            _append_unique(ab_terms, ["ignore"])
+            sel["ability_text_contains"] = ab_terms
+            continue
+        if low.startswith("ability text:"):
+            ab_term = low.split(":", 1)[1].strip()
+            if ab_term:
+                ab_terms = list(sel.get("ability_text_contains") or [])
+                _append_unique(ab_terms, [ab_term])
+                sel["ability_text_contains"] = ab_terms
+            continue
+        if low in _ABILITY_TEXT_PHRASE_MAP:
+            ab_terms = list(sel.get("ability_text_contains") or [])
+            _append_unique(ab_terms, [_ABILITY_TEXT_PHRASE_MAP[low]])
+            sel["ability_text_contains"] = ab_terms
+            continue
+        if low in _ICON_SELECTOR_MAP:
+            imp_tt, imp_align = _ICON_SELECTOR_MAP[low]
+            if sel.get("target_type") in (None, "", "card"):
+                sel["target_type"] = imp_tt
+            if not sel.get("alignment"):
+                sel["alignment"] = imp_align
+            continue
+        if low in {"dual icon", "dual-icon"}:
+            sel["is_dual_icon"] = True
+            continue
+        if low in {"named card", "named hero"}:
+            rfs = list(sel.get("relative_filters") or [])
+            rel_obj = {"attribute": "title", "relation": "same", "reference": "selected"}
+            if rel_obj not in rfs:
+                rfs.append(rel_obj)
+            sel["relative_filters"] = rfs
+            continue
+        if low == "type set aside":
+            rfs = list(sel.get("relative_filters") or [])
+            rel_obj = {"attribute": "identifier", "relation": "same", "reference": "selected"}
+            if rel_obj not in rfs:
+                rfs.append(rel_obj)
+            sel["relative_filters"] = rfs
+            continue
+        if low in {"number", "number enhancement"}:
+            if sel.get("target_type") in (None, "", "card"):
+                sel["target_type"] = "enhancement"
+            sfs = list(sel.get("stat_filters") or [])
+            stat_obj = {"stat": "either", "operator": ">", "value": 0}
+            if stat_obj not in sfs:
+                sfs.append(stat_obj)
+            sel["stat_filters"] = sfs
             continue
         if low in {"treated as a lost soul", "treated as lost soul"}:
             if action in {"convert", "bounce"}:
-                _append_unique(kept_idents, ["Treated as Lost Soul"])
+                sfs = list(sel.get("state_filters") or [])
+                _append_unique(sfs, [StateFilter.TREATED_AS_LOST_SOUL.value])
+                sel["state_filters"] = sfs
             continue
         if low == "treated as evil character":
-            _append_unique(kept_idents, ["Treated as Evil Character"])
+            sfs = list(sel.get("state_filters") or [])
+            _append_unique(sfs, [StateFilter.TREATED_AS_EVIL_CHARACTER.value])
+            sel["state_filters"] = sfs
             continue
         if low == "multi-color site":
             sfs = list(sel.get("state_filters") or [])
@@ -1194,15 +1198,7 @@ def promote_phase5b_fields(
                 sel["scope"] = scopes
             continue
 
-        # 12. Documented non-ORDIR printed allowlist
-        if low in _PRINTED_ALIAS_MAP:
-            _append_unique(kept_idents, [_PRINTED_ALIAS_MAP[low]])
-            continue
-        if low in PRINTED_SELECTOR_IDENTIFIERS_LOWER:
-            _append_unique(kept_idents, [PRINTED_SELECTOR_IDENTIFIERS_LOWER[low]])
-            continue
-
-        # 13. Known noise tokens
+        # 12. Known noise tokens
         if low in _PURE_NOISE_TOKENS:
             continue
 

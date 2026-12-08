@@ -17,6 +17,7 @@ RELATIVE_FILTER_ATTRIBUTES: Tuple[str, ...] = (
     "title",
     "book",
     "church",
+    "identifier",
 )
 
 RELATIVE_FILTER_RELATIONS: Tuple[str, ...] = (
@@ -52,6 +53,7 @@ RelativeAttributeType = Literal[
     "title",
     "book",
     "church",
+    "identifier",
 ]
 
 RelativeRelationType = Literal[

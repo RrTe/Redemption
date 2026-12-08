@@ -39,6 +39,12 @@ class StateFilter(str, Enum):
     DISEASED = "diseased"
     REVEALED = "revealed"
     ABOUT_TO_BE_DISCARDED = "about_to_be_discarded"
+    LOWEST_TOUGHNESS = "lowest_toughness"
+    NOT_OWNED_BY_CONTROLLER = "not_owned_by_controller"
+    SUCCESSFUL_IN_BATTLE = "successful_in_battle"
+    SIDE_BATTLE_LOSER = "side_battle_loser"
+    TREATED_AS_EVIL_CHARACTER = "treated_as_evil_character"
+    TREATED_AS_LOST_SOUL = "treated_as_lost_soul"
 
     # Brigade composition states
     SINGLE_BRIGADE = "single_brigade"

@@ -20,6 +20,7 @@ from models.logic.target_decomposer import (
     CLASS_MAP,
     GROUP_BOOL_MAP,
     HUMAN_MAP,
+    ICON_TYPE_MAP,
     LAMB_ICON_MAP,
     UNAMBIGUOUS_CARD_TITLES,
     PLURAL_CARD_TYPE_MAP,
@@ -220,6 +221,12 @@ def _normalize_selector_payload(data: Any, *, is_branch: bool = False) -> Any:
     clean_refs = list(data.get("references") or [])
     has_filters_key = "stat_filters" in data and data.get("stat_filters") is not None
     clean_filters: List[Any] = list(data.get("stat_filters") or [])
+    has_ab_text_key = "ability_text_contains" in data and data.get("ability_text_contains") is not None
+    clean_ab_text: List[str] = []
+    for raw_term in list(data.get("ability_text_contains") or []):
+        term = str(raw_term).strip().lower()
+        if term and term not in clean_ab_text:
+            clean_ab_text.append(term)
 
     gender_val = data.get("gender")
     if isinstance(gender_val, str):
@@ -235,6 +242,7 @@ def _normalize_selector_payload(data: Any, *, is_branch: bool = False) -> Any:
     is_cloud_val = _normalize_optional_bool(data.get("is_cloud"), ("cloud", "cloud card", "cloud cards"))
     is_star_val = _normalize_optional_bool(data.get("is_star"), ("star", "star card", "star cards", "*"))
     is_meek_val = _normalize_optional_bool(data.get("is_meek"), ("meek",))
+    is_dual_icon_val = _normalize_optional_bool(data.get("is_dual_icon"), ("dual icon", "dual-icon", "dual icon card", "dual-icon card"))
 
     clean_classes: List[str] = []
     for cls_item in raw_classes:
@@ -271,8 +279,8 @@ def _normalize_selector_payload(data: Any, *, is_branch: bool = False) -> Any:
                 data["alignment"] = imp_align
             if extra_ident:
                 raw_idents.append(extra_ident)
-        elif tt_clean in LAMB_ICON_MAP:
-            c_type, imp_align, plur = LAMB_ICON_MAP[tt_clean]
+        elif tt_clean in ICON_TYPE_MAP:
+            c_type, imp_align, plur = ICON_TYPE_MAP[tt_clean]
             data["target_type"] = c_type
             if imp_align and not data.get("alignment"):
                 data["alignment"] = imp_align
@@ -296,6 +304,8 @@ def _normalize_selector_payload(data: Any, *, is_branch: bool = False) -> Any:
                 is_star_val = b_val
             elif field_name == "is_meek" and is_meek_val is None:
                 is_meek_val = b_val
+            elif field_name == "is_dual_icon" and is_dual_icon_val is None:
+                is_dual_icon_val = b_val
             if plur:
                 is_plural = True
         elif tt_clean in CLASS_MAP:
@@ -326,7 +336,7 @@ def _normalize_selector_payload(data: Any, *, is_branch: bool = False) -> Any:
 
     def _merge_decomposed(dec: Dict[str, Any]) -> None:
         nonlocal testament_val, gender_val, is_generic_val, is_human_val
-        nonlocal is_gospel_val, is_cloud_val, is_star_val, is_meek_val, is_plural
+        nonlocal is_gospel_val, is_cloud_val, is_star_val, is_meek_val, is_dual_icon_val, is_plural
         if dec.get("gender") and not gender_val:
             gender_val = dec["gender"]
         if dec.get("is_generic") is not None and is_generic_val is None:
@@ -341,6 +351,8 @@ def _normalize_selector_payload(data: Any, *, is_branch: bool = False) -> Any:
             is_star_val = dec["is_star"]
         if dec.get("is_meek") is not None and is_meek_val is None:
             is_meek_val = dec["is_meek"]
+        if dec.get("is_dual_icon") is not None and is_dual_icon_val is None:
+            is_dual_icon_val = dec["is_dual_icon"]
         for c_item in dec.get("classes", []):
             if c_item not in clean_classes:
                 clean_classes.append(c_item)
@@ -440,8 +452,13 @@ def _normalize_selector_payload(data: Any, *, is_branch: bool = False) -> Any:
                 is_generic_val = False
             continue
         i_low = i_str.lower()
-        if i_low in LAMB_ICON_MAP:
-            c_type, imp_align, plur = LAMB_ICON_MAP[i_low]
+        if i_low.startswith("ability text:"):
+            ab_term = i_low.split(":", 1)[1].strip()
+            if ab_term and ab_term not in clean_ab_text:
+                clean_ab_text.append(ab_term)
+            continue
+        if i_low in ICON_TYPE_MAP:
+            c_type, imp_align, plur = ICON_TYPE_MAP[i_low]
             if data.get("target_type") in (None, "card"):
                 data["target_type"] = c_type
             if not data.get("alignment"):
@@ -468,6 +485,8 @@ def _normalize_selector_payload(data: Any, *, is_branch: bool = False) -> Any:
                 is_star_val = b_val
             elif field_name == "is_meek" and is_meek_val is None:
                 is_meek_val = b_val
+            elif field_name == "is_dual_icon" and is_dual_icon_val is None:
+                is_dual_icon_val = b_val
             if plur:
                 is_plural = True
             if imp_type and data.get("target_type") in (None, "card"):
@@ -508,6 +527,7 @@ def _normalize_selector_payload(data: Any, *, is_branch: bool = False) -> Any:
     _set_if_needed("is_cloud", is_cloud_val)
     _set_if_needed("is_star", is_star_val)
     _set_if_needed("is_meek", is_meek_val)
+    _set_if_needed("is_dual_icon", is_dual_icon_val)
     _set_if_needed("testament", testament_val)
 
     if clean_classes or (not is_branch and raw_classes) or (not is_branch and "classes" in data):
@@ -539,6 +559,11 @@ def _normalize_selector_payload(data: Any, *, is_branch: bool = False) -> Any:
         data["stat_filters"] = clean_filters
     elif is_branch and "stat_filters" in data and not data["stat_filters"]:
         data.pop("stat_filters")
+
+    if clean_ab_text or (not is_branch and has_ab_text_key):
+        data["ability_text_contains"] = clean_ab_text
+    elif is_branch and "ability_text_contains" in data and not data["ability_text_contains"]:
+        data.pop("ability_text_contains")
 
     if "used_by" in data and isinstance(data["used_by"], str):
         ub_clean = data["used_by"].strip().lower()
@@ -579,6 +604,7 @@ class TargetSelectorBranch(BaseModel):
     is_cloud: Optional[bool] = None
     is_star: Optional[bool] = None
     is_meek: Optional[bool] = None
+    is_dual_icon: Optional[bool] = None
     classes: Optional[List[Literal["Warrior", "Weapon", "Territory"]]] = None
     testament: Optional[Literal["OT", "NT"]] = None
     references: Optional[List[str]] = None
@@ -594,6 +620,7 @@ class TargetSelectorBranch(BaseModel):
     targets_abilities: Optional[bool] = None
     ability_target_actions: Optional[List[ActionVerb]] = None
     exclude_ability_actions: Optional[List[ActionVerb]] = None
+    ability_text_contains: Optional[List[str]] = None
 
     @field_validator("ability_target_actions", "exclude_ability_actions", mode="before")
     @classmethod
@@ -677,6 +704,7 @@ class TargetSelector(BaseModel):
     is_cloud: Optional[bool] = None
     is_star: Optional[bool] = None
     is_meek: Optional[bool] = None
+    is_dual_icon: Optional[bool] = None
     classes: List[Literal["Warrior", "Weapon", "Territory"]] = Field(default_factory=list)
     testament: Optional[Literal["OT", "NT"]] = None
     references: List[str] = Field(default_factory=list)
@@ -692,6 +720,7 @@ class TargetSelector(BaseModel):
     targets_abilities: bool = False
     ability_target_actions: List[ActionVerb] = Field(default_factory=list)
     exclude_ability_actions: List[ActionVerb] = Field(default_factory=list)
+    ability_text_contains: List[str] = Field(default_factory=list)
     any_of: List[TargetSelectorBranch] = Field(default_factory=list)
     count: Optional[DynamicValue] = None
     ref_step: Optional[int] = None

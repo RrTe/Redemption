@@ -36,6 +36,7 @@ game_ast_interpreter_handover_guide.md
 *.pdf
 data/ORDIR_PDF_*.txt
 data/REG_PDF_*.txt
+Bedata/REL_PDF_*.txt
 data/ORDIR.txt
 data/REG.txt
 

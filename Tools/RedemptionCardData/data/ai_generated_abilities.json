@@ -9177,6 +9177,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -9215,6 +9216,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -9250,6 +9252,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -9300,6 +9303,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -9338,6 +9342,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -9371,11 +9376,10 @@
                 ],
                 "target_type": "character",
                 "brigades": [],
+                "is_dual_icon": true,
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Dual icon"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -9385,6 +9389,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "operator": "=="
@@ -53915,15 +53920,12 @@
                 "scope": [
                   "reserve_pile"
                 ],
-                "target_type": "character",
+                "target_type": "card",
                 "brigades": [],
                 "alignment": "evil",
-                "is_human": true,
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Skull icon"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -53933,7 +53935,18 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
-                "any_of": [],
+                "ability_text_contains": [],
+                "any_of": [
+                  {
+                    "target_type": "character",
+                    "alignment": "evil",
+                    "is_human": true
+                  },
+                  {
+                    "target_type": "enhancement",
+                    "alignment": "evil"
+                  }
+                ],
                 "count": {
                   "fixed_value": 1
                 }
@@ -76866,6 +76879,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -76897,14 +76911,10 @@
                   "battle"
                 ],
                 "target_type": "card",
-                "brigades": [
-                  "Multi"
-                ],
+                "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Dual icon"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -76914,7 +76924,17 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
-                "any_of": []
+                "ability_text_contains": [],
+                "any_of": [
+                  {
+                    "is_dual_icon": true
+                  },
+                  {
+                    "state_filters": [
+                      "multi_brigade"
+                    ]
+                  }
+                ]
               },
               "operator": "=="
             }
@@ -86420,6 +86440,7 @@
                   "protect"
                 ],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -86455,9 +86476,7 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Ability Text: cannot be negated"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -86467,6 +86486,9 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [
+                  "cannot be negated"
+                ],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -86517,6 +86539,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -88228,6 +88251,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -88255,15 +88279,19 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Named Card"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
                 "state_filters": [],
-                "relative_filters": [],
+                "relative_filters": [
+                  {
+                    "attribute": "title",
+                    "relation": "same",
+                    "reference": "selected"
+                  }
+                ],
                 "exclude": {
                   "selection_mode": "automatic_all",
                   "zone_owner": "controller",
@@ -88284,11 +88312,13 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
+                  "ability_text_contains": [],
                   "any_of": []
                 },
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination": "banish_pile",
@@ -88310,15 +88340,19 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Named Card"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
                 "state_filters": [],
-                "relative_filters": [],
+                "relative_filters": [
+                  {
+                    "attribute": "title",
+                    "relation": "same",
+                    "reference": "selected"
+                  }
+                ],
                 "exclude": {
                   "selection_mode": "automatic_all",
                   "zone_owner": "controller",
@@ -88339,11 +88373,13 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
+                  "ability_text_contains": [],
                   "any_of": []
                 },
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination": "banish_pile",
@@ -88365,15 +88401,19 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Named Card"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
                 "state_filters": [],
-                "relative_filters": [],
+                "relative_filters": [
+                  {
+                    "attribute": "title",
+                    "relation": "same",
+                    "reference": "selected"
+                  }
+                ],
                 "exclude": {
                   "selection_mode": "automatic_all",
                   "zone_owner": "controller",
@@ -88394,11 +88434,13 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
+                  "ability_text_contains": [],
                   "any_of": []
                 },
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination": "banish_pile",
@@ -88457,6 +88499,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -88484,15 +88527,19 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Named Card"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
                 "state_filters": [],
-                "relative_filters": [],
+                "relative_filters": [
+                  {
+                    "attribute": "title",
+                    "relation": "same",
+                    "reference": "selected"
+                  }
+                ],
                 "exclude": {
                   "selection_mode": "automatic_all",
                   "zone_owner": "controller",
@@ -88513,11 +88560,13 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
+                  "ability_text_contains": [],
                   "any_of": []
                 },
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination": "banish_pile",
@@ -88539,15 +88588,19 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Named Card"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
                 "state_filters": [],
-                "relative_filters": [],
+                "relative_filters": [
+                  {
+                    "attribute": "title",
+                    "relation": "same",
+                    "reference": "selected"
+                  }
+                ],
                 "exclude": {
                   "selection_mode": "automatic_all",
                   "zone_owner": "controller",
@@ -88568,11 +88621,13 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
+                  "ability_text_contains": [],
                   "any_of": []
                 },
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination": "banish_pile",
@@ -88594,15 +88649,19 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Named Card"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
                 "state_filters": [],
-                "relative_filters": [],
+                "relative_filters": [
+                  {
+                    "attribute": "title",
+                    "relation": "same",
+                    "reference": "selected"
+                  }
+                ],
                 "exclude": {
                   "selection_mode": "automatic_all",
                   "zone_owner": "controller",
@@ -88623,11 +88682,13 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
+                  "ability_text_contains": [],
                   "any_of": []
                 },
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination": "banish_pile",
@@ -98921,6 +98982,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "operator": ">=",
@@ -98945,18 +99007,23 @@
                 "alignment": "good",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Named Card"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
                 "state_filters": [],
-                "relative_filters": [],
+                "relative_filters": [
+                  {
+                    "attribute": "title",
+                    "relation": "same",
+                    "reference": "selected"
+                  }
+                ],
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -98982,18 +99049,23 @@
                 "alignment": "good",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Named Card"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
                 "state_filters": [],
-                "relative_filters": [],
+                "relative_filters": [
+                  {
+                    "attribute": "title",
+                    "relation": "same",
+                    "reference": "selected"
+                  }
+                ],
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination": "discard_pile",
@@ -99017,18 +99089,23 @@
                 "alignment": "good",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Named Card"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
                 "state_filters": [],
-                "relative_filters": [],
+                "relative_filters": [
+                  {
+                    "attribute": "title",
+                    "relation": "same",
+                    "reference": "selected"
+                  }
+                ],
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination": "discard_pile",
@@ -99052,18 +99129,23 @@
                 "alignment": "good",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Named Card"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
                 "state_filters": [],
-                "relative_filters": [],
+                "relative_filters": [
+                  {
+                    "attribute": "title",
+                    "relation": "same",
+                    "reference": "selected"
+                  }
+                ],
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination": "discard_pile",
@@ -99087,18 +99169,23 @@
                 "alignment": "good",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Named Card"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
                 "state_filters": [],
-                "relative_filters": [],
+                "relative_filters": [
+                  {
+                    "attribute": "title",
+                    "relation": "same",
+                    "reference": "selected"
+                  }
+                ],
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination": "discard_pile",
@@ -99122,18 +99209,23 @@
                 "alignment": "good",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Named Card"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
                 "state_filters": [],
-                "relative_filters": [],
+                "relative_filters": [
+                  {
+                    "attribute": "title",
+                    "relation": "same",
+                    "reference": "selected"
+                  }
+                ],
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination": "discard_pile",
@@ -99157,18 +99249,23 @@
                 "alignment": "good",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Named Card"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
                 "state_filters": [],
-                "relative_filters": [],
+                "relative_filters": [
+                  {
+                    "attribute": "title",
+                    "relation": "same",
+                    "reference": "selected"
+                  }
+                ],
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination": "discard_pile",
@@ -121108,6 +121205,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -121148,6 +121246,7 @@
             "targets_abilities": false,
             "ability_target_actions": [],
             "exclude_ability_actions": [],
+            "ability_text_contains": [],
             "any_of": [],
             "count": {
               "fixed_value": 1
@@ -121167,12 +121266,12 @@
                 "scope": [
                   "reserve_pile"
                 ],
+                "target_type": "enhancement",
                 "brigades": [],
+                "alignment": "good",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Bible icon"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -121182,6 +121281,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -124076,6 +124176,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [
                   {
                     "target_type": "character",
@@ -124126,6 +124227,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -124170,18 +124272,23 @@
                 "is_generic": true,
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Type Set Aside"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
                 "state_filters": [],
-                "relative_filters": [],
+                "relative_filters": [
+                  {
+                    "attribute": "identifier",
+                    "relation": "same",
+                    "reference": "selected"
+                  }
+                ],
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -124217,6 +124324,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -128996,23 +129104,51 @@
                   "in_play",
                   "set_aside"
                 ],
-                "target_type": "hero",
+                "target_type": "enhancement",
                 "brigades": [],
-                "alignment": "good",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Number Enhancement"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
-                "stat_filters": [],
+                "stat_filters": [
+                  {
+                    "stat": "either",
+                    "operator": ">",
+                    "value": 0
+                  }
+                ],
                 "exclude_self": false,
                 "state_filters": [],
                 "relative_filters": [],
+                "used_by": {
+                  "selection_mode": "automatic_all",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "in_play"
+                  ],
+                  "target_type": "hero",
+                  "brigades": [],
+                  "alignment": "good",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": []
+                },
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -141222,6 +141358,7 @@
                   "rescue"
                 ],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -141242,9 +141379,7 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Restrict: attack"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -141254,9 +141389,11 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
+              "battle_restriction": "attack",
               "creates_context_scope": false,
               "dependency": "always"
             }
@@ -154004,12 +154141,12 @@
                   "deck",
                   "discard_pile"
                 ],
+                "target_type": "enhancement",
                 "brigades": [],
+                "alignment": "good",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Bible icon"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -154019,6 +154156,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -154053,6 +154191,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -154088,12 +154227,12 @@
                 "scope": [
                   "discard_pile"
                 ],
+                "target_type": "enhancement",
                 "brigades": [],
+                "alignment": "good",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Bible icon"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -154103,6 +154242,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -154137,6 +154277,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -184262,6 +184403,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -184286,18 +184428,23 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Number Enhancement"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
-                "stat_filters": [],
+                "stat_filters": [
+                  {
+                    "stat": "either",
+                    "operator": ">",
+                    "value": 0
+                  }
+                ],
                 "exclude_self": false,
                 "state_filters": [],
                 "relative_filters": [],
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -205461,13 +205608,12 @@
                   "hand",
                   "discard_pile"
                 ],
-                "target_type": "card",
+                "target_type": "enhancement",
                 "brigades": [],
+                "alignment": "evil",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Skull icon"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -205477,6 +205623,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -205514,6 +205661,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "protection_filter": {
@@ -205554,6 +205702,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "ref_step": 1
               },
@@ -205698,11 +205847,13 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
+                  "ability_text_contains": [],
                   "any_of": []
                 },
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -205772,11 +205923,13 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
+                  "ability_text_contains": [],
                   "any_of": []
                 },
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -205814,12 +205967,12 @@
                   "in_play",
                   "set_aside"
                 ],
+                "target_type": "enhancement",
                 "brigades": [],
+                "alignment": "evil",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Skull icon"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -205849,11 +206002,13 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
+                  "ability_text_contains": [],
                   "any_of": []
                 },
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -205937,11 +206092,13 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
+                  "ability_text_contains": [],
                   "any_of": []
                 },
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -205980,11 +206137,10 @@
                 ],
                 "target_type": "enhancement",
                 "brigades": [],
+                "alignment": "evil",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Skull icon"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -206012,11 +206168,13 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
+                  "ability_text_contains": [],
                   "any_of": []
                 },
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -217373,6 +217531,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -217395,10 +217554,7 @@
                 "alignment": "evil",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Ability Text: capture",
-                  "Ability Text: discard"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -217408,6 +217564,10 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [
+                  "capture",
+                  "discard"
+                ],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -217455,6 +217615,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "operator": "=="
@@ -234777,9 +234938,7 @@
                 "alignment": "evil",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Ability Text: place"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -234789,6 +234948,9 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [
+                  "place"
+                ],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -234832,6 +234994,7 @@
             "targets_abilities": false,
             "ability_target_actions": [],
             "exclude_ability_actions": [],
+            "ability_text_contains": [],
             "any_of": []
           },
           "conditions": [],
@@ -234864,6 +235027,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -236229,6 +236393,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -236250,12 +236415,12 @@
                 "scope": [
                   "reserve_pile"
                 ],
+                "target_type": "enhancement",
                 "brigades": [],
+                "alignment": "good",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Bible icon"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -236265,6 +236430,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -236314,6 +236480,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -236351,6 +236518,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -236746,6 +236914,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "operator": "=="
@@ -236765,14 +236934,11 @@
                   "in_play",
                   "set_aside"
                 ],
-                "brigades": [
-                  "Multi"
-                ],
+                "target_type": "card",
+                "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Dual icon"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -236782,7 +236948,17 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
-                "any_of": []
+                "ability_text_contains": [],
+                "any_of": [
+                  {
+                    "is_dual_icon": true
+                  },
+                  {
+                    "state_filters": [
+                      "multi_brigade"
+                    ]
+                  }
+                ]
               },
               "destination_position": "as_is",
               "creates_context_scope": false,
@@ -236800,14 +236976,11 @@
                   "in_play",
                   "set_aside"
                 ],
-                "brigades": [
-                  "Multi"
-                ],
+                "target_type": "card",
+                "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Dual icon"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -236817,7 +236990,17 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
-                "any_of": []
+                "ability_text_contains": [],
+                "any_of": [
+                  {
+                    "is_dual_icon": true
+                  },
+                  {
+                    "state_filters": [
+                      "multi_brigade"
+                    ]
+                  }
+                ]
               },
               "destination": "discard_pile",
               "destination_position": "as_is",
@@ -240515,9 +240698,7 @@
                 "alignment": "good",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Ability Text: ignore"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -240527,6 +240708,9 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [
+                  "ignore"
+                ],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -242269,11 +242453,13 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
+                  "ability_text_contains": [],
                   "any_of": []
                 },
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "operator": "=="
@@ -242305,6 +242491,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -242328,9 +242515,7 @@
                 ],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Ability Text: ignore"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -242340,6 +242525,9 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [
+                  "ignore"
+                ],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -242366,9 +242554,7 @@
                 ],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Ability Text: ignore"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -242378,6 +242564,9 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [
+                  "ignore"
+                ],
                 "any_of": [],
                 "ref_step": 2
               },
@@ -253237,6 +253426,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -253262,18 +253452,19 @@
                 "alignment": "good",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Side Battle Loser"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
-                "state_filters": [],
+                "state_filters": [
+                  "side_battle_loser"
+                ],
                 "relative_filters": [],
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination": "discard_pile",
@@ -305870,13 +306061,14 @@
           "is_negatable": true,
           "conditions": [
             {
-              "condition_type": "hand_advantage",
+              "condition_type": "count_comparison",
               "selector": {
                 "selection_mode": "automatic_all",
                 "zone_owner": "both",
                 "scope": [
                   "hand"
                 ],
+                "target_type": "card",
                 "brigades": [],
                 "classes": [],
                 "references": [],
@@ -305890,6 +306082,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "operator": ">",
@@ -305913,9 +306106,7 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Hand > 4 Cards"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -305927,6 +306118,7 @@
                   "play"
                 ],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -306662,7 +306854,7 @@
                   "fixed_value": 1
                 }
               },
-              "destination": "territory",
+              "destination": "in_play",
               "destination_position": "as_is",
               "creates_context_scope": false,
               "dependency": "always"
@@ -309864,6 +310056,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 2
@@ -309887,18 +310080,19 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Side Battle Loser"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
-                "state_filters": [],
+                "state_filters": [
+                  "side_battle_loser"
+                ],
                 "relative_filters": [],
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "ref_step": 1
               },
@@ -315153,6 +315347,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "protection_filter": {
@@ -315172,9 +315367,7 @@
                     "alignment": "evil",
                     "classes": [],
                     "references": [],
-                    "identifiers": [
-                      "Skull icon"
-                    ],
+                    "identifiers": [],
                     "card_titles": [],
                     "target_card_ids": [],
                     "stat_filters": [],
@@ -315184,6 +315377,7 @@
                     "targets_abilities": false,
                     "ability_target_actions": [],
                     "exclude_ability_actions": [],
+                    "ability_text_contains": [],
                     "any_of": []
                   }
                 ],
@@ -316943,6 +317137,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "operator": ">",
@@ -316967,18 +317162,19 @@
                 "alignment": "good",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Lowest Toughness"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
-                "state_filters": [],
+                "state_filters": [
+                  "lowest_toughness"
+                ],
                 "relative_filters": [],
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -323070,18 +323266,19 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Successful in Battle"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
-                "state_filters": [],
+                "state_filters": [
+                  "successful_in_battle"
+                ],
                 "relative_filters": [],
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -334994,7 +335191,36 @@
           "is_preventable": true,
           "is_interruptible": true,
           "is_negatable": true,
-          "conditions": [],
+          "conditions": [
+            {
+              "condition_type": "count_comparison",
+              "selector": {
+                "selection_mode": "automatic_all",
+                "zone_owner": "opponent",
+                "scope": [
+                  "hand"
+                ],
+                "target_type": "card",
+                "brigades": [],
+                "classes": [],
+                "references": [],
+                "identifiers": [],
+                "card_titles": [],
+                "target_card_ids": [],
+                "stat_filters": [],
+                "exclude_self": false,
+                "state_filters": [],
+                "relative_filters": [],
+                "targets_abilities": false,
+                "ability_target_actions": [],
+                "exclude_ability_actions": [],
+                "ability_text_contains": [],
+                "any_of": []
+              },
+              "operator": ">",
+              "value": 10
+            }
+          ],
           "costs": [],
           "effects": [
             {
@@ -335023,6 +335249,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "protection_filter": {
@@ -335042,9 +335269,7 @@
                     "brigades": [],
                     "classes": [],
                     "references": [],
-                    "identifiers": [
-                      "Hand > 10 Cards"
-                    ],
+                    "identifiers": [],
                     "card_titles": [],
                     "target_card_ids": [],
                     "stat_filters": [],
@@ -335054,6 +335279,7 @@
                     "targets_abilities": false,
                     "ability_target_actions": [],
                     "exclude_ability_actions": [],
+                    "ability_text_contains": [],
                     "any_of": []
                   }
                 ],
@@ -343264,6 +343490,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -343300,18 +343527,19 @@
                 "is_human": true,
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Smallest Toughness"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
-                "state_filters": [],
+                "state_filters": [
+                  "lowest_toughness"
+                ],
                 "relative_filters": [],
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -343352,6 +343580,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -344953,33 +345182,9 @@
           "is_negatable": true,
           "conditions": [
             {
-              "condition_type": "zone_check",
-              "selector": {
-                "selection_mode": "automatic_self",
-                "zone_owner": "controller",
-                "scope": [
-                  "in_play",
-                  "set_aside"
-                ],
-                "brigades": [],
-                "classes": [],
-                "references": [],
-                "identifiers": [
-                  "Month: December"
-                ],
-                "card_titles": [],
-                "target_card_ids": [],
-                "stat_filters": [],
-                "exclude_self": false,
-                "state_filters": [],
-                "relative_filters": [],
-                "targets_abilities": false,
-                "ability_target_actions": [],
-                "exclude_ability_actions": [],
-                "any_of": []
-              },
+              "condition_type": "calendar_month",
               "operator": "==",
-              "value": 3
+              "value": "december"
             }
           ],
           "costs": [],
@@ -345011,6 +345216,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -358226,7 +358432,7 @@
                   "fixed_value": 1
                 }
               },
-              "destination": "territory",
+              "destination": "in_play",
               "destination_position": "as_is",
               "creates_context_scope": false,
               "dependency": "always"
@@ -358416,7 +358622,7 @@
                   "fixed_value": 1
                 }
               },
-              "destination": "territory",
+              "destination": "in_play",
               "destination_position": "as_is",
               "creates_context_scope": false,
               "dependency": "always"
@@ -371710,7 +371916,7 @@
                   "fixed_value": 1
                 }
               },
-              "destination": "territory",
+              "destination": "in_play",
               "destination_position": "as_is",
               "creates_context_scope": false,
               "dependency": "always"
@@ -387914,9 +388120,7 @@
             "alignment": "good",
             "classes": [],
             "references": [],
-            "identifiers": [
-              "Ability Text: negated"
-            ],
+            "identifiers": [],
             "card_titles": [],
             "target_card_ids": [],
             "stat_filters": [],
@@ -387926,6 +388130,9 @@
             "targets_abilities": false,
             "ability_target_actions": [],
             "exclude_ability_actions": [],
+            "ability_text_contains": [
+              "negated"
+            ],
             "any_of": []
           },
           "conditions": [],
@@ -387959,6 +388166,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -388012,9 +388220,7 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Ability Text: negated"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -388024,6 +388230,9 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [
+                  "negated"
+                ],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -404613,7 +404822,7 @@
                   "fixed_value": 1
                 }
               },
-              "destination": "territory",
+              "destination": "in_play",
               "destination_position": "as_is",
               "creates_context_scope": false,
               "dependency": "if_previous_successful"
@@ -433633,17 +433842,18 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [
                   {
                     "target_type": "character",
-                    "identifiers": [
-                      "Treated as Lost Soul"
+                    "state_filters": [
+                      "treated_as_lost_soul"
                     ]
                   },
                   {
                     "target_type": "character",
-                    "identifiers": [
-                      "Treated as Evil Character"
+                    "state_filters": [
+                      "treated_as_evil_character"
                     ]
                   }
                 ],
@@ -433680,6 +433890,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "ref_step": 1
               },
@@ -433741,17 +433952,18 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [
                   {
                     "target_type": "character",
-                    "identifiers": [
-                      "Treated as Lost Soul"
+                    "state_filters": [
+                      "treated_as_lost_soul"
                     ]
                   },
                   {
                     "target_type": "character",
-                    "identifiers": [
-                      "Treated as Evil Character"
+                    "state_filters": [
+                      "treated_as_evil_character"
                     ]
                   }
                 ],
@@ -433790,6 +434002,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "ref_step": 1
               },
@@ -448745,6 +448958,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination": "banish_pile",
@@ -448769,9 +448983,7 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Restrict: attack"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -448783,9 +448995,11 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
+              "battle_restriction": "attack",
               "creates_context_scope": false,
               "dependency": "always"
             }
@@ -474982,6 +475196,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "operator": "=="
@@ -475011,6 +475226,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "operator": ">=",
@@ -475044,6 +475260,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "dynamic": {
@@ -475072,6 +475289,7 @@
                       "targets_abilities": false,
                       "ability_target_actions": [],
                       "exclude_ability_actions": [],
+                      "ability_text_contains": [],
                       "any_of": []
                     }
                   }
@@ -475097,20 +475315,25 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Named Card"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
                 "state_filters": [],
-                "relative_filters": [],
+                "relative_filters": [
+                  {
+                    "attribute": "title",
+                    "relation": "same",
+                    "reference": "selected"
+                  }
+                ],
                 "targets_abilities": true,
                 "ability_target_actions": [
                   "play"
                 ],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -482309,6 +482532,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -482343,6 +482567,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "ref_step": 1
               },
@@ -482380,18 +482605,19 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Not Owned by Controller"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
-                "state_filters": [],
+                "state_filters": [
+                  "not_owned_by_controller"
+                ],
                 "relative_filters": [],
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -482428,6 +482654,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -503523,6 +503750,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -503560,9 +503788,7 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Ability Text: negated"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -503572,6 +503798,9 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [
+                  "negated"
+                ],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -503613,6 +503842,7 @@
             "targets_abilities": false,
             "ability_target_actions": [],
             "exclude_ability_actions": [],
+            "ability_text_contains": [],
             "any_of": []
           },
           "conditions": [
@@ -503638,6 +503868,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "operator": "==",
@@ -503674,6 +503905,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "min_value": 0
@@ -503738,6 +503970,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -503775,9 +504008,7 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Ability Text: negated"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -503787,6 +504018,9 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [
+                  "negated"
+                ],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -503828,6 +504062,7 @@
             "targets_abilities": false,
             "ability_target_actions": [],
             "exclude_ability_actions": [],
+            "ability_text_contains": [],
             "any_of": []
           },
           "conditions": [
@@ -503853,6 +504088,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "operator": "==",
@@ -503889,6 +504125,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "min_value": 0
@@ -506607,6 +506844,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 7
@@ -506643,6 +506881,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -506664,13 +506903,12 @@
                 "scope": [
                   "deck"
                 ],
-                "target_type": "card",
+                "target_type": "enhancement",
                 "brigades": [],
+                "alignment": "good",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Bible icon"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -506680,6 +506918,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -506727,6 +506966,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "operator": ">=",
@@ -506762,6 +507002,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -506826,6 +507067,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 7
@@ -506862,6 +507104,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -506883,13 +507126,12 @@
                 "scope": [
                   "deck"
                 ],
-                "target_type": "card",
+                "target_type": "enhancement",
                 "brigades": [],
+                "alignment": "good",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Bible icon"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -506899,6 +507141,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -506946,6 +507189,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "operator": ">=",
@@ -506981,6 +507225,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -529773,9 +530018,7 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Ability Text: negated"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -529785,6 +530028,9 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [
+                  "negated"
+                ],
                 "any_of": []
               },
               "destination": "discard_pile",
@@ -529834,6 +530080,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -529890,9 +530137,7 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Ability Text: negated"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -529902,6 +530147,9 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [
+                  "negated"
+                ],
                 "any_of": []
               },
               "destination": "discard_pile",
@@ -529951,6 +530199,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -534420,13 +534669,12 @@
                 "scope": [
                   "deck"
                 ],
-                "target_type": "card",
+                "target_type": "dominant",
                 "brigades": [],
+                "alignment": "evil",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Skull icon"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -534436,6 +534684,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -534487,6 +534736,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -539698,32 +539948,9 @@
           "is_negatable": false,
           "conditions": [
             {
-              "condition_type": "zone_check",
-              "selector": {
-                "selection_mode": "automatic_all",
-                "zone_owner": "opponent",
-                "scope": [
-                  "in_play"
-                ],
-                "target_type": "card",
-                "brigades": [],
-                "classes": [],
-                "references": [],
-                "identifiers": [
-                  "Board Advantage"
-                ],
-                "card_titles": [],
-                "target_card_ids": [],
-                "stat_filters": [],
-                "exclude_self": false,
-                "state_filters": [],
-                "relative_filters": [],
-                "targets_abilities": false,
-                "ability_target_actions": [],
-                "exclude_ability_actions": [],
-                "any_of": []
-              },
-              "operator": "=="
+              "condition_type": "board_advantage",
+              "operator": "==",
+              "value": "opponent"
             }
           ],
           "costs": [
@@ -539752,6 +539979,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination": "banish_pile",
@@ -539788,6 +540016,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination": "deck",
@@ -539820,6 +540049,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 8
@@ -550925,9 +551155,8 @@
                 "scope": [
                   "discard_pile"
                 ],
-                "target_type": "enhancement",
+                "target_type": "card",
                 "brigades": [],
-                "alignment": "good",
                 "classes": [],
                 "references": [],
                 "identifiers": [],
@@ -550940,6 +551169,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "min_value": 0,
@@ -550963,13 +551193,11 @@
                   "in_play",
                   "set_aside"
                 ],
-                "target_type": "enhancement",
+                "target_type": "card",
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Sacrifice Enhancement"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -550979,7 +551207,19 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
-                "any_of": []
+                "ability_text_contains": [],
+                "any_of": [
+                  {
+                    "identifiers": [
+                      "Feast"
+                    ]
+                  },
+                  {
+                    "identifiers": [
+                      "Offering"
+                    ]
+                  }
+                ]
               },
               "destination_position": "as_is",
               "creates_context_scope": false,
@@ -585730,6 +585970,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -585763,6 +586004,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "dynamic": {
@@ -585793,6 +586035,7 @@
                       "targets_abilities": false,
                       "ability_target_actions": [],
                       "exclude_ability_actions": [],
+                      "ability_text_contains": [],
                       "any_of": []
                     }
                   }
@@ -585831,11 +586074,10 @@
                 ],
                 "target_type": "enhancement",
                 "brigades": [],
+                "is_dual_icon": true,
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Dual icon"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -585845,6 +586087,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -592280,7 +592523,7 @@
                   "fixed_value": 1
                 }
               },
-              "destination": "territory",
+              "destination": "in_play",
               "destination_position": "as_is",
               "creates_context_scope": false,
               "dependency": "always"
@@ -596940,6 +597183,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -596986,6 +597230,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "operator": "=="
@@ -597017,6 +597262,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination": "territory",
@@ -597041,9 +597287,7 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Restrict: attack"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -597053,9 +597297,11 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
+              "battle_restriction": "attack",
               "creates_context_scope": false,
               "dependency": "always"
             }
@@ -600083,6 +600329,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -600116,9 +600363,7 @@
             "alignment": "good",
             "classes": [],
             "references": [],
-            "identifiers": [
-              "Ability Text: negated"
-            ],
+            "identifiers": [],
             "card_titles": [],
             "target_card_ids": [],
             "stat_filters": [],
@@ -600128,6 +600373,9 @@
             "targets_abilities": false,
             "ability_target_actions": [],
             "exclude_ability_actions": [],
+            "ability_text_contains": [
+              "negated"
+            ],
             "any_of": []
           },
           "conditions": [],
@@ -600161,6 +600409,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -602275,6 +602524,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -602308,9 +602558,7 @@
             "alignment": "good",
             "classes": [],
             "references": [],
-            "identifiers": [
-              "Ability Text: negated"
-            ],
+            "identifiers": [],
             "card_titles": [],
             "target_card_ids": [],
             "stat_filters": [],
@@ -602320,6 +602568,9 @@
             "targets_abilities": false,
             "ability_target_actions": [],
             "exclude_ability_actions": [],
+            "ability_text_contains": [
+              "negated"
+            ],
             "any_of": []
           },
           "conditions": [],
@@ -602353,6 +602604,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -609970,6 +610222,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -610023,6 +610276,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -610065,9 +610319,7 @@
                 "alignment": "good",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Ability Text: repeat"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -610077,6 +610329,9 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [
+                  "repeat"
+                ],
                 "any_of": []
               },
               "protection_filter": {
@@ -614762,6 +615017,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "operator": "==",
@@ -614785,9 +615041,7 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Ability Text: interrupt"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -614797,6 +615051,9 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [
+                  "interrupt"
+                ],
                 "any_of": []
               },
               "destination": "discard_pile",
@@ -614852,6 +615109,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -626240,6 +626498,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -626293,6 +626552,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -626335,9 +626595,7 @@
                 "alignment": "good",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Ability Text: repeat"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -626347,6 +626605,9 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [
+                  "repeat"
+                ],
                 "any_of": []
               },
               "protection_filter": {
@@ -631032,6 +631293,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "operator": "==",
@@ -631055,9 +631317,7 @@
                 "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Ability Text: interrupt"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -631067,6 +631327,9 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [
+                  "interrupt"
+                ],
                 "any_of": []
               },
               "destination": "discard_pile",
@@ -631122,6 +631385,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -637609,9 +637873,7 @@
                 "alignment": "good",
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Restrict: control"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -637621,6 +637883,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "min_value": 0,
@@ -652931,7 +653194,7 @@
                   "fixed_value": 1
                 }
               },
-              "destination": "territory",
+              "destination": "in_play",
               "destination_position": "as_is",
               "creates_context_scope": false,
               "dependency": "always"
@@ -654936,6 +655199,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -654967,6 +655231,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -654986,32 +655251,9 @@
           "is_negatable": true,
           "conditions": [
             {
-              "condition_type": "zone_check",
-              "selector": {
-                "selection_mode": "automatic_all",
-                "zone_owner": "controller",
-                "scope": [
-                  "context_scope"
-                ],
-                "brigades": [],
-                "classes": [],
-                "references": [],
-                "identifiers": [
-                  "Month: December"
-                ],
-                "card_titles": [],
-                "target_card_ids": [],
-                "stat_filters": [],
-                "exclude_self": false,
-                "state_filters": [],
-                "relative_filters": [],
-                "targets_abilities": false,
-                "ability_target_actions": [],
-                "exclude_ability_actions": [],
-                "any_of": []
-              },
+              "condition_type": "calendar_month",
               "operator": "==",
-              "value": true
+              "value": "december"
             }
           ],
           "costs": [],
@@ -655042,6 +655284,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
                   "fixed_value": 1
@@ -659761,14 +660004,10 @@
                   "set_aside"
                 ],
                 "target_type": "card",
-                "brigades": [
-                  "Multi"
-                ],
+                "brigades": [],
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Dual icon"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -659778,7 +660017,17 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
-                "any_of": []
+                "ability_text_contains": [],
+                "any_of": [
+                  {
+                    "is_dual_icon": true
+                  },
+                  {
+                    "state_filters": [
+                      "multi_brigade"
+                    ]
+                  }
+                ]
               },
               "destination_position": "as_is",
               "creates_context_scope": false,
@@ -659808,6 +660057,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "ref_step": 1
               },
@@ -669404,11 +669654,10 @@
                 ],
                 "target_type": "card",
                 "brigades": [],
+                "is_dual_icon": true,
                 "classes": [],
                 "references": [],
-                "identifiers": [
-                  "Dual icon"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
@@ -669418,6 +669667,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination_position": "as_is",
@@ -669444,11 +669694,10 @@
             ],
             "target_type": "card",
             "brigades": [],
+            "is_dual_icon": true,
             "classes": [],
             "references": [],
-            "identifiers": [
-              "Dual icon"
-            ],
+            "identifiers": [],
             "card_titles": [],
             "target_card_ids": [],
             "stat_filters": [],
@@ -669458,6 +669707,7 @@
             "targets_abilities": false,
             "ability_target_actions": [],
             "exclude_ability_actions": [],
+            "ability_text_contains": [],
             "any_of": []
           },
           "conditions": [],
@@ -669490,6 +669740,7 @@
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": []
               },
               "destination": "discard_pile",
@@ -689399,13 +689650,6 @@
     "side": "top",
     "raw_ability": "Name a card: Restrict players from playing that card from hand. You may take a N.T. pale green card from Reserve.",
     "ast": {
-      "gender": null,
-      "is_generic": null,
-      "is_human": null,
-      "is_gospel": null,
-      "is_cloud": null,
-      "is_star": null,
-      "is_meek": null,
       "classes": [],
       "modifiers": [],
       "abilities": [
@@ -689417,9 +689661,6 @@
           "is_preventable": true,
           "is_interruptible": true,
           "is_negatable": true,
-          "trigger_event": null,
-          "trigger_subject": null,
-          "trigger_source": null,
           "conditions": [],
           "costs": [],
           "effects": [
@@ -689436,51 +689677,35 @@
                 ],
                 "target_type": "card",
                 "brigades": [],
-                "alignment": null,
-                "gender": null,
-                "is_generic": null,
-                "is_human": null,
-                "is_gospel": null,
-                "is_cloud": null,
-                "is_star": null,
-                "is_meek": null,
                 "classes": [],
-                "testament": null,
                 "references": [],
-                "identifiers": [
-                  "Named Card"
-                ],
+                "identifiers": [],
                 "card_titles": [],
                 "target_card_ids": [],
                 "stat_filters": [],
                 "exclude_self": false,
                 "state_filters": [],
-                "relative_filters": [],
-                "used_by": null,
-                "exclude": null,
+                "relative_filters": [
+                  {
+                    "attribute": "title",
+                    "relation": "same",
+                    "reference": "selected"
+                  }
+                ],
                 "targets_abilities": true,
                 "ability_target_actions": [
                   "play"
                 ],
                 "exclude_ability_actions": [],
-                "any_of": [],
-                "count": null,
-                "ref_step": null
+                "ability_text_contains": [],
+                "any_of": []
               },
-              "protection_filter": null,
-              "destination": null,
               "destination_position": "as_is",
-              "target_phase": null,
-              "battle_restriction": null,
-              "resumes_previous_phase": null,
-              "strength_mod": null,
-              "toughness_mod": null,
               "creates_context_scope": false,
               "dependency": "always"
             }
           ],
-          "modifiers": [],
-          "choice_group": null
+          "modifiers": []
         },
         {
           "ability_id": "ab_2_take_nt_pale_green",
@@ -689490,9 +689715,6 @@
           "is_preventable": true,
           "is_interruptible": true,
           "is_negatable": true,
-          "trigger_event": null,
-          "trigger_subject": null,
-          "trigger_source": null,
           "conditions": [],
           "costs": [],
           "effects": [
@@ -689511,14 +689733,6 @@
                 "brigades": [
                   "Pale Green"
                 ],
-                "alignment": null,
-                "gender": null,
-                "is_generic": null,
-                "is_human": null,
-                "is_gospel": null,
-                "is_cloud": null,
-                "is_star": null,
-                "is_meek": null,
                 "classes": [],
                 "testament": "NT",
                 "references": [],
@@ -689529,34 +689743,22 @@
                 "exclude_self": false,
                 "state_filters": [],
                 "relative_filters": [],
-                "used_by": null,
-                "exclude": null,
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
-                  "fixed_value": 1,
-                  "min_value": null,
-                  "max_value": null,
-                  "dynamic": null
-                },
-                "ref_step": null
+                  "fixed_value": 1
+                }
               },
-              "protection_filter": null,
               "destination": "hand",
               "destination_position": "as_is",
-              "target_phase": null,
-              "battle_restriction": null,
-              "resumes_previous_phase": null,
-              "strength_mod": null,
-              "toughness_mod": null,
               "creates_context_scope": false,
               "dependency": "always"
             }
           ],
-          "modifiers": [],
-          "choice_group": null
+          "modifiers": []
         }
       ]
     }
@@ -696884,20 +697086,11 @@
     "side": "top",
     "raw_ability": "Negate O.T. cards in battle. If blocking and opponent has brigade advantage, draw and/or discard up to X cards. Cannot be prevented.",
     "ast": {
-      "gender": null,
-      "is_generic": null,
-      "is_human": null,
-      "is_gospel": null,
-      "is_cloud": null,
-      "is_star": null,
-      "is_meek": null,
       "classes": [],
       "modifiers": [
         {
           "modifier_type": "cannot_be_prevented",
-          "applies_to": "this_ability",
-          "limit_params": null,
-          "replacement_params": null
+          "applies_to": "this_ability"
         }
       ],
       "abilities": [
@@ -696909,9 +697102,6 @@
           "is_preventable": true,
           "is_interruptible": true,
           "is_negatable": true,
-          "trigger_event": null,
-          "trigger_subject": null,
-          "trigger_source": null,
           "conditions": [],
           "costs": [],
           "effects": [
@@ -696928,14 +697118,6 @@
                 ],
                 "target_type": "card",
                 "brigades": [],
-                "alignment": null,
-                "gender": null,
-                "is_generic": null,
-                "is_human": null,
-                "is_gospel": null,
-                "is_cloud": null,
-                "is_star": null,
-                "is_meek": null,
                 "classes": [],
                 "testament": "OT",
                 "references": [],
@@ -696946,29 +697128,18 @@
                 "exclude_self": false,
                 "state_filters": [],
                 "relative_filters": [],
-                "used_by": null,
-                "exclude": null,
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
-                "any_of": [],
-                "count": null,
-                "ref_step": null
+                "ability_text_contains": [],
+                "any_of": []
               },
-              "protection_filter": null,
-              "destination": null,
               "destination_position": "as_is",
-              "target_phase": null,
-              "battle_restriction": null,
-              "resumes_previous_phase": null,
-              "strength_mod": null,
-              "toughness_mod": null,
               "creates_context_scope": false,
               "dependency": "always"
             }
           ],
-          "modifiers": [],
-          "choice_group": null
+          "modifiers": []
         },
         {
           "ability_id": "ab_2_draw_and_discard_if_blocking_brigade_adv",
@@ -696979,51 +697150,11 @@
           "is_interruptible": true,
           "is_negatable": true,
           "trigger_event": "on_block",
-          "trigger_subject": null,
-          "trigger_source": null,
           "conditions": [
             {
-              "condition_type": "count_comparison",
-              "selector": {
-                "selection_mode": "automatic_all",
-                "zone_owner": "opponent",
-                "scope": [
-                  "in_play",
-                  "set_aside"
-                ],
-                "target_type": "card",
-                "brigades": [],
-                "alignment": null,
-                "gender": null,
-                "is_generic": null,
-                "is_human": null,
-                "is_gospel": null,
-                "is_cloud": null,
-                "is_star": null,
-                "is_meek": null,
-                "classes": [],
-                "testament": null,
-                "references": [],
-                "identifiers": [
-                  "Board Advantage"
-                ],
-                "card_titles": [],
-                "target_card_ids": [],
-                "stat_filters": [],
-                "exclude_self": false,
-                "state_filters": [],
-                "relative_filters": [],
-                "used_by": null,
-                "exclude": null,
-                "targets_abilities": false,
-                "ability_target_actions": [],
-                "exclude_ability_actions": [],
-                "any_of": [],
-                "count": null,
-                "ref_step": null
-              },
-              "operator": ">",
-              "value": 0
+              "condition_type": "brigade_advantage",
+              "operator": "==",
+              "value": "opponent"
             }
           ],
           "costs": [],
@@ -697041,16 +697172,7 @@
                 ],
                 "target_type": "card",
                 "brigades": [],
-                "alignment": null,
-                "gender": null,
-                "is_generic": null,
-                "is_human": null,
-                "is_gospel": null,
-                "is_cloud": null,
-                "is_star": null,
-                "is_meek": null,
                 "classes": [],
-                "testament": null,
                 "references": [],
                 "identifiers": [],
                 "card_titles": [],
@@ -697059,28 +697181,17 @@
                 "exclude_self": false,
                 "state_filters": [],
                 "relative_filters": [],
-                "used_by": null,
-                "exclude": null,
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
-                  "fixed_value": null,
-                  "min_value": 0,
-                  "max_value": null,
-                  "dynamic": null
-                },
-                "ref_step": null
+                  "min_value": 0
+                }
               },
-              "protection_filter": null,
               "destination": "hand",
               "destination_position": "as_is",
-              "target_phase": null,
-              "battle_restriction": null,
-              "resumes_previous_phase": null,
-              "strength_mod": null,
-              "toughness_mod": null,
               "creates_context_scope": false,
               "dependency": "always"
             },
@@ -697098,16 +697209,7 @@
                 ],
                 "target_type": "card",
                 "brigades": [],
-                "alignment": null,
-                "gender": null,
-                "is_generic": null,
-                "is_human": null,
-                "is_gospel": null,
-                "is_cloud": null,
-                "is_star": null,
-                "is_meek": null,
                 "classes": [],
-                "testament": null,
                 "references": [],
                 "identifiers": [],
                 "card_titles": [],
@@ -697116,34 +697218,22 @@
                 "exclude_self": false,
                 "state_filters": [],
                 "relative_filters": [],
-                "used_by": null,
-                "exclude": null,
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
-                  "fixed_value": null,
-                  "min_value": 0,
-                  "max_value": null,
-                  "dynamic": null
-                },
-                "ref_step": null
+                  "min_value": 0
+                }
               },
-              "protection_filter": null,
               "destination": "discard_pile",
               "destination_position": "as_is",
-              "target_phase": null,
-              "battle_restriction": null,
-              "resumes_previous_phase": null,
-              "strength_mod": null,
-              "toughness_mod": null,
               "creates_context_scope": false,
               "dependency": "always"
             }
           ],
-          "modifiers": [],
-          "choice_group": null
+          "modifiers": []
         }
       ]
     }
@@ -697154,20 +697244,11 @@
     "side": "top",
     "raw_ability": "Negate O.T. cards in battle. If blocking and opponent has brigade advantage, draw and/or shuffle up to X cards. Cannot be prevented.",
     "ast": {
-      "gender": null,
-      "is_generic": null,
-      "is_human": null,
-      "is_gospel": null,
-      "is_cloud": null,
-      "is_star": null,
-      "is_meek": null,
       "classes": [],
       "modifiers": [
         {
           "modifier_type": "cannot_be_prevented",
-          "applies_to": "this_ability",
-          "limit_params": null,
-          "replacement_params": null
+          "applies_to": "this_ability"
         }
       ],
       "abilities": [
@@ -697179,9 +697260,6 @@
           "is_preventable": true,
           "is_interruptible": true,
           "is_negatable": true,
-          "trigger_event": null,
-          "trigger_subject": null,
-          "trigger_source": null,
           "conditions": [],
           "costs": [],
           "effects": [
@@ -697198,14 +697276,6 @@
                 ],
                 "target_type": "card",
                 "brigades": [],
-                "alignment": null,
-                "gender": null,
-                "is_generic": null,
-                "is_human": null,
-                "is_gospel": null,
-                "is_cloud": null,
-                "is_star": null,
-                "is_meek": null,
                 "classes": [],
                 "testament": "OT",
                 "references": [],
@@ -697216,29 +697286,18 @@
                 "exclude_self": false,
                 "state_filters": [],
                 "relative_filters": [],
-                "used_by": null,
-                "exclude": null,
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
-                "any_of": [],
-                "count": null,
-                "ref_step": null
+                "ability_text_contains": [],
+                "any_of": []
               },
-              "protection_filter": null,
-              "destination": null,
               "destination_position": "as_is",
-              "target_phase": null,
-              "battle_restriction": null,
-              "resumes_previous_phase": null,
-              "strength_mod": null,
-              "toughness_mod": null,
               "creates_context_scope": false,
               "dependency": "always"
             }
           ],
-          "modifiers": [],
-          "choice_group": null
+          "modifiers": []
         },
         {
           "ability_id": "ab_2_draw_and_shuffle_if_blocking_brigade_adv",
@@ -697249,51 +697308,11 @@
           "is_interruptible": true,
           "is_negatable": true,
           "trigger_event": "on_block",
-          "trigger_subject": null,
-          "trigger_source": null,
           "conditions": [
             {
-              "condition_type": "count_comparison",
-              "selector": {
-                "selection_mode": "automatic_all",
-                "zone_owner": "opponent",
-                "scope": [
-                  "in_play",
-                  "set_aside"
-                ],
-                "target_type": "card",
-                "brigades": [],
-                "alignment": null,
-                "gender": null,
-                "is_generic": null,
-                "is_human": null,
-                "is_gospel": null,
-                "is_cloud": null,
-                "is_star": null,
-                "is_meek": null,
-                "classes": [],
-                "testament": null,
-                "references": [],
-                "identifiers": [
-                  "Board Advantage"
-                ],
-                "card_titles": [],
-                "target_card_ids": [],
-                "stat_filters": [],
-                "exclude_self": false,
-                "state_filters": [],
-                "relative_filters": [],
-                "used_by": null,
-                "exclude": null,
-                "targets_abilities": false,
-                "ability_target_actions": [],
-                "exclude_ability_actions": [],
-                "any_of": [],
-                "count": null,
-                "ref_step": null
-              },
-              "operator": ">",
-              "value": 0
+              "condition_type": "brigade_advantage",
+              "operator": "==",
+              "value": "opponent"
             }
           ],
           "costs": [],
@@ -697311,16 +697330,7 @@
                 ],
                 "target_type": "card",
                 "brigades": [],
-                "alignment": null,
-                "gender": null,
-                "is_generic": null,
-                "is_human": null,
-                "is_gospel": null,
-                "is_cloud": null,
-                "is_star": null,
-                "is_meek": null,
                 "classes": [],
-                "testament": null,
                 "references": [],
                 "identifiers": [],
                 "card_titles": [],
@@ -697329,28 +697339,17 @@
                 "exclude_self": false,
                 "state_filters": [],
                 "relative_filters": [],
-                "used_by": null,
-                "exclude": null,
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
-                  "fixed_value": null,
-                  "min_value": 0,
-                  "max_value": null,
-                  "dynamic": null
-                },
-                "ref_step": null
+                  "min_value": 0
+                }
               },
-              "protection_filter": null,
               "destination": "hand",
               "destination_position": "as_is",
-              "target_phase": null,
-              "battle_restriction": null,
-              "resumes_previous_phase": null,
-              "strength_mod": null,
-              "toughness_mod": null,
               "creates_context_scope": false,
               "dependency": "always"
             },
@@ -697368,16 +697367,7 @@
                 ],
                 "target_type": "card",
                 "brigades": [],
-                "alignment": null,
-                "gender": null,
-                "is_generic": null,
-                "is_human": null,
-                "is_gospel": null,
-                "is_cloud": null,
-                "is_star": null,
-                "is_meek": null,
                 "classes": [],
-                "testament": null,
                 "references": [],
                 "identifiers": [],
                 "card_titles": [],
@@ -697386,34 +697376,22 @@
                 "exclude_self": false,
                 "state_filters": [],
                 "relative_filters": [],
-                "used_by": null,
-                "exclude": null,
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
-                  "fixed_value": null,
-                  "min_value": 0,
-                  "max_value": null,
-                  "dynamic": null
-                },
-                "ref_step": null
+                  "min_value": 0
+                }
               },
-              "protection_filter": null,
               "destination": "deck",
               "destination_position": "random",
-              "target_phase": null,
-              "battle_restriction": null,
-              "resumes_previous_phase": null,
-              "strength_mod": null,
-              "toughness_mod": null,
               "creates_context_scope": false,
               "dependency": "always"
             }
           ],
-          "modifiers": [],
-          "choice_group": null
+          "modifiers": []
         }
       ]
     }
@@ -697424,20 +697402,11 @@
     "side": "top",
     "raw_ability": "Negate O.T. cards in battle. If blocking and opponent has brigade advantage, draw and/or underdeck up to X cards. Cannot be prevented.",
     "ast": {
-      "gender": null,
-      "is_generic": null,
-      "is_human": null,
-      "is_gospel": null,
-      "is_cloud": null,
-      "is_star": null,
-      "is_meek": null,
       "classes": [],
       "modifiers": [
         {
           "modifier_type": "cannot_be_prevented",
-          "applies_to": "this_ability",
-          "limit_params": null,
-          "replacement_params": null
+          "applies_to": "this_ability"
         }
       ],
       "abilities": [
@@ -697449,9 +697418,6 @@
           "is_preventable": true,
           "is_interruptible": true,
           "is_negatable": true,
-          "trigger_event": null,
-          "trigger_subject": null,
-          "trigger_source": null,
           "conditions": [],
           "costs": [],
           "effects": [
@@ -697468,14 +697434,6 @@
                 ],
                 "target_type": "card",
                 "brigades": [],
-                "alignment": null,
-                "gender": null,
-                "is_generic": null,
-                "is_human": null,
-                "is_gospel": null,
-                "is_cloud": null,
-                "is_star": null,
-                "is_meek": null,
                 "classes": [],
                 "testament": "OT",
                 "references": [],
@@ -697486,29 +697444,18 @@
                 "exclude_self": false,
                 "state_filters": [],
                 "relative_filters": [],
-                "used_by": null,
-                "exclude": null,
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
-                "any_of": [],
-                "count": null,
-                "ref_step": null
+                "ability_text_contains": [],
+                "any_of": []
               },
-              "protection_filter": null,
-              "destination": null,
               "destination_position": "as_is",
-              "target_phase": null,
-              "battle_restriction": null,
-              "resumes_previous_phase": null,
-              "strength_mod": null,
-              "toughness_mod": null,
               "creates_context_scope": false,
               "dependency": "always"
             }
           ],
-          "modifiers": [],
-          "choice_group": null
+          "modifiers": []
         },
         {
           "ability_id": "ab_2_draw_and_underdeck_if_blocking_brigade_adv",
@@ -697519,51 +697466,11 @@
           "is_interruptible": true,
           "is_negatable": true,
           "trigger_event": "on_block",
-          "trigger_subject": null,
-          "trigger_source": null,
           "conditions": [
             {
-              "condition_type": "count_comparison",
-              "selector": {
-                "selection_mode": "automatic_all",
-                "zone_owner": "opponent",
-                "scope": [
-                  "in_play",
-                  "set_aside"
-                ],
-                "target_type": "card",
-                "brigades": [],
-                "alignment": null,
-                "gender": null,
-                "is_generic": null,
-                "is_human": null,
-                "is_gospel": null,
-                "is_cloud": null,
-                "is_star": null,
-                "is_meek": null,
-                "classes": [],
-                "testament": null,
-                "references": [],
-                "identifiers": [
-                  "Board Advantage"
-                ],
-                "card_titles": [],
-                "target_card_ids": [],
-                "stat_filters": [],
-                "exclude_self": false,
-                "state_filters": [],
-                "relative_filters": [],
-                "used_by": null,
-                "exclude": null,
-                "targets_abilities": false,
-                "ability_target_actions": [],
-                "exclude_ability_actions": [],
-                "any_of": [],
-                "count": null,
-                "ref_step": null
-              },
-              "operator": ">",
-              "value": 0
+              "condition_type": "brigade_advantage",
+              "operator": "==",
+              "value": "opponent"
             }
           ],
           "costs": [],
@@ -697581,16 +697488,7 @@
                 ],
                 "target_type": "card",
                 "brigades": [],
-                "alignment": null,
-                "gender": null,
-                "is_generic": null,
-                "is_human": null,
-                "is_gospel": null,
-                "is_cloud": null,
-                "is_star": null,
-                "is_meek": null,
                 "classes": [],
-                "testament": null,
                 "references": [],
                 "identifiers": [],
                 "card_titles": [],
@@ -697599,28 +697497,17 @@
                 "exclude_self": false,
                 "state_filters": [],
                 "relative_filters": [],
-                "used_by": null,
-                "exclude": null,
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
-                  "fixed_value": null,
-                  "min_value": 0,
-                  "max_value": null,
-                  "dynamic": null
-                },
-                "ref_step": null
+                  "min_value": 0
+                }
               },
-              "protection_filter": null,
               "destination": "hand",
               "destination_position": "as_is",
-              "target_phase": null,
-              "battle_restriction": null,
-              "resumes_previous_phase": null,
-              "strength_mod": null,
-              "toughness_mod": null,
               "creates_context_scope": false,
               "dependency": "always"
             },
@@ -697638,16 +697525,7 @@
                 ],
                 "target_type": "card",
                 "brigades": [],
-                "alignment": null,
-                "gender": null,
-                "is_generic": null,
-                "is_human": null,
-                "is_gospel": null,
-                "is_cloud": null,
-                "is_star": null,
-                "is_meek": null,
                 "classes": [],
-                "testament": null,
                 "references": [],
                 "identifiers": [],
                 "card_titles": [],
@@ -697656,34 +697534,22 @@
                 "exclude_self": false,
                 "state_filters": [],
                 "relative_filters": [],
-                "used_by": null,
-                "exclude": null,
                 "targets_abilities": false,
                 "ability_target_actions": [],
                 "exclude_ability_actions": [],
+                "ability_text_contains": [],
                 "any_of": [],
                 "count": {
-                  "fixed_value": null,
-                  "min_value": 0,
-                  "max_value": null,
-                  "dynamic": null
-                },
-                "ref_step": null
+                  "min_value": 0
+                }
               },
-              "protection_filter": null,
               "destination": "deck",
               "destination_position": "bottom",
-              "target_phase": null,
-              "battle_restriction": null,
-              "resumes_previous_phase": null,
-              "strength_mod": null,
-              "toughness_mod": null,
               "creates_context_scope": false,
               "dependency": "always"
             }
           ],
-          "modifiers": [],
-          "choice_group": null
+          "modifiers": []
         }
       ]
     }

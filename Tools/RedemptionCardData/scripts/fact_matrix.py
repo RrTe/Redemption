@@ -156,12 +156,9 @@ def _collect_selector_facts(
         for inum in re.findall(r"\b\d+\b", ident):
             numbers.add(int(inum))
         if is_restrict:
-            ident_low = ident.lower()
-            restrict_identifiers.add(ident_low)
-            if ident_low == "restrict: control":
-                restrict_identifiers.update({"control", "controlling"})
-            elif ident_low == "restrict: attack":
-                restrict_identifiers.add("attack")
+            restrict_identifiers.add(ident.lower())
+    for ab_term in getattr(sel, "ability_text_contains", []) or []:
+        identifiers.add(str(ab_term).lower())
     for sf in getattr(sel, "stat_filters", []) or []:
         if isinstance(getattr(sf, "value", None), int):
             numbers.add(sf.value)
@@ -327,6 +324,15 @@ def extract_ast_facts(side_logic: CardSideLogic) -> Dict[str, Any]:
                 )
             for dn in re.findall(r"\b\d+\b", str(eff.duration)):
                 numbers.add(int(dn))
+            if act == "restrict":
+                if getattr(eff, "battle_restriction", None) == "attack":
+                    restrict_identifiers.update({"attack", "attacking"})
+                if (
+                    eff.target is not None
+                    and getattr(eff.target, "count", None) is not None
+                    and getattr(eff.target.count, "max_value", None) is not None
+                ):
+                    restrict_identifiers.update({"control", "controlling"})
             if eff.target:
                 _collect_selector_facts(
                     eff.target, numbers, max_values, identifiers, entities, target_types,

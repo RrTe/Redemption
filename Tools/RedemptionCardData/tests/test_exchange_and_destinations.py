@@ -109,7 +109,7 @@ class TestStage10ExchangeGates(unittest.TestCase):
                 {
                     "step": 1,
                     "action": "exchange",
-                    "destination": "territory",
+                    "destination": "in_play",
                     "target": {
                         "selection_mode": "manual_controller",
                         "zone_owner": "controller",
@@ -139,10 +139,51 @@ class TestStage10ExchangeGates(unittest.TestCase):
         issues, _ = STAGE10.verify_card_logic(
             "TEST_COST_EXCH",
             payload,
+            side_types={"top": "Hero"},
             card_name="King Jehu (FoM)",
             raw_abilities={"top": "You may exchange Jehu with a non-royal human in territory to discard an evil royal human."},
         )
         self.assertEqual(issues, [])
+
+    def test_rejects_territory_destination_on_character_self_exchange(self) -> None:
+        """Stage 10 rejects destination='territory' on character self-exchanges but allows it on territory-only cards."""
+        bad_char_self = _card_payload(
+            effects=[
+                {
+                    "step": 1,
+                    "action": "exchange",
+                    "destination": "territory",
+                    "target": {
+                        "selection_mode": "manual_controller",
+                        "zone_owner": "controller",
+                        "scope": ["hand", "deck", "territory"],
+                        "target_type": "character",
+                        "count": {"fixed_value": 1},
+                    },
+                }
+            ]
+        )
+        bad_issues, _ = STAGE10.verify_card_logic(
+            "TEST_CHAR_SELF_TERR",
+            bad_char_self,
+            side_types={"top": "Hero"},
+            card_name="Jeiel, the Gatekeeper [RR2]",
+            raw_abilities={"top": "You may exchange this card with a white musician from hand, deck or territory."},
+        )
+        self.assertTrue(
+            any("Overly restrictive destination='territory' on character self-exchange" in m for m in bad_issues),
+            bad_issues,
+        )
+
+        # Lost Soul self-exchange in territory remains valid
+        ok_ls_issues, _ = STAGE10.verify_card_logic(
+            "TEST_LS_SELF_TERR",
+            bad_char_self,
+            side_types={"top": "Lost Soul"},
+            card_name='Lost Soul "Wanderer"',
+            raw_abilities={"top": "During your turn, if you have not attacked, you may exchange this card with a different Lost Soul in opponent's territory."},
+        )
+        self.assertEqual(ok_ls_issues, [])
 
     def test_rejects_exchange_plus_take_hybrid(self) -> None:
         """Stage 10 rejects exchange step 1 followed by take step 2."""
@@ -613,6 +654,33 @@ class TestExportedExchangeAndDestinationInvariants(unittest.TestCase):
 
         dw_eff = self.cards_logic["-2051511431"]["sides"]["shared"]["abilities"][0]["effects"][0]
         self.assertEqual(dw_eff["destination"], "territory")
+
+        # Character self-exchanges must use destination='in_play' (never 'territory')
+        char_self_ex_cases = (
+            ("163645209", "top", "jeiel_draw_exchange", "effects", 1),
+            ("828825635", "top", "the_crafty_gibeonites_exchange_with_canaanite", "effects", 0),
+            ("1069195348", "top", "exchange_with_postexilic_hero", "effects", 0),
+            ("1375153482", "top", "exchange_michal_for_brown_ec", "effects", 0),
+            ("1754512614", "top", "exchange_michal_for_brown_ec", "effects", 0),
+            ("1664898214", "top", "exchange_with_hophni_the_profane", "effects", 1),
+            ("409835075", "shared", "exchange_jehu_to_discard_evil_royal_human", "costs", 0),
+        )
+        for cid, side_key, ab_id, blk, idx in char_self_ex_cases:
+            abilities = self.cards_logic[cid]["sides"][side_key]["abilities"]
+            ab = next(a for a in abilities if a["ability_id"] == ab_id)
+            ex_step = ab[blk][idx]
+            self.assertEqual(ex_step["action"], "exchange", msg=f"{cid}.{blk}[{idx}] not exchange")
+            self.assertEqual(ex_step["destination"], "in_play", msg=f"{cid} still uses {ex_step['destination']!r}")
+
+        # Territory-only self-exchanges retain destination='territory'
+        self.assertEqual(
+            self.cards_logic["-382119014"]["sides"]["top"]["abilities"][0]["effects"][0]["destination"],
+            "territory",
+        )
+        self.assertEqual(
+            self.cards_logic["338958662"]["sides"]["top"]["abilities"][0]["effects"][0]["destination"],
+            "territory",
+        )
 
 
 if __name__ == "__main__":

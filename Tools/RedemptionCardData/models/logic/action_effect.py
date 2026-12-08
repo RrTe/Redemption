@@ -32,8 +32,8 @@ TargetPhase = Literal[
     "discard_phase",
 ]
 
-BATTLE_RESTRICTIONS = ("rescue_attempt", "battle_challenge")
-BattleRestriction = Literal["rescue_attempt", "battle_challenge"]
+BATTLE_RESTRICTIONS = ("rescue_attempt", "battle_challenge", "attack")
+BattleRestriction = Literal["rescue_attempt", "battle_challenge", "attack"]
 
 
 def _normalize_effect_action_value(v: Any) -> Any:

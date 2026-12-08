@@ -178,8 +178,20 @@ class TestPhase5bStage10WhitelistGate(unittest.TestCase):
         }
 
     def test_stage10_accepts_ordir_and_printed_whitelist(self) -> None:
-        """Canonical ORDIR tags and printed allowlist items pass Stage 10 without issues."""
-        for valid_ident in ("Angel", "Wilderness Character", "Token", "Bible icon"):
+        """Canonical ORDIR tags (including Phase 1 rule-based tags) pass Stage 10 without issues."""
+        for valid_ident in (
+            "Angel",
+            "Wilderness Character",
+            "Token",
+            "Son of Anak",
+            "Church",
+            "Child of Jacob",
+            "Child of Leah",
+            "Major Prophet",
+            "Minor Prophet",
+            "Queen",
+            "Son of Zebedee",
+        ):
             payload = self._build_card_payload(valid_ident)
             issues, _ = stage10.verify_card_logic("9990001", payload)
             self.assertEqual(issues, [], msg=f"Unexpected Stage 10 issue for {valid_ident!r}: {issues}")

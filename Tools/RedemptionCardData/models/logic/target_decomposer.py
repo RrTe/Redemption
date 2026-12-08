@@ -334,6 +334,22 @@ LAMB_ICON_MAP: Dict[str, Tuple[str, str, bool]] = {
     "lamb icon cards": ("dominant", "good", True),
 }
 
+ICON_TYPE_MAP: Dict[str, Tuple[str, str, bool]] = {
+    **LAMB_ICON_MAP,
+    "grim-reaper icon": ("dominant", "evil", False),
+    "grim-reaper icon card": ("dominant", "evil", False),
+    "grim-reaper icon cards": ("dominant", "evil", True),
+    "grim reaper": ("dominant", "evil", False),
+    "grim reaper card": ("dominant", "evil", False),
+    "grim reaper cards": ("dominant", "evil", True),
+    "bible icon": ("enhancement", "good", False),
+    "bible icon card": ("enhancement", "good", False),
+    "bible icon cards": ("enhancement", "good", True),
+    "skull icon": ("enhancement", "evil", False),
+    "skull icon card": ("enhancement", "evil", False),
+    "skull icon cards": ("enhancement", "evil", True),
+}
+
 GROUP_BOOL_MAP: Dict[str, Tuple[str, bool, bool, Optional[str]]] = {
     "meek": ("is_meek", True, False, None),
     "gospel": ("is_gospel", True, False, None),
@@ -346,6 +362,12 @@ GROUP_BOOL_MAP: Dict[str, Tuple[str, bool, bool, Optional[str]]] = {
     "*": ("is_star", True, False, None),
     "* card": ("is_star", True, False, "card"),
     "* cards": ("is_star", True, True, "card"),
+    "dual icon": ("is_dual_icon", True, False, None),
+    "dual-icon": ("is_dual_icon", True, False, None),
+    "dual icon card": ("is_dual_icon", True, False, "card"),
+    "dual-icon card": ("is_dual_icon", True, False, "card"),
+    "dual icon cards": ("is_dual_icon", True, True, "card"),
+    "dual-icon cards": ("is_dual_icon", True, True, "card"),
 }
 
 QUALIFIER_TRAITS: Dict[str, str] = {
@@ -389,12 +411,11 @@ def normalize_book_citation(text: str) -> Optional[List[str]]:
 _PROTECTED_IDENT_PREFIXES = (
     "except ", "excluding ", "other than ", "involve", "depict", "connected with",
     "fought ", "access to ", "non-warrior", "non-weapon", "non-character",
-    "non-prophet", "non-roman", "non-royal", "skull icon", "bible icon", "dual icon",
-    "ability text:", "restrict:",
+    "non-prophet", "non-roman", "non-royal",
 )
 
-# Canonical multi-word ORDIR categories & documented printed tokens that must remain
-# atomic when validated inside TargetSelector.identifiers.
+# Canonical multi-word ORDIR categories that must remain atomic when validated
+# inside TargetSelector.identifiers.
 _ATOMIC_IDENTIFIER_GUARDS = frozenset({
     "wilderness character",
     "nativity card",
@@ -414,6 +435,10 @@ _ATOMIC_IDENTIFIER_GUARDS = frozenset({
     "false prophet",
     "high priest",
     "son of jacob",
+    "son of anak",
+    "son of zebedee",
+    "child of leah",
+    "child of jacob",
     "giant slayer",
     "king of israel",
     "king or queen of judah",
@@ -423,30 +448,6 @@ _ATOMIC_IDENTIFIER_GUARDS = frozenset({
     "major or minor prophet",
     "minor prophet",
     "major prophet",
-    "son of anak",
-    "child of leah",
-    "child of jacob",
-    "number enhancement",
-    "sacrifice enhancement",
-    "side battle loser",
-    "lowest toughness",
-    "smallest toughness",
-    "named card",
-    "rescuing player",
-    "month: december",
-    "board advantage",
-    "treated as lost soul",
-    "treated as evil character",
-    "hand advantage",
-    "successful in battle",
-    "opponent: >3 brigades",
-    "hand > 10 cards",
-    "hand > 4 cards",
-    "not owned by controller",
-    "type set aside",
-    "has scripture reference",
-    "restrict: attack",
-    "restrict: control",
 })
 
 
@@ -510,6 +511,7 @@ def try_decompose_phrase(
         "is_cloud": None,
         "is_star": None,
         "is_meek": None,
+        "is_dual_icon": None,
         "classes": [],
         "references": [],
         "brigades": [],
@@ -548,7 +550,7 @@ def try_decompose_phrase(
                 g1, g2 = p1.get("gender"), p2.get("gender")
                 if g1 and g2 and g1 != g2:
                     return None
-                bool_keys = ("is_generic", "is_human", "is_gospel", "is_cloud", "is_star", "is_meek")
+                bool_keys = ("is_generic", "is_human", "is_gospel", "is_cloud", "is_star", "is_meek", "is_dual_icon")
                 has_or = bool(re.search(r"\bor\b", raw, flags=re.I))
                 for bk in bool_keys:
                     bv1, bv2 = p1.get(bk), p2.get(bk)
@@ -617,7 +619,7 @@ def try_decompose_phrase(
         for dict_obj, kind in (
             (PLURAL_CARD_TYPE_MAP, "plural_type"),
             (SINGULAR_CARD_TYPE_ALIASES, "singular_type"),
-            (LAMB_ICON_MAP, "lamb_icon"),
+            (ICON_TYPE_MAP, "lamb_icon"),
             (HUMAN_MAP, "is_human"),
             (GROUP_BOOL_MAP, "group_bool"),
             (CLASS_MAP, "class"),
@@ -711,6 +713,7 @@ def try_decompose_phrase(
                 "is_cloud": None,
                 "is_star": None,
                 "is_meek": None,
+                "is_dual_icon": None,
                 "classes": [],
                 "references": [],
                 "brigades": [],

@@ -191,7 +191,10 @@ class TestPhase1DistExports(unittest.TestCase):
             self.assertNotIn(forbidden, filter_actions)
 
         self.assertEqual(tuple(self.constants.get("target_phases", [])), TARGET_PHASES)
-        self.assertEqual(self.constants.get("battle_restrictions"), ["rescue_attempt", "battle_challenge"])
+        self.assertEqual(
+            self.constants.get("battle_restrictions"),
+            ["rescue_attempt", "battle_challenge", "attack"],
+        )
         self.assertEqual(self.constants.get("stat_mod_operations"), ["add", "multiply", "set"])
         self.assertIn("player_choice", self.constants.get("dynamic_value_sources", []))
         self.assertIn("count_brigades", self.constants.get("dynamic_value_sources", []))

@@ -18176,6 +18176,7 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
+                  "ability_text_contains": [],
                   "any_of": [],
                   "count": {
                     "fixed_value": 1
@@ -18210,11 +18211,10 @@
                   "brigades": [
                     "Multi"
                   ],
+                  "is_dual_icon": true,
                   "classes": [],
                   "references": [],
-                  "identifiers": [
-                    "Dual icon"
-                  ],
+                  "identifiers": [],
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
@@ -18224,6 +18224,7 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
+                  "ability_text_contains": [],
                   "any_of": []
                 },
                 "operator": "=="
@@ -62010,7 +62011,37 @@
             "is_preventable": true,
             "is_interruptible": true,
             "is_negatable": true,
-            "conditions": [],
+            "conditions": [
+              {
+                "condition_type": "brigade_count",
+                "selector": {
+                  "selection_mode": "automatic_all",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "in_play"
+                  ],
+                  "target_type": "card",
+                  "brigades": [],
+                  "alignment": "good",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": []
+                },
+                "operator": ">",
+                "value": 3
+              }
+            ],
             "costs": [],
             "effects": [
               {
@@ -62020,7 +62051,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "automatic_all",
-                  "zone_owner": "both",
+                  "zone_owner": "opponent",
                   "scope": [
                     "in_play"
                   ],
@@ -62029,9 +62060,7 @@
                   "alignment": "good",
                   "classes": [],
                   "references": [],
-                  "identifiers": [
-                    "Opponent: >3 Brigades"
-                  ],
+                  "identifiers": [],
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
@@ -62041,6 +62070,7 @@
                   "targets_abilities": true,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
+                  "ability_text_contains": [],
                   "any_of": []
                 },
                 "destination_position": "as_is",
@@ -105503,13 +105533,12 @@
                   "scope": [
                     "deck"
                   ],
-                  "target_type": "card",
+                  "target_type": "enhancement",
                   "brigades": [],
+                  "alignment": "evil",
                   "classes": [],
                   "references": [],
-                  "identifiers": [
-                    "Skull icon"
-                  ],
+                  "identifiers": [],
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
@@ -105519,6 +105548,7 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
+                  "ability_text_contains": [],
                   "any_of": [],
                   "count": {
                     "fixed_value": 1
@@ -105570,6 +105600,7 @@
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
+                  "ability_text_contains": [],
                   "any_of": [],
                   "count": {
                     "fixed_value": 1

@@ -5,7 +5,9 @@ from __future__ import annotations
 import re
 from typing import Dict, List, Optional, Tuple
 
+from models.enums.gender import CHARACTER_SIDE_TYPES
 from utils.card_helpers import get_side_field
+from utils.gender_resolver import resolve_gender
 from utils.generic_resolver import _dedupe_shared_fields
 
 _TRIVIAL_ABILITY_TEXTS = {
@@ -20,6 +22,22 @@ _TRIVIAL_ABILITY_TEXTS = {
 }
 
 _JOSEPH_TITLE_PATTERN = re.compile(r"\bjoseph(?:'s)?\b", re.IGNORECASE)
+_SON_OF_ANAK_PATTERN = re.compile(r"\bson\s+of\s+anak\b", re.IGNORECASE)
+_SON_OF_ZEBEDEE_PATTERN = re.compile(r"\bsons?\s+of\s+zebedee\b", re.IGNORECASE)
+_QUEEN_PATTERN = re.compile(r"\bqueen\b", re.IGNORECASE)
+_DINAH_PATTERN = re.compile(r"^dinah\b", re.IGNORECASE)
+_MAJOR_PROPHET_NAME_PATTERN = re.compile(
+    r"^(?:isaiah|jeremiah|ezekiel|daniel)\b",
+    re.IGNORECASE,
+)
+_MINOR_PROPHET_NAME_PATTERN = re.compile(
+    r"^(?:hosea|joel|amos|obadiah|jonah|micah|nahum|habakkuk|zephaniah|haggai|zechariah|malachi)\b",
+    re.IGNORECASE,
+)
+_LEAH_SON_NAME_PATTERN = re.compile(
+    r"^(?:reuben|simeon|levi|judah|issachar|zebulun)\b",
+    re.IGNORECASE,
+)
 
 ORDIR_CATEGORY_RENAMES: Dict[str, str] = {
     "Royalty (or Royal or Member of a Royal Family)": "Royalty",
@@ -27,6 +45,19 @@ ORDIR_CATEGORY_RENAMES: Dict[str, str] = {
 
 TEMPLE_SIDE_TYPES = {"Fortress", "Site"}
 TABERNACLE_SIDE_TYPES = {"Fortress"}
+CHURCH_TAG_SUFFIX = " Church"
+TAG_CHURCH = "Church"
+TAG_SON_OF_ANAK = "Son of Anak"
+TAG_SON_OF_ZEBEDEE = "Son of Zebedee"
+TAG_SON_OF_JACOB = "Son of Jacob"
+TAG_CHILD_OF_JACOB = "Child of Jacob"
+TAG_CHILD_OF_LEAH = "Child of Leah"
+TAG_MAJOR_OR_MINOR_PROPHET = "Major or Minor Prophet"
+TAG_MAJOR_PROPHET = "Major Prophet"
+TAG_MINOR_PROPHET = "Minor Prophet"
+TAG_KING_OR_QUEEN_OF_JUDAH = "King or Queen of Judah"
+TAG_QUEEN = "Queen"
+TAG_TOKEN = "Token"
 
 
 def _get_real_side_keys(card: dict) -> List[str]:
@@ -202,6 +233,15 @@ def apply_rule_based_ordir_tags(card: dict) -> None:
     - ``"Temple"`` for Fortress/Site sides with ``temple`` in the card name.
     - ``"Tabernacle"`` for Fortress sides with ``tabernacle`` in the card name.
     - ``"Joseph in the Title or Scripture Verse"`` when word ``Joseph`` is in name.
+    - ``"Son of Anak"`` and ``"Son of Zebedee"`` for matching character sides.
+    - ``"Church"`` whenever any specific ``"<City> Church"`` ORDIR tag is present.
+    - ``"Child of Jacob"`` for ``Son of Jacob`` cards plus ``Dinah``.
+    - ``"Child of Leah"`` for Leah's sons (under ``Son of Jacob``) plus ``Dinah``.
+    - ``"Major Prophet"`` and ``"Minor Prophet"`` from printed identifiers and
+      ``Major or Minor Prophet`` canonical prophet names.
+    - ``"Queen"`` for character sides with ``queen`` in identifier/name or female
+      ``King or Queen of Judah`` cards.
+    - ``"Token"`` strictly for cards where ``IsToken`` is True.
 
     Does NOT alter card Alignment or Type (e.g. Herod's Temple (G) stays Neutral/Site).
 
@@ -209,6 +249,9 @@ def apply_rule_based_ordir_tags(card: dict) -> None:
         card: Mutable card dictionary whose ``ORDIR`` lists are updated in place.
     """
     card_ordir = set(_rename_ordir_list(card.get("ORDIR", []) or []))
+    card_ident = str(card.get("Identifier") or "").strip()
+    card_ident_lower = card_ident.lower()
+    is_token = bool(card.get("IsToken"))
     sides = card.get("CardSides") or {}
     real_keys = _get_real_side_keys(card)
 
@@ -216,14 +259,22 @@ def apply_rule_based_ordir_tags(card: dict) -> None:
         sides["shared"]["ORDIR"] = _rename_ordir_list(sides["shared"]["ORDIR"])
         card_ordir.update(sides["shared"]["ORDIR"])
 
+    if is_token:
+        card_ordir.add(TAG_TOKEN)
+
     for sk in real_keys:
         side_dict = sides.get(sk)
         if not isinstance(side_dict, dict):
             continue
         side_ordir = set(_rename_ordir_list(side_dict.get("ORDIR", []) or []))
+        # Include shared ORDIR tags when evaluating composite/derived rules
+        combined_ordir = side_ordir | card_ordir
         name = str(get_side_field(card, sk, "Name", default="") or "").strip()
         side_type = str(get_side_field(card, sk, "Type", default="") or "").strip()
+        side_ident = str(get_side_field(card, sk, "Identifier", default="") or card_ident).strip()
+        side_ident_lower = side_ident.lower()
         name_lower = name.lower()
+        is_char = side_type in CHARACTER_SIDE_TYPES
 
         extra_tags: List[str] = []
         if "temple" in name_lower and side_type in TEMPLE_SIDE_TYPES:
@@ -232,6 +283,55 @@ def apply_rule_based_ordir_tags(card: dict) -> None:
             extra_tags.append("Tabernacle")
         if name and _JOSEPH_TITLE_PATTERN.search(name):
             extra_tags.append("Joseph in the Title or Scripture Verse")
+
+        if any(tag.endswith(CHURCH_TAG_SUFFIX) for tag in combined_ordir):
+            extra_tags.append(TAG_CHURCH)
+
+        if is_char and (
+            _SON_OF_ANAK_PATTERN.search(name) or _SON_OF_ANAK_PATTERN.search(side_ident)
+        ):
+            extra_tags.append(TAG_SON_OF_ANAK)
+
+        if is_char and (
+            _SON_OF_ZEBEDEE_PATTERN.search(name) or _SON_OF_ZEBEDEE_PATTERN.search(side_ident)
+        ):
+            extra_tags.append(TAG_SON_OF_ZEBEDEE)
+
+        is_dinah = is_char and bool(_DINAH_PATTERN.match(name))
+        has_son_of_jacob = TAG_SON_OF_JACOB in combined_ordir
+        if has_son_of_jacob or is_dinah:
+            extra_tags.append(TAG_CHILD_OF_JACOB)
+        if is_dinah or (has_son_of_jacob and bool(_LEAH_SON_NAME_PATTERN.match(name))):
+            extra_tags.append(TAG_CHILD_OF_LEAH)
+
+        has_major_or_minor = TAG_MAJOR_OR_MINOR_PROPHET in combined_ordir
+        if "major prophet" in side_ident_lower or (
+            has_major_or_minor and bool(_MAJOR_PROPHET_NAME_PATTERN.match(name))
+        ):
+            extra_tags.append(TAG_MAJOR_PROPHET)
+        if "minor prophet" in side_ident_lower or (
+            has_major_or_minor and bool(_MINOR_PROPHET_NAME_PATTERN.match(name))
+        ):
+            extra_tags.append(TAG_MINOR_PROPHET)
+
+        if is_char:
+            is_queen = bool(
+                _QUEEN_PATTERN.search(side_ident) or _QUEEN_PATTERN.search(name)
+            )
+            if not is_queen and TAG_KING_OR_QUEEN_OF_JUDAH in combined_ordir:
+                side_gender = str(get_side_field(card, sk, "Gender", default="") or "").strip().lower()
+                if not side_gender:
+                    try:
+                        side_gender = resolve_gender(card, sk)
+                    except Exception:
+                        side_gender = ""
+                if side_gender == "female":
+                    is_queen = True
+            if is_queen:
+                extra_tags.append(TAG_QUEEN)
+
+        if is_token:
+            extra_tags.append(TAG_TOKEN)
 
         if extra_tags:
             side_ordir.update(extra_tags)
