@@ -49,6 +49,7 @@ from utils.target_phase5b_helper import (
     get_default_ordir_lookup,
 )
 from utils.choice_group_helper import find_missing_choice_groups
+from utils.step_optionality_helper import audit_side_step_optionality
 from utils.finding_logger import log_finding
 from utils.target_phase5a_helper import UNMIGRATED_PHASE5A_IDENTIFIER_TOKENS
 from utils.ast_constants_exporter import export_ast_constants
@@ -58,6 +59,7 @@ from utils.reg_targeting import (
     INDEFINITE_PRIVATE_ZONE_RE,
     PLAYING_SURFACE_DEFAULT_ACTIONS,
     PRIVATE_ZONES,
+    has_explicit_private_zone_mention,
     normalize_private_zone_token,
 )
 from fact_matrix import extract_ast_facts, verify_fact_matrix
@@ -158,6 +160,19 @@ _SELF_EXCHANGE_SUBJECT_RE = re.compile(
     r"^(?:this\s+(?:card|hero|evil\s+character|character|enhancement|artifact|fortress|site|lost\s+soul)|it)$",
     re.IGNORECASE,
 )
+_MANUAL_ACTIVATION_WINDOW_RE = re.compile(
+    r"\b(?:at\s+any\s+time|"
+    r"during\s+(?:(?:your|any|each|opponent'?s|a|the)\s+)?(?:turn|preparation\s+phase|prep\s+phase|upkeep|battle\s+phase|discard\s+phase|draw\s+phase)|"
+    r"(?:once|twice|three\s+times)\s+per\s+(?:turn|round|game|battle)|"
+    r"may\s+be\s+used\s+(?:once|twice|each\s+turn)|"
+    r"each\s+(?:turn|round|upkeep)|"
+    r"per\s+(?:turn|game|round)|"
+    r"place\s+(?:this\s+card\s+)?(?:in|on)\s+(?:a\s+|your\s+|opponent'?s\s+|any\s+)?(?:territory|hero|character|site|fortress|land\s+of\s+redemption|solomon'?s\s+temple)|"
+    r"while\s+this\s+card\s+is\s+in\s+(?:your\s+|a\s+)?territory|"
+    r"on\s+your\s+turn)\b",
+    re.IGNORECASE,
+)
+_COLON_REVEAL_LOOK_RE = re.compile(r"\b(?:reveal|look\s+at)\b[^.;]*:", re.IGNORECASE)
 _SELF_EXCHANGE_NAME_STOPWORDS = frozenset({
     "card", "cards", "hero", "heroes", "evil", "good", "character", "characters",
     "lost", "soul", "souls", "from", "with", "into", "your", "that", "this",
@@ -244,6 +259,24 @@ def _audit_zone_move_destination(
             f"Non-canonical destination_position '{step.destination_position}' on {block_name} "
             f"'{step.action.value}' in '{ability_id}' ({side_key}); expected '{expected_pos}'"
         )
+
+    # Gate 2: reject degenerate no-op zone transfers where source scope == [destination].
+    tgt = getattr(step, "target", None)
+    if step.destination is not None and tgt is not None and tgt.scope == [step.destination]:
+        is_noop = False
+        if step.action in (ActionVerb.DISCARD, ActionVerb.BANISH):
+            is_noop = True
+        elif step.action in (ActionVerb.TAKE, ActionVerb.BOUNCE, ActionVerb.RESERVE) and tgt.zone_owner == "controller":
+            is_noop = True
+        elif step.action in (ActionVerb.TOPDECK, ActionVerb.UNDERDECK) and (
+            not raw_text or not has_explicit_private_zone_mention(raw_text, Zone.DECK, step.action)
+        ):
+            is_noop = True
+        if is_noop:
+            issues.append(
+                f"No-op zone transfer on {block_name} '{step.action.value}' with scope==['{step.destination.value}'] "
+                f"and destination='{step.destination.value}' in '{ability_id}' ({side_key})"
+            )
 
 
 _TERRITORY_RESTRICTED_SELF_EXCHANGE_RE = re.compile(
@@ -469,6 +502,60 @@ def _audit_reg_default_scopes(
                 f"in '{ability.ability_id}' ({side_key}); expected ['hand', 'territory']"
             )
 
+        # Gate 1: reject hallucinated private zones on playing-surface actions (and invalid withdraw zones)
+        # when raw card text does not ground that private zone.
+        if tgt.selection_mode not in (SelectionMode.CHAINED_TARGET, SelectionMode.CONTEXT_REMAINDER):
+            if step.action in PLAYING_SURFACE_DEFAULT_ACTIONS:
+                for z in tgt.scope:
+                    if z in PRIVATE_ZONES and not has_explicit_private_zone_mention(raw_text_for_side, z, step.action):
+                        issues.append(
+                            f"Hallucinated private zone '{z.value}' on playing-surface action '{step.action.value}' "
+                            f"without text mention in '{ability.ability_id}' ({side_key}); expected ['in_play', 'set_aside']"
+                        )
+            elif step.action == ActionVerb.WITHDRAW:
+                for z in tgt.scope:
+                    if z in (Zone.DISCARD_PILE, Zone.DECK, Zone.RESERVE_PILE) and not has_explicit_private_zone_mention(
+                        raw_text_for_side, z, step.action
+                    ):
+                        issues.append(
+                            f"Invalid private zone '{z.value}' on 'withdraw' without text mention "
+                            f"in '{ability.ability_id}' ({side_key}); expected ['battle']"
+                        )
+
+
+def _audit_self_target_alignment(
+    tgt: Any,
+    ability_id: str,
+    side_key: str,
+    side_card_type: str,
+    issues: List[str],
+) -> None:
+    """Rejects automatic_self selectors whose target_type or alignment contradicts the owning card side.
+
+    Args:
+        tgt: TargetSelector instance to inspect.
+        ability_id: Ability identifier for diagnostics.
+        side_key: Card side key ('top', 'bottom', 'shared').
+        side_card_type: Canonical card type of the owning side (e.g. 'Evil Character', 'Hero').
+        issues: Mutable list collecting blocking verification errors.
+    """
+    if not tgt or not side_card_type or tgt.selection_mode != SelectionMode.AUTOMATIC_SELF:
+        return
+    if side_card_type in ("Evil Character", "EE", "Curse") and (
+        tgt.target_type == "hero" or tgt.alignment == "good"
+    ):
+        issues.append(
+            f"automatic_self target contradicts owning {side_card_type} "
+            f"(target_type={tgt.target_type!r}, alignment={tgt.alignment!r}) in '{ability_id}' ({side_key})"
+        )
+    elif side_card_type in ("Hero", "GE", "Covenant") and (
+        tgt.target_type == "evil_character" or tgt.alignment == "evil"
+    ):
+        issues.append(
+            f"automatic_self target contradicts owning {side_card_type} "
+            f"(target_type={tgt.target_type!r}, alignment={tgt.alignment!r}) in '{ability_id}' ({side_key})"
+        )
+
 
 def _audit_private_zone_either_owner(
     step: Any,
@@ -681,6 +768,12 @@ def _audit_selector_invariants(
     allowed_set = allowed_identifiers if allowed_identifiers is not None else _get_allowed_selector_identifiers(None)
     if sel.target_type and sel.target_type not in CANONICAL_CARD_TYPES:
         issues.append(f"Non-canonical target_type '{sel.target_type}' in '{ab_id}' ({side_key})")
+    for brig in getattr(sel, "brigades", None) or []:
+        if str(getattr(brig, "value", brig)).strip().lower() == "multi":
+            issues.append(
+                f"Non-canonical target brigade 'Multi' in '{ab_id}' ({side_key}); "
+                f"use state_filters=['multi_brigade'] per REG v11.1.0"
+            )
     idents_lower = {str(ident).strip().lower() for ident in (sel.identifiers or [])}
     if sel.target_type == "artifact" and "temple" in idents_lower:
         issues.append(f"Artifact selector uses 'Temple' instead of 'Temple Artifact' in '{ab_id}' ({side_key})")
@@ -1282,6 +1375,17 @@ def verify_card_logic(
                             eff.target.scope = [Zone.DECK]
                         if eff.target.selection_mode == SelectionMode.AUTOMATIC_ALL:
                             eff.target.selection_mode = SelectionMode.AUTOMATIC_NEXT
+                        elif eff.target.selection_mode == SelectionMode.AUTOMATIC_LAST:
+                            if raw_text_for_side and not re.search(r"\bbottom\b", raw_text_for_side, re.IGNORECASE):
+                                issues.append(
+                                    f"Draw effect uses selection_mode='automatic_last' without 'bottom' in text "
+                                    f"in '{ability.ability_id}' ({side_key}); expected 'automatic_next'"
+                                )
+                        elif eff.target.selection_mode != SelectionMode.AUTOMATIC_NEXT:
+                            issues.append(
+                                f"Invalid selection_mode='{eff.target.selection_mode.value}' on 'draw' effect "
+                                f"in '{ability.ability_id}' ({side_key}); expected 'automatic_next'"
+                            )
 
                 # Sanitize and normalize DISCARD semantics across rule-based and AI-generated ASTs
                 if eff.action == ActionVerb.DISCARD:
@@ -1388,6 +1492,21 @@ def verify_card_logic(
                     issues.append(f"Forbidden action 'unknown' in cost of '{ability.ability_id}' ({side_key})")
                 elif cost.action in NON_CANONICAL_EFFECT_ACTIONS:
                     issues.append(f"Non-canonical action '{cost.action.value}' in cost of '{ability.ability_id}' ({side_key})")
+                if (
+                    cost.action in (ActionVerb.REVEAL, ActionVerb.LOOK)
+                    and cost.target is not None
+                    and cost.target.selection_mode in (
+                        SelectionMode.AUTOMATIC_ALL,
+                        SelectionMode.AUTOMATIC_NEXT,
+                        SelectionMode.AUTOMATIC_LAST,
+                    )
+                    and raw_text_for_side
+                    and _COLON_REVEAL_LOOK_RE.search(raw_text_for_side)
+                ):
+                    issues.append(
+                        f"Colon context-scope '{cost.action.value}' placed in costs instead of effects[0] "
+                        f"with creates_context_scope=True in '{ability.ability_id}' ({side_key})"
+                    )
                 if cost.action == ActionVerb.BAND and cost.target:
                     if cost.target.scope in ([Zone.IN_PLAY], [Zone.BATTLE], [Zone.IN_PLAY, Zone.HAND]) and not _BAND_ZONE_RESTRICTION_RE.search(raw_text_for_side):
                         cost.target.scope = [Zone.HAND, Zone.TERRITORY]
@@ -1400,6 +1519,13 @@ def verify_card_logic(
                         enforce_self_whitelist=True,
                         allowed_identifiers=allowed_idents,
                         finding_ctx=finding_ctx,
+                    )
+                    _audit_self_target_alignment(
+                        cost.target,
+                        ability.ability_id,
+                        side_key,
+                        side_card_type,
+                        issues,
                     )
                     _audit_selection_mode_and_private_owner(
                         cost,
@@ -1470,6 +1596,13 @@ def verify_card_logic(
                         enforce_self_whitelist=True,
                         allowed_identifiers=allowed_idents,
                         finding_ctx=finding_ctx,
+                    )
+                    _audit_self_target_alignment(
+                        eff.target,
+                        ability.ability_id,
+                        side_key,
+                        side_card_type,
+                        issues,
                     )
                     _audit_selection_mode_and_private_owner(
                         eff,
@@ -1581,6 +1714,21 @@ def verify_card_logic(
                 side_card_type=side_card_type,
             )
 
+            # Gate 6: reject manually_triggered on non-permanent Hero/EC/GE/EE without manual activation window
+            if (
+                ability.activation_mode == ActivationMode.MANUALLY_TRIGGERED
+                and not ability.is_star
+                and side_card_type in ("Hero", "Evil Character", "GE", "EE")
+                and "Territory" not in (side_logic.classes or [])
+                and not any(m.modifier_type == ModifierType.LIMIT for m in (ability.modifiers or []))
+                and raw_text_for_side
+                and not _MANUAL_ACTIVATION_WINDOW_RE.search(raw_text_for_side)
+            ):
+                issues.append(
+                    f"Invalid activation_mode='manually_triggered' on {side_card_type} ability "
+                    f"'{ability.ability_id}' ({side_key}) without manual activation window; expected 'immediate'"
+                )
+
             # Check for completely empty ability clause
             if not ability.effects and not ability.costs and not ability.modifiers:
                 issues.append(f"Ability '{ability.ability_id}' ({side_key}) has no effects, costs, or modifiers")
@@ -1598,6 +1746,19 @@ def verify_card_logic(
                 issues.append(
                     f"Missing choice_group ({side_key}, {cg_match.kind}) for abilities {ab_ids}: {cg_match.sentence!r}"
                 )
+
+        # Verify step-level optionality invariants (otherwise, opponent-may, colon-may)
+        reg_raw_opt = (
+            (raw_abilities.get(side_key) or raw_abilities.get("shared") or "").strip()
+            if raw_abilities
+            else ""
+        )
+        star_raw_opt = (
+            (raw_abilities.get("star") or "").strip()
+            if (raw_abilities and side_key in ("top", "shared"))
+            else ""
+        )
+        issues.extend(audit_side_step_optionality(side_logic, side_key, reg_raw_opt, star_raw_opt))
 
         # Audit against raw ability text via factual game-mechanic matrix
         if raw_abilities:

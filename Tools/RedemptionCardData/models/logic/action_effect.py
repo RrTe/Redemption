@@ -35,6 +35,9 @@ TargetPhase = Literal[
 BATTLE_RESTRICTIONS = ("rescue_attempt", "battle_challenge", "attack")
 BattleRestriction = Literal["rescue_attempt", "battle_challenge", "attack"]
 
+OPTIONAL_ACTORS = ("controller", "opponent", "both")
+OptionalActor = Literal["controller", "opponent", "both"]
+
 
 def _normalize_effect_action_value(v: Any) -> Any:
     """Normalizes action verb synonyms to canonical REG effect actions."""
@@ -94,6 +97,8 @@ class ActionEffect(BaseModel):
         strength_mod: Fixed signed integer or DynamicValue modifier to strength.
         toughness_mod: Fixed signed integer or DynamicValue modifier to toughness.
         creates_context_scope: True if look/reveal opens a temporary context.
+        is_optional: True if the decision maker for this specific step may decline it.
+        optional_by: Explicit decision maker ('controller', 'opponent', or 'both') when is_optional is True.
         dependency: Prerequisite outcome of previous steps in the sequence.
     """
     step: int
@@ -110,6 +115,8 @@ class ActionEffect(BaseModel):
     strength_mod: Optional[Union[int, DynamicValue]] = None
     toughness_mod: Optional[Union[int, DynamicValue]] = None
     creates_context_scope: bool = False
+    is_optional: bool = False
+    optional_by: Optional[OptionalActor] = None
     dependency: Literal[
         "always",
         "if_previous_successful",
@@ -185,9 +192,35 @@ class ActionEffect(BaseModel):
         """Normalizes action verb synonyms to canonical REG effect actions."""
         return _normalize_effect_action_value(v)
 
+    @field_validator("optional_by", mode="before")
+    @classmethod
+    def normalize_optional_by(cls, v: Any) -> Any:
+        """Normalizes LLM phrasing variations for step-level optionality decision makers.
+
+        Args:
+            v: Raw optional_by input string or None.
+
+        Returns:
+            Canonical OptionalActor string ('controller', 'opponent', or 'both'), or None.
+        """
+        if v is None:
+            return None
+        if isinstance(v, str):
+            clean = v.strip().lower().replace("-", "_").replace(" ", "_")
+            if not clean or clean in ("none", "null"):
+                return None
+            if clean in ("you", "controller", "holder", "self"):
+                return "controller"
+            if clean in ("opponent", "opponents", "blocking_player", "active_player"):
+                return "opponent"
+            if clean in ("both", "each", "each_player", "all", "all_players", "either_player"):
+                return "both"
+            return clean
+        return v
+
     @model_validator(mode="after")
     def normalize_automatic_self_identifiers(self) -> "ActionEffect":
-        """Strips non-whitelist clause/verb fragments from automatic_self effect/cost targets."""
+        """Strips non-whitelist automatic_self fragments and reconciles step optionality fields."""
         if (
             self.target
             and self.target.selection_mode == SelectionMode.AUTOMATIC_SELF
@@ -197,4 +230,16 @@ class ActionEffect(BaseModel):
                 ident for ident in self.target.identifiers
                 if ident.strip().lower() in AUTOMATIC_SELF_IDENTIFIER_WHITELIST
             ]
+
+        if not self.is_optional:
+            self.optional_by = None
+        elif self.optional_by is None:
+            if self.target and self.target.selection_mode == SelectionMode.MANUAL_OPPONENT:
+                self.optional_by = "opponent"
+            elif self.target and self.target.selection_mode == SelectionMode.MANUAL_CONTROLLER:
+                self.optional_by = "controller"
+            elif self.target and self.target.zone_owner == "both":
+                self.optional_by = "both"
+            else:
+                self.optional_by = "controller"
         return self

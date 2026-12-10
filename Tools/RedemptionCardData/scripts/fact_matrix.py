@@ -162,6 +162,8 @@ def _collect_selector_facts(
     for sf in getattr(sel, "stat_filters", []) or []:
         if isinstance(getattr(sf, "value", None), int):
             numbers.add(sf.value)
+        if getattr(sf, "variable", None):
+            identifiers.add("__has_dynamic_x__")
     for t in getattr(sel, "card_titles", []) or []:
         entities.add(t.lower())
         for tnum in re.findall(r"\b\d+\b", t):
@@ -177,6 +179,7 @@ def _collect_selector_facts(
             max_values.add(cnt.max_value)
         dyn = getattr(cnt, "dynamic", None)
         if dyn:
+            identifiers.add("__has_dynamic_x__")
             if isinstance(getattr(dyn, "fixed_value", None), int):
                 numbers.add(abs(dyn.fixed_value))
             if isinstance(getattr(dyn, "limit", None), int):
@@ -219,6 +222,7 @@ def _collect_stat_mod_facts(
         numbers.add(abs(mod.fixed_value))
     dyn = getattr(mod, "dynamic", None)
     if dyn:
+        identifiers.add("__has_dynamic_x__")
         if isinstance(getattr(dyn, "fixed_value", None), int):
             numbers.add(abs(dyn.fixed_value))
         if isinstance(getattr(dyn, "limit", None), int):
@@ -608,5 +612,14 @@ def verify_fact_matrix(raw: str, ast_facts: Dict[str, Any]) -> Tuple[bool, List[
     raw_unique_check = re.sub(r"\bsame\s+unique\b", " ", raw_lower)
     if re.search(r"(?<!non-)\bunique\b", raw_unique_check) and "unique" not in all_target_facts:
         issues.append("Missing unique qualifier: 'is_generic: false'")
+
+    if re.search(r"\bmulti[\s-]?brigade\b", raw_lower) and "multi_brigade" not in all_target_facts:
+        issues.append("Missing multi-brigade filter: 'state_filters: [\"multi_brigade\"]'")
+
+    if re.search(
+        r"\b(?:draw|discard|banish|underdeck|topdeck|take|search|reveal|look\s+at|reserve|bounce|return|remove|set\s+aside|exchange|shuffle|play)\s+(?:up\s+to\s+)?x\b",
+        raw_lower,
+    ) and "__has_dynamic_x__" not in ast_facts.get("identifiers", set()):
+        issues.append("Missing dynamic count for variable 'X'")
 
     return len(issues) == 0, issues

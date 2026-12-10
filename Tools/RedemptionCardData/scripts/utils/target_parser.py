@@ -231,13 +231,14 @@ STANDALONE_IDENTIFIER_NOUNS: Dict[str, Tuple[str, bool, str]] = {
     "rest": ("card", True, "rest"),
 }
 
-# Brigade patterns (sorted longest first so 'Pale Green' and 'Multi-Brigade' match before single words)
+# Brigade patterns (sorted longest first so 'Pale Green' matches before single words).
+# Note: per REG v11.1.0 line 1313, multi-brigade is not a specific brigade and is
+# extracted via qualifier_patterns -> StateFilter.MULTI_BRIGADE instead.
 _BRIGADE_PATTERNS: List[Tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bpale\s+green(?:\s+brigade)?\b", re.I), "Pale Green"),
-    (re.compile(r"\bmulti-brigade\b|\bmulti\s+brigade\b", re.I), "Multi"),
 ] + [
     (re.compile(rf"\b{re.escape(b)}(?:\s+brigade)?\b", re.I), b)
-    for b in sorted(ALL_BRIGADES - {"Pale Green"}, key=len, reverse=True)
+    for b in sorted(ALL_BRIGADES - {"Pale Green", "Multi"}, key=len, reverse=True)
 ]
 
 
@@ -464,6 +465,7 @@ def parse_target_classification_with_gender(
         (re.compile(r"(?<!non-)\bwarrior(?:\s+|-)class\b", re.I), "warrior class"),
         (re.compile(r"\bterritory(?:\s+|-)class\b", re.I), "territory class"),
         (re.compile(r"\bsingle-brigade\b|\bsingle\s+color\b", re.I), "single-brigade"),
+        (re.compile(r"\bmulti[\s-]?brigade\b|\bmulti[\s-]?color\b", re.I), "multi-brigade"),
         (re.compile(r"\bmeek\b", re.I), "Meek"),
         (re.compile(r"\bunique\b", re.I), "unique"),
         (re.compile(r"\bgeneric\b", re.I), "generic"),

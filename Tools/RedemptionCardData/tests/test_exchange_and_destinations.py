@@ -176,9 +176,25 @@ class TestStage10ExchangeGates(unittest.TestCase):
         )
 
         # Lost Soul self-exchange in territory remains valid
+        ok_ls_self = _card_payload(
+            effects=[
+                {
+                    "step": 1,
+                    "action": "exchange",
+                    "destination": "territory",
+                    "target": {
+                        "selection_mode": "manual_controller",
+                        "zone_owner": "opponent",
+                        "scope": ["territory"],
+                        "target_type": "lost_soul",
+                        "count": {"fixed_value": 1},
+                    },
+                }
+            ]
+        )
         ok_ls_issues, _ = STAGE10.verify_card_logic(
             "TEST_LS_SELF_TERR",
-            bad_char_self,
+            ok_ls_self,
             side_types={"top": "Lost Soul"},
             card_name='Lost Soul "Wanderer"',
             raw_abilities={"top": "During your turn, if you have not attacked, you may exchange this card with a different Lost Soul in opponent's territory."},

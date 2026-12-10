@@ -125,6 +125,77 @@ _LEADING_CONDITION_CLAUSE_RE = re.compile(
 )
 _SET_ASIDE_TOKEN_RE = re.compile(r"\bset[\s-]aside\b", re.IGNORECASE)
 
+_OUT_OF_PLAY_RE = re.compile(r"\bout\s+of\s+play\b", re.IGNORECASE)
+_EXPLICIT_HAND_MENTION_RE = re.compile(
+    r"\bhands?\b|\bdiscard\s+(?:the\s+)?drawn\b|\bdraws?\b[^.;]*\bdiscard\s+(?:it|them|that|those)\b",
+    re.IGNORECASE,
+)
+_EXPLICIT_DECK_MENTION_RE = re.compile(
+    r"\b(?:decks?|draw\s+piles?|card\s+piles?|"
+    r"top\s+(?:\d+|x|one|two|three|four|card|cards)|"
+    r"bottom\s+(?:\d+|x|one|two|three|four|card|cards)|"
+    r"from\s+(?:the\s+)?top\s+of)\b",
+    re.IGNORECASE,
+)
+_EXPLICIT_DISCARD_PILE_MENTION_RE = re.compile(
+    r"\bdiscard\s+piles?\b|"
+    r"\bpotter'?s\s+field\b|"
+    r"\b(?:from|in|of|at|into)\s+(?:(?:a|an|the|your|own|any|either|each|opponent'?s|opponents'|their|holder'?s|owner'?s|one\s+player'?s|a\s+player'?s)\s+)*discard\b|"
+    r"\bthat\s+pile\b|"
+    r"\b(?:was|were|is|are)\s+discarded\b|"
+    r"\bdiscarded\s+(?:from|by|this\s+turn|this\s+battle|during)\b",
+    re.IGNORECASE,
+)
+_EXPLICIT_RESERVE_MENTION_RE = re.compile(
+    r"\breserve\s+piles?\b|\breserves\b|"
+    r"\b(?:from|in|of|at|into|on|search|look\s+at|reveal|or|and|,|\()\s*"
+    r"(?:(?:a|an|the|your|own|any|either|each|opponent'?s|opponents'|their|holder'?s|owner'?s|one\s+player'?s|a\s+player'?s)\s+)*"
+    r"reserves?(?:\s+piles?)?\b|"
+    r"\b(?:your|opponent'?s|opponents'|their|holder'?s|owner'?s|a|an|any|either|each)\s+reserve\b",
+    re.IGNORECASE,
+)
+
+
+def has_explicit_private_zone_mention(
+    raw_text: str,
+    zone: Zone,
+    action: ActionVerb | None = None,
+) -> bool:
+    """Checks whether raw card text explicitly grounds targeting a specific private zone.
+
+    Per REG v11.1.0 lines 450-480, playing-surface actions (discard, take, topdeck,
+    underdeck, reserve, banish, bounce, give, exchange, etc.) default to
+    [in_play, set_aside] unless the text explicitly names a private zone or a
+    recognized REG equivalent (e.g. 'out of play', 'Potter's Field', 'hold').
+
+    Args:
+        raw_text: Raw ability text for the evaluated card side or Star ability.
+        zone: Private Zone enum to check against the text.
+        action: Optional ActionVerb for narrow REG contextual exceptions.
+
+    Returns:
+        True if the raw text explicitly supports targeting the given private zone.
+    """
+    if not raw_text:
+        return False
+    if _OUT_OF_PLAY_RE.search(raw_text):
+        return True
+    if zone == Zone.HAND:
+        if _EXPLICIT_HAND_MENTION_RE.search(raw_text):
+            return True
+        if action == ActionVerb.USE_OTHER_ENHANCEMENTS and re.search(r"\bhold\b", raw_text, re.IGNORECASE):
+            return True
+        if action == ActionVerb.PLACE and re.search(r"\bwhen\s+drawn\b", raw_text, re.IGNORECASE):
+            return True
+        return False
+    if zone == Zone.DECK:
+        return bool(_EXPLICIT_DECK_MENTION_RE.search(raw_text))
+    if zone == Zone.DISCARD_PILE:
+        return bool(_EXPLICIT_DISCARD_PILE_MENTION_RE.search(raw_text))
+    if zone == Zone.RESERVE_PILE:
+        return bool(_EXPLICIT_RESERVE_MENTION_RE.search(raw_text))
+    return True
+
 
 def _mask_abbrev(text: str) -> str:
     """Masks O.T. / N.T. / e.g. / i.e. periods before clause splitting."""

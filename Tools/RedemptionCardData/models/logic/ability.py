@@ -22,7 +22,7 @@ class Ability(BaseModel):
         ability_id: Unique string identifier for this ability clause.
         is_star: True when this clause belongs to a Star ability side.
         activation_mode: How and when this ability activates.
-        is_optional: True if activation includes 'may' or is a player choice.
+        is_optional: True if the controller may decline activating the entire ability (for per-step or opponent-decided optionality, use ActionEffect.is_optional and optional_by).
         is_preventable: O(1) flag indicating if ability can be prevented.
         is_interruptible: O(1) flag indicating if ability can be interrupted.
         is_negatable: O(1) flag indicating if ability can be negated.

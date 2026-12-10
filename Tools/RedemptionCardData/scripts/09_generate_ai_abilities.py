@@ -28,6 +28,14 @@ from ai_client import load_env, query_llm_messages, QuotaExhaustedError, sanitiz
 from utils.finding_logger import log_finding, resolve_card_findings, get_findings_summary, FINDINGS_FILE
 from utils.card_linker import CardLinker, link_side_logic_targets, normalize_chained_targets
 from utils.choice_group_helper import reconcile_side_choice_groups
+from utils.step_optionality_helper import audit_side_step_optionality
+from utils.reg_targeting import (
+    PLAYING_SURFACE_DEFAULT_ACTIONS,
+    PRIVATE_ZONES,
+    has_explicit_private_zone_mention,
+)
+from models.enums.selection_mode import SelectionMode
+from models.enums.zone import Zone
 
 _config = json.loads((BASE_DIR / "config.json").read_text(encoding="utf-8")) if (BASE_DIR / "config.json").exists() else {}
 
@@ -323,6 +331,70 @@ def _collect_trigger_issues(side_logic: CardSideLogic) -> List[str]:
     return trig_issues
 
 
+def _collect_targeting_scope_issues(side_logic: CardSideLogic, raw_ability: str) -> List[str]:
+    """Detects hallucinated private zones, no-op transfers, and legacy 'Multi' brigades in-flight.
+
+    Args:
+        side_logic: Validated CardSideLogic instance returned by the LLM.
+        raw_ability: Original raw card ability text.
+
+    Returns:
+        List of actionable correction messages for self-correction retry.
+    """
+    scope_issues: List[str] = []
+
+    def _check_multi_brigade(sel: Any, ab_id: str) -> None:
+        if not sel:
+            return
+        for b in getattr(sel, "brigades", None) or []:
+            if str(getattr(b, "value", b)).strip().lower() == "multi":
+                scope_issues.append(
+                    f"Use state_filters=['multi_brigade'] instead of brigades=['Multi'] in '{ab_id}'"
+                )
+        for br in getattr(sel, "any_of", None) or []:
+            _check_multi_brigade(br, ab_id)
+        if getattr(sel, "exclude", None):
+            _check_multi_brigade(sel.exclude, ab_id)
+
+    for ab in side_logic.abilities:
+        for cond in ab.conditions:
+            _check_multi_brigade(cond.selector, ab.ability_id)
+        for step in list(ab.costs) + list(ab.effects):
+            tgt = step.target
+            if not tgt:
+                continue
+            _check_multi_brigade(tgt, ab.ability_id)
+            if (
+                raw_ability
+                and step.action in PLAYING_SURFACE_DEFAULT_ACTIONS
+                and tgt.selection_mode not in (SelectionMode.CHAINED_TARGET, SelectionMode.CONTEXT_REMAINDER)
+            ):
+                for z in tgt.scope or []:
+                    if z in PRIVATE_ZONES and not has_explicit_private_zone_mention(raw_ability, z, step.action):
+                        scope_issues.append(
+                            f"Action '{step.action.value}' in '{ab.ability_id}' hallucinated private zone '{z.value}' "
+                            f"not mentioned in text; use scope=['in_play', 'set_aside']"
+                        )
+            if step.action.value == "draw":
+                if tgt.selection_mode == SelectionMode.AUTOMATIC_LAST:
+                    if raw_ability and not re.search(r"\bbottom\b", raw_ability, re.IGNORECASE):
+                        scope_issues.append(
+                            f"Draw action in '{ab.ability_id}' uses 'automatic_last' without 'bottom' in text; use 'automatic_next'"
+                        )
+                elif tgt.selection_mode != SelectionMode.AUTOMATIC_NEXT:
+                    scope_issues.append(
+                        f"Draw action in '{ab.ability_id}' must use selection_mode='automatic_next', got '{tgt.selection_mode.value}'"
+                    )
+            if step.destination is not None and tgt.scope == [step.destination]:
+                if step.action.value in ("discard", "banish") or (
+                    step.action.value in ("take", "bounce", "reserve") and tgt.zone_owner == "controller"
+                ):
+                    scope_issues.append(
+                        f"No-op move on '{step.action.value}' in '{ab.ability_id}': scope==destination=='{step.destination.value}'"
+                    )
+    return scope_issues
+
+
 def _process_single_card(backend: str, prompt: str, name: str, raw_ability: str = "") -> Optional[CardSideLogic]:
     """Queries backend and performs multi-turn self-correction for schema or factual errors.
 
@@ -365,9 +437,17 @@ def _process_single_card(backend: str, prompt: str, name: str, raw_ability: str 
         _, fact_issues = verify_fact_matrix(raw_ability, extract_ast_facts(validated))
         ambig_issues = normalize_chained_targets(validated)
         trig_issues = _collect_trigger_issues(validated)
+        scope_issues = _collect_targeting_scope_issues(validated, raw_ability)
+        is_star_raw = bool(_STAR_PREFIX_RE.match(raw_ability.strip()))
+        opt_issues = audit_side_step_optionality(
+            validated,
+            "star" if is_star_raw else "top",
+            "" if is_star_raw else raw_ability,
+            raw_ability if is_star_raw else "",
+        )
         if trig_issues:
             log_finding(name, "MISSING_OR_INVALID_TRIGGER_EVENT", ", ".join(trig_issues), resolved=False, raw_ability=raw_ability)
-        issues = fact_issues + ambig_issues + trig_issues
+        issues = fact_issues + ambig_issues + trig_issues + scope_issues + opt_issues
         if issues:
             log_finding(name, "VALIDATION_ISSUE", ", ".join(issues), resolved=False, raw_ability=raw_ability)
             print(f" [RETRY-ISSUES] Issues for {name}: {issues}\n Requesting correction...", flush=True)
@@ -398,7 +478,8 @@ def _worker_task(
     item: Dict[str, str], backend: str, sys_prompt: str,
     results: Dict[str, Any], text_cache: Dict[str, Dict[str, Any]],
     lock: threading.Lock, stats: Dict[str, int],
-    linker: Optional[CardLinker] = None
+    linker: Optional[CardLinker] = None,
+    id_to_identifier: Optional[Dict[str, str]] = None,
 ) -> None:
     """Worker task processing a single card ability in parallel."""
     cid = canonical_card_id(item["card_identifier"])
@@ -406,11 +487,13 @@ def _worker_task(
     side = item["side"]
     card_key = f"{cid}_{side}"
     raw_clean = raw.strip()
+    card_ident = (id_to_identifier or {}).get(cid, "").strip()
+    cache_key = f"{raw_clean}||{card_ident}" if (card_ident and re.search(r"\bX\b", raw_clean)) else raw_clean
 
     # Instant resolution if another worker just completed the identical text
     with lock:
-        if raw_clean in text_cache:
-            cached_ast = _normalize_side_ast_dict(copy.deepcopy(text_cache[raw_clean]), side, raw_clean)
+        if cache_key in text_cache:
+            cached_ast = _normalize_side_ast_dict(copy.deepcopy(text_cache[cache_key]), side, raw_clean)
             results[card_key] = {
                 "card_id": cid,
                 "card_name": name,
@@ -422,7 +505,8 @@ def _worker_task(
             print(f" [OK-CACHE] Reused validated AST for {name} ({stats['success']}/{stats['total']})", flush=True)
             return
 
-    prompt = f"{sys_prompt}\n\nParse this card ability for card '{name}':\n\"{raw}\""
+    ident_block = f"\nCard Identifier metadata: \"{card_ident}\"" if card_ident else ""
+    prompt = f"{sys_prompt}\n\nParse this card ability for card '{name}':{ident_block}\n\"{raw}\""
     try:
         validated = _process_single_card(backend, prompt, name, raw_ability=raw)
         if validated:
@@ -453,7 +537,7 @@ def _worker_task(
                     "raw_ability": raw,
                     "ast": ast_dict,
                 }
-                text_cache[raw_clean] = ast_dict
+                text_cache[cache_key] = ast_dict
                 stats["success"] += 1
                 for _ in range(3):
                     try:
@@ -527,6 +611,12 @@ def run_ai_generator() -> None:
     parser.add_argument("--workers", type=int, default=1, help="Parallel worker threads")
     parser.add_argument("--max-runtime", type=float, default=7200.0)
     parser.add_argument("--overwrite", action="store_true", help="Force re-extraction of cards")
+    parser.add_argument(
+        "--keys-file",
+        type=str,
+        default="",
+        help="Optional path to newline-delimited or JSON list of '{card_id}_{side}' keys to selectively regenerate.",
+    )
     args = parser.parse_args()
 
     load_env()
@@ -552,15 +642,45 @@ def run_ai_generator() -> None:
         AI_OUTPUT_FILE.write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
 
     print(f"Selected AI backend: {args.backend.upper()} (Target: {args.count} cards, Workers: {args.workers})")
-    skip_set = None if args.overwrite else compute_done_entry_keys(results)
-    star_done_cids = None if args.overwrite else compute_star_done_cids(results)
-    samples = load_unparsed_sample(
-        offset=args.offset,
-        max_items=args.count,
-        existing=skip_set,
-        star_done_cids=star_done_cids,
-        results=None if args.overwrite else results,
-    )
+    if args.keys_file:
+        kf_path = Path(args.keys_file)
+        kf_raw = kf_path.read_text(encoding="utf-8").strip()
+        target_keys = (
+            set(json.loads(kf_raw))
+            if kf_raw.startswith("[")
+            else {ln.strip() for ln in kf_raw.splitlines() if ln.strip()}
+        )
+        samples = []
+        seen_keys: set[str] = set()
+        for item in _iter_unparsed_entries(UNPARSED_LOG):
+            k = f"{item['card_identifier']}_{item['side']}"
+            if k in target_keys and k not in seen_keys:
+                samples.append(item)
+                seen_keys.add(k)
+        for k in sorted(target_keys - seen_keys):
+            if k in results and isinstance(results[k], dict):
+                ent = results[k]
+                samples.append({
+                    "card_identifier": canonical_card_id(ent.get("card_id", k)),
+                    "side": str(ent.get("side") or "top"),
+                    "card_name": str(ent.get("card_name") or ""),
+                    "raw_ability": str(ent.get("raw_ability") or ""),
+                })
+        # Exclude targeted raw texts from text_cache so stale ASTs are never reused
+        for s in samples:
+            text_cache.pop(s["raw_ability"].strip(), None)
+        samples = samples[: args.count]
+        print(f"Loaded {len(samples)} targeted entries from {kf_path} for regeneration.")
+    else:
+        skip_set = None if args.overwrite else compute_done_entry_keys(results)
+        star_done_cids = None if args.overwrite else compute_star_done_cids(results)
+        samples = load_unparsed_sample(
+            offset=args.offset,
+            max_items=args.count,
+            existing=skip_set,
+            star_done_cids=star_done_cids,
+            results=None if args.overwrite else results,
+        )
     if not samples:
         print("No unparsed cards left to process.")
         return
@@ -569,17 +689,23 @@ def run_ai_generator() -> None:
     lock = threading.Lock()
     stats = {"success": 0, "total": len(samples)}
     linker = None
+    id_to_identifier: Dict[str, str] = {}
     if CARDS_EXT_FILE.exists():
         try:
             db_cards = json.loads(CARDS_EXT_FILE.read_text(encoding="utf-8")).get("cards", [])
             linker = CardLinker(db_cards)
+            for c in db_cards:
+                c_id = str(c.get("Id", "")).strip()
+                c_ident = str(c.get("Identifier") or "").strip()
+                if c_id and c_ident:
+                    id_to_identifier[c_id] = c_ident
         except Exception:
             pass
     print(f"Starting {args.workers} concurrent workers for {len(samples)} cards...", flush=True)
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as executor:
         futures = [
-            executor.submit(_worker_task, item, args.backend, sys_prompt, results, text_cache, lock, stats, linker)
+            executor.submit(_worker_task, item, args.backend, sys_prompt, results, text_cache, lock, stats, linker, id_to_identifier)
             for item in samples
         ]
         concurrent.futures.wait(futures, timeout=args.max_runtime)

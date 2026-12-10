@@ -260,7 +260,8 @@ class TestExportedSelectionModeInvariants(unittest.TestCase):
 
         ef_c2 = _find_effect(caleb, "take_and_play_city", "take")
         self.assertEqual(ef_c2["target"]["selection_mode"], "manual_controller")
-        self.assertEqual(ef_c2["target"]["zone_owner"], "controller")
+        self.assertEqual(ef_c2["target"]["zone_owner"], "either")
+        self.assertEqual(ef_c2["target"]["scope"], ["in_play", "set_aside"])
 
         for aid in ("take_good_weapon_reserve", "equip_good_weapon_reserve"):
             ef_cw = _find_effect(caleb, aid)

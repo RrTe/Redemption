@@ -273,7 +273,11 @@ def parse_colon_clause(
         return None
 
     action_word, target_desc, action_desc = m.groups()
-    is_optional = bool(re.search(r"\bmay\b", clause, re.IGNORECASE))
+    colon_prefix = clause.split(":", 1)[0]
+    is_optional = bool(re.search(r"\bmay\b(?!\s+not\b)", colon_prefix, re.IGNORECASE))
+    step_is_optional = (not is_optional) and bool(
+        re.search(r"\bmay\b(?!\s+not\b)", action_desc, re.IGNORECASE)
+    )
     first_verb = ActionVerb.LOOK if "look" in action_word.lower() else ActionVerb.REVEAL
 
     count_match = re.search(
@@ -357,6 +361,8 @@ def parse_colon_clause(
                     action=ActionVerb.DISCARD,
                     effect_type="instant",
                     destination=Zone.DISCARD_PILE,
+                    is_optional=step_is_optional,
+                    optional_by="controller" if step_is_optional else None,
                     target=TargetSelector(
                         selection_mode=SelectionMode.MANUAL_CONTROLLER,
                         scope=[Zone.CONTEXT_SCOPE],
@@ -371,6 +377,8 @@ def parse_colon_clause(
                     action=ActionVerb.TAKE,
                     effect_type="instant",
                     destination=Zone.HAND,
+                    is_optional=step_is_optional,
+                    optional_by="controller" if step_is_optional else None,
                     target=TargetSelector(
                         selection_mode=SelectionMode.MANUAL_CONTROLLER,
                         scope=[Zone.CONTEXT_SCOPE],
@@ -386,6 +394,8 @@ def parse_colon_clause(
                     effect_type="instant",
                     destination=Zone.DECK,
                     destination_position="bottom",
+                    is_optional=step_is_optional,
+                    optional_by="controller" if step_is_optional else None,
                     target=TargetSelector(
                         selection_mode=SelectionMode.MANUAL_CONTROLLER,
                         scope=[Zone.CONTEXT_SCOPE],

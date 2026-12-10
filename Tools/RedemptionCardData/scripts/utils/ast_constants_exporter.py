@@ -17,7 +17,7 @@ from models.enums.zone import Zone
 from models.enums.modifier_type import ModifierType
 from models.enums.condition_type import ConditionType
 from models.enums.gender import TARGET_GENDERS
-from models.logic.action_effect import BATTLE_RESTRICTIONS, TARGET_PHASES
+from models.logic.action_effect import BATTLE_RESTRICTIONS, OPTIONAL_ACTORS, TARGET_PHASES
 from models.logic.dynamic_value import DYNAMIC_VALUE_SOURCES, STAT_MOD_OPERATIONS
 from models.logic.relative_filter import (
     RELATIVE_FILTER_ATTRIBUTES,
@@ -58,6 +58,7 @@ def export_ast_constants(output_path: Path) -> None:
         "modifier_types": [e.value for e in ModifierType],
         "condition_types": [e.value for e in ConditionType],
         "dependencies": ["always", "if_previous_successful", "if_you_do", "if_you_cannot", "otherwise"],
+        "optional_actors": list(OPTIONAL_ACTORS),
         "zone_owners": ["controller", "opponent", "both", "either", "target_player"],
         "destination_positions": ["top", "bottom", "random", "as_is"],
         "dynamic_value_fields": ["fixed_value", "min_value", "max_value", "dynamic"],

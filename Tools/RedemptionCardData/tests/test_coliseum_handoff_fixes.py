@@ -111,7 +111,9 @@ class TestColiseumHandoffFixes(unittest.TestCase):
         """Jeremiah, the Weeper (T2C & T2C AB) must restrict Reserve enhancements to Green."""
         for card_id in ("829201142", "926300172"):
             ab = self._get_ability(card_id, "top", "jeremiah_use_enhancements_from_reserve")
-            eff = ab["effects"][0]
+            self.assertEqual(ab["effects"][0]["action"], "reveal")
+            self.assertIs(ab["effects"][0]["creates_context_scope"], True)
+            eff = ab["effects"][1]
             self.assertEqual(eff["action"], "use other enhancements")
             self.assertEqual(eff["target"]["brigades"], ["Green"])
 

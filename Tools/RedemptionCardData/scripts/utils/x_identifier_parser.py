@@ -32,6 +32,7 @@ _X_DEF_RE = re.compile(
 )
 _ACTION_EVENT_MARKERS = (
     "banished", "bounced", "underdecked", "shuffled", "resurrected",
+    "withdrawn", "returned to hand",
     "discarded by this card", "removed from the game", "cards revealed",
     "turns in territory", "tokens placed", "players who control",
     "draw and/or search abilities", "captured heroes released",
@@ -115,12 +116,14 @@ def _extract_owner_and_scope(phrase: str, default_scope: List[Zone], default_own
         owner = "opponent"
     elif re.search(r"\b(?:your|you\s+control|you\s+own)\b", low):
         owner = "controller"
+    elif re.search(r"\bthat\s+player\s+controls?\b", low):
+        owner = "target_player"
     elif re.search(r"\btheir\b", low):
         owner = "both"
 
     cleaned = re.sub(
         r"\b(?:each\s+opponent's|opponent's|opponents'|all\s+players'|your|their|"
-        r"you\s+control|you\s+own|opponents?\s+controls?|opponent\s+has)\b",
+        r"that\s+player\s+controls?|you\s+control|you\s+own|opponents?\s+controls?|opponent\s+has)\b",
         "",
         phrase,
         flags=re.IGNORECASE,

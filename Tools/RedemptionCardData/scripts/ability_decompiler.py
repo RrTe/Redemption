@@ -369,9 +369,30 @@ def decompile_ability(ability: Ability) -> str:
 
     for idx, e in enumerate(ability.effects):
         txt = decompile_effect(e)
-        if idx == 0 and ability.is_optional and not effect_parts:
+        step_opt = bool(getattr(e, "is_optional", False))
+        if step_opt:
+            actor = getattr(e, "optional_by", None)
+            if not actor and e.target:
+                mode_val = _val(getattr(e.target, "selection_mode", ""))
+                owner_val = _val(getattr(e.target, "zone_owner", ""))
+                if mode_val == "manual_opponent":
+                    actor = "opponent"
+                elif owner_val == "both":
+                    actor = "both"
+                else:
+                    actor = "controller"
+            prefix = (
+                "Opponent may"
+                if actor == "opponent"
+                else ("Each player may" if actor == "both" else "You may")
+            )
+            if not txt.lower().startswith(("you may", "opponent may", "each player may", "this ", "holder may", "all ")):
+                txt = f"{prefix} {txt}"
+        elif idx == 0 and ability.is_optional and not effect_parts:
             if not txt.lower().startswith(("you may", "this ", "holder may", "all ")):
                 txt = f"You may {txt}"
+        if getattr(e, "dependency", "always") == "otherwise":
+            txt = f"otherwise {txt[0].lower() + txt[1:]}" if txt else "otherwise"
         effect_parts.append(txt)
 
     if effect_parts:

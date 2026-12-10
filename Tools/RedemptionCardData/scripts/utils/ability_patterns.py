@@ -320,7 +320,7 @@ _PROTECTION_DESCRIPTOR_MAP: Dict[str, Dict[str, object]] = {
     "taunting character": {"target_type": "character", "identifiers": ["taunting"]},
     "dual icon character": {"target_type": "character", "identifiers": ["dual icon"]},
     "placed orange card": {"target_type": "card", "brigades": ["Orange"], "identifiers": ["placed"]},
-    "multi-brigade card": {"target_type": "card", "brigades": ["Multi"]},
+    "multi-brigade card": {"target_type": "card", "state_filters": ["multi_brigade"]},
     "hero (except warrior class)": {
         "target_type": "hero", "alignment": "good", "identifiers": ["except warrior class"],
     },
