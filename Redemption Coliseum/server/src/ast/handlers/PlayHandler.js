@@ -4,32 +4,20 @@ const { moveCard, getZoneCollection } = cardService;
 const { MoveCardSnapshotHelper } = require("../../commands/MoveCardSnapshotHelper");
 const { ZONES } = require("../../../../shared/zones");
 const { CARD_TYPES, ALIGNMENTS } = require("../../../../shared/card-constants");
-const { ActionType } = require("../../../../shared/actions");
-const {
-  AST_ACTIONS,
-  AST_ACTIVATION_MODES,
-  AST_SCOPES,
-  AST_SELECTION_MODES,
-} = require("../../../../shared/astConstants");
+const { AST_ACTIONS, AST_SCOPES, AST_SELECTION_MODES } = require("../../../../shared/astConstants");
 const { SelectorComposer } = require("../../../../shared/rules/SelectorComposer");
 const { CombatRules } = require("../../../../shared/rules/CombatRules");
-const { AbilityActivationTracker } = require("../../../../shared/rules/AbilityActivationTracker");
 const { TargetSelectionService } = require("../TargetSelectionService");
 const { parseTargetCount } = require("../TargetCountResolver");
 const { SpecialTargetingRules } = require("../SpecialTargetingRules");
 const { ContextScopeHelper } = require("../ContextScopeHelper");
 const { PlayLegalityHelper } = require("../PlayLegalityHelper");
-const { AbilityLookup } = require("../AbilityLookup");
-const { ConditionEvaluator } = require("../ConditionEvaluator");
-const { EffectLabelFormatter } = require("../EffectLabelFormatter");
 const { BattleCharacterClassifier } = require("../../services/BattleCharacterClassifier");
 const { BattleService } = require("../../services/BattleService");
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
 const { PhasePlayTracker } = require("../../services/PhasePlayTracker");
 const { formatCardLink } = require("../../utils/gameLogFormatter");
 const logger = require("../../utils/logger");
-
-const PLAY_TRIGGER_EVENTS = new Set(["on_play", "on_put_in_play", "on_enter_play", "enter_territory"]);
 
 /**
  * Handler for AST `play` abilities (REG v11.1.0 S. 61, 117; Rulebook S. 16, 21).
@@ -229,7 +217,7 @@ class PlayHandler {
       });
     }
 
-    this._triggerPlayedAbilities(room, player, battlePlayedCards, dominantPlayedCards, territoryPlayedCards);
+    this._triggerPlayedAbilities(room, player, battlePlayedCards, dominantPlayedCards, territoryPlayedCards, sourceCard);
 
     const snapshot = {
       action: AST_ACTIONS.PLAY,
@@ -253,7 +241,7 @@ class PlayHandler {
   }
 
   /** @private */
-  static _triggerPlayedAbilities(room, player, battlePlayedCards, dominantPlayedCards, territoryPlayedCards) {
+  static _triggerPlayedAbilities(room, player, battlePlayedCards, dominantPlayedCards, territoryPlayedCards, sourceCard = null) {
     const { BattleTriggerService } = require("../../services/BattleTriggerService");
     if (battlePlayedCards.length > 0) {
       BattleTriggerService.onCardEnteredBattlefield(
@@ -273,43 +261,15 @@ class PlayHandler {
     for (const { card, fromZone, toZone } of dominantPlayedCards) {
       BattleTriggerService.onDominantPlayed(room, player, card, { from: fromZone, to: toZone });
     }
-    for (const { card } of territoryPlayedCards) {
-      this._triggerTerritoryPlayAbilities(room, player, card);
+    if (territoryPlayedCards.length > 0) {
+      const { TerritoryPlayTriggerService } = require("../../services/TerritoryPlayTriggerService");
+      TerritoryPlayTriggerService.emitTerritoryPlayTriggers(
+        room,
+        player,
+        territoryPlayedCards.map((t) => t.card),
+        { triggerSourceCard: sourceCard }
+      );
     }
-  }
-
-  /** @private */
-  static _triggerTerritoryPlayAbilities(room, player, card) {
-    if (!card?.templateId || !AbilityLookup.hasLogic(card.templateId)) return;
-    if (room?.state?.isArenaMode ?? room?.state?.isSandboxMode) return;
-
-    const abilities = AbilityLookup.resolveAbilities(card.templateId, {
-      actionType: ActionType.PLAY_CARD,
-      inGameType: card.inGameType,
-      inGameAlignment: card.inGameAlignment,
-      isStarCard: card.IsStarCard,
-      card,
-    });
-    const matching = abilities.filter(
-      (a) =>
-        (a.activation_mode === AST_ACTIVATION_MODES.IMMEDIATE ||
-          PLAY_TRIGGER_EVENTS.has(String(a.trigger_event || "").toLowerCase())) &&
-        ConditionEvaluator.evaluate(a.conditions, { room, player, card }).valid &&
-        AbilityActivationTracker.canActivate(room, { playerId: player.sessionId, card, ability: a }).allowed
-    );
-    if (matching.length === 0) return;
-
-    const { EffectChronicleService } = require("../../services/EffectChronicleService");
-    const entries = matching.map((ab) => ({
-      card,
-      abilityId: ab.ability_id,
-      isOptional: Boolean(ab.is_optional),
-      effectLabel: EffectLabelFormatter.formatAbilityChoiceLabel(ab, card),
-    }));
-    EffectChronicleService.enqueueCards(room, entries, player.sessionId, ActionType.PLAY_CARD, {
-      autoExecute: true,
-      autoExecuteSupported: true,
-    });
   }
 
   /** @private */

@@ -314,13 +314,27 @@ class MoveCardCommand extends BaseCommand {
           }
 
           // Dominant play trigger from HAND to any zone (Territory, Discard, etc.)
+          const dominantPlayedIds = [];
           if (message.from === ZONES.HAND && movedCards.length > 0) {
             for (const card of movedCards) {
               if (BattleTriggerService.isDominant(card)) {
+                dominantPlayedIds.push(card.id);
                 const domRes = BattleTriggerService.onDominantPlayed(this.room, player, card, triggerMessage);
                 if (domRes?.triggered) enqueuedAnySiTrigger = true;
               }
             }
+          }
+
+          // Territory-play triggers (non-dominant plays into Territory)
+          if (
+            message.to === ZONES.TERRITORY &&
+            ![ZONES.TERRITORY, ZONES.BATTLEFIELD, ZONES.SET_ASIDE].includes(message.from) &&
+            movedCards.length > 0
+          ) {
+            const { TerritoryPlayTriggerService } = require("../services/TerritoryPlayTriggerService");
+            TerritoryPlayTriggerService.emitTerritoryPlayTriggers(this.room, player, movedCards, {
+              excludeCardIds: dominantPlayedIds,
+            });
           }
 
           // If an SI play enqueued nothing while other Chronicle items remain, advance Chronicle so it never stalls

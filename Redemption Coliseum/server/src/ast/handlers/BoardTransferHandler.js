@@ -2,6 +2,8 @@
 const { moveCard, getZoneCollection } = require("../../services/cardService");
 const { MoveCardSnapshotHelper } = require("../../commands/MoveCardSnapshotHelper");
 const { ZONES } = require("../../../../shared/zones");
+const { CARD_TYPES } = require("../../../../shared/card-constants");
+const { matchesCardType } = require("../../../../shared/cardHierarchy");
 const { AST_ACTIONS, AST_SCOPES, AST_SELECTION_MODES } = require("../../../../shared/astConstants");
 const { SelectorComposer } = require("../../../../shared/rules/SelectorComposer");
 const { TargetSelectionService } = require("../TargetSelectionService");
@@ -256,6 +258,12 @@ class BoardTransferHandler {
       if (harmfulActions.has(action) && snap.previousControllerId && snap.previousControllerId !== player.sessionId) {
         TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_HARMED, ctx);
       }
+      if (action === AST_ACTIONS.CAPTURE && snap.toZone === ZONES.LAND_OF_BONDAGE) {
+        TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_CAPTURED, ctx);
+        if (this._didEnterSite(room, targetCard, snap, effect)) {
+          TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_ENTERS_SITE, ctx);
+        }
+      }
     }
 
     const snapshot = { action, timestamp: Date.now(), playerId: player.sessionId, cardId: item?.cardId || "", movedCards: movedSnapshots };
@@ -348,6 +356,16 @@ class BoardTransferHandler {
       return copy.slice(0, resolvedCount);
     }
     return candidates.slice(0, resolvedCount);
+  }
+
+  /** @private */
+  static _didEnterSite(room, targetCard, snap, effect) {
+    if (String(effect?.destination || "").toLowerCase() === "site") return true;
+    const isOpenSite = (c) => Boolean(c && !c.isFaceDown && matchesCardType(c.inGameType || c.Type || c.type, CARD_TYPES.SITE));
+    if (targetCard?.attachedTo && isOpenSite(room.cardLookup?.get(targetCard.attachedTo))) return true;
+    const destOwner = snap?.ownerId ? room.state?.players?.get(snap.ownerId) : null;
+    if (!destOwner) return false;
+    return [ZONES.TERRITORY, ZONES.LAND_OF_BONDAGE].some((z) => (destOwner[z] || []).some(isOpenSite));
   }
 
   /** @private */

@@ -8,6 +8,7 @@ const {
   AST_ACTIONS,
   AST_SCOPES,
   AST_SELECTION_MODES,
+  AST_TRIGGER_EVENTS,
   AST_ZONE_OWNERS,
 } = require("../../../../shared/astConstants");
 const { SelectorComposer } = require("../../../../shared/rules/SelectorComposer");
@@ -82,6 +83,14 @@ class SearchHandler {
 
     if (isFailSearch) {
       const shuffleLogs = this._shuffleSearchedDecks(player, searchedDeckOwners);
+      if (searchedPiles.length > 0) {
+        const { TriggeredEffectService } = require("../../services/TriggeredEffectService");
+        TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_SEARCH, {
+          subjectCards: [],
+          triggerSourceCard: sourceCard || null,
+          extraSourceCards: [],
+        });
+      }
       return {
         success: true,
         snapshot: {
@@ -261,6 +270,16 @@ class SearchHandler {
     // REG S. 76: Always shuffle searched decks, even if no matching card was found.
     const shuffleLogs = this._shuffleSearchedDecks(player, searchedDeckOwners);
     logEntries.push(...shuffleLogs);
+
+    if (searchedPiles.length > 0) {
+      const foundCards = targets.map((t) => t.card).filter(Boolean);
+      const { TriggeredEffectService } = require("../../services/TriggeredEffectService");
+      TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_SEARCH, {
+        subjectCards: foundCards,
+        triggerSourceCard: sourceCard || null,
+        extraSourceCards: foundCards,
+      });
+    }
 
     if (targets.length === 0) {
       logger.info("[SearchHandler] No matching targets found during search.");

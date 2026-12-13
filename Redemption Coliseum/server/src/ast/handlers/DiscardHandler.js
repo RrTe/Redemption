@@ -198,6 +198,13 @@ class DiscardHandler {
       }
     }
 
+    const discardedCards = discardedSnapshots.map((s) => room.cardLookup?.get(s.cardId)).filter(Boolean);
+    if (discardedCards.length > 0) {
+      const trigCtx = { subjectCards: discardedCards, triggerSourceCard: sourceCard || null, extraSourceCards: discardedCards };
+      TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_DISCARD, trigCtx);
+      TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_DISCARDED, trigCtx);
+    }
+
     const snapshot = {
       action: AST_ACTIONS.DISCARD,
       timestamp: Date.now(),

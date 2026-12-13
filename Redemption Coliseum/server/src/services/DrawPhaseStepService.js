@@ -139,6 +139,12 @@ class DrawPhaseStepService {
     room._drawSequencePlan = null;
     room._drawSequenceIndex = 0;
     logger.info("[DrawPhaseStepService] Draw sequence completed. Game remains in DRAW phase.");
+
+    const { TriggeredEffectService } = require("./TriggeredEffectService");
+    const { AST_TRIGGER_EVENTS } = require("../../../shared/astConstants");
+    TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.AFTER_DRAW_PHASE, {
+      controllerFilter: room.state.activePlayer,
+    });
   }
 
   /**

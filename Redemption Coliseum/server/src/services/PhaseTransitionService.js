@@ -48,6 +48,15 @@ class PhaseTransitionService {
       return;
     }
 
+    if (!isArena && state.currentPhase === PHASES.DISCARD) {
+      const { TriggeredEffectService } = require("./TriggeredEffectService");
+      const { AST_TRIGGER_EVENTS } = require("../../../shared/astConstants");
+      const res = TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.END_OF_TURN, {
+        onComplete: () => this.completePhaseAdvance(room, state, player),
+      });
+      if (res.flushed > 0) return;
+    }
+
     this.completePhaseAdvance(room, state, player);
   }
 
@@ -90,10 +99,10 @@ class PhaseTransitionService {
         room.cardLookup,
       );
 
-      if (
+      const isNewTurn =
         state.activePlayer !== prevActivePlayer ||
-        (state.currentPhase === PHASES.DRAW && prevPhase !== PHASES.DRAW)
-      ) {
+        (state.currentPhase === PHASES.DRAW && prevPhase !== PHASES.DRAW);
+      if (isNewTurn) {
         room._turnPlayedEnhancements = {};
         AbilityActivationTracker.resetTurn(state);
         BattleEntryTracker.resetTurn(state, room.cardLookup);
@@ -129,11 +138,55 @@ class PhaseTransitionService {
         BattleService.reset(room);
       }
 
+      this._emitPhaseEntryTriggers(room, state, {
+        isNewTurn,
+        movedCards: result?.movedCards || [],
+      });
+
       if (result) {
         this.handlePhaseDraw(room, state, result, player);
       }
     } catch (err) {
       logger.error("[PhaseTransitionService] Critical error advancing phase:", err);
+    }
+  }
+
+  /**
+   * Emits turn-start and phase-entry triggered abilities in non-Arena mode.
+   *
+   * @param {any} room GameRoom instance.
+   * @param {any} state RoomState schema.
+   * @param {{ isNewTurn: boolean, movedCards: Array<any> }} meta Transition metadata.
+   * @private
+   */
+  static _emitPhaseEntryTriggers(room, state, { isNewTurn, movedCards }) {
+    const isArena = Boolean(state?.isArenaMode ?? state?.isSandboxMode);
+    if (isArena) return;
+
+    const { TriggeredEffectService } = require("./TriggeredEffectService");
+    const { AST_TRIGGER_EVENTS } = require("../../../shared/astConstants");
+    const activeId = state.activePlayer;
+
+    if (isNewTurn) {
+      TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_TURN_START, {
+        controllerFilter: activeId,
+      });
+    }
+
+    const phaseEventMap = {
+      [PHASES.DRAW]: AST_TRIGGER_EVENTS.DRAW_PHASE,
+      [PHASES.UPKEEP]: AST_TRIGGER_EVENTS.UPKEEP,
+      [PHASES.PREP]: AST_TRIGGER_EVENTS.PREPARATION_PHASE,
+      [PHASES.DISCARD]: AST_TRIGGER_EVENTS.DISCARD_PHASE,
+    };
+    const phaseEvent = phaseEventMap[state.currentPhase];
+    if (phaseEvent) {
+      const ctx = { controllerFilter: activeId };
+      if (state.currentPhase === PHASES.DRAW && movedCards.length > 0) {
+        ctx.subjectCards = movedCards;
+        ctx.extraSourceCards = movedCards;
+      }
+      TriggeredEffectService.emitEvent(room, phaseEvent, ctx);
     }
   }
 

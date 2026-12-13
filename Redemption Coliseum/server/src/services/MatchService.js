@@ -183,18 +183,24 @@ class MatchService {
   }
 
   /**
-   * Handles automatic counter reduction during Upkeep phase.
+   * Handles automatic counter reduction and due set-aside card return during Upkeep phase.
    * @param {import('../rooms/GameRoom').GameRoom} room
+   * @returns {Array<object>} Cards returned from Set-Aside this upkeep.
    */
   static handleUpkeepPhase(room) {
+    if (!room?.state || !room?.cardLookup) return [];
     const activePlayerId = room.state.activePlayer;
     logger.debug(
       `[MatchService] Processing Upkeep Phase for player ${activePlayerId}`,
     );
+    const returnedSetAsideCards = [];
 
-    for (const card of room.cardLookup.values()) {
+    for (const card of Array.from(room.cardLookup.values())) {
       // Only reduce counters on cards controlled by the active player
       if (card.controllerId !== activePlayerId) continue;
+
+      let returnedFromSetAside = false;
+      const hasSetAsideCounter = Boolean(card.counters?.has?.("setaside"));
 
       if (card.counters && card.counters.size > 0) {
         const keys = Array.from(card.counters.keys());
@@ -206,6 +212,7 @@ class MatchService {
             if (key === "setaside") {
               card.isSetAside = false;
               card.setAsideRounds = 0;
+              returnedFromSetAside = true;
             }
           } else {
             card.counters.set(key, newVal);
@@ -215,7 +222,54 @@ class MatchService {
           }
         }
       }
+
+      if (!hasSetAsideCounter && (card.zone === ZONES.SET_ASIDE || card.isSetAside) && Number(card.setAsideRounds) > 0) {
+        const newRounds = Number(card.setAsideRounds) - 1;
+        card.setAsideRounds = Math.max(0, newRounds);
+        if (newRounds <= 0) {
+          card.isSetAside = false;
+          returnedFromSetAside = true;
+        }
+      }
+
+      if (returnedFromSetAside) {
+        if (card.zone === ZONES.SET_ASIDE) {
+          const ownerPlayer = room.state.players?.get(card.controllerId || card.ownerId);
+          if (ownerPlayer) {
+            cardService.moveCard(
+              ownerPlayer,
+              room.state,
+              room.cardLookup,
+              ZONES.SET_ASIDE,
+              ZONES.TERRITORY,
+              card.id,
+              1,
+              { targetPlayerId: ownerPlayer.sessionId },
+              "",
+              "",
+              { isAbilityAction: true },
+            );
+          }
+        }
+        returnedSetAsideCards.push(card);
+      }
     }
+
+    if (returnedSetAsideCards.length > 0) {
+      if (typeof room.broadcastGameLog === "function") {
+        const { formatCardLink } = require("../utils/gameLogFormatter");
+        const names = returnedSetAsideCards.map((c) => formatCardLink(c)).join(", ");
+        room.broadcastGameLog(`${names} returned from Set-Aside.`);
+      }
+      const { TriggeredEffectService } = require("./TriggeredEffectService");
+      const { AST_TRIGGER_EVENTS } = require("../../../shared/astConstants");
+      TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_RETURN_FROM_SET_ASIDE, {
+        subjectCards: returnedSetAsideCards,
+        extraSourceCards: returnedSetAsideCards,
+      });
+    }
+
+    return returnedSetAsideCards;
   }
 }
 

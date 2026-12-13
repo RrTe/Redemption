@@ -13,14 +13,12 @@ const { ChronicleRollbackService } = require("./ChronicleRollbackService");
 const logger = require("../utils/logger");
 
 const SELF_SCOPED_EVENTS = new Set([
-  AST_TRIGGER_EVENTS.ON_BLOCKED,
-  AST_TRIGGER_EVENTS.ON_DEFEATED,
-  AST_TRIGGER_EVENTS.ON_RESCUED,
-  AST_TRIGGER_EVENTS.ON_HARMED,
-  AST_TRIGGER_EVENTS.ON_ZERO_TOUGHNESS,
-  AST_TRIGGER_EVENTS.ON_REMOVED_FROM_BATTLE,
-  AST_TRIGGER_EVENTS.ON_LEAVES_BATTLE,
-  AST_TRIGGER_EVENTS.ON_LEAVES_PLAY,
+  AST_TRIGGER_EVENTS.ON_BLOCKED, AST_TRIGGER_EVENTS.ON_DEFEATED, AST_TRIGGER_EVENTS.ON_RESCUED,
+  AST_TRIGGER_EVENTS.ON_HARMED, AST_TRIGGER_EVENTS.ON_ZERO_TOUGHNESS, AST_TRIGGER_EVENTS.ON_REMOVED_FROM_BATTLE,
+  AST_TRIGGER_EVENTS.ON_LEAVES_BATTLE, AST_TRIGGER_EVENTS.ON_LEAVES_PLAY, AST_TRIGGER_EVENTS.ON_RETURN_FROM_SET_ASIDE,
+  AST_TRIGGER_EVENTS.ON_PLAY, AST_TRIGGER_EVENTS.ON_PUT_IN_PLAY, AST_TRIGGER_EVENTS.ON_PUT_IN_TERRITORY,
+  AST_TRIGGER_EVENTS.ON_PLAYED, AST_TRIGGER_EVENTS.ON_DRAWN, AST_TRIGGER_EVENTS.ON_DISCARDED,
+  AST_TRIGGER_EVENTS.ON_CAPTURED,
 ]);
 
 const SINGLE_USE_BATTLE_EVENTS = new Set([
@@ -182,11 +180,14 @@ class TriggeredEffectService {
       if (!this._matchesTriggerAbility(room, card, cardOwner, controllerId, ability, normalizedEvent, subjectCards, context, sideModifiers)) {
         continue;
       }
+      const dedupeKey = context.dedupeKeys ? `${card.id}:${ability.choice_group || ability.ability_id}` : "";
+      if (dedupeKey && context.dedupeKeys.has(dedupeKey)) continue;
       if (ability.choice_group) {
         if (seenChoiceGroups.has(ability.choice_group)) continue;
         seenChoiceGroups.add(ability.choice_group);
         const groupAbilities = abilities.filter((a) => a.choice_group === ability.choice_group);
         if (!groupAbilities.some((a) => BattleTriggerService._isSupportedAstAbility(a))) continue;
+        if (dedupeKey) context.dedupeKeys.add(dedupeKey);
         this._recordSingleUseIfNeeded(room, card.id, ability.ability_id, normalizedEvent);
         descriptors.push({
           id: `trig_${Date.now()}_${++this._seq}`, card, controllerId,
@@ -197,6 +198,7 @@ class TriggeredEffectService {
         continue;
       }
       if (!BattleTriggerService._isSupportedAstAbility(ability)) continue;
+      if (dedupeKey) context.dedupeKeys.add(dedupeKey);
       this._recordSingleUseIfNeeded(room, card.id, ability.ability_id, normalizedEvent);
       const flags = BattleTriggerService._resolveAbilityFlags(card, ability, { ignoreTextMayFallback: isMultiAbilityCard });
       descriptors.push({

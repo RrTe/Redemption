@@ -2,7 +2,7 @@
 const { moveCard } = require("../../services/cardService");
 const { MoveCardSnapshotHelper } = require("../../commands/MoveCardSnapshotHelper");
 const { ZONES } = require("../../../../shared/zones");
-const { AST_ACTIONS, AST_ZONE_OWNERS } = require("../../../../shared/astConstants");
+const { AST_ACTIONS, AST_TRIGGER_EVENTS, AST_ZONE_OWNERS } = require("../../../../shared/astConstants");
 const { parseTargetCount } = require("../TargetCountResolver");
 const { TargetSelectionService } = require("../TargetSelectionService");
 const logger = require("../../utils/logger");
@@ -63,6 +63,7 @@ class DrawHandler {
     const movedCardsList = [];
     const movedCardIds = [];
     const divertedCardIds = [];
+    const drawnCards = [];
     const logEntries = [];
 
     for (const targetPlayer of targetPlayers) {
@@ -114,6 +115,7 @@ class DrawHandler {
           ];
 
       for (const entry of drawOrder) {
+        if (entry.card) drawnCards.push(entry.card);
         movedCardsList.push({
           cardId: entry.card.id,
           name: entry.card.Name,
@@ -128,6 +130,13 @@ class DrawHandler {
       movedCards.forEach((c) => movedCardIds.push(c.id));
       divertedCards.forEach((c) => divertedCardIds.push(c.id));
       if (result?.logEntry) logEntries.push(result.logEntry);
+    }
+
+    if (drawnCards.length > 0) {
+      const { TriggeredEffectService } = require("../../services/TriggeredEffectService");
+      const trigCtx = { subjectCards: drawnCards, triggerSourceCard: sourceCard || null, extraSourceCards: drawnCards };
+      TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_DRAW, trigCtx);
+      TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_DRAWN, trigCtx);
     }
 
     const snapshot = {
