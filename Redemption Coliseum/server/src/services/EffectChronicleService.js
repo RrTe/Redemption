@@ -40,7 +40,7 @@ class EffectChronicleService {
     const chronicle = room.state.effectChronicle;
     if (typeof options.onComplete === "function") {
       room._chronicleOnComplete = options.onComplete;
-    } else if (!chronicle.isResolving && chronicle.items.length === 0) {
+    } else if (!options.preserveOnComplete && !chronicle.isResolving && chronicle.items.length === 0) {
       room._chronicleOnComplete = null;
     }
 
@@ -68,7 +68,7 @@ class EffectChronicleService {
           id: `chronicle_${Date.now()}_${seq}_${index}_${card.id || "card"}`,
           cardId: card.id || "",
           templateId: resolvedTemplateId,
-          controllerId: controllerId,
+          controllerId: entry?.controllerId || controllerId,
           actionType: actionType || "",
           title: card.Name || card.name || "Card",
           description: resolvedDescription,
@@ -116,14 +116,15 @@ class EffectChronicleService {
       Boolean(options.prepend) ||
       !chronicle.isResolving ||
       chronicle.items.length === (cards?.length || 0);
-    if (isFirstActive) chronicle.priorityPlayerId = controllerId;
+    const firstControllerId = chronicle.items[0]?.controllerId || controllerId;
+    if (isFirstActive) chronicle.priorityPlayerId = firstControllerId;
     chronicle.isResolving = chronicle.items.length > 0;
 
     const player = room.state.players.get(controllerId);
     logger.info(`[EffectChronicleService] Enqueued ${cards?.length || 0} items for '${player?.name || "Player"}' (${controllerId}).`);
 
     if ((options.autoExecute || options.autoExecuteSupported) && chronicle.items.length > 0 && isFirstActive) {
-      const client = room.clients?.find((c) => c.sessionId === controllerId) || { sessionId: controllerId };
+      const client = room.clients?.find((c) => c.sessionId === firstControllerId) || { sessionId: firstControllerId };
       this.executeItem(room, client, chronicle.items[0].id, { ...options, _isInteractiveRoot: false });
     }
   }
@@ -597,6 +598,10 @@ class EffectChronicleService {
     CardVisibilityService.closeAllGroupSessions(room);
     InterruptFrameService.pruneStalePendingItems(room);
     InterruptFrameService.drainReadyFrames(room);
+    const { TriggeredEffectService } = require("./TriggeredEffectService");
+    if (TriggeredEffectService.flushPendingTriggers(room)) {
+      return;
+    }
     const chronicle = room.state.effectChronicle;
     if (chronicle) {
       chronicle.priorityPlayerId = "";

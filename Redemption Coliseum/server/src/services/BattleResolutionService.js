@@ -12,6 +12,7 @@ const { AdvantageEvaluator } = require("../ast/AdvantageEvaluator");
 const { AttachedCardService } = require("../ast/AttachedCardService");
 const { moveCard } = require("./cardService");
 const { BattleService } = require("./BattleService");
+const { BattleResolutionTriggerHelper } = require("./BattleResolutionTriggerHelper");
 const { VictoryService } = require("./VictoryService");
 const { formatCardLink } = require("../utils/gameLogFormatter");
 const logger = require("../utils/logger");
@@ -173,15 +174,32 @@ class BattleResolutionService {
 
     this._cleanupBattlefield(room, state, resolution);
 
+    const attackerPlayer = state.players.get(state.activePlayer) || player;
+    const defenderPlayer = defenderId ? state.players.get(defenderId) : null;
+
     if (!resolution.rescueAttemptSuccessful) {
-      onCompletePhaseAdvance();
+      const deferred = BattleResolutionTriggerHelper.emitResolutionTriggers(room, {
+        resolution,
+        battlefieldSnapshot,
+        attackerPlayer,
+        defenderPlayer,
+        rescuedSouls: [],
+        onComplete: onCompletePhaseAdvance,
+      });
+      if (!deferred) onCompletePhaseAdvance();
       return { resolved: true, outcome: resolution.outcome, rescued: false };
     }
 
-    const attackerPlayer = state.players.get(state.activePlayer) || player;
-    const defenderPlayer = defenderId ? state.players.get(defenderId) : null;
     if (!attackerPlayer || !defenderPlayer) {
-      onCompletePhaseAdvance();
+      const deferred = BattleResolutionTriggerHelper.emitResolutionTriggers(room, {
+        resolution,
+        battlefieldSnapshot,
+        attackerPlayer,
+        defenderPlayer,
+        rescuedSouls: [],
+        onComplete: onCompletePhaseAdvance,
+      });
+      if (!deferred) onCompletePhaseAdvance();
       return { resolved: true, outcome: resolution.outcome, rescued: false };
     }
 
@@ -199,16 +217,32 @@ class BattleResolutionService {
       if (totalDefenderSouls > 0 && typeof room.broadcastGameLog === "function") {
         room.broadcastGameLog("No Lost Soul could be rescued (all Lost Souls are protected from rescue).");
       }
-      onCompletePhaseAdvance();
+      const deferred = BattleResolutionTriggerHelper.emitResolutionTriggers(room, {
+        resolution,
+        battlefieldSnapshot,
+        attackerPlayer,
+        defenderPlayer,
+        rescuedSouls: [],
+        onComplete: onCompletePhaseAdvance,
+      });
+      if (!deferred) onCompletePhaseAdvance();
       return { resolved: true, outcome: resolution.outcome, rescued: false, eligibleCount: 0 };
     }
 
     if (eligibleSouls.length === 1) {
-      const { victory } = this.executeLostSoulRescue(room, attackerPlayer, defenderPlayer, eligibleSouls[0]);
+      const { rescuedCard, victory } = this.executeLostSoulRescue(room, attackerPlayer, defenderPlayer, eligibleSouls[0]);
       if (victory.ended) {
         BattleService.reset(room);
       } else {
-        onCompletePhaseAdvance();
+        const deferred = BattleResolutionTriggerHelper.emitResolutionTriggers(room, {
+          resolution,
+          battlefieldSnapshot,
+          attackerPlayer,
+          defenderPlayer,
+          rescuedSouls: rescuedCard ? [rescuedCard] : [],
+          onComplete: onCompletePhaseAdvance,
+        });
+        if (!deferred) onCompletePhaseAdvance();
       }
       return {
         resolved: true,
@@ -233,6 +267,8 @@ class BattleResolutionService {
       eligibleCardIds: eligibleSouls.map((c) => c.id),
       sourceCardId: survivingHeroId,
       promptText: "Rescue successful! Select a Lost Soul from your Land of Bondage to surrender.",
+      resolution,
+      battlefieldSnapshot,
       createdAt: Date.now(),
     };
 
@@ -306,14 +342,27 @@ class BattleResolutionService {
     }
 
     room._pendingBattleResolution = null;
-    const { victory } = this.executeLostSoulRescue(room, attackerPlayer, defenderPlayer, chosenSoul);
+    const { rescuedCard, victory } = this.executeLostSoulRescue(room, attackerPlayer, defenderPlayer, chosenSoul);
     if (victory.ended) {
       BattleService.reset(room);
       return { handled: true, valid: true, gameEnded: true };
     }
 
-    const { PhaseTransitionService } = require("./PhaseTransitionService");
-    PhaseTransitionService.completePhaseAdvance(room, room.state, attackerPlayer);
+    const advancePhase = () => {
+      const { PhaseTransitionService } = require("./PhaseTransitionService");
+      PhaseTransitionService.completePhaseAdvance(room, room.state, attackerPlayer);
+    };
+    const deferred = BattleResolutionTriggerHelper.emitResolutionTriggers(room, {
+      resolution: pending.resolution,
+      battlefieldSnapshot: pending.battlefieldSnapshot || [],
+      attackerPlayer,
+      defenderPlayer,
+      rescuedSouls: rescuedCard ? [rescuedCard] : [],
+      onComplete: advancePhase,
+    });
+    if (!deferred) {
+      advancePhase();
+    }
     return { handled: true, valid: true, gameEnded: false };
   }
 

@@ -149,6 +149,27 @@ class BattleService {
     }
 
     this.recalculate(room);
+
+    const isArena = Boolean(room.state.isArenaMode ?? room.state.isSandboxMode);
+    if (!isArena && !(room._isReactivatingEffects > 0) && isChar) {
+      const { AST_TRIGGER_EVENTS } = require("../../../shared/astConstants");
+      const { TriggeredEffectService } = require("./TriggeredEffectService");
+      if (playerId === defenderId) {
+        const activeHeroes = Array.from(room.state.battlefield || []).filter(
+          (c) => c.controllerId === activePlayerId && CombatClassifier.isHero(c)
+        );
+        TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_BLOCKED, {
+          subjectCards: activeHeroes,
+          triggerSourceCard: card,
+        });
+      } else if (playerId === activePlayerId) {
+        TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_ATTACKED, {
+          subjectCard: card,
+          triggerSourceCard: card,
+          controllerFilter: defenderId,
+        });
+      }
+    }
   }
 
   /**
@@ -370,6 +391,8 @@ class BattleService {
     if (room) {
       room._pendingSpecialInitiativeItem = null;
       room._activeSpecialInitiativeContext = null;
+      const { TriggeredEffectService } = require("./TriggeredEffectService");
+      TriggeredEffectService.clearBattleSingleTriggers(room);
     }
     BattleEntryTracker.resetBattle(state);
     AbilityActivationTracker.resetBattle(state);

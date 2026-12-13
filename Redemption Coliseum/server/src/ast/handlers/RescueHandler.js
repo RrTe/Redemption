@@ -216,6 +216,18 @@ class RescueHandler {
         preferredWinnerId: player.sessionId,
         reason: "souls",
       });
+      if (!room.state?.winnerId) {
+        const { AST_TRIGGER_EVENTS } = require("../../../../shared/astConstants");
+        const { TriggeredEffectService } = require("../../services/TriggeredEffectService");
+        for (const snap of movedSnapshots) {
+          if (snap.toZone !== ZONES.LAND_OF_REDEMPTION || snap.fromZone === ZONES.LAND_OF_REDEMPTION) continue;
+          const soul = room.cardLookup?.get(snap.cardId);
+          if (!soul) continue;
+          const ctx = { subjectCard: soul, triggerSourceCard: sourceCard || null, extraSourceCards: [soul] };
+          TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_RESCUED, ctx);
+          TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_RESCUE, ctx);
+        }
+      }
     }
 
     const snapshot = {

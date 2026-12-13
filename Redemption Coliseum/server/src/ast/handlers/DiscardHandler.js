@@ -184,6 +184,20 @@ class DiscardHandler {
       BattleService.recalculate(room);
     }
 
+    const { AST_TRIGGER_EVENTS } = require("../../../../shared/astConstants");
+    const { TriggeredEffectService } = require("../../services/TriggeredEffectService");
+    for (const snap of discardedSnapshots) {
+      const targetCard = room.cardLookup?.get(snap.cardId);
+      if (!targetCard) continue;
+      const ctx = { subjectCard: targetCard, triggerSourceCard: sourceCard || null, extraSourceCards: [targetCard] };
+      if (snap.fromZone === ZONES.BATTLEFIELD) {
+        TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_REMOVED_FROM_BATTLE, ctx);
+      }
+      if (snap.previousControllerId && snap.previousControllerId !== player.sessionId) {
+        TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_HARMED, ctx);
+      }
+    }
+
     const snapshot = {
       action: AST_ACTIONS.DISCARD,
       timestamp: Date.now(),

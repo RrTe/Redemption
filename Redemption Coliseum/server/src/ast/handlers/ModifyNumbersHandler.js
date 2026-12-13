@@ -95,6 +95,8 @@ class ModifyNumbersHandler {
         BattleService.recalculate(room);
       }
 
+      this._emitZeroToughnessTriggers(room, defeatedTargets.map((t) => ({ card: t.card, wasInBattle: true })), sourceCard);
+
       const declinedSnap = {
         action: AST_ACTIONS.MODIFY_STATS,
         timestamp: Date.now(),
@@ -222,6 +224,7 @@ class ModifyNumbersHandler {
     // REG line 1815: Check characters whose toughness drops to 0 or less
     const defeatedCombatants = [];
     const defeatedDiscards = [];
+    const nonBattleZeroToughness = [];
     const attachmentChanges = [];
     for (const { card, owner } of appliedTargets) {
       if (BattleCalculator.isCharacter(card)) {
@@ -233,12 +236,14 @@ class ModifyNumbersHandler {
             // Discard immediately if outside battlefield (e.g. territory)
             const snapEntries = this._discardDefeatedCard(room, card, owner, attachmentChanges);
             defeatedDiscards.push(...snapEntries);
+            nonBattleZeroToughness.push({ card, wasInBattle: false });
             logEntries.push(`${formatCardLink(card)} was defeated due to zero toughness and discarded.`);
           }
         }
       }
     }
 
+    const battleZeroToughness = [];
     if (defeatedCombatants.length > 0) {
       // Check Special Initiative if removing these combatants clears all opponent characters in battle
       const siResult = SpecialInitiativeService.checkAndTrigger(
@@ -275,6 +280,7 @@ class ModifyNumbersHandler {
         logger.info(`[ModifyNumbersHandler] ${card.Name} reduced to <= 0 toughness. Discarding.`);
         const snapEntries = this._discardDefeatedCard(room, card, owner, attachmentChanges);
         defeatedDiscards.push(...snapEntries);
+        battleZeroToughness.push({ card, wasInBattle: true });
         logEntries.push(`${formatCardLink(card)} was defeated due to zero toughness and discarded.`);
         battlefieldAffected = true;
       }
@@ -283,6 +289,13 @@ class ModifyNumbersHandler {
     if (battlefieldAffected) {
       BattleService.recalculate(room);
     }
+
+    const harmedTargets = modifications
+      .filter((m) => m.strengthDelta < 0 || m.toughnessDelta < 0)
+      .map((m) => appliedTargets.find((t) => t.card.id === m.cardId))
+      .filter((t) => t && t.owner?.sessionId !== player.sessionId);
+    this._emitZeroToughnessTriggers(room, [...nonBattleZeroToughness, ...battleZeroToughness], sourceCard);
+    this._emitHarmedTriggers(room, harmedTargets.map((t) => t.card), sourceCard);
 
     const snapshot = {
       action: AST_ACTIONS.MODIFY_STATS,
@@ -300,6 +313,37 @@ class ModifyNumbersHandler {
       snapshot,
       logEntry: logEntries.join(" "),
     };
+  }
+
+  /** @private */
+  static _emitZeroToughnessTriggers(room, entries, sourceCard) {
+    if (!entries || entries.length === 0) return;
+    const { AST_TRIGGER_EVENTS } = require("../../../../shared/astConstants");
+    const { TriggeredEffectService } = require("../../services/TriggeredEffectService");
+    for (const { card, wasInBattle } of entries) {
+      if (!card) continue;
+      const ctx = { subjectCard: card, triggerSourceCard: sourceCard || null, extraSourceCards: [card] };
+      TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_ZERO_TOUGHNESS, ctx);
+      if (wasInBattle) {
+        TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_DEFEATED, ctx);
+        TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_REMOVED_FROM_BATTLE, ctx);
+      }
+    }
+  }
+
+  /** @private */
+  static _emitHarmedTriggers(room, cards, sourceCard) {
+    if (!cards || cards.length === 0) return;
+    const { AST_TRIGGER_EVENTS } = require("../../../../shared/astConstants");
+    const { TriggeredEffectService } = require("../../services/TriggeredEffectService");
+    for (const card of cards) {
+      if (!card) continue;
+      TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_HARMED, {
+        subjectCard: card,
+        triggerSourceCard: sourceCard || null,
+        extraSourceCards: [card],
+      });
+    }
   }
 
   /**

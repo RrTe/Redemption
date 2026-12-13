@@ -298,6 +298,12 @@ class ChronicleRollbackService {
     tx.entries.push({ type: "SUPPRESSION_MUTATION", delta });
   }
 
+  static recordTriggerMutation(room, delta) {
+    const tx = this.getActiveTransaction(room);
+    if (!tx || !delta) return;
+    tx.entries.push({ type: "TRIGGER_MUTATION", delta });
+  }
+
   /**
    * Clears the phase-scoped resolved effect registry on phase transitions.
    *
@@ -312,6 +318,8 @@ class ChronicleRollbackService {
     InterruptFrameService.clearFrames(room);
     const { NegateSuppressionService } = require("./NegateSuppressionService");
     NegateSuppressionService.onPhaseEnd(room);
+    const { TriggeredEffectService } = require("./TriggeredEffectService");
+    TriggeredEffectService.clearPending(room);
   }
 
   /**
@@ -400,6 +408,12 @@ class ChronicleRollbackService {
         case "SUPPRESSION_MUTATION": {
           const { NegateSuppressionService } = require("./NegateSuppressionService");
           NegateSuppressionService.applyUndoDelta(room, entry.delta);
+          break;
+        }
+
+        case "TRIGGER_MUTATION": {
+          const { TriggeredEffectService } = require("./TriggeredEffectService");
+          TriggeredEffectService.applyUndoDelta(room, entry.delta);
           break;
         }
 

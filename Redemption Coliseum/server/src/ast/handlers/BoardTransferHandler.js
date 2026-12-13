@@ -240,6 +240,24 @@ class BoardTransferHandler {
 
     if (movedSnapshots.some((s) => s.fromZone === ZONES.BATTLEFIELD)) BattleService.recalculate(room);
 
+    const { AST_TRIGGER_EVENTS } = require("../../../../shared/astConstants");
+    const { TriggeredEffectService } = require("../../services/TriggeredEffectService");
+    const harmfulActions = new Set([
+      AST_ACTIONS.CAPTURE, AST_ACTIONS.BANISH, AST_ACTIONS.BOUNCE,
+      AST_ACTIONS.TOPDECK, AST_ACTIONS.UNDERDECK, AST_ACTIONS.RESERVE, AST_ACTIONS.SET_ASIDE,
+    ]);
+    for (const snap of movedSnapshots) {
+      const targetCard = room.cardLookup?.get(snap.cardId);
+      if (!targetCard) continue;
+      const ctx = { subjectCard: targetCard, triggerSourceCard: sourceCard || null, extraSourceCards: [targetCard] };
+      if (snap.fromZone === ZONES.BATTLEFIELD && snap.toZone !== ZONES.BATTLEFIELD) {
+        TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_REMOVED_FROM_BATTLE, ctx);
+      }
+      if (harmfulActions.has(action) && snap.previousControllerId && snap.previousControllerId !== player.sessionId) {
+        TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_HARMED, ctx);
+      }
+    }
+
     const snapshot = { action, timestamp: Date.now(), playerId: player.sessionId, cardId: item?.cardId || "", movedCards: movedSnapshots };
     if (setAsideChanges.length > 0) snapshot.setAsideChanges = setAsideChanges;
     if (attachmentChanges.length > 0) snapshot.attachmentChanges = attachmentChanges;

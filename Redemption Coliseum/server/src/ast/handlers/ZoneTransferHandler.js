@@ -268,6 +268,25 @@ class ZoneTransferHandler {
       BattleService.recalculate(room);
     }
 
+    const { AST_TRIGGER_EVENTS } = require("../../../../shared/astConstants");
+    const { TriggeredEffectService } = require("../../services/TriggeredEffectService");
+    const harmfulActions = new Set([
+      AST_ACTIONS.CAPTURE, AST_ACTIONS.BANISH, AST_ACTIONS.BOUNCE,
+      AST_ACTIONS.TOPDECK, AST_ACTIONS.UNDERDECK, AST_ACTIONS.RESERVE, AST_ACTIONS.SET_ASIDE,
+    ]);
+    const sourceCardRef = item?.cardId ? room.cardLookup?.get(item.cardId) : null;
+    for (const snap of transferredSnapshots) {
+      const targetCard = room.cardLookup?.get(snap.cardId);
+      if (!targetCard) continue;
+      const ctx = { subjectCard: targetCard, triggerSourceCard: sourceCardRef || null, extraSourceCards: [targetCard] };
+      if (snap.fromZone === ZONES.BATTLEFIELD && snap.toZone !== ZONES.BATTLEFIELD) {
+        TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_REMOVED_FROM_BATTLE, ctx);
+      }
+      if (harmfulActions.has(action) && snap.previousControllerId && snap.previousControllerId !== player.sessionId) {
+        TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_HARMED, ctx);
+      }
+    }
+
     const lorCountsByPlayer = new Map();
     for (const s of transferredSnapshots) {
       if (s.toZone === ZONES.LAND_OF_REDEMPTION && s.fromZone !== ZONES.LAND_OF_REDEMPTION && s.ownerId) {
