@@ -27859,7 +27859,7 @@
                   "scope": [
                     "deck"
                   ],
-                  "target_type": "enhancement",
+                  "target_type": "character",
                   "brigades": [],
                   "classes": [],
                   "references": [],
@@ -27939,7 +27939,7 @@
                   "scope": [
                     "deck"
                   ],
-                  "target_type": "enhancement",
+                  "target_type": "character",
                   "brigades": [],
                   "classes": [],
                   "references": [],
@@ -44338,7 +44338,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "deck"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "artifact",
                   "brigades": [],
@@ -103726,9 +103727,8 @@
                     "hand",
                     "territory"
                   ],
-                  "target_type": "hero",
+                  "target_type": "character",
                   "brigades": [],
-                  "alignment": "good",
                   "classes": [],
                   "references": [],
                   "identifiers": [
@@ -127264,7 +127264,7 @@
                   "scope": [
                     "discard_pile"
                   ],
-                  "target_type": "enhancement",
+                  "target_type": "character",
                   "brigades": [],
                   "classes": [],
                   "references": [],
@@ -260076,7 +260076,9 @@
                   "alignment": "good",
                   "classes": [],
                   "references": [],
-                  "identifiers": [],
+                  "identifiers": [
+                    "Son of Jacob"
+                  ],
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
@@ -260129,7 +260131,9 @@
                   "alignment": "good",
                   "classes": [],
                   "references": [],
-                  "identifiers": [],
+                  "identifiers": [
+                    "Son of Jacob"
+                  ],
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
@@ -317459,9 +317463,9 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
-                    "territory"
+                    "land_of_bondage"
                   ],
                   "target_type": "character",
                   "brigades": [],
@@ -417170,9 +417174,10 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "opponent",
+                  "zone_owner": "either",
                   "scope": [
-                    "hand"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "alignment": "good",
@@ -582216,9 +582221,9 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "deck"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -582256,7 +582261,7 @@
                   "selection_mode": "chained_target",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "deck"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -582340,9 +582345,9 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "deck"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -582380,7 +582385,7 @@
                   "selection_mode": "chained_target",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "deck"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -846693,7 +846698,9 @@
                   "brigades": [],
                   "classes": [],
                   "references": [],
-                  "identifiers": [],
+                  "identifiers": [
+                    "Son of Jacob"
+                  ],
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],

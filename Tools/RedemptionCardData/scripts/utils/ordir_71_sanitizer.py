@@ -16,10 +16,12 @@ from models.logic.card_logic import CardSideLogic
 
 try:
     from utils.card_linker import CardLinker, link_side_logic_targets
+    from utils.target_parser import ALL_ORDIR_IDENTIFIER_NOUNS
     from utils.target_phase5a_helper import promote_phase5a_fields
     from utils.target_phase5b_helper import promote_phase5b_fields
 except ImportError:
     from scripts.utils.card_linker import CardLinker, link_side_logic_targets
+    from scripts.utils.target_parser import ALL_ORDIR_IDENTIFIER_NOUNS
     from scripts.utils.target_phase5a_helper import promote_phase5a_fields
     from scripts.utils.target_phase5b_helper import promote_phase5b_fields
 
@@ -207,6 +209,16 @@ def _sanitize_selector(
                     sel["target_type"] = imp_tt
                 if imp_al and not sel.get("alignment"):
                     sel["alignment"] = imp_al
+                continue
+            if (
+                t_low in ALL_ORDIR_IDENTIFIER_NOUNS
+                and t_low not in {"rest", "scribe", "scribes", "chief priest", "chief priests"}
+                and t_low not in _SELF_TITLE_ALIAS_FIXES
+            ):
+                imp_tt, _is_plur, canon_ident = ALL_ORDIR_IDENTIFIER_NOUNS[t_low]
+                _append_unique(sel["identifiers"], canon_ident)
+                if imp_tt and not sel.get("target_type"):
+                    sel["target_type"] = imp_tt
                 continue
             if is_self_mode and base_card_name and (t_base == base_card_name or t_base in base_card_name or t_low in _SELF_TITLE_ALIAS_FIXES):
                 continue

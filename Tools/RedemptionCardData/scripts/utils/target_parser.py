@@ -16,6 +16,7 @@ from models.enums.action_verb import ActionVerb
 from models.logic.target_selector import TargetSelector, TargetSelectorBranch
 from models.logic.protection_filter import ProtectionFilter
 from models.logic.dynamic_value import DynamicValue, DynamicValueCalculation
+from mappings.ordir_categories import ORDIR_CATEGORIES
 try:
     from utils.target_phase5a_helper import promote_phase5a_fields
     from utils.target_phase5b_helper import promote_phase5b_fields
@@ -230,6 +231,94 @@ STANDALONE_IDENTIFIER_NOUNS: Dict[str, Tuple[str, bool, str]] = {
     "sons of anak": ("character", True, "Son of Anak"),
     "rest": ("card", True, "rest"),
 }
+
+_ORDIR_SKIP_CATEGORIES = frozenset({
+    "angel", "animal", "artifact", "beast", "card", "character", "city",
+    "covenant", "curse", "demon", "dominant", "enhancement", "evil character",
+    "fortress", "giant", "hero", "judge", "king", "lost soul", "musician",
+    "priest", "prophet", "queen", "site",
+    "good", "evil", "neutral", "human", "non-human", "generic", "unique",
+    "male", "female", "warrior", "weapon", "territory", "gospel", "cloud",
+    "meek", "star", "o.t.", "n.t.", "old testament", "new testament",
+    "band", "poison", "disease", "rest", "play", "battle", "hand", "deck",
+    "discard", "reserve",
+})
+
+
+def _expand_ordir_noun_variants(category: str) -> List[Tuple[str, bool]]:
+    """Generates lowercase singular/plural surface forms for a canonical ORDIR category.
+
+    Args:
+        category: Canonical ORDIR category string from ORDIR_CATEGORIES.
+
+    Returns:
+        List of (lowercase_phrase, is_plural) pairs.
+    """
+    low = category.strip().lower()
+    variants: List[Tuple[str, bool]] = [(low, False)]
+    if "son of " in low:
+        variants.append((low.replace("son of ", "sons of "), True))
+    elif "child of " in low:
+        variants.append((low.replace("child of ", "children of "), True))
+    elif "king of " in low:
+        variants.append((low.replace("king of ", "kings of "), True))
+    elif "queen of " in low:
+        variants.append((low.replace("queen of ", "queens of "), True))
+    elif "man of " in low:
+        variants.append((low.replace("man of ", "men of "), True))
+    elif "woman of " in low:
+        variants.append((low.replace("woman of ", "women of "), True))
+    elif "tribe of " in low:
+        variants.append((low.replace("tribe of ", "tribes of "), True))
+    elif low.endswith("y") and not low.endswith(("ey", "ay", "oy")):
+        variants.append((low[:-1] + "ies", True))
+    elif low.endswith(("s", "sh", "ch", "x", "z")):
+        variants.append((low + "es", True))
+    else:
+        variants.append((low + "s", True))
+    return variants
+
+
+def _build_all_ordir_nouns() -> Dict[str, Tuple[Optional[str], bool, str]]:
+    """Builds a generic ORDIR identifier noun map from ORDIR_CATEGORIES and explicit overrides.
+
+    Returns:
+        Mapping from lowercase singular/plural phrase to (inferred_target_type, is_plural, canonical_identifier).
+    """
+    merged: Dict[str, Tuple[Optional[str], bool, str]] = dict(STANDALONE_IDENTIFIER_NOUNS)
+    for cat in ORDIR_CATEGORIES:
+        low = cat.strip().lower()
+        if not low or len(low) <= 2 or low in _ORDIR_SKIP_CATEGORIES or low.endswith(" card"):
+            continue
+        for variant, is_plur in _expand_ordir_noun_variants(cat):
+            if variant not in merged:
+                inferred_type: Optional[str] = "site" if low.endswith(" site") else (
+                    "fortress" if low.endswith(" fortress") else (
+                        "artifact" if low.endswith(" artifact") else "character"
+                    )
+                )
+                merged[variant] = (inferred_type, is_plur, cat)
+    return merged
+
+
+ALL_ORDIR_IDENTIFIER_NOUNS: Dict[str, Tuple[Optional[str], bool, str]] = _build_all_ordir_nouns()
+
+# Multi-word ORDIR phrases sorted longest-first so they match before CANONICAL_TYPE_WORDS
+# strips trailing type nouns like 'king', 'priest', 'prophet', or 'site'.
+_MULTIWORD_ORDIR_PATTERNS: List[Tuple[re.Pattern[str], Optional[str], bool, str]] = [
+    (
+        re.compile(rf"^{re.escape(phrase)}$", re.IGNORECASE),
+        inferred_type,
+        is_plur,
+        canon_ident,
+    )
+    for phrase, (inferred_type, is_plur, canon_ident) in sorted(
+        ALL_ORDIR_IDENTIFIER_NOUNS.items(),
+        key=lambda kv: len(kv[0]),
+        reverse=True,
+    )
+    if " " in phrase and phrase != "rest"
+]
 
 # Brigade patterns (sorted longest first so 'Pale Green' matches before single words).
 # Note: per REG v11.1.0 line 1313, multi-brigade is not a specific brigade and is
@@ -504,6 +593,18 @@ def parse_target_classification_with_gender(
                 identifiers.append(q_label)
             clean = q_pat.sub("", clean).strip()
 
+    # 5a. Match multi-word ORDIR group/family/title phrases before CANONICAL_TYPE_WORDS
+    # strips trailing type nouns like 'king', 'priest', or 'site'.
+    for m_pat, m_type, m_plur, m_ident in _MULTIWORD_ORDIR_PATTERNS:
+        if m_pat.search(clean):
+            if m_ident not in identifiers:
+                identifiers.append(m_ident)
+            if m_type and target_type is None:
+                target_type = m_type
+            is_plural = is_plural or m_plur
+            clean = m_pat.sub("", clean, count=1).strip()
+            break
+
     # 5. Match primary canonical target_type (and detect plural) if not already resolved above
     for pat, c_type, plur, imp_align in CANONICAL_TYPE_WORDS:
         if pat.search(clean):
@@ -526,9 +627,9 @@ def parse_target_classification_with_gender(
     # 6. Classify remaining text into standalone ORDIR identifier vs. proper card_title
     if clean:
         clean_lower = clean.lower()
-        if clean_lower in STANDALONE_IDENTIFIER_NOUNS:
-            inferred_type, plur, ident_str = STANDALONE_IDENTIFIER_NOUNS[clean_lower]
-            if target_type is None:
+        if clean_lower in ALL_ORDIR_IDENTIFIER_NOUNS:
+            inferred_type, plur, ident_str = ALL_ORDIR_IDENTIFIER_NOUNS[clean_lower]
+            if target_type is None and inferred_type is not None:
                 target_type = inferred_type
                 is_plural = plur
             if ident_str not in identifiers:

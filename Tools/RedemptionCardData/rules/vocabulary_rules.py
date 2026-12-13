@@ -32,6 +32,27 @@ REG_VOCABULARY_EQUIVALENCES: Dict[str, Tuple[str, ...]] = {
     "taunt": ("force to block",),
 }
 
+REG_ORDIR_IDENTIFIER_RULE_TEXT: str = (
+    "ORDIR Group/Family/Tribal Identifiers: Whenever a target specifies an ORDIR group, family, tribe, "
+    "class, or title identifier (e.g., 'Son of Jacob', 'Child of Jacob', 'Son of Anak', 'Son of Zebedee', "
+    "'King of Israel', 'King or Queen of Judah', 'Pharisee', 'Sadducee', 'Scribe', 'Edomite', 'Egyptian', "
+    "'Assyrian', 'Persian', 'Martyr', 'Patriarch', 'Heretic', 'High Priest', 'Tabernacle Priest', "
+    "'Temple Priest', 'Flood Survivor', 'Antediluvian'), ALWAYS include its canonical singular ORDIR string "
+    "in target 'identifiers' (e.g., 'sons of Jacob' -> identifiers: ['Son of Jacob']) in addition to any "
+    "target_type/alignment — NEVER omit 'identifiers' by only emitting target_type: 'hero' and alignment: 'good'."
+)
+
+REG_OR_ZONE_SCOPE_RULE_TEXT: str = (
+    "Disjunctive 'A or B + Zone' Scope Rule: A trailing zone qualifier after an OR-conjunction "
+    "('<Verb A> <Object A> or <Verb B> <Object B> from/in/to/on/into/at <Zone>', or parenthetical "
+    "'<Verb A> <Object A> (or <Verb B> ... in <Zone>)') applies grammatically ONLY to the last branch (B) "
+    "whenever A has its own object and does NOT share a common object with B. Branch A must use its own "
+    "explicit zone or its REG v11.1.0 default scope (e.g., ['in_play', 'set_aside'] for 'negate a good card', "
+    "['land_of_bondage'] for 'transfer a captured human', or the revealed source zone for chained_target steps "
+    "after 'reveal'). Apply the trailing zone to both A and B ONLY when A and B share a single common object "
+    "(e.g., 'negate or discard a good card from opponent's hand')."
+)
+
 REG_SCOPE_RULE_TEXT: str = (
     '4. For target \'scope\', ALWAYS provide a JSON list of canonical zones '
     '(e.g. ["in_play", "set_aside"], ["battle"], ["deck", "discard_pile"], ["deck", "reserve_pile"]). '

@@ -9,12 +9,14 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, FrozenSet, List
 
-from models.enums import ActionVerb, SelectionMode, Zone
+from models.enums import ActionVerb, SelectionMode, StateFilter, Zone
 from utils.reg_targeting import (
     COMPOUND_INDEFINITE_PRIVATE_ZONE_RE,
     INDEFINITE_PRIVATE_ZONE_RE,
     PLAYING_SURFACE_DEFAULT_ACTIONS,
+    PLAYING_SURFACE_SCOPE,
     PRIVATE_ZONES,
+    VERB_DEFAULT_SCOPES,
     has_explicit_private_zone_mention,
     normalize_private_zone_token,
 )
@@ -365,3 +367,342 @@ def audit_private_zone_either_owner(
         f"Private zone {[z.value for z in tgt.scope]} uses zone_owner='controller' despite indefinite "
         f"'a/any/either' phrasing in '{ability.ability_id}' ({side_key}); expected 'either'"
     )
+
+
+_OR_ZONE_VERBS: Tuple[str, ...] = (
+    "negate", "discard", "banish", "bounce", "capture", "convert", "draw",
+    "heal", "ignore", "interrupt", "look", "paralyze", "place", "play",
+    "prevent", "protect", "release", "reserve", "resurrect", "reveal",
+    "search", "shuffle", "take", "topdeck", "transfer", "underdeck", "withdraw",
+    "remove", "return", "put", "add", "exchange", "activate",
+)
+_OR_ZONE_VERB_ALT = "|".join(_OR_ZONE_VERBS)
+_OR_ZONE_OWNER_ALT = (
+    r"(?:a|an|the|your|his|her|their|either|any|each|"
+    r"(?:an?\s+)?opponent['’]s|opponents['’]?|owner['’]s|holder['’]s)"
+)
+_OR_ZONE_NOUN_ALT = (
+    r"artifact\s+pile|discard\s+piles?|reserve\s+piles?|reserves|"
+    r"draw\s+piles?|card\s+piles?|decks?|hands?|"
+    r"territories|territory|battle|field\s+of\s+battle|field\s+of\s+play|play|"
+    r"set[\s-]aside(?:\s+areas?)?|land\s+of\s+bondage|land\s+of\s+redemption|"
+    r"reserve"
+)
+
+_OR_ZONE_CLAUSE_RE = re.compile(
+    rf"\b(?P<va>{_OR_ZONE_VERB_ALT})\s+(?P<obja>[^.;:()]+?)\s*(?:,\s*)?\bor\s+"
+    rf"(?P<vb>{_OR_ZONE_VERB_ALT})(?!\s+abilit(?:y|ies)\b)\s+(?P<objb>[^.;:()]+?)\s+"
+    rf"(?P<prep>from|in|to|on|into|at)\s+(?:{_OR_ZONE_OWNER_ALT}\s+)?(?P<zone>{_OR_ZONE_NOUN_ALT})\b",
+    re.IGNORECASE,
+)
+
+_PAREN_OR_ZONE_RE = re.compile(
+    rf"\b(?P<va>{_OR_ZONE_VERB_ALT})\s+(?P<obja>[^.;:()]+?)\s*"
+    rf"\(\s*or\s+(?P<vb>{_OR_ZONE_VERB_ALT})\b(?P<objb>[^)]*?)\s+"
+    rf"(?P<prep>from|in|to|on|into|at)\s+(?:{_OR_ZONE_OWNER_ALT}\s+)?(?P<zone>{_OR_ZONE_NOUN_ALT})\b[^)]*\)",
+    re.IGNORECASE,
+)
+
+_EMBEDDED_ZONE_RE = re.compile(
+    rf"\b(?:from|in|to|on|into|at|of)\s+(?:{_OR_ZONE_OWNER_ALT}\s+)?(?:{_OR_ZONE_NOUN_ALT})\b",
+    re.IGNORECASE,
+)
+
+_VERB_STR_TO_ACTIONS: Dict[str, FrozenSet[ActionVerb]] = {
+    "negate": frozenset({ActionVerb.NEGATE}),
+    "discard": frozenset({ActionVerb.DISCARD}),
+    "banish": frozenset({ActionVerb.BANISH}),
+    "remove": frozenset({ActionVerb.BANISH, ActionVerb.BOUNCE}),
+    "bounce": frozenset({ActionVerb.BOUNCE}),
+    "return": frozenset({ActionVerb.BOUNCE, ActionVerb.RELEASE, ActionVerb.WITHDRAW}),
+    "capture": frozenset({ActionVerb.CAPTURE}),
+    "convert": frozenset({ActionVerb.CONVERT}),
+    "draw": frozenset({ActionVerb.DRAW}),
+    "heal": frozenset({ActionVerb.HEAL}),
+    "ignore": frozenset({ActionVerb.IGNORE, ActionVerb.WITHDRAW}),
+    "interrupt": frozenset({ActionVerb.INTERRUPT}),
+    "look": frozenset({ActionVerb.LOOK}),
+    "paralyze": frozenset({ActionVerb.PARALYZE}),
+    "place": frozenset({ActionVerb.PLACE}),
+    "put": frozenset({ActionVerb.PLACE, ActionVerb.PLAY}),
+    "play": frozenset({ActionVerb.PLAY, ActionVerb.PLAY_ENHANCEMENT}),
+    "prevent": frozenset({ActionVerb.PREVENT}),
+    "protect": frozenset({ActionVerb.PROTECT}),
+    "release": frozenset({ActionVerb.RELEASE}),
+    "reserve": frozenset({ActionVerb.RESERVE}),
+    "resurrect": frozenset({ActionVerb.RESURRECT}),
+    "reveal": frozenset({ActionVerb.REVEAL}),
+    "search": frozenset({ActionVerb.SEARCH}),
+    "shuffle": frozenset({ActionVerb.SHUFFLE}),
+    "take": frozenset({ActionVerb.TAKE}),
+    "topdeck": frozenset({ActionVerb.TOPDECK}),
+    "transfer": frozenset({ActionVerb.TRANSFER}),
+    "underdeck": frozenset({ActionVerb.UNDERDECK}),
+    "withdraw": frozenset({ActionVerb.WITHDRAW}),
+    "add": frozenset({ActionVerb.ADD_TO_BATTLE, ActionVerb.TAKE}),
+    "exchange": frozenset({ActionVerb.EXCHANGE}),
+    "activate": frozenset({ActionVerb.ACTIVATE_ARTIFACT, ActionVerb.ACTIVATE_ABILITY}),
+}
+
+
+def _map_or_zone_noun(zone_text: str) -> Zone | None:
+    """Maps a matched zone noun phrase to its canonical Zone enum."""
+    low = re.sub(r"\s+", " ", zone_text.strip().lower())
+    if "artifact pile" in low:
+        return Zone.ARTIFACT_PILE
+    if "discard" in low:
+        return Zone.DISCARD_PILE
+    if "reserve" in low:
+        return Zone.RESERVE_PILE
+    if "deck" in low or "draw pile" in low or "card pile" in low:
+        return Zone.DECK
+    if "hand" in low:
+        return Zone.HAND
+    if "territor" in low:
+        return Zone.TERRITORY
+    if "battle" in low:
+        return Zone.BATTLE
+    if "set-aside" in low or "set aside" in low:
+        return Zone.SET_ASIDE
+    if "bondage" in low:
+        return Zone.LAND_OF_BONDAGE
+    if "redemption" in low:
+        return Zone.LAND_OF_REDEMPTION
+    if "play" in low:
+        return Zone.IN_PLAY
+    return None
+
+
+def find_a_or_b_zone_violations(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> List[tuple[Any, Any, Zone, str, str]]:
+    """Detects steps where branch A of an 'A or B + Zone' clause inherited B's trailing zone.
+
+    Per Redemption Judge Rulings, a trailing zone qualifier after an OR-conjunction
+    ('<Verb A> <Obj A> or <Verb B> <Obj B> <prep> <Zone>', or parenthetical
+    '<Verb A> <Obj A> (or <Verb B> ... <Zone>)') applies grammatically only to B
+    whenever A has its own object and does not share a common object with B.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        List of (ability, step, leaked_zone, verb_a_str, obj_a_str) tuples.
+    """
+    if not raw_text_for_side:
+        return []
+
+    matches: List[tuple[re.Match[str], str]] = []
+    for m in _PAREN_OR_ZONE_RE.finditer(raw_text_for_side):
+        matches.append((m, "paren"))
+    for m in _OR_ZONE_CLAUSE_RE.finditer(raw_text_for_side):
+        matches.append((m, "or"))
+
+    if not matches:
+        return []
+
+    violations: List[tuple[Any, Any, Zone, str, str]] = []
+    seen_steps: set[int] = set()
+
+    for m, kind in matches:
+        va_str = m.group("va").strip().lower()
+        vb_str = m.group("vb").strip().lower()
+        obja_str = m.group("obja").strip()
+        zone = _map_or_zone_noun(m.group("zone"))
+        if zone is None:
+            continue
+        # If A already has its own explicit zone phrase or is a shared 'and/or' stub, skip.
+        if _EMBEDDED_ZONE_RE.search(obja_str) or obja_str.rstrip().endswith(("/", "and/")):
+            continue
+
+        va_actions = _VERB_STR_TO_ACTIONS.get(va_str, frozenset())
+        vb_actions = _VERB_STR_TO_ACTIONS.get(vb_str, frozenset())
+        if not va_actions:
+            continue
+
+        # Build text outside this match to avoid false positives when verb A has its own zone elsewhere.
+        outside_text = (raw_text_for_side[:m.start()] + " " + raw_text_for_side[m.end():]).strip()
+        zone_word_pat = re.escape(m.group("zone").strip().split()[0])
+        has_outside_a_zone = bool(
+            outside_text
+            and re.search(rf"\b{re.escape(va_str)}\b[^.;]*\b{zone_word_pat}", outside_text, re.IGNORECASE)
+        )
+        if has_outside_a_zone:
+            continue
+
+        # Collect all steps matching verb A first so same-verb A/B pairs select branch A accurately.
+        all_va_steps: List[tuple[Any, Any]] = []
+        for ab in getattr(side_logic, "abilities", []) or []:
+            for step in list(getattr(ab, "effects", []) or []):
+                if step.action in va_actions:
+                    all_va_steps.append((ab, step))
+
+        if va_actions & vb_actions and len(all_va_steps) >= 2:
+            all_va_steps = all_va_steps[:1]
+
+        for ab, step in all_va_steps:
+            tgt = getattr(step, "target", None)
+            if not tgt or not tgt.scope or tgt.selection_mode == SelectionMode.AUTOMATIC_SELF:
+                continue
+            if zone not in tgt.scope:
+                continue
+            # Default playing-surface scope ['in_play', 'set_aside'] is not a leaked bare 'in_play'.
+            if zone == Zone.IN_PLAY and set(tgt.scope) == {Zone.IN_PLAY, Zone.SET_ASIDE}:
+                continue
+            # Chained targets referencing a prior reveal/look step inherit that step's source zone (e.g. deck).
+            if tgt.selection_mode == SelectionMode.CHAINED_TARGET and getattr(tgt, "ref_step", None):
+                ref_step = next(
+                    (e for e in (getattr(ab, "effects", []) or []) if e.step == tgt.ref_step),
+                    None,
+                )
+                ref_tgt = getattr(ref_step, "target", None) if ref_step else None
+                if ref_tgt and ref_tgt.scope and zone in ref_tgt.scope:
+                    continue
+            # Allow if zone is already the REG default scope for verb A,
+            # except when 'transfer' targets a captured character (which lives in land_of_bondage).
+            default_zones = VERB_DEFAULT_SCOPES.get(step.action, ())
+            is_captured_transfer = (
+                step.action == ActionVerb.TRANSFER
+                and StateFilter.CAPTURED in (getattr(tgt, "state_filters", None) or [])
+            )
+            if zone in default_zones and not is_captured_transfer:
+                continue
+            # Guard against semantic remaps where B (e.g. 'transfer captured' -> action='capture')
+            # shares verb A's ActionVerb but is actually branch B in a choice_group.
+            if ab.choice_group and step.action == ActionVerb.CAPTURE and StateFilter.CAPTURED in (getattr(tgt, "state_filters", None) or []):
+                continue
+            if id(step) in seen_steps:
+                continue
+            seen_steps.add(id(step))
+            violations.append((ab, step, zone, va_str, obja_str))
+
+    return violations
+
+
+def sanitize_a_or_b_zone_scope(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Repairs branch A steps that illegally inherited branch B's trailing zone in an 'A or B + Zone' clause.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any step target was modified.
+    """
+    violations = find_a_or_b_zone_violations(side_logic, raw_text_for_side)
+    if not violations:
+        return False
+
+    changed = False
+    repaired_reveal_sources: List[tuple[Any, Zone, List[Zone]]] = []
+
+    for ab, step, leaked_zone, _va_str, obja_str in violations:
+        tgt = getattr(step, "target", None)
+        if not tgt:
+            continue
+
+        if tgt.selection_mode == SelectionMode.CHAINED_TARGET and getattr(tgt, "ref_step", None):
+            ref_step = next(
+                (e for e in list(getattr(ab, "costs", []) or []) + list(getattr(ab, "effects", []) or []) if e.step == tgt.ref_step),
+                None,
+            )
+            ref_tgt = getattr(ref_step, "target", None) if ref_step else None
+            if ref_tgt and ref_tgt.scope and leaked_zone not in ref_tgt.scope:
+                tgt.scope = list(ref_tgt.scope)
+                if (
+                    set(ref_tgt.scope).issubset(PRIVATE_ZONES)
+                    and ref_tgt.zone_owner == "either"
+                    and tgt.zone_owner == "controller"
+                ):
+                    tgt.zone_owner = "either"
+                changed = True
+                repaired_reveal_sources.append((ab, leaked_zone, list(ref_tgt.scope)))
+                continue
+
+        if (
+            step.action == ActionVerb.TRANSFER
+            and StateFilter.CAPTURED in (getattr(tgt, "state_filters", None) or [])
+            and leaked_zone == Zone.TERRITORY
+        ):
+            tgt.scope = [Zone.LAND_OF_BONDAGE]
+            if tgt.zone_owner == "controller" and re.match(r"^(?:a|an|any|either)\b", obja_str, re.I):
+                tgt.zone_owner = "either"
+            changed = True
+            continue
+
+        if step.action in PLAYING_SURFACE_DEFAULT_ACTIONS:
+            tgt.scope = list(PLAYING_SURFACE_SCOPE)
+            if tgt.zone_owner == "opponent" and not re.search(r"\bopponents?['’]?s?\b", obja_str, re.I):
+                if tgt.selection_mode == SelectionMode.AUTOMATIC_ALL and tgt.count is None:
+                    tgt.zone_owner = "both"
+                else:
+                    tgt.zone_owner = "either"
+            changed = True
+            continue
+
+        default_zones = VERB_DEFAULT_SCOPES.get(step.action)
+        if default_zones:
+            tgt.scope = list(default_zones)
+            changed = True
+
+    # Propagate context-scope repair to sibling chained_target steps (including modal choice siblings
+    # sharing the same reveal/look step) when the leaked zone (e.g. 'battle') also polluted them.
+    if repaired_reveal_sources:
+        for orig_ab, leaked_zone, canonical_scope in repaired_reveal_sources:
+            cg = getattr(orig_ab, "choice_group", None)
+            for ab in getattr(side_logic, "abilities", []) or []:
+                if ab is not orig_ab and (not cg or getattr(ab, "choice_group", None) != cg):
+                    continue
+                for step in getattr(ab, "effects", []) or []:
+                    tgt = getattr(step, "target", None)
+                    if (
+                        tgt
+                        and tgt.selection_mode == SelectionMode.CHAINED_TARGET
+                        and getattr(tgt, "ref_step", None)
+                        and tgt.scope == [leaked_zone]
+                    ):
+                        ref_step = next(
+                            (e for e in (getattr(ab, "effects", []) or []) if e.step == tgt.ref_step),
+                            None,
+                        )
+                        ref_tgt = getattr(ref_step, "target", None) if ref_step else None
+                        if ref_tgt and ref_tgt.scope == canonical_scope:
+                            tgt.scope = list(canonical_scope)
+                            if (
+                                set(ref_tgt.scope).issubset(PRIVATE_ZONES)
+                                and ref_tgt.zone_owner == "either"
+                                and tgt.zone_owner == "controller"
+                            ):
+                                tgt.zone_owner = "either"
+                            changed = True
+
+    return changed
+
+
+def audit_a_or_b_zone_scope(
+    side_logic: Any,
+    side_key: str,
+    raw_text_for_side: str,
+    issues: List[str],
+) -> None:
+    """Flags steps where branch A of an 'A or B + Zone' clause leaked B's trailing zone.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        side_key: Card side key ('top', 'bottom', 'shared').
+        raw_text_for_side: Combined raw ability text for the side.
+        issues: Mutable list collecting blocking verification errors.
+
+    Returns:
+        None. Appends any detected errors to ``issues``.
+    """
+    for ab, step, leaked_zone, va_str, _obja in find_a_or_b_zone_violations(side_logic, raw_text_for_side):
+        issues.append(
+            f"Disjunctive 'A or B + Zone' leak: '{va_str}' ('{step.action.value}') in '{ab.ability_id}' "
+            f"({side_key}) illegally inherited '{leaked_zone.value}' from branch B"
+        )

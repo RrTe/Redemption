@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from rules.vocabulary_rules import (
     REG_DESTINATION_RULE_TEXT,
+    REG_OR_ZONE_SCOPE_RULE_TEXT,
+    REG_ORDIR_IDENTIFIER_RULE_TEXT,
     REG_SCOPE_RULE_TEXT,
     REG_VOCABULARY_EQUIVALENCES_TEXT,
 )
@@ -159,7 +161,9 @@ Rules:
 - `"You may [X]. If you do not, [mandatory Y]."` -> ONE Ability (`ability.is_optional: false`): Step 1 `[X]` (`is_optional: true`, `optional_by: "controller"`), Step 2 `[Y]` (`dependency: "otherwise"`, `is_optional: false`).
 - `"Look at / Reveal ... : [If ...,] you may [Y]."` (where `"may"` is ONLY after the colon) -> `ability.is_optional: false`, Step 1 `look`/`reveal` (`is_optional: false`, `creates_context_scope: true`), Step 2 `[Y]` (`is_optional: true`, `optional_by: "controller"`).
 - `"Do [X]. [If ...,] You may / Opponent may / Each player may [Y]."` (when kept in one multi-step ability) -> `ability.is_optional: false`, Step 1 `is_optional: false`, Step 2 `is_optional: true` with `optional_by: "controller" | "opponent" | "both"`.
-27. Return ONLY valid JSON matching the structure.
+27. {REG_ORDIR_IDENTIFIER_RULE_TEXT}
+28. {REG_OR_ZONE_SCOPE_RULE_TEXT}
+29. Return ONLY valid JSON matching the structure.
 
 Reference Examples:
 Example 1 (Cost -> Effect + 'either' zone): "You may banish an evil card from a discard pile to discard an evil card from a Reserve. May band to a meek gold Hero."

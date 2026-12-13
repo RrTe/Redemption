@@ -86,12 +86,72 @@ from rules.zone_scope_rules import (
     PRIVATE_SINGLE_PICK_ACTIONS as _PRIVATE_SINGLE_PICK_ACTIONS,
     PRIVATE_ZONES as _PRIVATE_ZONES,
     SHUFFLE_DISCARD_TEXT_RE as _SHUFFLE_DISCARD_TEXT_RE,
+    audit_a_or_b_zone_scope as _audit_a_or_b_zone_scope,
     audit_private_zone_either_owner as _audit_private_zone_either_owner,
     audit_reg_default_scopes as _audit_reg_default_scopes,
     audit_selection_mode_and_private_owner as _audit_selection_mode_and_private_owner,
     audit_zone_move_destination as _audit_zone_move_destination,
+    sanitize_a_or_b_zone_scope as _sanitize_a_or_b_zone_scope,
 )
 from fact_matrix import extract_ast_facts, verify_fact_matrix
+
+_ORDIR_FAMILY_REPAIR_SPECS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\bsons?\s+of\s+jacob\b", re.IGNORECASE), "Son of Jacob"),
+    (re.compile(r"\bchild(?:ren)?\s+of\s+jacob\b", re.IGNORECASE), "Child of Jacob"),
+    (re.compile(r"\bsons?\s+of\s+anak\b", re.IGNORECASE), "Son of Anak"),
+    (re.compile(r"\bsons?\s+of\s+zebedee\b", re.IGNORECASE), "Son of Zebedee"),
+)
+
+_ACTION_CLAUSE_VERB_RE: Dict[ActionVerb, str] = {
+    ActionVerb.TAKE: r"take",
+    ActionVerb.BAND: r"band(?:\s+to|\s+with)?",
+    ActionVerb.PLAY: r"play",
+    ActionVerb.UNDERDECK: r"underdeck",
+    ActionVerb.TOPDECK: r"topdeck",
+    ActionVerb.SHUFFLE: r"shuffle",
+    ActionVerb.ADD_TO_BATTLE: r"add",
+}
+
+
+def _repair_missing_ordir_family_identifiers(
+    side_logic: CardSideLogic,
+    raw_text_for_side: str,
+) -> None:
+    """Restores missing unambiguous ORDIR family/lineage identifiers on character-targeting steps.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        None. Mutates ``step.target.identifiers`` in place when a direct verb-object match lacks it.
+    """
+    if not raw_text_for_side:
+        return
+    for ab in side_logic.abilities:
+        for step in list(ab.costs) + list(ab.effects):
+            tgt = step.target
+            if (
+                not tgt
+                or tgt.identifiers
+                or tgt.card_titles
+                or tgt.exclude is not None
+                or tgt.selection_mode == SelectionMode.AUTOMATIC_SELF
+                or tgt.target_type not in (None, "hero", "evil_character", "character")
+            ):
+                continue
+            verb_pat = _ACTION_CLAUSE_VERB_RE.get(step.action)
+            if not verb_pat:
+                continue
+            for fam_pat, canon_ident in _ORDIR_FAMILY_REPAIR_SPECS:
+                clause_re = re.compile(
+                    rf"\b{verb_pat}\s+(?:(?:up\s+to\s+(?:\d+|x)|a|an|the|your|any)\s+)*{fam_pat.pattern}",
+                    re.IGNORECASE,
+                )
+                if clause_re.search(raw_text_for_side):
+                    tgt.identifiers.append(canon_ident)
+                    break
+
 
 def _is_self_exchange_text(raw_text: str, card_name: str) -> bool:
     """Returns True when an exchange clause explicitly swaps the source card itself.
@@ -938,6 +998,8 @@ def verify_card_logic(
                     eff.step = offset + idx
 
         normalize_chained_targets(side_logic)
+        _sanitize_a_or_b_zone_scope(side_logic, raw_text_for_side)
+        _repair_missing_ordir_family_identifiers(side_logic, raw_text_for_side)
         has_explicit_star_ab = any(
             ability.is_star or ability.ability_id.lower().startswith("star_")
             for ability in side_logic.abilities
@@ -1397,6 +1459,7 @@ def verify_card_logic(
             else ""
         )
         issues.extend(audit_side_step_optionality(side_logic, side_key, reg_raw_opt, star_raw_opt))
+        _audit_a_or_b_zone_scope(side_logic, side_key, raw_text_for_side, issues)
 
         # Audit against raw ability text via factual game-mechanic matrix
         if raw_abilities:
