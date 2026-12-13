@@ -1,0 +1,319 @@
+"""Centralized REG v11.1.0 target_type normalization and validation rules.
+
+Prevents generic 'good/evil [O.T./N.T./Brigade/...] card(s)' clauses from being
+over-narrowed to 'hero', 'evil_character', or 'character' in Stage 08/10.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any, Dict, List, Optional, Tuple
+
+from models.enums import ActionVerb, SelectionMode, Zone
+
+_CHARACTER_ONLY_TARGET_TYPES = frozenset({"hero", "evil_character", "character"})
+
+_NON_TYPE_MOD = (
+    r"(?!(?:hero|heroes|character|characters|human|humans|priest|priests|prophet|prophets|"
+    r"king|kings|queen|queens|judge|judges|apostle|apostles|disciple|disciples|angel|angels|"
+    r"demon|demons|warrior|warriors|pharisee|pharisees|sadducee|sadducees|scribe|scribes|"
+    r"enhancement|enhancements|artifact|artifacts|site|sites|fortress|fortresses|"
+    r"lost\s+soul|lost\s+souls|covenant|covenants|curse|curses|card|cards)\b)"
+    r"[A-Za-z0-9.'/-]+"
+)
+
+_DET_PREFIX = (
+    r"(?:(?:an?|the|your|own|opponent'?s|opponents'|either|any|each|one|two|three|four|five|six|"
+    r"all|x|\d+|up\s+to\s+(?:\d+|x)|another|other)\s+)*"
+)
+
+_ALIGN_PREFIX = r"(?P<align>good|evil)(?:\s+(?:or|and)\s+(?P<align2>good|evil|neutral))?"
+
+GOOD_EVIL_CARD_OBJ_RE = re.compile(
+    rf"{_DET_PREFIX}{_ALIGN_PREFIX}\s+(?:{_NON_TYPE_MOD}\s+){{0,4}}cards?\b",
+    re.IGNORECASE,
+)
+
+_CHAR_NOUN_RE = re.compile(
+    r"\b(?:hero|heroes|evil\s+characters?|characters?|humans?|priests?|prophets?|kings?|queens?|"
+    r"judges?|apostles?|disciples?|angels?|demons?|warriors?|pharisees?|sadducees?|scribes?|"
+    r"captives?|seraphs?|cherubim)\b",
+    re.IGNORECASE,
+)
+
+_PAREN_EXCEPT_RE = re.compile(r"\([^)]*\)", re.IGNORECASE)
+
+_ABIL_ON_CARD_RE = re.compile(
+    rf"\babilit(?:y|ies)\s+(?:on|of)\s+{_DET_PREFIX}{_ALIGN_PREFIX}\s+(?:{_NON_TYPE_MOD}\s+){{0,4}}cards?\b",
+    re.IGNORECASE,
+)
+
+_SOURCE_CARD_RE = re.compile(
+    rf"\b(?:from|by)\s+{_DET_PREFIX}{_ALIGN_PREFIX}\s+(?:{_NON_TYPE_MOD}\s+){{0,4}}cards?\b",
+    re.IGNORECASE,
+)
+
+_SOURCE_CHAR_RE = re.compile(
+    rf"\b(?:from|by)\s+[^.;:]*?\b{_CHAR_NOUN_RE.pattern}",
+    re.IGNORECASE,
+)
+
+_ACTION_VERB_PATTERNS: Dict[str, str] = {
+    ActionVerb.TAKE.value: r"(?:take|takes)",
+    ActionVerb.DISCARD.value: r"(?:discard|discards)",
+    ActionVerb.NEGATE.value: r"(?:negate|negates)",
+    ActionVerb.UNDERDECK.value: r"(?:underdeck|underdecks|put\s+on\s+(?:the\s+)?bottom\s+of\s+deck|return\s+to\s+(?:the\s+)?bottom)",
+    ActionVerb.TOPDECK.value: r"(?:topdeck|topdecks|put\s+on\s+(?:the\s+)?top\s+of\s+deck|return\s+to\s+(?:the\s+)?top)",
+    ActionVerb.BANISH.value: r"(?:banish|banishes|remove\s+from\s+(?:the\s+)?game)",
+    ActionVerb.RESERVE.value: r"(?:reserve|reserves)",
+    ActionVerb.SEARCH.value: r"(?:search(?:\s+[^.;:()]+?)?\s+for)",
+    ActionVerb.PLAY.value: r"(?:play|plays)",
+    ActionVerb.SHUFFLE.value: r"(?:shuffle|shuffles)",
+    ActionVerb.BOUNCE.value: r"(?:bounce|bounces|return)",
+    ActionVerb.PREVENT.value: r"(?:prevent|prevents)",
+    ActionVerb.INTERRUPT.value: r"(?:interrupt|interrupts)",
+    ActionVerb.REVEAL.value: r"(?:reveal|reveals)",
+    ActionVerb.PLACE.value: r"(?:place|places)",
+    ActionVerb.DEACTIVATE.value: r"(?:deactivate|deactivates)",
+    ActionVerb.WITHDRAW.value: r"(?:withdraw|withdraws|repel|repels|ignore|ignores)",
+    ActionVerb.SET_ASIDE.value: r"(?:set\s+aside)",
+}
+
+_CLAUSE_SPLIT_RE = re.compile(
+    r"(?<!\b[ON])(?<!\b[ON]\.T)\.|(?<=\b[ON]\.T)\.(?=\s+[A-Z])|[;:]+|\s+\bto\s+(?=[a-z])"
+)
+
+_ZONE_HINTS: Tuple[Tuple[re.Pattern[str], Zone], ...] = (
+    (re.compile(r"\b(?:from|in)\s+(?:a|an|your|opponent'?s|either)?\s*hand\b", re.I), Zone.HAND),
+    (re.compile(r"\b(?:from|in)\s+(?:a|an|your|opponent'?s|either)?\s*deck\b", re.I), Zone.DECK),
+    (re.compile(r"\b(?:from|in)\s+(?:a|an|your|opponent'?s|either)?\s*reserve\b", re.I), Zone.RESERVE_PILE),
+    (re.compile(r"\b(?:from|in)\s+(?:a|an|your|opponent'?s|either)?\s*discard\s+pile\b", re.I), Zone.DISCARD_PILE),
+    (re.compile(r"\bin\s+(?:a\s+)?territor(?:y|ies)\b", re.I), Zone.TERRITORY),
+    (re.compile(r"\bin\s+battle\b", re.I), Zone.BATTLE),
+)
+
+
+def _norm_enum_val(val: Any) -> str:
+    """Extracts lowercase string value from an enum or raw string."""
+    if val is None:
+        return ""
+    return str(getattr(val, "value", val)).strip().lower()
+
+
+def _alignment_compatible(match: re.Match[str], sel_alignment: str) -> bool:
+    """Checks that the matched 'good/evil' phrase does not contradict selector alignment."""
+    if not sel_alignment:
+        return True
+    a1 = (match.group("align") or "").lower()
+    a2 = (match.group("align2") or "").lower()
+    if a2 in ("good", "evil") and a1 != a2:
+        return True
+    return a1 == sel_alignment
+
+
+def _clause_testament(clause: str) -> Optional[str]:
+    """Returns 'OT' or 'NT' if the clause explicitly names a testament, else None."""
+    if re.search(r"\bo\.t\.|\bold\s+testament\b", clause, re.I):
+        return "OT"
+    if re.search(r"\bn\.t\.|\bnew\s+testament\b", clause, re.I):
+        return "NT"
+    return None
+
+
+def _clause_zone_hints(clause: str) -> set[str]:
+    """Extracts explicit zone hints from a single clause."""
+    return {z.value for pat, z in _ZONE_HINTS if pat.search(clause)}
+
+
+def _has_character_only_traits(sel: Any, is_dict: bool) -> bool:
+    """Returns True when a selector carries traits that only apply to characters."""
+    if is_dict:
+        return bool(sel.get("is_human") or sel.get("gender") or sel.get("classes"))
+    return bool(getattr(sel, "is_human", None) or getattr(sel, "gender", None) or getattr(sel, "classes", None))
+
+
+def _should_fix_selector_to_card(
+    sel: Any,
+    raw_text: str,
+    action: str = "",
+    is_card_source: bool = False,
+) -> bool:
+    """Determines whether a selector's target_type was over-narrowed from generic 'card'.
+
+    Args:
+        sel: TargetSelector instance or dictionary.
+        raw_text: Raw ability text for the owning card side.
+        action: Enclosing step action string (e.g. 'take', 'negate').
+        is_card_source: True when evaluating a protection_filter.card_sources entry.
+
+    Returns:
+        True if target_type is in {'hero', 'evil_character', 'character'} and the
+        corresponding clause in raw_text unambiguously refers to 'good/evil ... card(s)'.
+    """
+    if not raw_text or not sel:
+        return False
+
+    is_dict = isinstance(sel, dict)
+    target_type = _norm_enum_val(sel.get("target_type") if is_dict else getattr(sel, "target_type", None))
+    if target_type not in _CHARACTER_ONLY_TARGET_TYPES:
+        return False
+
+    sel_mode = _norm_enum_val(sel.get("selection_mode") if is_dict else getattr(sel, "selection_mode", None))
+    if sel_mode == SelectionMode.AUTOMATIC_SELF.value:
+        return False
+
+    if _has_character_only_traits(sel, is_dict):
+        return False
+
+    sel_align = _norm_enum_val(sel.get("alignment") if is_dict else getattr(sel, "alignment", None))
+
+    if is_card_source:
+        m = _SOURCE_CARD_RE.search(raw_text)
+        if m and _alignment_compatible(m, sel_align) and not _SOURCE_CHAR_RE.search(raw_text):
+            return True
+        return False
+
+    targets_abilities = bool(
+        sel.get("targets_abilities") or sel.get("ability_target_actions")
+        if is_dict
+        else getattr(sel, "targets_abilities", False) or getattr(sel, "ability_target_actions", None)
+    )
+    if targets_abilities:
+        m_ab = _ABIL_ON_CARD_RE.search(raw_text)
+        if m_ab and _alignment_compatible(m_ab, sel_align):
+            return True
+
+    vpat = _ACTION_VERB_PATTERNS.get(_norm_enum_val(action))
+    if not vpat:
+        return False
+
+    clean_raw = _PAREN_EXCEPT_RE.sub("", raw_text)
+    clauses = [c.strip() for c in _CLAUSE_SPLIT_RE.split(clean_raw) if c.strip()]
+
+    verb_card_clauses: List[str] = []
+    verb_char_clauses: List[str] = []
+    verb_obj_re = re.compile(rf"\b{vpat}(?:\s+and\s+[a-z]+)?\s+{GOOD_EVIL_CARD_OBJ_RE.pattern}", re.IGNORECASE)
+    verb_char_re = re.compile(rf"\b{vpat}(?:\s+and\s+[a-z]+)?\s+[^.;:]*?\b{_CHAR_NOUN_RE.pattern}", re.IGNORECASE)
+
+    for clause in clauses:
+        m_card = verb_obj_re.search(clause)
+        if m_card and _alignment_compatible(m_card, sel_align):
+            verb_card_clauses.append(clause)
+        if verb_char_re.search(clause):
+            verb_char_clauses.append(clause)
+
+    if not verb_card_clauses:
+        return False
+
+    if not verb_char_clauses:
+        return True
+
+    # Disambiguate when the same verb targets a character in one clause and a generic card in another.
+    sel_scope = {
+        _norm_enum_val(z)
+        for z in ((sel.get("scope") if is_dict else getattr(sel, "scope", None)) or [])
+    }
+    sel_testament = (sel.get("testament") if is_dict else getattr(sel, "testament", None)) or None
+
+    card_hints = set().union(*(_clause_zone_hints(c) for c in verb_card_clauses))
+    char_hints = set().union(*(_clause_zone_hints(c) for c in verb_char_clauses))
+    if sel_scope and (sel_scope & card_hints) and not (sel_scope & char_hints):
+        return True
+
+    card_testaments = {t for c in verb_card_clauses if (t := _clause_testament(c))}
+    char_testaments = {t for c in verb_char_clauses if (t := _clause_testament(c))}
+    if sel_testament and sel_testament in card_testaments and sel_testament not in char_testaments:
+        return True
+
+    return False
+
+
+def sanitize_selector_card_target_type(
+    sel: Dict[str, Any],
+    raw_text: str,
+    action: str = "",
+    is_card_source: bool = False,
+) -> bool:
+    """Repairs over-narrowed target_type on a selector dict in Stage 08.
+
+    Args:
+        sel: Mutable TargetSelector dictionary.
+        raw_text: Combined raw ability text of the owning card/side.
+        action: Enclosing step action string.
+        is_card_source: True when inside protection_filter.card_sources.
+
+    Returns:
+        True if ``sel['target_type']`` was changed to ``'card'``.
+    """
+    if _should_fix_selector_to_card(sel, raw_text, action=action, is_card_source=is_card_source):
+        sel["target_type"] = "card"
+        return True
+    return False
+
+
+def sanitize_generic_card_target_types(side_logic: Any, raw_text: str) -> bool:
+    """Repairs over-narrowed target_type on a CardSideLogic AST in Stage 10.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text: Combined raw ability text for the card side.
+
+    Returns:
+        True if any selector's ``target_type`` was corrected to ``'card'``.
+    """
+    if not raw_text:
+        return False
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        for step in list(getattr(ab, "costs", []) or []) + list(getattr(ab, "effects", []) or []):
+            act = _norm_enum_val(getattr(step, "action", None))
+            tgt = getattr(step, "target", None)
+            if tgt is not None and _should_fix_selector_to_card(tgt, raw_text, action=act):
+                tgt.target_type = "card"
+                changed = True
+            pf = getattr(step, "protection_filter", None)
+            if pf is not None:
+                for cs in getattr(pf, "card_sources", []) or []:
+                    if _should_fix_selector_to_card(cs, raw_text, action=act, is_card_source=True):
+                        cs.target_type = "card"
+                        changed = True
+    return changed
+
+
+def audit_generic_card_target_types(
+    side_logic: Any,
+    side_key: str,
+    raw_text: str,
+    issues: List[str],
+) -> None:
+    """Validates that no 'good/evil ... card' target remains narrowed to hero/character.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        side_key: Card side key ('top', 'bottom', 'shared').
+        raw_text: Combined raw ability text for the card side.
+        issues: Mutable list collecting blocking verification errors.
+
+    Returns:
+        None. Appends any detected violations to ``issues``.
+    """
+    if not raw_text:
+        return
+    for ab in getattr(side_logic, "abilities", []) or []:
+        ab_id = getattr(ab, "ability_id", "unknown")
+        for step in list(getattr(ab, "costs", []) or []) + list(getattr(ab, "effects", []) or []):
+            act = _norm_enum_val(getattr(step, "action", None))
+            tgt = getattr(step, "target", None)
+            if tgt is not None and _should_fix_selector_to_card(tgt, raw_text, action=act):
+                issues.append(
+                    f"Over-narrowed target_type='{tgt.target_type}' for generic card target "
+                    f"in '{ab_id}' ({side_key}); expected 'card'"
+                )
+            pf = getattr(step, "protection_filter", None)
+            if pf is not None:
+                for cs in getattr(pf, "card_sources", []) or []:
+                    if _should_fix_selector_to_card(cs, raw_text, action=act, is_card_source=True):
+                        issues.append(
+                            f"Over-narrowed protection card_source target_type='{cs.target_type}' "
+                            f"in '{ab_id}' ({side_key}); expected 'card'"
+                        )

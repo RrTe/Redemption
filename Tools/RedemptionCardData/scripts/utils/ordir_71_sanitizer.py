@@ -15,11 +15,13 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from models.logic.card_logic import CardSideLogic
 
 try:
+    from rules.target_type_rules import sanitize_selector_card_target_type
     from utils.card_linker import CardLinker, link_side_logic_targets
     from utils.target_parser import ALL_ORDIR_IDENTIFIER_NOUNS
     from utils.target_phase5a_helper import promote_phase5a_fields
     from utils.target_phase5b_helper import promote_phase5b_fields
 except ImportError:
+    from rules.target_type_rules import sanitize_selector_card_target_type
     from scripts.utils.card_linker import CardLinker, link_side_logic_targets
     from scripts.utils.target_parser import ALL_ORDIR_IDENTIFIER_NOUNS
     from scripts.utils.target_phase5a_helper import promote_phase5a_fields
@@ -478,6 +480,7 @@ def _sanitize_selector(
 
     # 3. Post-decomposition Phase 5a and 5b promotion (handles any_of branches,
     # compound ORDIR tokens created by TargetSelector decomposition, and newly added identifiers).
+    sanitize_selector_card_target_type(sel, raw_text, action=action, is_card_source=is_card_source)
     promote_phase5a_fields(sel, action=action)
     promote_phase5b_fields(sel, action=action)
 

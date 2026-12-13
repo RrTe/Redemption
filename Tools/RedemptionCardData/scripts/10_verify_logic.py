@@ -77,6 +77,10 @@ from rules.constants import (
     UNMIGRATED_LAMB_ICON_TOKENS as _UNMIGRATED_LAMB_ICON_TOKENS,
     UNMIGRATED_ROYAL_TOKENS as _UNMIGRATED_ROYAL_TOKENS,
 )
+from rules.target_type_rules import (
+    audit_generic_card_target_types as _audit_generic_card_target_types,
+    sanitize_generic_card_target_types as _sanitize_generic_card_target_types,
+)
 from rules.zone_scope_rules import (
     BAND_ZONE_RESTRICTION_RE as _BAND_ZONE_RESTRICTION_RE,
     CANONICAL_ZONE_MOVE_DESTINATIONS as _CANONICAL_ZONE_MOVE_DESTINATIONS,
@@ -1000,6 +1004,7 @@ def verify_card_logic(
         normalize_chained_targets(side_logic)
         _sanitize_a_or_b_zone_scope(side_logic, raw_text_for_side)
         _repair_missing_ordir_family_identifiers(side_logic, raw_text_for_side)
+        _sanitize_generic_card_target_types(side_logic, raw_text_for_side)
         has_explicit_star_ab = any(
             ability.is_star or ability.ability_id.lower().startswith("star_")
             for ability in side_logic.abilities
@@ -1432,6 +1437,8 @@ def verify_card_logic(
             # Check for completely empty ability clause
             if not ability.effects and not ability.costs and not ability.modifiers:
                 issues.append(f"Ability '{ability.ability_id}' ({side_key}) has no effects, costs, or modifiers")
+
+        _audit_generic_card_target_types(side_logic, side_key, raw_text_for_side, issues)
 
         # Verify choice_group structural integrity (no singletons, no missing modal/split groups)
         for cg_name, cg_ab_ids in side_logic.find_singleton_choice_groups().items():

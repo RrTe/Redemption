@@ -18193,7 +18193,7 @@
                     "in_play",
                     "set_aside"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -18246,7 +18246,7 @@
                   "scope": [
                     "hand"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -18821,7 +18821,7 @@
                     "in_play",
                     "set_aside"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -18859,7 +18859,7 @@
                     "in_play",
                     "set_aside"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -20561,7 +20561,7 @@
                   "scope": [
                     "deck"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -24422,7 +24422,7 @@
                   "scope": [
                     "battle"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -30270,7 +30270,7 @@
                     "in_play",
                     "set_aside"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -35008,7 +35008,7 @@
                   "scope": [
                     "deck"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -35310,7 +35310,7 @@
                   "scope": [
                     "deck"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -46613,7 +46613,7 @@
                   "scope": [
                     "discard_pile"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -63483,7 +63483,7 @@
                   "scope": [
                     "territory"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -68553,7 +68553,7 @@
                   "scope": [
                     "hand"
                   ],
-                  "target_type": "evil_character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -70833,7 +70833,7 @@
                   "scope": [
                     "battle"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -103373,7 +103373,7 @@
                   "scope": [
                     "reserve_pile"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -106733,7 +106733,7 @@
                   "scope": [
                     "battle"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "classes": [],
                   "references": [],
@@ -111387,7 +111387,7 @@
                   "scope": [
                     "territory"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -195296,7 +195296,7 @@
                     "in_play",
                     "set_aside"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "classes": [],
                   "references": [],
@@ -201223,7 +201223,7 @@
                     "in_play",
                     "set_aside"
                   ],
-                  "target_type": "evil_character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -201803,7 +201803,7 @@
                   "scope": [
                     "reserve_pile"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -203818,7 +203818,7 @@
                     "in_play",
                     "set_aside"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -242150,7 +242150,7 @@
                   "scope": [
                     "territory"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -243714,7 +243714,7 @@
                     "in_play",
                     "set_aside"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -250931,7 +250931,7 @@
                     "in_play",
                     "set_aside"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -257627,7 +257627,7 @@
                   "scope": [
                     "hand"
                   ],
-                  "target_type": "evil_character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -257719,7 +257719,7 @@
                   "scope": [
                     "hand"
                   ],
-                  "target_type": "evil_character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -257811,7 +257811,7 @@
                   "scope": [
                     "hand"
                   ],
-                  "target_type": "evil_character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -263077,7 +263077,7 @@
                     "in_play",
                     "set_aside"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "classes": [],
                   "references": [],
@@ -271261,7 +271261,7 @@
                   "scope": [
                     "reserve_pile"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -308370,7 +308370,7 @@
                     "in_play",
                     "set_aside"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "classes": [],
                   "references": [],
@@ -319094,7 +319094,7 @@
                     "in_play",
                     "set_aside"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -319195,7 +319195,7 @@
                   "scope": [
                     "territory"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -327607,7 +327607,7 @@
                     "in_play",
                     "set_aside"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -339446,7 +339446,7 @@
                     "in_play",
                     "set_aside"
                   ],
-                  "target_type": "evil_character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -339598,7 +339598,7 @@
                     "in_play",
                     "set_aside"
                   ],
-                  "target_type": "evil_character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -345640,7 +345640,7 @@
                   "scope": [
                     "discard_pile"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -352807,7 +352807,7 @@
                   "scope": [
                     "deck"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -353066,7 +353066,7 @@
                   "scope": [
                     "deck"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -359838,7 +359838,7 @@
                     "in_play",
                     "set_aside"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -366906,7 +366906,7 @@
                   "scope": [
                     "hand"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -367204,7 +367204,7 @@
                   "scope": [
                     "hand"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -391300,7 +391300,7 @@
                   "scope": [
                     "battle"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -391726,7 +391726,7 @@
                   "scope": [
                     "battle"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -395111,7 +395111,7 @@
                     "in_play",
                     "set_aside"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -399401,7 +399401,7 @@
                   "scope": [
                     "deck"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -399502,7 +399502,7 @@
                   "scope": [
                     "reserve_pile"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -413984,7 +413984,7 @@
                   "scope": [
                     "reserve_pile"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -421742,7 +421742,7 @@
                   "scope": [
                     "reserve_pile"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -421830,7 +421830,7 @@
                   "scope": [
                     "deck"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -427289,7 +427289,7 @@
                   "scope": [
                     "discard_pile"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -430244,7 +430244,7 @@
                     "in_play",
                     "set_aside"
                   ],
-                  "target_type": "evil_character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -434816,7 +434816,7 @@
                   "scope": [
                     "discard_pile"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
                   "classes": [],
@@ -444298,7 +444298,7 @@
                   "scope": [
                     "deck"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -444399,7 +444399,7 @@
                   "scope": [
                     "reserve_pile"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -498240,7 +498240,7 @@
                   "scope": [
                     "deck"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "classes": [],
                   "references": [],
@@ -749416,7 +749416,7 @@
                   "scope": [
                     "deck"
                   ],
-                  "target_type": "evil_character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -816346,7 +816346,7 @@
                     "in_play",
                     "set_aside"
                   ],
-                  "target_type": "evil_character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "classes": [],
@@ -819427,7 +819427,7 @@
                   "scope": [
                     "battle"
                   ],
-                  "target_type": "character",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
                   "is_human": false,

@@ -26096,13 +26096,6 @@
         ]
       },
       "bottom": {
-        "gender": null,
-        "is_generic": null,
-        "is_human": null,
-        "is_gospel": null,
-        "is_cloud": null,
-        "is_star": null,
-        "is_meek": null,
         "classes": [],
         "modifiers": [],
         "abilities": [
@@ -26114,9 +26107,6 @@
             "is_preventable": true,
             "is_interruptible": true,
             "is_negatable": true,
-            "trigger_event": null,
-            "trigger_subject": null,
-            "trigger_source": null,
             "conditions": [],
             "costs": [
               {
@@ -26134,14 +26124,6 @@
                   "target_type": "character",
                   "brigades": [],
                   "alignment": "evil",
-                  "gender": null,
-                  "is_generic": null,
-                  "is_human": null,
-                  "is_gospel": null,
-                  "is_cloud": null,
-                  "is_star": null,
-                  "is_meek": null,
-                  "is_dual_icon": null,
                   "classes": [],
                   "testament": "OT",
                   "references": [],
@@ -26154,32 +26136,19 @@
                   "exclude_self": false,
                   "state_filters": [],
                   "relative_filters": [],
-                  "used_by": null,
-                  "exclude": null,
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
                   "any_of": [],
                   "count": {
-                    "fixed_value": 1,
-                    "min_value": null,
-                    "max_value": null,
-                    "dynamic": null
-                  },
-                  "ref_step": null
+                    "fixed_value": 1
+                  }
                 },
-                "protection_filter": null,
                 "destination": "discard_pile",
                 "destination_position": "as_is",
-                "target_phase": null,
-                "battle_restriction": null,
-                "resumes_previous_phase": null,
-                "strength_mod": null,
-                "toughness_mod": null,
                 "creates_context_scope": false,
                 "is_optional": false,
-                "optional_by": null,
                 "dependency": "always"
               }
             ],
@@ -26199,16 +26168,7 @@
                   "target_type": "lost_soul",
                   "brigades": [],
                   "alignment": "neutral",
-                  "gender": null,
-                  "is_generic": null,
-                  "is_human": null,
-                  "is_gospel": null,
-                  "is_cloud": null,
-                  "is_star": null,
-                  "is_meek": null,
-                  "is_dual_icon": null,
                   "classes": [],
-                  "testament": null,
                   "references": [],
                   "identifiers": [],
                   "card_titles": [],
@@ -26217,15 +26177,11 @@
                   "exclude_self": false,
                   "state_filters": [],
                   "relative_filters": [],
-                  "used_by": null,
-                  "exclude": null,
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
-                  "any_of": [],
-                  "count": null,
-                  "ref_step": null
+                  "any_of": []
                 },
                 "protection_filter": {
                   "from_harm": false,
@@ -26236,21 +26192,13 @@
                   "card_sources": [],
                   "qualifiers": []
                 },
-                "destination": null,
                 "destination_position": "as_is",
-                "target_phase": null,
-                "battle_restriction": null,
-                "resumes_previous_phase": null,
-                "strength_mod": null,
-                "toughness_mod": null,
                 "creates_context_scope": false,
                 "is_optional": false,
-                "optional_by": null,
                 "dependency": "if_you_do"
               }
             ],
-            "modifiers": [],
-            "choice_group": null
+            "modifiers": []
           }
         ]
       }
@@ -111149,13 +111097,6 @@
     "card_identifier": "-1812779756",
     "sides": {
       "top": {
-        "gender": null,
-        "is_generic": null,
-        "is_human": null,
-        "is_gospel": null,
-        "is_cloud": null,
-        "is_star": null,
-        "is_meek": null,
         "classes": [],
         "modifiers": [],
         "abilities": [
@@ -111167,9 +111108,6 @@
             "is_preventable": true,
             "is_interruptible": true,
             "is_negatable": true,
-            "trigger_event": null,
-            "trigger_subject": null,
-            "trigger_source": null,
             "conditions": [],
             "costs": [],
             "effects": [
@@ -111184,19 +111122,10 @@
                   "scope": [
                     "reserve_pile"
                   ],
-                  "target_type": "hero",
+                  "target_type": "card",
                   "brigades": [],
                   "alignment": "evil",
-                  "gender": null,
-                  "is_generic": null,
-                  "is_human": null,
-                  "is_gospel": null,
-                  "is_cloud": null,
-                  "is_star": null,
-                  "is_meek": null,
-                  "is_dual_icon": null,
                   "classes": [],
-                  "testament": null,
                   "references": [],
                   "identifiers": [],
                   "card_titles": [],
@@ -111205,37 +111134,23 @@
                   "exclude_self": false,
                   "state_filters": [],
                   "relative_filters": [],
-                  "used_by": null,
-                  "exclude": null,
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
                   "any_of": [],
                   "count": {
-                    "fixed_value": 1,
-                    "min_value": null,
-                    "max_value": null,
-                    "dynamic": null
-                  },
-                  "ref_step": null
+                    "fixed_value": 1
+                  }
                 },
-                "protection_filter": null,
                 "destination": "discard_pile",
                 "destination_position": "as_is",
-                "target_phase": null,
-                "battle_restriction": null,
-                "resumes_previous_phase": null,
-                "strength_mod": null,
-                "toughness_mod": null,
                 "creates_context_scope": false,
                 "is_optional": false,
-                "optional_by": null,
                 "dependency": "always"
               }
             ],
-            "modifiers": [],
-            "choice_group": null
+            "modifiers": []
           }
         ]
       }
@@ -218277,13 +218192,6 @@
         ]
       },
       "bottom": {
-        "gender": null,
-        "is_generic": null,
-        "is_human": null,
-        "is_gospel": null,
-        "is_cloud": null,
-        "is_star": null,
-        "is_meek": null,
         "classes": [],
         "modifiers": [],
         "abilities": [
@@ -218295,9 +218203,6 @@
             "is_preventable": true,
             "is_interruptible": true,
             "is_negatable": true,
-            "trigger_event": null,
-            "trigger_subject": null,
-            "trigger_source": null,
             "conditions": [],
             "costs": [
               {
@@ -218314,17 +218219,7 @@
                   ],
                   "target_type": "character",
                   "brigades": [],
-                  "alignment": null,
-                  "gender": null,
-                  "is_generic": null,
-                  "is_human": null,
-                  "is_gospel": null,
-                  "is_cloud": null,
-                  "is_star": null,
-                  "is_meek": null,
-                  "is_dual_icon": null,
                   "classes": [],
-                  "testament": null,
                   "references": [],
                   "identifiers": [
                     "Animal",
@@ -218336,32 +218231,19 @@
                   "exclude_self": false,
                   "state_filters": [],
                   "relative_filters": [],
-                  "used_by": null,
-                  "exclude": null,
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
                   "any_of": [],
                   "count": {
-                    "fixed_value": 1,
-                    "min_value": null,
-                    "max_value": null,
-                    "dynamic": null
-                  },
-                  "ref_step": null
+                    "fixed_value": 1
+                  }
                 },
-                "protection_filter": null,
                 "destination": "discard_pile",
                 "destination_position": "as_is",
-                "target_phase": null,
-                "battle_restriction": null,
-                "resumes_previous_phase": null,
-                "strength_mod": null,
-                "toughness_mod": null,
                 "creates_context_scope": false,
                 "is_optional": false,
-                "optional_by": null,
                 "dependency": "always"
               }
             ],
@@ -218380,16 +218262,7 @@
                   "target_type": "card",
                   "brigades": [],
                   "alignment": "good",
-                  "gender": null,
-                  "is_generic": null,
-                  "is_human": null,
-                  "is_gospel": null,
-                  "is_cloud": null,
-                  "is_star": null,
-                  "is_meek": null,
-                  "is_dual_icon": null,
                   "classes": [],
-                  "testament": null,
                   "references": [],
                   "identifiers": [],
                   "card_titles": [],
@@ -218398,32 +218271,20 @@
                   "exclude_self": false,
                   "state_filters": [],
                   "relative_filters": [],
-                  "used_by": null,
-                  "exclude": null,
                   "targets_abilities": false,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
-                  "any_of": [],
-                  "count": null,
-                  "ref_step": null
+                  "any_of": []
                 },
-                "protection_filter": null,
                 "destination": "discard_pile",
                 "destination_position": "as_is",
-                "target_phase": null,
-                "battle_restriction": null,
-                "resumes_previous_phase": null,
-                "strength_mod": null,
-                "toughness_mod": null,
                 "creates_context_scope": false,
                 "is_optional": false,
-                "optional_by": null,
                 "dependency": "if_you_do"
               }
             ],
-            "modifiers": [],
-            "choice_group": null
+            "modifiers": []
           }
         ]
       }
