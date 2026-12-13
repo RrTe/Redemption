@@ -63,6 +63,7 @@ data/KonzeptUmsetzungCardAbilities.md
 
 # Baseline Snapshots und temporäre Dateien
 baseline/snapshot/
+baseline/manifest.json
 *.tmp
 *.bak
 
