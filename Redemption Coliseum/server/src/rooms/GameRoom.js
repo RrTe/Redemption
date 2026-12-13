@@ -31,6 +31,7 @@ const GameLogService = require("../services/GameLogService"); // ✨ NEU
 const CommandService = require("../services/CommandService"); // ✨ FIX: Fehlender Import
 const { UndoManager } = require("../managers/UndoManager");
 const { AbilityResolver } = require("../ast/AbilityResolver");
+const { botProcessService } = require("../services/BotProcessService");
 
 class GameRoom extends colyseus.Room {
   // ✨ SCHRITT 1.3: Importiere den neuen Service für die zukünftige Verwendung.
@@ -93,22 +94,45 @@ class GameRoom extends colyseus.Room {
     this._gameInitialized = false;
 
     // ✨ NEU: Arena Mode aus den Raumerstellungs-Optionen initialisieren
-    const isArenaMode = Boolean(options.isArenaMode ?? options.isSandboxMode);
+    const isBotMatch = Boolean(options?.isBotMatch);
+    let preparedBot = null;
+    if (isBotMatch) {
+      preparedBot = botProcessService.validateAndPrepare({
+        botDifficulty: options.botDifficulty,
+        botDeckId: options.botDeckId,
+        botCustomDeck: options.botCustomDeck || null,
+      });
+      this.setPrivate(true);
+    }
+
+    const isArenaMode = isBotMatch
+      ? false
+      : Boolean(options?.isArenaMode ?? options?.isSandboxMode);
     this.state.isArenaMode = isArenaMode;
+    this.state.isBotMatch = isBotMatch;
+    this.state.botDifficulty = preparedBot ? preparedBot.difficulty : "";
+    this.isBotMatch = isBotMatch;
+    this.botDifficulty = preparedBot ? preparedBot.difficulty : "";
+    this.botDeckId = preparedBot ? preparedBot.deckId : null;
+    this.humanSessionId = null;
+    this.botSessionId = null;
+    this._botJoinToken = isBotMatch ? crypto.randomBytes(16).toString("hex") : null;
 
     logger.info(
-      `[GameRoom] Room created! roomId: ${this.roomId}, Mode: ${isArenaMode ? "Arena" : "Standard"} (isArenaMode=${isArenaMode})`,
+      `[GameRoom] Room created! roomId: ${this.roomId}, Mode: ${isArenaMode ? "Arena" : "Standard"} (isArenaMode=${isArenaMode}, isBotMatch=${isBotMatch})`,
     );
 
     // ✨ NEU: Metadaten für die Lobby setzen (Name des Raums & Arena-Flag)
     // Diese werden automatisch an den LobbyRoom übertragen.
-    const roomName = options.roomName || `Game ${this.roomId}`;
+    const roomName = options?.roomName || `Game ${this.roomId}`;
     this.setMetadata({
       name: roomName,
       isArenaMode: isArenaMode,
+      isBotMatch: isBotMatch,
+      ...(preparedBot ? { botDifficulty: preparedBot.difficulty } : {}),
     });
     logger.info(
-      `[GameRoom] Set lobby metadata for room ${this.roomId}: name='${roomName}', isArenaMode=${isArenaMode}`,
+      `[GameRoom] Set lobby metadata for room ${this.roomId}: name='${roomName}', isArenaMode=${isArenaMode}, isBotMatch=${isBotMatch}`,
     );
 
 
@@ -117,6 +141,7 @@ class GameRoom extends colyseus.Room {
     this.dispatcher = new CommandDispatcher(this);
     this.abilityResolver = new AbilityResolver(this);
     this.pendingPhaseTransition = null;
+    this._heldPhaseTransition = null;
     this._pendingBattleResolution = null;
     CommandService.registerCommands(this);
 
@@ -147,9 +172,21 @@ class GameRoom extends colyseus.Room {
     this.onMessage(CLIENT_MESSAGES.PLAYER_READY, (client) =>
       MatchService.handlePlayerReady(this, client),
     );
+
+    if (isBotMatch && preparedBot && this.roomId) {
+      botProcessService.spawnBotForRoom({
+        roomId: this.roomId,
+        prepared: preparedBot,
+        botToken: this._botJoinToken,
+      });
+    }
   }
 
   onDispose() {
+    if (this.isBotMatch && this.roomId) {
+      void botProcessService.stopBotForRoom(this.roomId);
+    }
+
     const finishedAt = Date.now();
     const durationSec = Math.floor((finishedAt - this.startTime) / 1000);
 
@@ -176,6 +213,10 @@ class GameRoom extends colyseus.Room {
   async onLeave(client, consented) {
     if (this.pendingPhaseTransition) {
       this.pendingPhaseTransition = null;
+    }
+    this._heldPhaseTransition = null;
+    if (this.state) {
+      this.state.phaseHoldPlayerId = "";
     }
     await RoomLifecycleService.handleLeave(this, client, consented);
   }

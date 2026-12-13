@@ -4,11 +4,20 @@ import { SoundManager } from "../managers/SoundManager";
 import { PreviewManager } from "../ui/managers/PreviewManager";
 import { UI_STRINGS } from "../constants/uiStrings";
 
+export interface ConfirmationDialogDestinationOption {
+  destination: string;
+  label: string;
+  abilityId: string;
+  disabled?: boolean;
+  choiceLabel?: string;
+}
+
 export interface ConfirmationDialogChoice {
   abilityId: string;
   label: string;
   action?: string;
   disabled?: boolean;
+  destinationOptions?: ConfirmationDialogDestinationOption[];
 }
 
 export interface ConfirmationDialogData {
@@ -61,12 +70,20 @@ export class ConfirmationDialogScene extends Phaser.Scene {
     const hasChoices = Boolean(this.dialogData.choices && this.dialogData.choices.length > 0);
     const allowDecline = this.dialogData.allowDecline !== false;
     const choiceCount = hasChoices ? this.dialogData.choices!.length : 0;
+    const firstWithDest = hasChoices
+      ? this.dialogData.choices!.find(
+          (c) => Array.isArray(c.destinationOptions) && c.destinationOptions.length > 1
+        )
+      : undefined;
+    const destinationOptions = firstWithDest?.destinationOptions || [];
+    const hasDestinationSelector = destinationOptions.length > 1;
     const rawChoiceBtnH = choiceCount >= 5 ? 30 : 36;
     const rawChoiceGap = choiceCount >= 5 ? 5 : 6;
     const buttonsTopOffsetRaw = hasCard ? 248 : 136;
+    const destExtraRaw = hasDestinationSelector ? (rawChoiceBtnH + rawChoiceGap * 2) : 0;
     const declineExtraRaw = allowDecline ? (rawChoiceBtnH + rawChoiceGap) : 0;
     const buttonsBlockRawH = hasChoices
-      ? choiceCount * (rawChoiceBtnH + rawChoiceGap) - rawChoiceGap + declineExtraRaw
+      ? choiceCount * (rawChoiceBtnH + rawChoiceGap) - rawChoiceGap + destExtraRaw + declineExtraRaw
       : 0;
 
     const baseW = hasCard ? 520 : 480;
@@ -156,31 +173,77 @@ export class ConfirmationDialogScene extends Phaser.Scene {
       const choiceBtnW = Math.min(width - 30, Math.round(430 * scaleFactor));
       const startY = panelTop + Math.round(buttonsTopOffsetRaw * scaleFactor) + choiceBtnH / 2;
 
+      let selectedDestination = hasDestinationSelector
+        ? (destinationOptions.find((d) => d.destination === "hand")?.destination ||
+            destinationOptions[0].destination)
+        : "";
+
+      const actionUpdaters: Array<(dest: string) => void> = [];
+      const destButtonUpdaters: Array<(activeDest: string) => void> = [];
+
       choices.forEach((choice, idx) => {
         const bY = startY + idx * (choiceBtnH + gap);
-        const isDisabled = Boolean(choice.disabled);
-        this.createHudButton(
+        const btn = this.createChoiceActionButton(
           cx,
           bY,
           choiceBtnW,
           choiceBtnH,
-          choice.label,
-          isDisabled ? 0x1e293b : 0x1e3a8a,
-          isDisabled ? 0x1e293b : 0x3b82f6,
+          choice,
           scaleFactor,
-          () => {
-            if (isDisabled) return;
+          (resolvedChoice) => {
             this.soundManager?.playSound("UI_CLICK");
             this.previewManager?.hide();
-            this.dialogData.onSelectChoice?.(choice);
+            this.dialogData.onSelectChoice?.(resolvedChoice);
             this.scene.stop();
-          },
-          isDisabled
+          }
         );
+        actionUpdaters.push(btn.updateForDestination);
       });
 
+      let nextRowY = startY + choices.length * (choiceBtnH + gap);
+
+      if (hasDestinationSelector) {
+        const destRowY = nextRowY + Math.round(rawChoiceGap * scaleFactor);
+        const destGap = Math.max(8, Math.round(12 * scaleFactor));
+        const maxRowW = choiceBtnW;
+        const destBtnW = Math.min(
+          Math.round(140 * scaleFactor),
+          Math.floor((maxRowW - destGap * (destinationOptions.length - 1)) / destinationOptions.length)
+        );
+        const destBtnH = Math.max(24, choiceBtnH - 2);
+        const totalDestW =
+          destinationOptions.length * destBtnW + (destinationOptions.length - 1) * destGap;
+        const firstDestX = cx - totalDestW / 2 + destBtnW / 2;
+
+        const applyDestination = (dest: string) => {
+          selectedDestination = dest;
+          actionUpdaters.forEach((fn) => fn(dest));
+          destButtonUpdaters.forEach((fn) => fn(dest));
+        };
+
+        destinationOptions.forEach((opt, idx) => {
+          const dx = firstDestX + idx * (destBtnW + destGap);
+          const updater = this.createDestinationToggleButton(
+            dx,
+            destRowY,
+            destBtnW,
+            destBtnH,
+            opt,
+            scaleFactor,
+            () => {
+              this.soundManager?.playSound("UI_CLICK");
+              applyDestination(opt.destination);
+            }
+          );
+          destButtonUpdaters.push(updater);
+        });
+
+        applyDestination(selectedDestination);
+        nextRowY = destRowY + choiceBtnH + gap;
+      }
+
       if (allowDecline) {
-        const declineY = startY + choices.length * (choiceBtnH + gap);
+        const declineY = nextRowY;
         this.createHudButton(cx, declineY, Math.round(140 * scaleFactor), Math.max(24, choiceBtnH - 4), declineLabel, 0x334155, 0x475569, scaleFactor, () => {
           this.soundManager?.playSound("UI_CLICK");
           this.previewManager?.hide();
@@ -318,5 +381,147 @@ export class ConfirmationDialogScene extends Phaser.Scene {
       container.on("pointerdown", callback);
     }
     return container;
+  }
+
+  private createChoiceActionButton(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    choice: ConfirmationDialogChoice,
+    scaleFactor: number,
+    onSelect: (resolvedChoice: ConfirmationDialogChoice) => void
+  ): { updateForDestination: (dest: string) => void } {
+    const container = this.add.container(x, y);
+    const bg = this.add.graphics();
+    const text = this.add
+      .text(0, 0, choice.label, {
+        fontSize: `${Math.max(10, Math.round((choice.label.length > 36 ? 13 : 15) * scaleFactor))}px`,
+        fontFamily: "'Segoe UI', 'Trebuchet MS', Arial, sans-serif",
+        fontStyle: "bold",
+        color: "#ffffff",
+      })
+      .setOrigin(0.5);
+    container.add([bg, text]);
+    container.setSize(w, h);
+
+    let activeAbilityId = choice.abilityId;
+    let activeLabel = choice.label;
+    let isDisabled = Boolean(choice.disabled);
+    let isHovered = false;
+
+    const redraw = () => {
+      const fill = isDisabled ? 0x1e293b : isHovered ? 0x3b82f6 : 0x1e3a8a;
+      const border = isDisabled ? 0x475569 : isHovered ? 0xffe066 : 0xd4af37;
+      bg.clear();
+      bg.fillStyle(fill, isDisabled ? 0.55 : 1);
+      bg.fillRoundedRect(-w / 2, -h / 2, w, h, 8);
+      bg.lineStyle(1.5, border, isDisabled ? 0.5 : isHovered ? 1 : 0.9);
+      bg.strokeRoundedRect(-w / 2, -h / 2, w, h, 8);
+      text.setText(activeLabel);
+      text.setFontSize(`${Math.max(10, Math.round((activeLabel.length > 36 ? 13 : 15) * scaleFactor))}px`);
+      text.setColor(isDisabled ? "#64748b" : "#ffffff");
+    };
+
+    const syncInteractivity = () => {
+      container.disableInteractive();
+      if (!isDisabled) {
+        container.setInteractive({ useHandCursor: true });
+      } else {
+        isHovered = false;
+      }
+      redraw();
+    };
+
+    container.on("pointerover", () => {
+      if (isDisabled) return;
+      isHovered = true;
+      redraw();
+    });
+    container.on("pointerout", () => {
+      isHovered = false;
+      redraw();
+    });
+    container.on("pointerdown", () => {
+      if (isDisabled) return;
+      onSelect({
+        ...choice,
+        abilityId: activeAbilityId,
+        label: activeLabel,
+        disabled: false,
+      });
+    });
+
+    syncInteractivity();
+
+    return {
+      updateForDestination: (dest: string) => {
+        const opt = choice.destinationOptions?.find((d) => d.destination === dest);
+        if (opt) {
+          activeAbilityId = opt.abilityId;
+          activeLabel = opt.choiceLabel || choice.label;
+          isDisabled = Boolean(opt.disabled);
+        } else {
+          activeAbilityId = choice.abilityId;
+          activeLabel = choice.label;
+          isDisabled = Boolean(choice.disabled);
+        }
+        syncInteractivity();
+      },
+    };
+  }
+
+  private createDestinationToggleButton(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    option: ConfirmationDialogDestinationOption,
+    scaleFactor: number,
+    onClick: () => void
+  ): (activeDest: string) => void {
+    const container = this.add.container(x, y);
+    const bg = this.add.graphics();
+    const text = this.add
+      .text(0, 0, option.label, {
+        fontSize: `${Math.max(10, Math.round(14 * scaleFactor))}px`,
+        fontFamily: "'Segoe UI', 'Trebuchet MS', Arial, sans-serif",
+        fontStyle: "bold",
+        color: "#cbd5e1",
+      })
+      .setOrigin(0.5);
+    container.add([bg, text]);
+    container.setSize(w, h);
+    container.setInteractive({ useHandCursor: true });
+
+    let isSelected = false;
+    let isHovered = false;
+
+    const redraw = () => {
+      const fill = isSelected ? 0x1d4ed8 : isHovered ? 0x334155 : 0x1e293b;
+      const border = isSelected ? 0xffe066 : isHovered ? 0x94a3b8 : 0x475569;
+      bg.clear();
+      bg.fillStyle(fill, 1);
+      bg.fillRoundedRect(-w / 2, -h / 2, w, h, 8);
+      bg.lineStyle(isSelected ? 2 : 1.5, border, isSelected ? 1 : 0.85);
+      bg.strokeRoundedRect(-w / 2, -h / 2, w, h, 8);
+      text.setColor(isSelected ? "#ffffff" : "#cbd5e1");
+    };
+
+    container.on("pointerover", () => {
+      isHovered = true;
+      redraw();
+    });
+    container.on("pointerout", () => {
+      isHovered = false;
+      redraw();
+    });
+    container.on("pointerdown", onClick);
+
+    redraw();
+    return (activeDest: string) => {
+      isSelected = option.destination === activeDest;
+      redraw();
+    };
   }
 }

@@ -28,7 +28,7 @@ class ActionTelegraphService {
     persistent = false,
     isSpecialInitiative = false,
   }) {
-    if (!room || typeof room.broadcast !== "function" || !sourceCardId) {
+    if (!room || typeof room.broadcast !== "function" || !sourceCardId || room._isReactivatingEffects > 0) {
       return;
     }
 

@@ -86,6 +86,28 @@ function _replaceArraySchemaOrder(zoneArr, orderedItems) {
 }
 
 /**
+ * Removes and returns the element at `cardIndex` from a zone collection safely for Colyseus v3
+ * `ArraySchema` + `StateView` synchronization (avoids same-tick `push` + `splice` duplicate/ghost
+ * index corruption on connected clients).
+ *
+ * @param {ArraySchema|Array} zoneArr Target zone collection.
+ * @param {number} cardIndex Index to remove.
+ * @returns {any} Removed card instance.
+ */
+function _removeFromZoneAtIndex(zoneArr, cardIndex) {
+  if (!(zoneArr instanceof ArraySchema)) {
+    const [removed] = zoneArr.splice(cardIndex, 1);
+    return removed;
+  }
+
+  const removed = zoneArr[cardIndex];
+  const remaining = Array.from(zoneArr);
+  remaining.splice(cardIndex, 1);
+  _replaceArraySchemaOrder(zoneArr, remaining);
+  return removed;
+}
+
+/**
  * Inserts a card at index 0 of a target zone collection safely for Colyseus sync.
  *
  * @param {ArraySchema|Array} zoneArr - Target zone collection.
@@ -565,8 +587,7 @@ function _moveCardById(
   logger.debug(
     `[MOVE_BY_ID] SPLICING: Card '${cardId}' at index ${cardIndex} from '${effectiveFromZone}'. Array length BEFORE: ${actualFromArr.length}`,
   );
-  const [splicedCard] = actualFromArr.splice(cardIndex, 1);
-  _syncParentIndexes(actualFromArr);
+  const splicedCard = _removeFromZoneAtIndex(actualFromArr, cardIndex);
 
   // Colyseus race condition mitigation: clone card before moving into another array
   // (onAdd fires before property sync).
@@ -888,8 +909,7 @@ function restoreCardAtIndex(
       ? (player?.sessionId || controllerId)
       : (targetPlayer?.sessionId || controllerId));
 
-  const [splicedCard] = actualFromArr.splice(cardIndex, 1);
-  _syncParentIndexes(actualFromArr);
+  const splicedCard = _removeFromZoneAtIndex(actualFromArr, cardIndex);
 
   const restoredCard = typeof splicedCard.clone === "function" ? splicedCard.clone() : splicedCard;
   cardLookup.set(cardId, restoredCard);

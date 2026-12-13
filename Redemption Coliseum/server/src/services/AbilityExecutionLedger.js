@@ -1,7 +1,16 @@
 // server/src/services/AbilityExecutionLedger.js
-const { AST_ACTIONS, AST_EFFECT_TYPES } = require("../../../shared/astConstants");
+const { AST_ACTIONS, AST_EFFECT_TYPES, AST_ACTIVATION_MODES } = require("../../../shared/astConstants");
 const { ZONES } = require("../../../shared/zones");
 const { PHASES } = require("../../../shared/phases");
+
+const ONGOING_DURATIONS = new Set([
+  "permanent",
+  "until_end_of_battle",
+  "until_end_of_phase",
+  "this_turn",
+  "one_round",
+  "while_condition",
+]);
 
 const EXECUTION_STATUS = Object.freeze({
   ACTIVE: "active",
@@ -325,6 +334,7 @@ class AbilityExecutionLedger {
       actionFilter: options.actionFilter || null,
       isUndo: Boolean(options.isUndo),
       refundReason: options.refundReason || (targetStatus === EXECUTION_STATUS.NEGATED ? "negated" : "interrupted"),
+      excludeCardIds: Array.isArray(options.excludeCardIds) ? options.excludeCardIds : null,
     };
 
     for (const rec of ordered) {
@@ -439,13 +449,33 @@ class AbilityExecutionLedger {
     return Array.from(ids);
   }
 
-  /** @private */
+  /**
+   * Determines whether an ability remains ACTIVE (ongoing) after firing per REG v11.1.0 L164-166 & L390:
+   * an ability is only instant (`COMPLETED`) if it only has immediate instant effects;
+   * triggered/recurring triggers, static/manually-triggered abilities, and ongoing-duration effects stay `ACTIVE`.
+   *
+   * @private
+   */
   static _inferIsOngoing(ability, steps) {
-    if (Array.isArray(steps) && steps.some((s) => s?.effect?.effect_type === AST_EFFECT_TYPES.ONGOING)) {
+    const mode = String(ability?.activation_mode || "").toLowerCase().trim();
+    if (
+      mode === AST_ACTIVATION_MODES.TRIGGERED ||
+      mode === AST_ACTIVATION_MODES.STATIC ||
+      mode === AST_ACTIVATION_MODES.MANUALLY_TRIGGERED
+    ) {
       return true;
     }
-    if (Array.isArray(ability?.effects)) {
-      return ability.effects.some((ef) => ef?.effect_type === AST_EFFECT_TYPES.ONGOING);
+    const isOngoingEffect = (ef) => {
+      if (!ef) return false;
+      if (ef.effect_type === AST_EFFECT_TYPES.ONGOING) return true;
+      const dur = String(ef.duration || "").toLowerCase().trim();
+      return Boolean(dur && ONGOING_DURATIONS.has(dur));
+    };
+    if (Array.isArray(steps) && steps.some((s) => isOngoingEffect(s?.effect))) {
+      return true;
+    }
+    if (Array.isArray(ability?.effects) && ability.effects.some(isOngoingEffect)) {
+      return true;
     }
     return false;
   }

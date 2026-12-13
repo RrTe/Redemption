@@ -13,6 +13,7 @@ export declare const CLIENT_MESSAGES: {
   readonly PASS_INITIATIVE: "passInitiative";
   readonly RESPOND_PHASE_TRANSITION: "respondPhaseTransition";
   readonly RESOLVE_UNDO: "resolveUndo";
+  readonly VALIDATE_BOT_DECK: "validateBotDeck";
 };
 
 export declare const SERVER_MESSAGES: {
@@ -24,6 +25,7 @@ export declare const SERVER_MESSAGES: {
   readonly GAME_ERROR: "gameError";
   readonly GAME_LOG: "gameLog";
   readonly GAME_TOAST: "gameToast";
+  readonly BOT_DECK_VALIDATION_RESULT: "botDeckValidationResult";
 };
 
 export declare const SPECIAL_INITIATIVE_KEY: "special_initiative";

@@ -7,6 +7,8 @@ export const AST_ACTIONS = /** @type {const} */ ({
   DRAW: "draw",
   DISCARD: "discard",
   SEARCH: "search",
+  LOOK: "look",
+  REVEAL: "reveal",
   NEGATE: "negate",
   INTERRUPT: "interrupt",
   PLAY: "play",
@@ -182,6 +184,26 @@ export const AST_ACTIVATION_MODES = /** @type {const} */ ({
 });
 
 /**
+ * AST effect step dependency modes (ast_constants.json -> dependencies).
+ */
+export const AST_DEPENDENCIES = /** @type {const} */ ({
+  ALWAYS: "always",
+  IF_PREVIOUS_SUCCESSFUL: "if_previous_successful",
+  IF_YOU_DO: "if_you_do",
+  IF_YOU_CANNOT: "if_you_cannot",
+  OTHERWISE: "otherwise",
+});
+
+/**
+ * AST optional decision actors on effect steps (ast_constants.json -> optional_actors).
+ */
+export const AST_OPTIONAL_ACTORS = /** @type {const} */ ({
+  CONTROLLER: "controller",
+  OPPONENT: "opponent",
+  BOTH: "both",
+});
+
+/**
  * AST alignment identifiers.
  */
 export const AST_ALIGNMENTS = /** @type {const} */ ({
@@ -259,6 +281,8 @@ if (typeof module !== "undefined" && module.exports) {
     AST_ZONE_OWNERS,
     AST_CARD_SIDES,
     AST_ACTIVATION_MODES,
+    AST_DEPENDENCIES,
+    AST_OPTIONAL_ACTORS,
     AST_ALIGNMENTS,
     AST_MESSAGES,
     AST_STAT_FILTER_STATS,

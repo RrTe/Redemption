@@ -52,7 +52,9 @@ class RespondOptionalAbilityCommand extends BaseCommand {
 
     let index = itemId ? chronicle.items.findIndex((i) => i.id === itemId) : 0;
     if (index === -1) {
-      index = chronicle.items.findIndex((i) => i.controllerId === this.client.sessionId);
+      index = chronicle.items.findIndex(
+        (i) => i._pendingStepOptional?.deciderId === this.client.sessionId || i.controllerId === this.client.sessionId
+      );
       if (index !== -1) {
         logger.warn(
           `[RespondOptionalAbilityCommand] Chronicle item '${itemId}' not found. Falling back to active item '${chronicle.items[index].id}' for client '${this.client.sessionId}'.`
@@ -176,6 +178,73 @@ class RespondOptionalAbilityCommand extends BaseCommand {
         });
 
         InterruptFrameService.onItemsSettled(this.room, [item.id]);
+        EffectChronicleService.advanceChronicle(this.room);
+        this.executedItem = preItemData;
+        this.canUndo = true;
+        return;
+      }
+
+      if (item._pendingStepOptional) {
+        ActionTelegraphService.clear(this.room, { sourceCardId: item?.cardId });
+        chronicle.priorityPlayerId = item.controllerId;
+
+        const stepResult = this.room.abilityResolver.resolve(item, {
+          accepted: Boolean(accepted),
+          respondingPlayerId: this.client.sessionId,
+        });
+
+        if (
+          stepResult &&
+          (stepResult.awaitingTargetSelection ||
+            stepResult.awaitingSpecialInitiative ||
+            stepResult.awaitingConfirmation)
+        ) {
+          ChronicleRollbackService.recordItemMutation(this.room, { itemData: preItemData });
+          this.executedItem = preItemData;
+          this.canUndo = true;
+          return;
+        }
+
+        if (stepResult?.logEntries?.length) {
+          stepResult.logEntries.forEach((msg) => this.room.broadcastGameLog(msg));
+        }
+
+        const isDeclined = Boolean(
+          stepResult?.stepDeclined && (!stepResult.snapshots || stepResult.snapshots.length === 0)
+        );
+        const status = isDeclined ? CHRONICLE_STATUS.PASSED : CHRONICLE_STATUS.COMPLETED;
+        const resultSummary = isDeclined
+          ? "Declined"
+          : EffectChronicleService.buildResultSummary(stepResult, status, item);
+        const historyRec = ChronicleHistoryService.recordHistory(chronicle, item, status, resultSummary);
+        chronicle.items.splice(index, 1);
+        EffectChronicleService._reindexOrders(chronicle);
+
+        const removedSiblingItems =
+          (isDeclined || stepResult?.noValidTargets) && item._abilityGroupId
+            ? EffectChronicleService.skipSiblingGroupItems(
+                this.room,
+                chronicle,
+                item._abilityGroupId,
+                isDeclined ? "Skipped (step declined)" : "Skipped (no cost/target)",
+                true
+              )
+            : [];
+
+        ChronicleRollbackService.recordResolution(this.room, {
+          itemData: preItemData,
+          historyItemId: historyRec?.id || item.id,
+          snapshots: stepResult?.snapshots || [],
+          wasInteractiveRoot: true,
+          removedSiblingItems,
+          action: stepResult?.snapshots?.[0]?.action || item.actionType,
+          targetCardIds: EffectChronicleService.extractTargetCardIds(stepResult?.snapshots),
+        });
+
+        InterruptFrameService.onItemsSettled(this.room, [
+          item.id,
+          ...removedSiblingItems.map((s) => s?.id).filter(Boolean),
+        ]);
         EffectChronicleService.advanceChronicle(this.room);
         this.executedItem = preItemData;
         this.canUndo = true;

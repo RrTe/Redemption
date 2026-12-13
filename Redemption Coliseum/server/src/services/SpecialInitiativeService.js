@@ -36,6 +36,7 @@ class SpecialInitiativeService {
     if (
       !room ||
       !actingPlayer ||
+      room._isReactivatingEffects > 0 ||
       room.state?.currentPhase !== PHASES.BATTLE ||
       options.specialInitiativeDeclined ||
       options.skipSpecialInitiative ||

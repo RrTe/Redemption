@@ -34,6 +34,9 @@ class BattleTriggerService {
       );
       return [];
     }
+    if (room?._isReactivatingEffects > 0) {
+      return [];
+    }
     if (!Array.isArray(movedCards) || movedCards.length === 0) {
       return [];
     }
@@ -333,7 +336,9 @@ class BattleTriggerService {
             abilityId: entry.abilityId,
             effectStepIndex: stepIdx,
             effectLabel: EffectLabelFormatter.formatSingleEffectLabel(sortedEffects[stepIdx], card),
-            isOptional: stepIdx === 0 ? entry.isOptional : false,
+            isOptional: stepIdx === 0
+              ? Boolean(entry.isOptional || sortedEffects[stepIdx]?.is_optional)
+              : Boolean(sortedEffects[stepIdx]?.is_optional),
             choiceGroup: "",
             abilityGroupId: groupId,
           });
@@ -475,9 +480,12 @@ class BattleTriggerService {
       astAbility.is_optional !== true &&
       !isChoice &&
       isSupported;
-    const isOptional = isStaticMandatory
-      ? false
-      : Boolean(astAbility.is_optional || hasMayKeyword || isChoice || !isSupported);
+    const hasExplicitStepOptional =
+      Array.isArray(astAbility.effects) && astAbility.effects.some((e) => e?.is_optional === true);
+    const isOptional =
+      isStaticMandatory || (hasExplicitStepOptional && astAbility.is_optional !== true && !isChoice)
+        ? false
+        : Boolean(astAbility.is_optional || hasMayKeyword || isChoice || !isSupported);
     return { isSupported, isChoice, isOptional };
   }
 

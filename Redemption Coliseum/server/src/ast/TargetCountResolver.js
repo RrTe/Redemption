@@ -62,6 +62,10 @@ function parseTargetCount(targetDef = {}, overrideCount = undefined, context = n
     !hasDynamic && (
       isUnboundedOptional ||
       safeTarget.selection_mode === AST_SELECTION_MODES.AUTOMATIC_ALL ||
+        (!hasFixedNumber &&
+          !hasNumericShorthand &&
+          !hasCustomMax &&
+          safeTarget.selection_mode === AST_SELECTION_MODES.CONTEXT_REMAINDER) ||
         safeTarget.all === true ||
         isAllKeyword(rawCount) ||
         isAllKeyword(countObj?.fixed_value) ||

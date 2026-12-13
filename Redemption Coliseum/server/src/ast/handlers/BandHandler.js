@@ -51,7 +51,7 @@ class BandHandler {
 
     // If selection is manual and no explicit targets submitted, request client selection
     const explicitIds = options.targetCardIds || [];
-    if (explicitIds.length === 0 && eligible.requiresSelection) {
+    if (!options.isReactivation && explicitIds.length === 0 && eligible.requiresSelection) {
       const client = room.clients?.find((c) => c.sessionId === player.sessionId);
       if (client && typeof client.send === "function") {
         client.send(AST_MESSAGES.REQUEST_TARGET_SELECTION, {

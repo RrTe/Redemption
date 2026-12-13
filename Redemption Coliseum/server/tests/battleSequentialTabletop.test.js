@@ -4,6 +4,7 @@ const { PlayerState } = require("../src/state/PlayerState");
 const { Card } = require("../src/state/Card");
 const { MoveCardCommand } = require("../src/commands/MoveCardCommand");
 const { RespondOptionalAbilityCommand } = require("../src/commands/RespondOptionalAbilityCommand");
+const { SelectTargetCommand } = require("../src/commands/SelectTargetCommand");
 const { AbilityResolver } = require("../src/ast/AbilityResolver");
 const { ZONES } = require("../../shared/zones");
 const { PHASES } = require("../../shared/phases");
@@ -197,6 +198,7 @@ describe("Sequential Battle Resolution: AST Abilities & Tabletop Fallbacks", () 
     state.battlefield.splice(0, state.battlefield.length);
     state.battle.rescueAttemptOccurred = false;
     state.battle.initiativePlayerId = "p1";
+    createCard("c_deck_2", "deck_2", "Deck Filler", ZONES.DECK, "p1", { Type: "Enhancement" });
     const eli = createCard("c_eli", "-175529066", "Eli the Priest (RoA)", ZONES.HAND, "p1", {
       Type: "Hero",
       Alignment: "Good",
@@ -207,25 +209,25 @@ describe("Sequential Battle Resolution: AST Abilities & Tabletop Fallbacks", () 
     const moveEli = new MoveCardCommand(room, client1);
     moveEli.execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: eli.id });
 
-    // Eli must enqueue ab_1_search (tabletop fallback) followed by ab_2_band in printed order
+    // Eli must enqueue ab_1_search (native AST search) followed by ab_2_band in printed order
+    expect(state.effectChronicle.items.length).toBe(2);
+    const eliItemId = state.effectChronicle.items[0].id;
     expect(client1.send).toHaveBeenCalledWith(
-      AST_MESSAGES.REQUEST_OPTIONAL_ABILITY,
+      AST_MESSAGES.REQUEST_TARGET_SELECTION,
       expect.objectContaining({
         abilityId: "ab_1_search",
-        cardId: eli.id,
-        cardTitle: "Eli the Priest (RoA)",
+        itemId: eliItemId,
+        minTargets: 0,
       })
     );
-    expect(state.effectChronicle.items.length).toBe(2);
 
-    // Accept Eli's search fallback -> logs tabletop execution and resolves ab_2_band (no Samuel in play)
-    const eliItemId = state.effectChronicle.items[0].id;
-    const optCmdEli = new RespondOptionalAbilityCommand(room, client1);
-    optCmdEli.execute({ itemId: eliItemId, accepted: true });
+    // Complete Eli's search with fail-search -> shuffles deck and resolves ab_2_band (no Samuel in play)
+    const selectEli = new SelectTargetCommand(room, client1);
+    selectEli.execute({ itemId: eliItemId, abilityId: "ab_1_search", selectedCardIds: [] });
 
     expect(state.effectChronicle.items.length).toBe(0);
     expect(room.broadcastGameLog).toHaveBeenCalledWith(
-      expect.stringMatching(/Hero Player (activates (\{\{[^|]+\|)?Eli the Priest(\}\})?|attempts to band)/)
+      expect.stringMatching(/Hero Player searches.*shuffles/)
     );
   });
 });

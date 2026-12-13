@@ -146,7 +146,12 @@ class StateFilterEvaluator {
         return Boolean(card.isDiseased);
       case "revealed":
         return Boolean(card.isRevealed || card.zone === "revealed") ||
-          Boolean(room?.state?.revealedCards?.some?.((c) => c.id === card.id));
+          Boolean(room?.state?.revealedCards?.some?.((c) => c.id === card.id)) ||
+          Boolean(context.previousSnapshot?.revealedCardIds?.includes?.(card.id)) ||
+          Boolean(
+            context.stepSnapshots &&
+            Object.values(context.stepSnapshots).some((s) => s?.revealedCardIds?.includes?.(card.id))
+          );
       case "about_to_be_discarded":
         return Boolean(card.aboutToBeDiscarded || (context.aboutToBeDiscardedCardId && context.aboutToBeDiscardedCardId === card.id));
       case "lowest_toughness":

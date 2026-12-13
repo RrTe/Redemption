@@ -44,6 +44,13 @@ class RoomState extends Schema {
 
     // ✨ NEU: Arena Mode (Freier Spieltisch)
     this.isArenaMode = false;
+
+    // Single-player bot match metadata
+    this.isBotMatch = false;
+    this.botDifficulty = "";
+
+    // Opponent holding priority after declining a phase transition prompt
+    this.phaseHoldPlayerId = "";
   }
 }
 
@@ -84,6 +91,11 @@ type(EffectChronicleState)(RoomState.prototype, "effectChronicle");
 
 // ✨ NEU: Arena Mode (Freier Spieltisch)
 type("boolean")(RoomState.prototype, "isArenaMode");
+
+// Single-player bot match metadata
+type("boolean")(RoomState.prototype, "isBotMatch");
+type("string")(RoomState.prototype, "botDifficulty");
+type("string")(RoomState.prototype, "phaseHoldPlayerId");
 
 module.exports = { RoomState };
 

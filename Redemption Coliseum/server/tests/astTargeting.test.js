@@ -1196,5 +1196,103 @@ describe("AST Interactive Targeting - Phase 2", () => {
       expect(divertedMeek).toBeDefined();
       expect(divertedMeek.availableActions.length).toBe(0);
     });
+
+    test("Multi-zone manual_controller (territory + hand) prompts all valid targets across both zones without auto-selecting when >= 2 targets exist", () => {
+      const { BattleTriggerService } = require("../src/services/BattleTriggerService");
+      const { RespondOptionalAbilityCommand } = require("../src/commands/RespondOptionalAbilityCommand");
+      const { SelectTargetCommand } = require("../src/commands/SelectTargetCommand");
+      const { AST_MESSAGES } = require("../../shared/astConstants");
+
+      state.currentPhase = PHASES.BATTLE;
+      state.activePlayer = "p1";
+
+      const p1Sent = [];
+      client1.send = jest.fn((msgType, payload) => p1Sent.push({ msgType, payload }));
+
+      const ethan = createBoardCard("c_ethan", "Ethan, Son of Kishi [RR2]", ZONES.BATTLEFIELD, "p1", {
+        templateId: "-1937617470",
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "White",
+        Testament: "OT",
+        Identifier: "Musician",
+        ORDIR: ["Musician", "OT Hero"],
+        IsCharacter: true,
+      });
+      const handMusician = createBoardCard("c_mus_hand", "Asaph (Hand)", ZONES.HAND, "p1", {
+        templateId: "mock_mus_hand",
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "White",
+        Testament: "OT",
+        Identifier: "Musician",
+        ORDIR: ["Musician", "OT Hero"],
+        IsCharacter: true,
+      });
+      const terrMusician = createBoardCard("c_mus_terr", "Heman (Territory)", ZONES.TERRITORY, "p1", {
+        templateId: "mock_mus_terr",
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "White",
+        Testament: "OT",
+        Identifier: "Musician",
+        ORDIR: ["Musician", "OT Hero"],
+        IsCharacter: true,
+      });
+
+      // 1. Direct TargetSelectionService check with scope: ["territory", "hand"]
+      const eligible = TargetSelectionService.resolveEligibleTargets(
+        room,
+        player1,
+        {
+          selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+          zone_owner: AST_ZONE_OWNERS.CONTROLLER,
+          scope: ["territory", "hand"],
+          target_type: "hero",
+          brigades: ["White"],
+          alignment: "good",
+          testament: "OT",
+          identifiers: ["Musician"],
+          count: { fixed_value: 1 },
+        },
+        { room, sourceCard: ethan, actionType: AST_ACTIONS.BAND }
+      );
+      expect(eligible.requiresSelection).toBe(true);
+      expect(eligible.eligibleCardIds).toEqual(expect.arrayContaining([handMusician.id, terrMusician.id]));
+      expect(eligible.eligibleCardIds).toHaveLength(2);
+
+      // 2. End-to-end Ethan battle entry flow: accepting band ability MUST prompt with BOTH targets (no silent hand auto-pick)
+      BattleTriggerService.handleCardBattleEntry(room, player1, ethan, {
+        from: ZONES.TERRITORY,
+        to: ZONES.BATTLEFIELD,
+      });
+
+      const optPrompt = p1Sent.find((m) => m.msgType === AST_MESSAGES.REQUEST_OPTIONAL_ABILITY);
+      expect(optPrompt).toBeDefined();
+      expect(optPrompt.payload.abilityId).toBe("ethan_band_musician");
+
+      new RespondOptionalAbilityCommand(room, client1).execute({
+        itemId: optPrompt.payload.itemId,
+        accepted: true,
+      });
+
+      const targetPrompt = p1Sent.find((m) => m.msgType === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+      expect(targetPrompt).toBeDefined();
+      expect(targetPrompt.payload.eligibleCardIds).toEqual(expect.arrayContaining([handMusician.id, terrMusician.id]));
+      expect(targetPrompt.payload.eligibleCardIds).toHaveLength(2);
+      // Neither card should have been silently auto-banded yet
+      expect(state.battlefield.some((c) => c.id === handMusician.id)).toBe(false);
+      expect(state.battlefield.some((c) => c.id === terrMusician.id)).toBe(false);
+
+      // 3. Player manually selects the Territory Musician -> bands Territory Musician, Hand Musician stays in hand
+      new SelectTargetCommand(room, client1).execute({
+        itemId: targetPrompt.payload.itemId,
+        abilityId: targetPrompt.payload.abilityId,
+        selectedCardIds: [terrMusician.id],
+      });
+
+      expect(state.battlefield.some((c) => c.id === terrMusician.id)).toBe(true);
+      expect(player1.hand.some((c) => c.id === handMusician.id)).toBe(true);
+    });
   });
 });

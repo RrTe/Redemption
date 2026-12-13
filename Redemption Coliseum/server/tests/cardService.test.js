@@ -1040,6 +1040,84 @@ describe("cardService (moveCard)", () => {
       expect(resReserveFail.error).toBe("Cannot take cards from Reserve in Round 1!");
     });
   });
+
+  describe("Colyseus ArraySchema + StateView Same-Tick Sync", () => {
+    test("keeps client hand free of duplicate or ghost cards after same-tick draw, play, and restoreCardAtIndex", () => {
+      const { SchemaSerializer } = require("@colyseus/core");
+      const { StateView, Decoder } = require("@colyseus/schema");
+      const { restoreCardAtIndex, replaceArraySchemaOrder } = require("../src/services/cardService");
+
+      const syncState = new RoomState();
+      syncState.isArenaMode = true;
+      const p1 = new PlayerState();
+      p1.sessionId = "p1";
+      p1.name = "SyncTester";
+      syncState.players.set("p1", p1);
+
+      const lookup = new Map();
+      const view = new StateView();
+      syncState._clientViews = new Map([["p1", view]]);
+
+      for (const id of ["m45", "m24", "m25", "m21", "m39", "m26", "m27", "m34", "m30"]) {
+        const card = new Card();
+        card.id = id;
+        card.Name = `Card_${id}`;
+        card.controllerId = "p1";
+        card.originalOwnerId = "p1";
+        card.zone = ZONES.DECK;
+        lookup.set(id, card);
+        p1[ZONES.DECK].push(card);
+      }
+
+      const serializer = new SchemaSerializer();
+      serializer.reset(syncState);
+      const decoder = new Decoder(new RoomState());
+      const mockClient = {
+        state: 1,
+        readyState: 1,
+        view,
+        raw(buf) {
+          decoder.decode(buf.subarray(1));
+        },
+      };
+
+      decoder.decode(serializer.getFullState(mockClient).subarray(1));
+      serializer.encoder.discardChanges();
+
+      const assertSynced = () => {
+        serializer.applyPatches([mockClient], syncState);
+        const srvIds = Array.from(p1[ZONES.HAND]).map((c) => c.id);
+        const cliIds = Array.from(decoder.state.players.get("p1")[ZONES.HAND]).map((c) => c.id);
+        expect(cliIds).toEqual(srvIds);
+      };
+
+      // Tick 1: draw 3 + immediately play index 0 from hand in same tick
+      moveCard(p1, syncState, lookup, ZONES.DECK, ZONES.HAND, 0, 3);
+      moveCard(p1, syncState, lookup, ZONES.HAND, ZONES.TERRITORY, "m45", 1);
+      assertSynced();
+
+      // Tick 2: interrupt rollback + redraw + play again in same tick
+      restoreCardAtIndex(p1, syncState, lookup, "m45", ZONES.TERRITORY, ZONES.HAND, 0);
+      restoreCardAtIndex(p1, syncState, lookup, "m25", ZONES.HAND, ZONES.DECK, 0);
+      restoreCardAtIndex(p1, syncState, lookup, "m24", ZONES.HAND, ZONES.DECK, 0);
+      restoreCardAtIndex(p1, syncState, lookup, "m45", ZONES.HAND, ZONES.DECK, 0);
+      replaceArraySchemaOrder(p1[ZONES.HAND], Array.from(p1[ZONES.HAND]));
+      moveCard(p1, syncState, lookup, ZONES.DECK, ZONES.HAND, 0, 3);
+      moveCard(p1, syncState, lookup, ZONES.HAND, ZONES.TERRITORY, "m45", 1);
+      assertSynced();
+
+      // Tick 3: draw 3 + play middle card + draw 3 in same tick
+      moveCard(p1, syncState, lookup, ZONES.DECK, ZONES.HAND, 0, 3);
+      moveCard(p1, syncState, lookup, ZONES.HAND, ZONES.TERRITORY, "m39", 1);
+      moveCard(p1, syncState, lookup, ZONES.DECK, ZONES.HAND, 0, 3);
+      assertSynced();
+
+      // Tick 4: play card from middle of hand -> must not remain as ghost card on client
+      moveCard(p1, syncState, lookup, ZONES.HAND, ZONES.TERRITORY, "m34", 1);
+      assertSynced();
+      expect(Array.from(decoder.state.players.get("p1")[ZONES.HAND]).map((c) => c.id)).not.toContain("m34");
+    });
+  });
 });
 
 

@@ -1,11 +1,13 @@
 // server/src/commands/SelectTargetCommand.js
 const { BaseCommand } = require("./BaseCommand");
 const { AbilityLookup } = require("../ast/AbilityLookup");
+const { StepDependencyHelper } = require("../ast/StepDependencyHelper");
 const { TargetSelectionService } = require("../ast/TargetSelectionService");
 const { EffectChronicleService } = require("../services/EffectChronicleService");
 const { InterruptFrameService } = require("../services/InterruptFrameService");
 const { ChronicleHistoryService } = require("../services/ChronicleHistoryService");
 const { ChronicleRollbackService } = require("../services/ChronicleRollbackService");
+const { CardVisibilityService } = require("../services/CardVisibilityService");
 const { AST_ACTIONS } = require("../../../shared/astConstants");
 const { CHRONICLE_STATUS } = require("../../../shared/effectChronicleConstants");
 const {
@@ -65,9 +67,51 @@ class SelectTargetCommand extends BaseCommand {
 
     const tx = ChronicleRollbackService.beginTransaction(this.room, { command: "SelectTargetCommand" });
     try {
+      if (item._awaitingVisibilityDismiss) {
+        if (Array.isArray(item._openedVisibilitySessionIds) && item._openedVisibilitySessionIds.length > 0) {
+          CardVisibilityService.closeAbilitySessions(this.room, item._openedVisibilitySessionIds);
+          item._openedVisibilitySessionIds = [];
+        }
+        item._awaitingVisibilityDismiss = false;
+        item._visibilityInspectPayload = null;
+        chronicle.priorityPlayerId = item.controllerId;
+
+        const controllerPlayer = this.state.players.get(item.controllerId) || player;
+        const card = this.room.cardLookup.get(item.cardId);
+        const astResult = this.room.abilityResolver.resolve(item, {
+          accepted: true,
+          visibilityDismissed: true,
+        });
+        this._finalizeResolvedAstResult(astResult, {
+          chronicle,
+          item,
+          index,
+          card,
+          controllerPlayer,
+          preItemData,
+          skipFallbackLog: true,
+        });
+        return;
+      }
+
       if (cancelled) {
+        if (Array.isArray(item._openedVisibilitySessionIds) && item._openedVisibilitySessionIds.length > 0) {
+          CardVisibilityService.closeAbilitySessions(this.room, item._openedVisibilitySessionIds);
+          item._openedVisibilitySessionIds = [];
+        }
         const cancelledCard = item?.cardId ? this.room.cardLookup?.get(item.cardId) : null;
-        if (cancelledCard) {
+        const { targetAbility: cancelledAbility, sortedEffects: cancelledSteps, stepIdx: cancelledStepIdx, currentEffect: cancelledEffect } =
+          this._resolveItemStepContext(item, cancelledCard, abilityId);
+        const isStepOptional = Boolean(cancelledEffect?.is_optional === true);
+
+        if (isStepOptional) {
+          StepDependencyHelper.recordStepOutcome(this.room, item, cancelledStepIdx, false);
+        }
+
+        if (item._abilityGroupId && !isStepOptional) {
+          CardVisibilityService.closeGroupSessions(this.room, item._abilityGroupId);
+        }
+        if (cancelledCard && !isStepOptional) {
           ChronicleRollbackService.recordCostPaidChange(this.room, cancelledCard.id, cancelledCard._lastCostPaid);
           cancelledCard._lastCostPaid = false;
         }
@@ -75,9 +119,37 @@ class SelectTargetCommand extends BaseCommand {
           item._accumulatedLogs.forEach((msg) => this.room.broadcastGameLog(msg));
           item._accumulatedLogs = [];
         }
+
+        const hasInlineRemainingSteps =
+          isStepOptional &&
+          cancelledAbility &&
+          (typeof item.effectStepIndex !== "number" || item.effectStepIndex < 0) &&
+          cancelledStepIdx + 1 < cancelledSteps.length;
+
+        if (hasInlineRemainingSteps) {
+          chronicle.priorityPlayerId = item.controllerId;
+          if (cancelledCard) {
+            this.room.broadcastGameLog(`${player.name} declines ${formatCardLink(cancelledCard)}.`);
+          }
+          item._currentStepIndex = cancelledStepIdx + 1;
+          const controllerPlayer = this.state.players.get(item.controllerId) || player;
+          const astResult = this.room.abilityResolver.resolve(item, { accepted: true });
+          this._finalizeResolvedAstResult(astResult, {
+            chronicle,
+            item,
+            index,
+            card: cancelledCard,
+            controllerPlayer,
+            preItemData,
+            skipFallbackLog: true,
+          });
+          return;
+        }
+
         EffectChronicleService.passItem(this.room, this.client, item.id, {
           _isInteractiveRoot: true,
           preItemData,
+          onlyDependentSiblings: isStepOptional,
         });
         if (chronicle.items.length > 0) {
           EffectChronicleService.advanceChronicle(this.room);
@@ -172,54 +244,101 @@ class SelectTargetCommand extends BaseCommand {
         targetPileId: selectedPileId,
       });
 
-      if (
-        astResult &&
-        (astResult.awaitingSpecialInitiative ||
-          astResult.awaitingConfirmation ||
-          astResult.awaitingTargetSelection)
-      ) {
-        logger.info(`[SelectTargetCommand] Item '${item.title}' is awaiting further response.`);
-        ChronicleRollbackService.recordItemMutation(this.room, { itemData: preItemData });
-        this.executedItem = preItemData;
-        this.canUndo = true;
-        return;
-      }
-
-      if (astResult && astResult.handled) {
-        if (astResult.logEntries && astResult.logEntries.length > 0) {
-          astResult.logEntries.forEach((msg) => this.room.broadcastGameLog(msg));
-        } else {
-          this.room.broadcastGameLog(`${controllerPlayer.name} resolves ${formatCardLink(card)}.`);
-        }
-
-        const resultSummary = EffectChronicleService.buildResultSummary(astResult, CHRONICLE_STATUS.COMPLETED, item);
-        const historyRec = ChronicleHistoryService.recordHistory(
-          chronicle,
-          item,
-          CHRONICLE_STATUS.COMPLETED,
-          resultSummary
-        );
-        chronicle.items.splice(index, 1);
-        EffectChronicleService._reindexOrders(chronicle);
-
-        ChronicleRollbackService.recordResolution(this.room, {
-          itemData: preItemData,
-          historyItemId: historyRec?.id || item.id,
-          snapshots: astResult?.snapshots || [],
-          wasInteractiveRoot: true,
-          action: astResult?.snapshots?.[0]?.action || item.actionType,
-          targetCardIds: EffectChronicleService.extractTargetCardIds(astResult?.snapshots),
-        });
-
-        InterruptFrameService.onItemsSettled(this.room, [item.id]);
-        EffectChronicleService.advanceChronicle(this.room);
-
-        this.executedItem = preItemData;
-        this.canUndo = true;
-      }
+      this._finalizeResolvedAstResult(astResult, {
+        chronicle,
+        item,
+        index,
+        card,
+        controllerPlayer,
+        preItemData,
+      });
     } finally {
       this.chronicleTx = ChronicleRollbackService.endTransaction(this.room, tx);
     }
+  }
+
+  /**
+   * Completes Chronicle state transitions, logging, Undo registration, and advancement
+   * after an interactive target selection or visibility dismiss resumes AbilityResolver.
+   *
+   * @private
+   */
+  _finalizeResolvedAstResult(astResult, { chronicle, item, index, card, controllerPlayer, preItemData, skipFallbackLog = false }) {
+    if (
+      astResult &&
+      (astResult.awaitingSpecialInitiative ||
+        astResult.awaitingConfirmation ||
+        astResult.awaitingTargetSelection)
+    ) {
+      logger.info(`[SelectTargetCommand] Item '${item.title}' is awaiting further response.`);
+      ChronicleRollbackService.recordItemMutation(this.room, { itemData: preItemData });
+      this.executedItem = preItemData;
+      this.canUndo = true;
+      return;
+    }
+
+    if (astResult && astResult.handled) {
+      if (astResult.logEntries && astResult.logEntries.length > 0) {
+        astResult.logEntries.forEach((msg) => this.room.broadcastGameLog(msg));
+      } else if (!skipFallbackLog) {
+        this.room.broadcastGameLog(`${controllerPlayer.name} resolves ${formatCardLink(card)}.`);
+      }
+
+      const resultSummary = EffectChronicleService.buildResultSummary(astResult, CHRONICLE_STATUS.COMPLETED, item);
+      const historyRec = ChronicleHistoryService.recordHistory(
+        chronicle,
+        item,
+        CHRONICLE_STATUS.COMPLETED,
+        resultSummary
+      );
+      chronicle.items.splice(index, 1);
+      EffectChronicleService._reindexOrders(chronicle);
+
+      ChronicleRollbackService.recordResolution(this.room, {
+        itemData: preItemData,
+        historyItemId: historyRec?.id || item.id,
+        snapshots: astResult?.snapshots || [],
+        wasInteractiveRoot: true,
+        action: astResult?.snapshots?.[0]?.action || item.actionType,
+        targetCardIds: EffectChronicleService.extractTargetCardIds(astResult?.snapshots),
+      });
+
+      InterruptFrameService.onItemsSettled(this.room, [item.id]);
+      EffectChronicleService.advanceChronicle(this.room);
+
+      this.executedItem = preItemData;
+      this.canUndo = true;
+    }
+  }
+
+  /**
+   * Resolves the AST ability, ordered steps, current step index, and effect for a Chronicle item.
+   *
+   * @private
+   */
+  _resolveItemStepContext(item, card, abilityId) {
+    if (!card?.templateId) {
+      return { targetAbility: null, sortedEffects: [], stepIdx: 0, currentEffect: null };
+    }
+    const abilities = AbilityLookup.resolveAbilities(card.templateId, {
+      actionType: item.actionType,
+      inGameType: card.inGameType,
+      inGameAlignment: card.inGameAlignment,
+      isStarCard: card.IsStarCard,
+      card,
+    });
+    const lookupId = abilityId || item.abilityId;
+    const targetAbility = (lookupId && abilities.find((a) => a.ability_id === lookupId)) || abilities[0] || null;
+    const sortedEffects = targetAbility ? AbilityLookup.getOrderedAbilitySteps(targetAbility) : [];
+    const stepIdx = typeof item.effectStepIndex === "number" && item.effectStepIndex >= 0
+      ? item.effectStepIndex
+      : (typeof item._currentStepIndex === "number" ? item._currentStepIndex : 0);
+    return {
+      targetAbility,
+      sortedEffects,
+      stepIdx,
+      currentEffect: sortedEffects[stepIdx] || sortedEffects[0] || null,
+    };
   }
 
   undo() {

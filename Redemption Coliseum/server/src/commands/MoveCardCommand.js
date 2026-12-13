@@ -25,6 +25,8 @@ class MoveCardCommand extends BaseCommand {
     this._phasePlaySeqs = [];
     this._trackedTurnEnhancementsCount = 0;
     this._redeemedSoulRollback = null;
+    this._prevPhaseHoldPlayerId = "";
+    this._prevHeldPhaseTransition = null;
     this.movedToZone = "";
     this.chronicleTx = null;
     this._undone = false;
@@ -66,6 +68,7 @@ class MoveCardCommand extends BaseCommand {
         ? {
           rescueAttemptOccurred: Boolean(this.state.battle.rescueAttemptOccurred),
           blockOccurred: Boolean(this.state.battle.blockOccurred),
+          blockDeclined: Boolean(this.state.battle.blockDeclined),
           rescueAlreadySucceeded: Boolean(this.state.battle.rescueAlreadySucceeded),
           lastBattleCardPlayerId: this.state.lastBattleCardPlayerId || "",
           initiativeOverridePlayerId: this.state.battle.initiativeOverridePlayerId || "",
@@ -331,6 +334,19 @@ class MoveCardCommand extends BaseCommand {
             EffectChronicleService.advanceChronicle(this.room);
           }
 
+          if (
+            movedCards.length > 0 &&
+            message.from !== message.to &&
+            this.state.phaseHoldPlayerId === player.sessionId
+          ) {
+            this._prevPhaseHoldPlayerId = this.state.phaseHoldPlayerId;
+            this._prevHeldPhaseTransition = this.room._heldPhaseTransition
+              ? { ...this.room._heldPhaseTransition }
+              : null;
+            this.state.phaseHoldPlayerId = "";
+            this.room._heldPhaseTransition = null;
+          }
+
           // Direct card moves into Land of Redemption: sync redeemedSouls and check 5-soul victory in Standard Mode
           if (
             movedCards.length > 0 &&
@@ -428,6 +444,13 @@ class MoveCardCommand extends BaseCommand {
       this._redeemedSoulRollback = null;
     }
 
+    if (this._prevPhaseHoldPlayerId) {
+      this.state.phaseHoldPlayerId = this._prevPhaseHoldPlayerId;
+      this.room._heldPhaseTransition = this._prevHeldPhaseTransition;
+      this._prevPhaseHoldPlayerId = "";
+      this._prevHeldPhaseTransition = null;
+    }
+
     const touchedBattlefield =
       this.preMoveSnapshot?.fromZone === ZONES.BATTLEFIELD ||
       this.movedToZone === ZONES.BATTLEFIELD ||
@@ -437,6 +460,7 @@ class MoveCardCommand extends BaseCommand {
       if (this.preBattleFlags && this.state.battle) {
         this.state.battle.rescueAttemptOccurred = this.preBattleFlags.rescueAttemptOccurred;
         this.state.battle.blockOccurred = this.preBattleFlags.blockOccurred;
+        this.state.battle.blockDeclined = Boolean(this.preBattleFlags.blockDeclined);
         this.state.battle.rescueAlreadySucceeded = Boolean(this.preBattleFlags.rescueAlreadySucceeded);
         this.state.lastBattleCardPlayerId = this.preBattleFlags.lastBattleCardPlayerId;
         this.state.battle.initiativeOverridePlayerId = this.preBattleFlags.initiativeOverridePlayerId;

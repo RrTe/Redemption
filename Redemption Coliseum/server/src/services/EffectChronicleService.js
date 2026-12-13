@@ -1,11 +1,13 @@
 // server/src/services/EffectChronicleService.js
 const { ChronicleItem } = require("../state/EffectChronicleState");
 const { CHRONICLE_STATUS } = require("../../../shared/effectChronicleConstants");
+const { AST_DEPENDENCIES } = require("../../../shared/astConstants");
 const { ActionType } = require("../../../shared/actions");
 const { DRAW_STEPS } = require("../../../shared/phases");
 const { ChronicleHistoryService } = require("./ChronicleHistoryService");
 const { ChronicleRollbackService } = require("./ChronicleRollbackService");
 const { InterruptFrameService } = require("./InterruptFrameService");
+const { CardVisibilityService } = require("./CardVisibilityService");
 const { AbilityLookup } = require("../ast/AbilityLookup");
 const { EffectLabelFormatter } = require("../ast/EffectLabelFormatter");
 const { replaceArraySchemaOrder } = require("./cardService");
@@ -176,7 +178,9 @@ class EffectChronicleService {
       return { item, astResult, index, unhandled: true };
     }
 
-    if (astResult && astResult.handled) {
+    if (astResult && astResult.skippedByDependency) {
+      logger.debug(`[EffectChronicleService] Skipping '${item.title}' (${item.abilityId || "default"}): step dependency unmet.`);
+    } else if (astResult && astResult.handled) {
       if (astResult.logEntries && astResult.logEntries.length > 0) {
         astResult.logEntries.forEach(msg => this._log(room, msg));
       } else {
@@ -195,6 +199,8 @@ class EffectChronicleService {
     }
 
     const historyStatus =
+      astResult?.skippedByDependency ||
+      astResult?.stepDeclined ||
       astResult?.reason === "CONDITIONS_UNMET" ||
       astResult?.limitReached ||
       astResult?.reason === "ACTIVATION_LIMIT_REACHED"
@@ -303,7 +309,13 @@ class EffectChronicleService {
 
     let removedSiblingItems = [];
     if (item._abilityGroupId && options.skipGroupSiblings !== false) {
-      removedSiblingItems = this.skipSiblingGroupItems(room, chronicle, item._abilityGroupId, "Passed");
+      removedSiblingItems = this.skipSiblingGroupItems(
+        room,
+        chronicle,
+        item._abilityGroupId,
+        "Passed",
+        Boolean(options.onlyDependentSiblings)
+      );
     }
 
     ChronicleRollbackService.recordResolution(room, {
@@ -406,6 +418,7 @@ class EffectChronicleService {
       const newSiblings = [];
       for (let s = 1; s < sortedEffects.length; s++) {
         const seq = ++this._nextItemSeq;
+        const stepIsOptional = Boolean(sortedEffects[s]?.is_optional === true);
         const sib = new ChronicleItem({
           id: `chronicle_${Date.now()}_${seq}_${s}_${item.cardId || "card"}`,
           cardId: item.cardId,
@@ -420,10 +433,12 @@ class EffectChronicleService {
           status: CHRONICLE_STATUS.PENDING,
           order: itemIndex + 1 + s,
           abilityId: chosenAbility.ability_id || "",
-          isOptional: false,
+          isOptional: stepIsOptional,
         });
         sib._abilityGroupId = groupId;
-        sib.isConfirmed = true;
+        if (!stepIsOptional) {
+          sib.isConfirmed = true;
+        }
         newSiblings.push(sib);
         insertedSiblingIds.push(sib.id);
       }
@@ -472,6 +487,10 @@ class EffectChronicleService {
     if (removedSiblingItems.length > 0) {
       this._reindexOrders(chronicle);
     }
+    const remainingGroupItem = chronicle.items.some((it) => it && it._abilityGroupId === groupId);
+    if (!remainingGroupItem) {
+      CardVisibilityService.closeGroupSessions(room, groupId);
+    }
     return removedSiblingItems;
   }
 
@@ -484,6 +503,12 @@ class EffectChronicleService {
    * @returns {string} Clean summary without card-link markup.
    */
   static buildResultSummary(astResult, status, item = null) {
+    if (astResult?.skippedByDependency) {
+      return "Skipped";
+    }
+    if (astResult?.stepDeclined) {
+      return "Declined";
+    }
     if (astResult?.reason === "CONDITIONS_UNMET") {
       return "Skipped (condition unmet)";
     }
@@ -518,6 +543,8 @@ class EffectChronicleService {
       for (const mod of snap?.modifications || []) if (mod?.cardId) ids.add(mod.cardId);
       for (const imm of snap?.immunityChanges || []) if (imm?.cardId) ids.add(imm.cardId);
       for (const sa of snap?.setAsideChanges || []) if (sa?.cardId) ids.add(sa.cardId);
+      for (const cid of snap?.revealedCardIds || []) if (cid) ids.add(cid);
+      for (const cid of snap?.lookedCardIds || []) if (cid) ids.add(cid);
     }
     return Array.from(ids);
   }
@@ -540,8 +567,9 @@ class EffectChronicleService {
     if (!stepEffect) return false;
     if (stepEffect.target?.selection_mode === "chained_target") return true;
     const dep = String(stepEffect.dependency || "").toLowerCase().trim();
-    if (dep === "if_previous_successful" || dep === "if_you_do") return true;
-    if (dep === "always") {
+    if (dep === AST_DEPENDENCIES.OTHERWISE || dep === AST_DEPENDENCIES.IF_YOU_CANNOT) return false;
+    if (dep === AST_DEPENDENCIES.IF_PREVIOUS_SUCCESSFUL || dep === AST_DEPENDENCIES.IF_YOU_DO) return true;
+    if (dep === AST_DEPENDENCIES.ALWAYS) {
       return Array.isArray(ab.costs) && ab.costs.length > 0 && !stepEffect._isCostStep;
     }
     return Array.isArray(ab.costs) && ab.costs.length > 0;
@@ -566,6 +594,7 @@ class EffectChronicleService {
    * @param {import('../rooms/GameRoom').GameRoom} room
    */
   static finishChronicle(room) {
+    CardVisibilityService.closeAllGroupSessions(room);
     InterruptFrameService.pruneStalePendingItems(room);
     InterruptFrameService.drainReadyFrames(room);
     const chronicle = room.state.effectChronicle;

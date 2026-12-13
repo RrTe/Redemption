@@ -6,7 +6,31 @@ import { type SoundManager } from "../managers/SoundManager";
 import { type DeckData } from "../utils/DeckUtils";
 import { setClient } from "./connection";
 import { NETWORK_CONFIG } from "../../../shared/networkConfig.js";
-import { ROOM_NAMES, SERVER_MESSAGES } from "../../../shared/protocolConstants.js";
+import {
+  ROOM_NAMES,
+  CLIENT_MESSAGES,
+  SERVER_MESSAGES,
+} from "../../../shared/protocolConstants.js";
+import {
+  DEFAULT_BOT_DECK_ID,
+  type BotDeckId,
+  type BotDifficulty,
+} from "../../../shared/botConstants.js";
+import { UI_STRINGS } from "../constants/uiStrings";
+
+export interface BotDeckValidationResult {
+  requestId?: string;
+  valid: boolean;
+  deckName: string;
+  type1Violations: string[];
+  missingActions: string[];
+  unsupportedConditions: string[];
+  tabletopFallbackCards: string[];
+  missingCardIds: string[];
+  incompatibleCount: number;
+}
+
+const BOT_DECK_VALIDATION_TIMEOUT_MS = 8000;
 
 export class LobbyNetworkManager {
   private client!: Client;
@@ -16,6 +40,10 @@ export class LobbyNetworkManager {
   public httpEndpoint!: string;
   private soundManager: SoundManager;
   private isTransitioning: boolean = false; // ✨ NEU: Verhindert Doppel-Klicks/Lobby-Updates
+  private pendingBotDeckChecks = new Map<
+    string,
+    { resolve: (res: BotDeckValidationResult) => void; reject: (err: Error) => void; timer: ReturnType<typeof setTimeout> }
+  >();
 
   // Callbacks für UI-Updates
   public onRoomsUpdated?: (rooms: RoomAvailable[]) => void;
@@ -85,6 +113,18 @@ export class LobbyNetworkManager {
         this.onRoomsUpdated?.(filteredRooms);
       });
 
+      this.lobbyRoom.onMessage(
+        SERVER_MESSAGES.BOT_DECK_VALIDATION_RESULT,
+        (result: BotDeckValidationResult) => {
+          const reqId = result?.requestId || "";
+          const pending = this.pendingBotDeckChecks.get(reqId);
+          if (!pending) return;
+          clearTimeout(pending.timer);
+          this.pendingBotDeckChecks.delete(reqId);
+          pending.resolve(result);
+        },
+      );
+
 
     } catch (e: any) {
       error("LobbyNetwork", "Failed to connect to lobby:", e);
@@ -131,6 +171,90 @@ export class LobbyNetworkManager {
     } catch (e: any) {
       this.isTransitioning = false; // Reset bei Fehler
       throw e; // Fehler an UI weitergeben
+    }
+  }
+
+  /**
+   * Authoritatively validates a custom bot deck on the server via LobbyRoom.
+   *
+   * @param deck Parsed deck data (`main` and `reserve`).
+   * @returns Structured server AST and Type I validation result.
+   */
+  public async validateBotDeck(deck: DeckData): Promise<BotDeckValidationResult> {
+    if (!this.lobbyRoom) {
+      throw new Error(UI_STRINGS.SINGLE_PLAYER.BOT_DECK_NOT_CONNECTED);
+    }
+
+    const requestId = `bot_deck_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    return new Promise<BotDeckValidationResult>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pendingBotDeckChecks.delete(requestId);
+        reject(new Error(UI_STRINGS.SINGLE_PLAYER.BOT_DECK_VALIDATION_TIMEOUT));
+      }, BOT_DECK_VALIDATION_TIMEOUT_MS);
+
+      this.pendingBotDeckChecks.set(requestId, { resolve, reject, timer });
+      try {
+        this.lobbyRoom?.send(CLIENT_MESSAGES.VALIDATE_BOT_DECK, {
+          requestId,
+          name: deck.name || "",
+          main: deck.main || [],
+          reserve: deck.reserve || [],
+        });
+      } catch (err: any) {
+        clearTimeout(timer);
+        this.pendingBotDeckChecks.delete(requestId);
+        reject(err instanceof Error ? err : new Error(String(err)));
+      }
+    });
+  }
+
+  /**
+   * Creates a private Standard-mode GameRoom paired with a server-managed computer opponent.
+   *
+   * @param options Player name, player deck, bot difficulty, and bot deck preset or validated custom deck.
+   */
+  public async createBotGame(options: {
+    playerName: string;
+    deck: DeckData;
+    botDifficulty: BotDifficulty;
+    botDeckId?: BotDeckId;
+    botCustomDeck?: DeckData | null;
+  }) {
+    if (this.isTransitioning) {
+      log("LobbyNetwork", "Create Bot Game blocked: isTransitioning is true");
+      return;
+    }
+    this.isTransitioning = true;
+    this.onStatusChange?.(UI_STRINGS.SINGLE_PLAYER.STATUS_CREATING);
+
+    try {
+      const roomOptions: Record<string, any> = {
+        roomName: UI_STRINGS.SINGLE_PLAYER.ROOM_NAME(options.playerName),
+        deck: options.deck,
+        playerName: options.playerName,
+        deckName: options.deck.name || UI_STRINGS.SINGLE_PLAYER.DEFAULT_DECK_NAME,
+        isArenaMode: false,
+        isSandboxMode: false,
+        isBotMatch: true,
+        botDifficulty: options.botDifficulty,
+      };
+
+      if (options.botCustomDeck) {
+        roomOptions.botCustomDeck = {
+          name: options.botCustomDeck.name || "",
+          main: options.botCustomDeck.main || [],
+          reserve: options.botCustomDeck.reserve || [],
+        };
+      } else {
+        roomOptions.botDeckId = options.botDeckId ?? DEFAULT_BOT_DECK_ID;
+      }
+
+      log("LobbyNetwork", `[LobbyNetwork] Creating private bot GameRoom (difficulty=${options.botDifficulty})...`);
+      const room = await this.client.create(ROOM_NAMES.GAME, roomOptions);
+      this.handleJoinSuccess(room as TypedRoom);
+    } catch (e: any) {
+      this.isTransitioning = false;
+      throw e;
     }
   }
 

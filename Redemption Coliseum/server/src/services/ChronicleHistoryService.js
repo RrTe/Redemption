@@ -89,6 +89,7 @@ class ChronicleHistoryService {
     if (room) {
       room._abilityGroupLastSnapshot = null;
       room._abilityGroupMovedAny = null;
+      room._abilityGroupStepOutcomes = null;
     }
   }
 }

@@ -288,7 +288,7 @@ class AbilityControlHelper {
 
     const mergedCardIds = Array.from(eligibleIdSet);
 
-    if (isManual && mergedCardIds.length > 0) {
+    if (isManual && !options.isReactivation && mergedCardIds.length > 0) {
       const countInfo = parseTargetCount(targetDef, effect?.count, {
         room,
         player: actingPlayer,
@@ -475,94 +475,121 @@ class AbilityControlHelper {
 
     const ordered = Array.from(uniqueMap.values()).sort((a, b) => (a.seq || 0) - (b.seq || 0));
 
-    for (const rec of ordered) {
-      if (typeof options.validateRecord === "function") {
-        const check = options.validateRecord(room, rec);
-        if (!check?.valid) {
-          result.skippedExecIds.push({ execId: rec.execId, reason: check?.reason || "INVALID_ON_REACTIVATION" });
-          continue;
-        }
-      }
-
-      const card = rec.cardId ? room.cardLookup?.get?.(rec.cardId) : null;
-      const controller = rec.controllerId ? room.state?.players?.get?.(rec.controllerId) : null;
-      if (!controller) {
-        result.skippedExecIds.push({ execId: rec.execId, reason: "MISSING_CONTROLLER" });
-        continue;
-      }
-
-      const sortedSteps = [...(rec.steps || [])].sort((a, b) => (a.stepIndex || 0) - (b.stepIndex || 0));
-      let prevSnap = null;
-      let anyStepExecuted = false;
-
-      for (const step of sortedSteps) {
-        if (!step || !step.effect) continue;
-        if (options.onlyRevertedSteps && !step.reverted) continue;
-
-        const isInterruptStep = step.action === AST_ACTIONS.INTERRUPT;
-        const isAutoAll = step.selectionMode === AST_SELECTION_MODES.AUTOMATIC_ALL;
-
-        // REG Interrupt -> Special Conditions (L1969): reactivating Interrupt preserves targets.
-        // REG Interrupt -> How to Play (L1950-1952): automatic_all refreshes targets; single targets stay preserved.
-        const stepOptions = {
-          isReactivation: true,
-          skipSpecialInitiative: options.skipSpecialInitiative !== false,
-        };
-
-        if (
-          (options.preserveExactTargets || isInterruptStep || !isAutoAll) &&
-          Array.isArray(step.selectedTargetIds) &&
-          step.selectedTargetIds.length > 0
-        ) {
-          stepOptions.targetCardIds = step.selectedTargetIds.filter((id) =>
-            !room.cardLookup || room.cardLookup.has(id)
-          );
-        }
-
-        const syntheticItem = {
-          id: rec.chronicleItemId || `${rec.execId}_reactivate`,
-          cardId: rec.cardId,
-          templateId: rec.templateId,
-          controllerId: rec.controllerId,
-          abilityId: rec.abilityId,
-          title: card?.Name || "Card",
-        };
-
-        const runRes = AstEffectRunner.runSingleEffect(step.effect, {
-          room,
-          player: controller,
-          card,
-          item: syntheticItem,
-          ability: rec.ability,
-          options: stepOptions,
-          previousSnapshot: prevSnap,
-          sourceExecId: rec.execId,
-          sourcePlayedAtSeq: rec.playedAtSeq,
-        });
-
-        if (runRes?.handled && runRes.snapshot) {
-          step.snapshot = runRes.snapshot;
-          step.reverted = false;
-          prevSnap = runRes.snapshot;
-          result.snapshots.push(runRes.snapshot);
-          anyStepExecuted = true;
-          if (AbilityExecutionLedger._stepTouchedBattlefield(runRes.snapshot)) {
-            result.battlefieldAffected = true;
+    room._isReactivatingEffects = (room._isReactivatingEffects || 0) + 1;
+    try {
+      for (const rec of ordered) {
+        if (typeof options.validateRecord === "function") {
+          const check = options.validateRecord(room, rec);
+          if (!check?.valid) {
+            result.skippedExecIds.push({ execId: rec.execId, reason: check?.reason || "INVALID_ON_REACTIVATION" });
+            continue;
           }
         }
-        if (runRes?.logEntry) {
-          result.logEntries.push(runRes.logEntry);
+
+        const card = rec.cardId ? room.cardLookup?.get?.(rec.cardId) : null;
+        const controller = rec.controllerId ? room.state?.players?.get?.(rec.controllerId) : null;
+        if (!controller) {
+          result.skippedExecIds.push({ execId: rec.execId, reason: "MISSING_CONTROLLER" });
+          continue;
+        }
+
+        const sortedSteps = [...(rec.steps || [])].sort((a, b) => (a.stepIndex || 0) - (b.stepIndex || 0));
+        let prevSnap = null;
+        let anyStepExecuted = false;
+
+        for (const step of sortedSteps) {
+          if (!step) continue;
+          if (options.onlyRevertedSteps && !step.reverted) continue;
+
+          const isInterruptStep = step.action === AST_ACTIONS.INTERRUPT;
+          const isAutoAll = step.selectionMode === AST_SELECTION_MODES.AUTOMATIC_ALL;
+
+          // REG L1950-1952: automatic_all outside interrupted Interrupts refreshes targets via handler
+          // (with isReactivation & room._isReactivatingEffects suppressing triggers, prompts, SI, telegraphs).
+          // All other steps (including interrupted Interrupts per REG L1969 and Negate-on-Negate partial restore)
+          // restore their recorded mutation via EffectMutationReverser.reapplySnapshot.
+          const shouldRefreshAutoAll = Boolean(
+            !options.preserveExactTargets &&
+            !options.restoreAsMuchAsPossible &&
+            isAutoAll &&
+            !isInterruptStep &&
+            step.effect
+          );
+
+          if (!shouldRefreshAutoAll && step.snapshot) {
+            const reapplyRes = EffectMutationReverser.reapplySnapshot(room, step.snapshot, controller, {
+              requireCurrentZoneMatch: true,
+              skipDivertedLostSouls: true,
+              restoreAsMuchAsPossible: Boolean(options.restoreAsMuchAsPossible),
+              sourceExecId: rec.execId,
+            });
+            if (reapplyRes?.snapshot) {
+              step.snapshot = reapplyRes.snapshot;
+              step.reverted = false;
+              prevSnap = reapplyRes.snapshot;
+              result.snapshots.push(reapplyRes.snapshot);
+              anyStepExecuted = true;
+              if (reapplyRes.battlefieldAffected || AbilityExecutionLedger._stepTouchedBattlefield(reapplyRes.snapshot)) {
+                result.battlefieldAffected = true;
+              }
+            }
+            continue;
+          }
+
+          if (!step.effect) continue;
+
+          const stepOptions = {
+            isReactivation: true,
+            skipSpecialInitiative: true,
+          };
+
+          const syntheticItem = {
+            id: rec.chronicleItemId || `${rec.execId}_reactivate`,
+            cardId: rec.cardId,
+            templateId: rec.templateId,
+            controllerId: rec.controllerId,
+            abilityId: rec.abilityId,
+            title: card?.Name || "Card",
+          };
+
+          const runRes = AstEffectRunner.runSingleEffect(step.effect, {
+            room,
+            player: controller,
+            card,
+            item: syntheticItem,
+            ability: rec.ability,
+            options: stepOptions,
+            previousSnapshot: prevSnap,
+            sourceExecId: rec.execId,
+            sourcePlayedAtSeq: rec.playedAtSeq,
+          });
+
+          if (runRes?.handled && runRes.snapshot) {
+            step.snapshot = runRes.snapshot;
+            step.reverted = false;
+            prevSnap = runRes.snapshot;
+            result.snapshots.push(runRes.snapshot);
+            anyStepExecuted = true;
+            if (AbilityExecutionLedger._stepTouchedBattlefield(runRes.snapshot)) {
+              result.battlefieldAffected = true;
+            }
+          }
+          if (runRes?.logEntry) {
+            result.logEntries.push(runRes.logEntry);
+          }
+        }
+
+        if (anyStepExecuted || options.onlyRevertedSteps) {
+          const restoredStatus = rec.isOngoing ? EXECUTION_STATUS.ACTIVE : EXECUTION_STATUS.COMPLETED;
+          AbilityExecutionLedger.setStatus(room, rec.execId, restoredStatus, {
+            markReverted: false,
+            skipUndo: Boolean(options.skipUndo),
+          });
+          result.reactivatedExecIds.push(rec.execId);
         }
       }
-
-      if (anyStepExecuted || options.onlyRevertedSteps) {
-        const restoredStatus = rec.isOngoing ? EXECUTION_STATUS.ACTIVE : EXECUTION_STATUS.COMPLETED;
-        AbilityExecutionLedger.setStatus(room, rec.execId, restoredStatus, {
-          markReverted: false,
-          skipUndo: Boolean(options.skipUndo),
-        });
-        result.reactivatedExecIds.push(rec.execId);
-      }
+    } finally {
+      room._isReactivatingEffects = Math.max(0, (room._isReactivatingEffects || 1) - 1);
     }
 
     return result;

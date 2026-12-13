@@ -5,13 +5,21 @@ const { AstEffectRunner } = require("./AstEffectRunner");
 const { TargetSelectionService } = require("./TargetSelectionService");
 const { parseTargetCount } = require("./TargetCountResolver");
 const { SpecialTargetingRules } = require("./SpecialTargetingRules");
+const { ContextScopeHelper } = require("./ContextScopeHelper");
+const { StepDependencyHelper } = require("./StepDependencyHelper");
 const { EffectLabelFormatter } = require("./EffectLabelFormatter");
 const { ActionTelegraphService } = require("../services/ActionTelegraphService");
 const { BattleCharacterClassifier } = require("../services/BattleCharacterClassifier");
 const { BattleTriggerService } = require("../services/BattleTriggerService");
 const { ChronicleRollbackService } = require("../services/ChronicleRollbackService");
+const { CardVisibilityService } = require("../services/CardVisibilityService");
 const { AbilityActivationTracker } = require("../../../shared/rules/AbilityActivationTracker");
-const { AST_MESSAGES, AST_ACTIONS, AST_SELECTION_MODES } = require("../../../shared/astConstants");
+const {
+  AST_MESSAGES,
+  AST_ACTIONS,
+  AST_SELECTION_MODES,
+  AST_OPTIONAL_ACTORS,
+} = require("../../../shared/astConstants");
 const { ActionType } = require("../../../shared/actions");
 const { ZONES } = require("../../../shared/zones");
 const { formatCardLink } = require("../utils/gameLogFormatter");
@@ -54,8 +62,8 @@ class AbilityResolver {
       return { handled: false, reason: "CONTROLLER_NOT_FOUND" };
     }
 
-    // 1. Declined response
-    if (options.accepted === false) {
+    // 1. Declined response (ability-level decline; step-level optional declines are handled below)
+    if (options.accepted === false && !item._pendingStepOptional) {
       return {
         handled: true,
         snapshots: [],
@@ -145,12 +153,7 @@ class AbilityResolver {
             }
 
             if (options.accepted !== false) {
-              const choices = evaluatedChoices.map(({ abilityId, label, action, disabled }) => ({
-                abilityId,
-                label,
-                action,
-                disabled,
-              }));
+              const choices = this._buildClientChoiceOptions(evaluatedChoices, choiceAbilities);
 
               const client = this.room.clients?.find((c) => c.sessionId === player.sessionId);
               if (client && typeof client.send === "function") {
@@ -248,11 +251,31 @@ class AbilityResolver {
     // Pre-validate target viability for single abilities before prompting or executing
     const isResumingStep =
       (typeof item._currentStepIndex === "number" && item._currentStepIndex > 0) ||
-      Boolean(options.targetCardIds || options.targetPileId || options.specialInitiativeDeclined);
+      Boolean(
+        item._pendingStepOptional ||
+        options.targetCardIds ||
+        options.targetPileId ||
+        options.specialInitiativeDeclined ||
+        options.visibilityDismissed
+      );
 
     const hasExplicitStep = typeof item.effectStepIndex === "number" && item.effectStepIndex >= 0;
     const sortedForViability = AbilityLookup.getOrderedAbilitySteps(targetAbility);
     const stepEffectForViability = hasExplicitStep ? sortedForViability[item.effectStepIndex] || null : null;
+
+    if (targetAbility && hasExplicitStep && !isResumingStep) {
+      const priorOutcomes = StepDependencyHelper.getStepOutcomes(this.room, item);
+      if (!StepDependencyHelper.isDependencyMet(sortedForViability, item.effectStepIndex, priorOutcomes)) {
+        StepDependencyHelper.recordStepOutcome(this.room, item, item.effectStepIndex, false);
+        return {
+          handled: true,
+          skippedByDependency: true,
+          reason: "DEPENDENCY_UNMET",
+          snapshots: [],
+          logEntries: [],
+        };
+      }
+    }
 
     if (targetAbility && !isResumingStep) {
       const hasCosts = Array.isArray(targetAbility.costs) && targetAbility.costs.length > 0;
@@ -269,6 +292,9 @@ class AbilityResolver {
       const hasExplicitSingleAbility = Boolean(item.abilityId && !isChoiceGroup && !isParentAbilityId);
 
       if (!targetViability.viable && (hasExplicitSingleAbility || !anyCardAbilityViable || isChoiceGroup)) {
+        if (hasExplicitStep) {
+          StepDependencyHelper.recordStepOutcome(this.room, item, item.effectStepIndex, false);
+        }
         return this._handleNoValidTargets(player, card, item, targetAbility);
       }
     }
@@ -283,11 +309,17 @@ class AbilityResolver {
 
     const isAlreadyAccepted =
       Boolean(item.isConfirmed || item.accepted || item.isDeclared || options.accepted === true || options.isDeclared);
-    if (options.accepted === true || options.isDeclared || item.isDeclared) {
+    if ((options.accepted === true || options.isDeclared || item.isDeclared) && !item._pendingStepOptional) {
       item.isConfirmed = true;
     }
     const isStepAfterFirst = typeof item.effectStepIndex === "number" && item.effectStepIndex > 0;
-    const isOptional = (!isStepAfterFirst || Boolean(item.isOptional)) && Boolean(targetAbility?.is_optional || item.isOptional) && !isAlreadyAccepted;
+    const firstStepEffect = hasExplicitStep ? stepEffectForViability : sortedForViability[0];
+    const isStepManagedOptional = Boolean(firstStepEffect?.is_optional === true);
+    const isOptional =
+      (!isStepAfterFirst || Boolean(item.isOptional)) &&
+      Boolean(targetAbility?.is_optional || (!isStepManagedOptional && item.isOptional)) &&
+      !isAlreadyAccepted &&
+      !item._pendingStepOptional;
 
     if (isOptional && options.accepted === undefined && !isStarActivation) {
       const promptEffect = stepEffectForViability || firstEffect;
@@ -319,11 +351,48 @@ class AbilityResolver {
 
     if (!Array.isArray(item._accumulatedSnapshots)) item._accumulatedSnapshots = [];
     if (!Array.isArray(item._accumulatedLogs)) item._accumulatedLogs = [];
-    const startStepIdx = hasExplicitStep
-      ? item.effectStepIndex
+    if (!Array.isArray(item._openedVisibilitySessionIds)) item._openedVisibilitySessionIds = [];
+    if (item._abilityGroupId) {
+      const inheritedVisIds = CardVisibilityService.takeGroupSessions(this.room, item._abilityGroupId);
+      for (const vid of inheritedVisIds) {
+        if (!item._openedVisibilitySessionIds.includes(vid)) {
+          item._openedVisibilitySessionIds.push(vid);
+        }
+      }
+    }
+    if (!item._stepSnapshots || typeof item._stepSnapshots !== "object") item._stepSnapshots = {};
+    let startStepIdx = hasExplicitStep
+      ? (options.visibilityDismissed && typeof item._currentStepIndex === "number"
+          ? item._currentStepIndex
+          : item.effectStepIndex)
       : (typeof item._currentStepIndex === "number" ? item._currentStepIndex : 0);
     const endStepIdx = hasExplicitStep ? item.effectStepIndex + 1 : sortedEffects.length;
     let stepOptions = { ...options };
+
+    if (item._pendingStepOptional && options.accepted !== undefined) {
+      const stepResp = this._handlePendingStepOptionalResponse(
+        player,
+        card,
+        item,
+        targetAbility,
+        sortedEffects,
+        hasExplicitStep,
+        endStepIdx,
+        options
+      );
+      if (stepResp?.earlyReturn) {
+        return stepResp.earlyReturn;
+      }
+      if (typeof stepResp?.nextStartStepIdx === "number") {
+        startStepIdx = stepResp.nextStartStepIdx;
+        stepOptions = {};
+      } else if (typeof stepResp?.resumeStepIdx === "number") {
+        startStepIdx = stepResp.resumeStepIdx;
+        if (stepResp.optionalAcceptedPlayerIds) {
+          stepOptions = { ...stepOptions, optionalAcceptedPlayerIds: stepResp.optionalAcceptedPlayerIds };
+        }
+      }
+    }
 
     if (!item._previousSnapshot && item._abilityGroupId && this.room._abilityGroupLastSnapshot) {
       const groupSnap = this.room._abilityGroupLastSnapshot.get(item._abilityGroupId);
@@ -335,6 +404,22 @@ class AbilityResolver {
     for (let stepIdx = startStepIdx; stepIdx < endStepIdx; stepIdx++) {
       item._currentStepIndex = stepIdx;
       const currentEffect = sortedEffects[stepIdx];
+
+      const stepOutcomes = StepDependencyHelper.getStepOutcomes(this.room, item);
+      if (!StepDependencyHelper.isDependencyMet(sortedEffects, stepIdx, stepOutcomes)) {
+        StepDependencyHelper.recordStepOutcome(this.room, item, stepIdx, false);
+        if (hasExplicitStep) {
+          return {
+            handled: true,
+            skippedByDependency: true,
+            reason: "DEPENDENCY_UNMET",
+            snapshots: [],
+            logEntries: [],
+          };
+        }
+        continue;
+      }
+
       const isSupportedAction = Boolean(
         currentEffect && AstEffectRunner._handlers[currentEffect.action]
       );
@@ -363,10 +448,63 @@ class AbilityResolver {
         stepOptions.targetPileId ||
         stepOptions.specialInitiativeDeclined
       );
+      const isStepOptional = Boolean(currentEffect.is_optional === true);
+
+      if (isStepOptional && !hasExplicitTargets && !item._selectedPileId) {
+        if (!hasExplicitStep) {
+          const stepViab = this._evaluateSingleStepViability(currentEffect, targetAbility, player, card);
+          if (!stepViab.isViable) {
+            StepDependencyHelper.recordStepOutcome(this.room, item, stepIdx, false);
+            continue;
+          }
+        }
+        const stepActor = StepDependencyHelper.resolveOptionalActor(currentEffect);
+        if (
+          stepIdx === 0 &&
+          targetAbility?.is_optional &&
+          stepActor === AST_OPTIONAL_ACTORS.CONTROLLER &&
+          isAlreadyAccepted
+        ) {
+          StepDependencyHelper.recordStepDecision(item, stepIdx, player.sessionId, true);
+        }
+        const pendingDecider = StepDependencyHelper.getNextPendingDecider(
+          this.room,
+          player,
+          item,
+          currentEffect,
+          stepIdx
+        );
+        if (pendingDecider) {
+          this._flushAccumulatedLogs(item);
+          this._sendStepOptionalPrompt(player, pendingDecider, card, item, targetAbility, currentEffect, stepIdx);
+          return {
+            handled: true,
+            awaitingConfirmation: true,
+          };
+        }
+        const acceptedIds = StepDependencyHelper.getAcceptedPlayerIds(item, stepIdx);
+        if (acceptedIds.length === 0) {
+          StepDependencyHelper.recordStepOutcome(this.room, item, stepIdx, false);
+          if (hasExplicitStep) {
+            return {
+              handled: true,
+              stepDeclined: true,
+              snapshots: [...item._accumulatedSnapshots],
+              logEntries: [...item._accumulatedLogs],
+            };
+          }
+          continue;
+        }
+        if (stepActor === AST_OPTIONAL_ACTORS.BOTH) {
+          stepOptions = { ...stepOptions, optionalAcceptedPlayerIds: acceptedIds };
+        }
+      }
+
       const isChainedOrSelf =
         currentEffect.action === AST_ACTIONS.DRAW ||
-        currentEffect.target?.selection_mode === "chained_target" ||
-        currentEffect.target?.selection_mode === "automatic_self" ||
+        currentEffect.target?.selection_mode === AST_SELECTION_MODES.CHAINED_TARGET ||
+        currentEffect.target?.selection_mode === AST_SELECTION_MODES.CONTEXT_REMAINDER ||
+        currentEffect.target?.selection_mode === AST_SELECTION_MODES.AUTOMATIC_SELF ||
         currentEffect.target?.selection_mode === AST_SELECTION_MODES.AUTOMATIC_LAST ||
         (
           (currentEffect.action === AST_ACTIONS.NEGATE || currentEffect.action === AST_ACTIONS.INTERRUPT) &&
@@ -378,7 +516,7 @@ class AbilityResolver {
         const isStagedOptionalExchange =
           currentEffect.action === AST_ACTIONS.EXCHANGE &&
           item?._previousSnapshot?.exchangePhase === "staged" &&
-          Boolean(targetAbility.is_optional || item.isOptional);
+          Boolean(targetAbility.is_optional || item.isOptional || isStepOptional);
         const eligible = TargetSelectionService.resolveEligibleTargets(
           this.room,
           player,
@@ -389,9 +527,14 @@ class AbilityResolver {
             actorCard: options.actorCard,
             actionType: currentEffect.action,
             effect: currentEffect,
-            isOptional: Boolean((targetAbility.is_optional || item.isOptional) && (stepIdx === 0 || isStagedOptionalExchange)),
+            isOptional: Boolean(
+              isStepOptional ||
+              ((targetAbility.is_optional || item.isOptional) && (stepIdx === 0 || isStagedOptionalExchange))
+            ),
             selectedPileId: item._selectedPileId || undefined,
             previousSnapshot: item._previousSnapshot || null,
+            stepSnapshots: item._stepSnapshots,
+            accumulatedSnapshots: item._accumulatedSnapshots,
             options: stepOptions,
           }
         );
@@ -458,6 +601,8 @@ class AbilityResolver {
         effectIndex: stepIdx,
         options: stepOptions,
         previousSnapshot: item._previousSnapshot || null,
+        stepSnapshots: item._stepSnapshots,
+        accumulatedSnapshots: item._accumulatedSnapshots,
       });
 
       if (stepResult?.awaitingSpecialInitiative) {
@@ -506,6 +651,10 @@ class AbilityResolver {
       if (stepResult.snapshot) {
         item._accumulatedSnapshots.push(stepResult.snapshot);
         item._previousSnapshot = stepResult.snapshot;
+        item._stepSnapshots[currentEffect.step || (stepIdx + 1)] = stepResult.snapshot;
+        if (stepResult.snapshot.visibilitySessionId) {
+          item._openedVisibilitySessionIds.push(stepResult.snapshot.visibilitySessionId);
+        }
         if (item._abilityGroupId) {
           if (!this.room._abilityGroupLastSnapshot) {
             this.room._abilityGroupLastSnapshot = new Map();
@@ -513,26 +662,29 @@ class AbilityResolver {
           this.room._abilityGroupLastSnapshot.set(item._abilityGroupId, stepResult.snapshot);
         }
       }
+      StepDependencyHelper.recordStepOutcome(
+        this.room,
+        item,
+        stepIdx,
+        StepDependencyHelper.isSnapshotSuccessful(stepResult.snapshot)
+      );
       if (stepResult.logEntry) {
         item._accumulatedLogs.push(stepResult.logEntry);
       }
 
       if (currentEffect._isCostStep) {
-        const snap = stepResult.snapshot;
-        const costPaid = Boolean(
-          snap &&
-          ((snap.movedCards?.length || 0) > 0 ||
-            (snap.discardedCards?.length || 0) > 0 ||
-            (snap.modifications?.length || 0) > 0 ||
-            (snap.immunityChanges?.length || 0) > 0 ||
-            (snap.setAsideChanges?.length || 0) > 0)
-        );
+        const costPaid = AstEffectRunner.isCostSnapshotPaid(stepResult.snapshot);
         if (!costPaid) {
+          if (item._openedVisibilitySessionIds.length > 0 && !options.keepVisibilityOpen) {
+            CardVisibilityService.closeAbilitySessions(this.room, item._openedVisibilitySessionIds);
+          }
           const finalSnapshots = [...item._accumulatedSnapshots];
           const finalLogs = [...item._accumulatedLogs];
           item._currentStepIndex = 0;
           item._accumulatedSnapshots = [];
           item._accumulatedLogs = [];
+          item._openedVisibilitySessionIds = [];
+          item._stepSnapshots = {};
           item._previousSnapshot = null;
           item._selectedPileId = "";
           item._inspectedEmptyPile = false;
@@ -545,6 +697,55 @@ class AbilityResolver {
             snapshots: finalSnapshots,
             logEntries: finalLogs,
           };
+        }
+      }
+
+      if (
+        (currentEffect.action === AST_ACTIONS.REVEAL || currentEffect.action === AST_ACTIONS.LOOK) &&
+        !options.skipVisibilityPause
+      ) {
+        const visibleIds = currentEffect.action === AST_ACTIONS.REVEAL
+          ? stepResult.snapshot?.revealedCardIds
+          : stepResult.snapshot?.lookedCardIds;
+        if (
+          Array.isArray(visibleIds) &&
+          visibleIds.length > 0 &&
+          !this._hasNextInteractiveContextStep(
+            sortedEffects,
+            stepIdx,
+            hasExplicitStep,
+            item,
+            player,
+            card,
+            targetAbility,
+            stepResult.snapshot
+          )
+        ) {
+          const viewerClient = this.room.clients?.find((c) => c.sessionId === player.sessionId);
+          if (viewerClient && typeof viewerClient.send === "function") {
+            const payload = CardVisibilityService.buildVisibilityInspectPayload(this.room, {
+              player,
+              card,
+              item,
+              ability: targetAbility,
+              effect: currentEffect,
+              snapshot: stepResult.snapshot,
+            });
+            if (payload) {
+              this._flushAccumulatedLogs(item);
+              item._awaitingVisibilityDismiss = true;
+              item._visibilityInspectPayload = payload;
+              item._currentStepIndex = stepIdx + 1;
+              if (this.room.state?.effectChronicle) {
+                this.room.state.effectChronicle.priorityPlayerId = player.sessionId;
+              }
+              viewerClient.send(AST_MESSAGES.REQUEST_TARGET_SELECTION, payload);
+              return {
+                handled: true,
+                awaitingTargetSelection: true,
+              };
+            }
+          }
         }
       }
 
@@ -570,30 +771,48 @@ class AbilityResolver {
         ChronicleRollbackService.recordAbilityActivation(this.room, activationRec.activationId);
       }
     }
+    const hasPendingGroupSibling = Boolean(
+      hasExplicitStep &&
+      item._abilityGroupId &&
+      this.room.state?.effectChronicle?.items?.some?.(
+        (sib) => sib && sib.id !== item.id && sib._abilityGroupId === item._abilityGroupId
+      )
+    );
+    if (item._openedVisibilitySessionIds.length > 0 && !options.keepVisibilityOpen) {
+      if (hasPendingGroupSibling) {
+        CardVisibilityService.attachGroupSessions(
+          this.room,
+          item._abilityGroupId,
+          item._openedVisibilitySessionIds
+        );
+      } else {
+        CardVisibilityService.closeAbilitySessions(this.room, item._openedVisibilitySessionIds);
+      }
+    }
     item._currentStepIndex = 0;
     item._accumulatedSnapshots = [];
     item._accumulatedLogs = [];
+    item._openedVisibilitySessionIds = [];
+    item._stepSnapshots = {};
     item._previousSnapshot = null;
     item._selectedPileId = "";
     item._inspectedEmptyPile = false;
 
     if (card && this._isCostOrOpponentChoiceAbility(targetAbility)) {
-      const movedAny = finalSnapshots.some(
-        (s) => (s?.movedCards?.length || 0) > 0 || (s?.discardedCards?.length || 0) > 0
-      );
+      const paidAny = finalSnapshots.some((s) => AstEffectRunner.isCostSnapshotPaid(s));
       if (item._abilityGroupId) {
         if (!this.room._abilityGroupMovedAny) {
           this.room._abilityGroupMovedAny = new Map();
         }
-        const prevGroupMoved = Boolean(this.room._abilityGroupMovedAny.get(item._abilityGroupId));
-        const combinedMoved = prevGroupMoved || movedAny;
-        this.room._abilityGroupMovedAny.set(item._abilityGroupId, combinedMoved);
+        const prevGroupPaid = Boolean(this.room._abilityGroupMovedAny.get(item._abilityGroupId));
+        const combinedPaid = prevGroupPaid || paidAny;
+        this.room._abilityGroupMovedAny.set(item._abilityGroupId, combinedPaid);
         const isLastStep = !hasExplicitStep || item.effectStepIndex >= sortedEffects.length - 1;
         if (isLastStep) {
-          this._updateCostPaidFlag(card, combinedMoved);
+          this._updateCostPaidFlag(card, combinedPaid);
         }
       } else {
-        this._updateCostPaidFlag(card, movedAny);
+        this._updateCostPaidFlag(card, paidAny);
       }
     }
 
@@ -620,6 +839,15 @@ class AbilityResolver {
       return { reprompted: false, deferred: true };
     }
     const chronicle = this.room?.state?.effectChronicle;
+
+    if (item._awaitingVisibilityDismiss && item._visibilityInspectPayload) {
+      if (chronicle) chronicle.priorityPlayerId = item.controllerId;
+      const viewerClient = this.room.clients?.find((c) => c.sessionId === item.controllerId);
+      if (viewerClient && typeof viewerClient.send === "function") {
+        viewerClient.send(AST_MESSAGES.REQUEST_TARGET_SELECTION, item._visibilityInspectPayload);
+      }
+      return { reprompted: true, kind: "target" };
+    }
 
     if (item.pendingSpecialInitiative) {
       const psi = item.pendingSpecialInitiative;
@@ -676,12 +904,7 @@ class AbilityResolver {
 
         if (isChoiceGroup && (!item.abilityId || isParentAbilityId)) {
           const { evaluatedChoices, allowDecline } = this._evaluateChoiceOptions(choiceAbilities, player, card);
-          const choices = evaluatedChoices.map(({ abilityId, label, action, disabled }) => ({
-            abilityId,
-            label,
-            action,
-            disabled,
-          }));
+          const choices = this._buildClientChoiceOptions(evaluatedChoices, choiceAbilities);
           if (chronicle) chronicle.priorityPlayerId = item.controllerId;
           const client = this.room.clients?.find((c) => c.sessionId === player.sessionId);
           if (client && typeof client.send === "function") {
@@ -735,22 +958,58 @@ class AbilityResolver {
       : (typeof item._currentStepIndex === "number" ? item._currentStepIndex : 0);
     const activeEffect = sortedEffects[stepIdx] || firstEffect;
 
-    if (isOptional && !isStarActivation) {
+    if (item._pendingStepOptional && activeEffect) {
+      const pending = item._pendingStepOptional;
+      const deciderPlayer = this.room.state?.players?.get(pending.deciderId) || player;
+      this._sendStepOptionalPrompt(
+        player,
+        { playerId: pending.deciderId, player: deciderPlayer, isOpponent: Boolean(pending.isOpponent), actor: pending.actor },
+        card,
+        item,
+        targetAbility,
+        activeEffect,
+        pending.stepIdx
+      );
+      return { reprompted: true, kind: "optional" };
+    }
+
+    const isStepManagedOptional = Boolean(activeEffect?.is_optional === true);
+    const isEffectiveAbilityOptional =
+      (!isStepAfterFirst || Boolean(item.isOptional)) &&
+      Boolean(targetAbility?.is_optional || (!isStepManagedOptional && item.isOptional)) &&
+      !isAlreadyConfirmed;
+
+    if (isEffectiveAbilityOptional && !isStarActivation) {
       if (chronicle) chronicle.priorityPlayerId = item.controllerId;
       this._sendOptionalPrompt(player, card, item, targetAbility, activeEffect, isFallbackBand);
       return { reprompted: true, kind: "optional" };
     }
 
+    if (isStepManagedOptional && !isStarActivation) {
+      const pendingDecider = StepDependencyHelper.getNextPendingDecider(
+        this.room,
+        player,
+        item,
+        activeEffect,
+        stepIdx
+      );
+      if (pendingDecider) {
+        this._sendStepOptionalPrompt(player, pendingDecider, card, item, targetAbility, activeEffect, stepIdx);
+        return { reprompted: true, kind: "optional" };
+      }
+    }
+
     if (activeEffect && AstEffectRunner._handlers[activeEffect.action] && activeEffect.target) {
       const isChainedOrSelf =
         activeEffect.action === AST_ACTIONS.DRAW ||
-        activeEffect.target.selection_mode === "chained_target" ||
-        activeEffect.target.selection_mode === "automatic_self";
+        activeEffect.target.selection_mode === AST_SELECTION_MODES.CHAINED_TARGET ||
+        activeEffect.target.selection_mode === AST_SELECTION_MODES.CONTEXT_REMAINDER ||
+        activeEffect.target.selection_mode === AST_SELECTION_MODES.AUTOMATIC_SELF;
       if (!isChainedOrSelf) {
         const isStagedOptionalExchange =
           activeEffect.action === AST_ACTIONS.EXCHANGE &&
           item?._previousSnapshot?.exchangePhase === "staged" &&
-          Boolean(targetAbility?.is_optional || item.isOptional);
+          Boolean(targetAbility?.is_optional || item.isOptional || isStepManagedOptional);
         const eligible = TargetSelectionService.resolveEligibleTargets(
           this.room,
           player,
@@ -760,9 +1019,14 @@ class AbilityResolver {
             sourceCard: card,
             actionType: activeEffect.action,
             effect: activeEffect,
-            isOptional: Boolean((targetAbility?.is_optional || item.isOptional) && (stepIdx === 0 || isStagedOptionalExchange)),
+            isOptional: Boolean(
+              isStepManagedOptional ||
+              ((targetAbility?.is_optional || item.isOptional) && (stepIdx === 0 || isStagedOptionalExchange))
+            ),
             selectedPileId: item._selectedPileId || undefined,
             previousSnapshot: item._previousSnapshot || null,
+            stepSnapshots: item._stepSnapshots || null,
+            accumulatedSnapshots: item._accumulatedSnapshots || null,
           }
         );
 
@@ -824,6 +1088,7 @@ class AbilityResolver {
       isOriginalSingleTarget;
 
     const isStepMandatory =
+      !currentEffect.is_optional &&
       ((!targetAbility.is_optional && !item.isOptional) || stepIdx > 0) &&
       !eligible.canCancel &&
       !currentEffect.target?.can_cancel &&
@@ -908,6 +1173,136 @@ class AbilityResolver {
         templateId: card.templateId || "",
       });
     }
+  }
+
+  /**
+   * Sends a step-level optional confirmation prompt to the deciding player
+   * (controller, opponent, or each player sequentially for `optional_by: "both"`).
+   *
+   * @private
+   */
+  _sendStepOptionalPrompt(controllerPlayer, decider, card, item, targetAbility, currentEffect, stepIdx) {
+    item._pendingStepOptional = {
+      stepIdx,
+      deciderId: decider.playerId,
+      actor: decider.actor,
+      isOpponent: Boolean(decider.isOpponent),
+    };
+
+    if (this.room.state?.effectChronicle) {
+      this.room.state.effectChronicle.priorityPlayerId = decider.playerId;
+    }
+
+    if (decider.isOpponent) {
+      const controllerClient = this.room.clients?.find((c) => c.sessionId === controllerPlayer.sessionId);
+      if (controllerClient && typeof controllerClient.send === "function") {
+        controllerClient.send("gameToast", {
+          message: `Waiting for ${decider.player?.name || "Opponent"} to decide...`,
+          type: "info",
+        });
+      }
+    }
+
+    const perspective = decider.isOpponent ? "opponent" : "controller";
+    const promptText = EffectLabelFormatter.formatOptionalPromptText(currentEffect, card, item, { perspective });
+    const label = EffectLabelFormatter.formatSingleEffectLabel(currentEffect, card);
+    const singleChoice =
+      targetAbility && AstEffectRunner._handlers[currentEffect?.action]
+        ? [
+          {
+            abilityId: targetAbility.ability_id,
+            label,
+            action: currentEffect.action,
+            disabled: false,
+          },
+        ]
+        : undefined;
+
+    const targetClient = this.room.clients?.find((c) => c.sessionId === decider.playerId);
+    if (targetClient && typeof targetClient.send === "function") {
+      targetClient.send(AST_MESSAGES.REQUEST_OPTIONAL_ABILITY, {
+        abilityId: targetAbility?.ability_id || item.abilityId || "",
+        itemId: item.id,
+        cardId: card.id || item.cardId,
+        cardTitle: card.Name || item.title,
+        promptText,
+        action: currentEffect?.action || "activate",
+        choices: singleChoice,
+        allowDecline: true,
+        cardImageFile: card.ImageFile || "",
+        templateId: card.templateId || "",
+      });
+    }
+  }
+
+  /**
+   * Processes a player's accept/decline response for a pending step-level optional prompt.
+   *
+   * @private
+   */
+  _handlePendingStepOptionalResponse(player, card, item, targetAbility, sortedEffects, hasExplicitStep, endStepIdx, options) {
+    const pending = item._pendingStepOptional;
+    item._pendingStepOptional = null;
+
+    const stepIdx = pending.stepIdx;
+    const currentEffect = sortedEffects[stepIdx];
+    const deciderId = options.respondingPlayerId || pending.deciderId;
+    const deciderPlayer = this.room.state?.players?.get(deciderId) || player;
+    const accepted = Boolean(options.accepted);
+
+    StepDependencyHelper.recordStepDecision(item, stepIdx, deciderId, accepted);
+
+    if (!accepted && currentEffect) {
+      const actionLabel = EffectLabelFormatter.formatSingleEffectLabel(currentEffect, card);
+      const formattedAction = actionLabel
+        ? `${actionLabel.charAt(0).toLowerCase()}${actionLabel.slice(1)}`
+        : "use optional effect";
+      item._accumulatedLogs.push(`${deciderPlayer.name} declines to ${formattedAction} (${formatCardLink(card)}).`);
+    }
+
+    const nextDecider = StepDependencyHelper.getNextPendingDecider(
+      this.room,
+      player,
+      item,
+      currentEffect,
+      stepIdx
+    );
+    if (nextDecider) {
+      this._flushAccumulatedLogs(item);
+      this._sendStepOptionalPrompt(player, nextDecider, card, item, targetAbility, currentEffect, stepIdx);
+      return {
+        earlyReturn: {
+          handled: true,
+          awaitingConfirmation: true,
+        },
+      };
+    }
+
+    const acceptedIds = StepDependencyHelper.getAcceptedPlayerIds(item, stepIdx);
+    if (acceptedIds.length === 0) {
+      StepDependencyHelper.recordStepOutcome(this.room, item, stepIdx, false);
+      if (hasExplicitStep || stepIdx + 1 >= endStepIdx) {
+        const finalSnapshots = [...item._accumulatedSnapshots];
+        const finalLogs = [...item._accumulatedLogs];
+        item._accumulatedSnapshots = [];
+        item._accumulatedLogs = [];
+        return {
+          earlyReturn: {
+            handled: true,
+            stepDeclined: true,
+            snapshots: finalSnapshots,
+            logEntries: finalLogs,
+          },
+        };
+      }
+      item._currentStepIndex = stepIdx + 1;
+      return { nextStartStepIdx: stepIdx + 1 };
+    }
+
+    return {
+      resumeStepIdx: stepIdx,
+      optionalAcceptedPlayerIds: pending.actor === AST_OPTIONAL_ACTORS.BOTH ? acceptedIds : undefined,
+    };
   }
 
   /** @private */
@@ -1063,17 +1458,22 @@ class AbilityResolver {
 
     const targetClient = this.room.clients?.find((c) => c.sessionId === targetSessionId);
     if (targetClient && typeof targetClient.send === "function") {
-      const allowOptionalCancel = stepIdx === 0 || isStagedOptionalExchange;
+      const isStepOptional = Boolean(currentEffect?.is_optional === true);
+      const allowOptionalCancel = stepIdx === 0 || isStagedOptionalExchange || isStepOptional;
       const canCancelSelection = isOpponentSelecting
-        ? Boolean(currentEffect.target?.can_cancel || (targetAbility.is_optional && allowOptionalCancel))
+        ? Boolean(currentEffect.target?.can_cancel || isStepOptional || (targetAbility.is_optional && allowOptionalCancel))
         : Boolean(
           eligible.canCancel ||
+          isStepOptional ||
           ((targetAbility.is_optional || item.isOptional) && allowOptionalCancel)
         );
       const hasSearchedPiles = Array.isArray(eligible.searchedPiles) && eligible.searchedPiles.length > 0;
-      const pileCards = (eligible.isPileTarget || hasSearchedPiles) && eligible.targetType === "card"
-        ? this._collectAuthoritativePileCards(eligible.searchedPiles)
-        : undefined;
+      const hasContextCards = Array.isArray(eligible.contextCardIds) && eligible.contextCardIds.length > 0;
+      const pileCards = hasContextCards && eligible.targetType === "card"
+        ? CardVisibilityService.serializeCardsByIds(this.room, eligible.contextCardIds)
+        : ((eligible.isPileTarget || hasSearchedPiles) && eligible.targetType === "card"
+            ? this._collectAuthoritativePileCards(eligible.searchedPiles)
+            : undefined);
       targetClient.send(AST_MESSAGES.REQUEST_TARGET_SELECTION, {
         abilityId: targetAbility.ability_id || item.abilityId || "",
         itemId: item.id,
@@ -1091,6 +1491,60 @@ class AbilityResolver {
         canCancel: canCancelSelection,
       });
     }
+  }
+
+  /**
+   * Returns true if the immediately following step in the ability (inline or sibling Chronicle item)
+   * will already present the revealed/looked `context_scope` cards in an interactive selection prompt.
+   *
+   * @private
+   */
+  _hasNextInteractiveContextStep(sortedEffects, stepIdx, hasExplicitStep, item, player, card, targetAbility, snapshot) {
+    const nextIdx = stepIdx + 1;
+    if (nextIdx >= sortedEffects.length) return false;
+
+    if (hasExplicitStep) {
+      const hasNextSibling = Boolean(
+        item?._abilityGroupId &&
+        this.room.state?.effectChronicle?.items?.some?.(
+          (sib) =>
+            sib &&
+            sib.id !== item.id &&
+            sib._abilityGroupId === item._abilityGroupId &&
+            sib.effectStepIndex === nextIdx
+        )
+      );
+      if (!hasNextSibling) return false;
+    }
+
+    const nextEffect = sortedEffects[nextIdx];
+    if (!nextEffect?.target || !AstEffectRunner.isActionSupported(nextEffect.action)) return false;
+
+    const mode = nextEffect.target.selection_mode;
+    if (
+      mode !== AST_SELECTION_MODES.MANUAL_CONTROLLER &&
+      mode !== AST_SELECTION_MODES.MANUAL_OPPONENT
+    ) {
+      return false;
+    }
+    if (!ContextScopeHelper.usesContextScope(nextEffect.target, snapshot)) return false;
+
+    const nextEligible = TargetSelectionService.resolveEligibleTargets(
+      this.room,
+      player,
+      nextEffect.target,
+      {
+        room: this.room,
+        sourceCard: card,
+        actionType: nextEffect.action,
+        effect: nextEffect,
+        isOptional: Boolean(targetAbility?.is_optional || item?.isOptional),
+        previousSnapshot: snapshot,
+        stepSnapshots: item?._stepSnapshots,
+        accumulatedSnapshots: item?._accumulatedSnapshots,
+      }
+    );
+    return Boolean(nextEligible?.requiresSelection && (nextEligible.eligibleCardIds?.length || 0) > 0);
   }
 
   /**
@@ -1216,11 +1670,15 @@ class AbilityResolver {
    * @returns {{ evaluatedChoices: Array<object>, allowDecline: boolean }}
    */
   _evaluateChoiceOptions(choiceAbilities, player, card) {
-    const rawEntries = choiceAbilities.map((a) => ({
-      ability: a,
-      viability: this._evaluateAbilityViability(a, player, card),
-      baseLabel: this._formatAbilityChoiceLabel(a, card),
-    }));
+    const rawEntries = choiceAbilities.map((a) => {
+      const rawBaseLabel = this._formatAbilityChoiceLabel(a, card);
+      return {
+        ability: a,
+        viability: this._evaluateAbilityViability(a, player, card),
+        rawBaseLabel,
+        baseLabel: rawBaseLabel,
+      };
+    });
 
     const labelCounts = new Map();
     for (const entry of rawEntries) {
@@ -1257,7 +1715,7 @@ class AbilityResolver {
       });
     }
 
-    const evaluatedChoices = rawEntries.map(({ ability, viability, baseLabel }) => {
+    const evaluatedChoices = rawEntries.map(({ ability, viability, rawBaseLabel, baseLabel }) => {
       const isDisabled = !viability.viable;
       let suffix = "";
       if (isDisabled) {
@@ -1271,6 +1729,7 @@ class AbilityResolver {
       return {
         abilityId: ability.ability_id,
         label: `${baseLabel}${suffix}`,
+        rawLabel: `${rawBaseLabel}${suffix}`,
         action: ability.effects?.[0]?.action || "activate",
         disabled: isDisabled,
         limitReached: Boolean(viability.limitReached),
@@ -1280,6 +1739,138 @@ class AbilityResolver {
 
     const allowDecline = choiceAbilities.some((a) => Boolean(a.is_optional));
     return { evaluatedChoices, allowDecline };
+  }
+
+  /**
+   * Formats a destination token into a concise UI button label.
+   *
+   * @private
+   * @param {string} dest AST destination token.
+   * @returns {string} Display label.
+   */
+  _formatDestinationLabel(dest) {
+    switch (String(dest || "").toLowerCase()) {
+      case "hand":
+        return "Hand";
+      case "in_play":
+      case "territory":
+        return "Territory";
+      case "battle":
+        return "Battle";
+      case "discard_pile":
+      case "discard":
+        return "Discard";
+      case "reserve_pile":
+      case "reserve":
+        return "Reserve";
+      case "deck":
+        return "Deck";
+      case "banish_pile":
+      case "banish":
+        return "Banish";
+      case "set_aside":
+        return "Set Aside";
+      default:
+        return String(dest || "")
+          .replace(/_/g, " ")
+          .replace(/\b\w/g, (c) => c.toUpperCase());
+    }
+  }
+
+  /**
+   * Groups choice options by source/action when all options vary only by destination
+   * (e.g. Hand vs. Territory/Play) so the client can render destination toggles instead
+   * of duplicating action buttons.
+   *
+   * @private
+   * @param {Array<object>} evaluatedChoices Evaluated choice entries.
+   * @param {Array<object>} choiceAbilities Raw AST choice abilities.
+   * @returns {Array<object>} Client-ready choice options.
+   */
+  _buildClientChoiceOptions(evaluatedChoices, choiceAbilities) {
+    const flatChoices = evaluatedChoices.map(({ abilityId, label, action, disabled }) => ({
+      abilityId,
+      label,
+      action,
+      disabled,
+    }));
+
+    if (!Array.isArray(choiceAbilities) || choiceAbilities.length < 2) {
+      return flatChoices;
+    }
+
+    const abilityById = new Map(choiceAbilities.map((a) => [a.ability_id, a]));
+    const groups = new Map();
+
+    for (const choice of evaluatedChoices) {
+      const ability = abilityById.get(choice.abilityId);
+      const effects = ability?.effects;
+      if (!Array.isArray(effects) || effects.length === 0) return flatChoices;
+
+      const stepIdx = typeof ability._expandedPileStepIndex === "number" ? ability._expandedPileStepIndex : 0;
+      const primaryEffect = effects[stepIdx];
+      const dest = primaryEffect?.destination ? String(primaryEffect.destination).toLowerCase() : "";
+      if (!dest) return flatChoices;
+
+      const sigEffects = effects.map((eff, i) => {
+        if (i !== stepIdx) return eff;
+        const { destination: _dest, destination_position: _destPos, ...rest } = eff;
+        return rest;
+      });
+      const groupKey = JSON.stringify({
+        costs: ability.costs || [],
+        conditions: ability.conditions || [],
+        effects: sigEffects,
+      });
+
+      if (!groups.has(groupKey)) groups.set(groupKey, new Map());
+      const destMap = groups.get(groupKey);
+      if (destMap.has(dest)) {
+        // Two choices in the same group share the same destination -> cannot collapse cleanly
+        return flatChoices;
+      }
+      destMap.set(dest, choice);
+    }
+
+    const groupList = Array.from(groups.values());
+    if (groupList.length === 0) return flatChoices;
+
+    const firstDests = Array.from(groupList[0].keys());
+    if (firstDests.length < 2) return flatChoices;
+
+    const sameDestSet = groupList.every(
+      (m) => m.size === firstDests.length && firstDests.every((d) => m.has(d))
+    );
+    if (!sameDestSet) return flatChoices;
+
+    // Order destinations with "hand" always first (preselected by default)
+    const orderedDests = [...firstDests].sort((a, b) => {
+      if (a === "hand") return -1;
+      if (b === "hand") return 1;
+      return 0;
+    });
+
+    const defaultDest = orderedDests[0];
+    return groupList.map((destMap) => {
+      const defaultEntry = destMap.get(defaultDest);
+      const destinationOptions = orderedDests.map((dest) => {
+        const entry = destMap.get(dest);
+        return {
+          destination: dest,
+          label: this._formatDestinationLabel(dest),
+          abilityId: entry.abilityId,
+          disabled: entry.disabled,
+          choiceLabel: entry.rawLabel || entry.label,
+        };
+      });
+      return {
+        abilityId: defaultEntry.abilityId,
+        label: defaultEntry.rawLabel || defaultEntry.label,
+        action: defaultEntry.action,
+        disabled: defaultEntry.disabled,
+        destinationOptions,
+      };
+    });
   }
 
   /**

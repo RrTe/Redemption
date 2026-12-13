@@ -19,6 +19,7 @@ export const CLIENT_MESSAGES = /** @type {const} */ ({
   PASS_INITIATIVE: "passInitiative",
   RESPOND_PHASE_TRANSITION: "respondPhaseTransition",
   RESOLVE_UNDO: "resolveUndo",
+  VALIDATE_BOT_DECK: "validateBotDeck",
 });
 
 /**
@@ -33,6 +34,7 @@ export const SERVER_MESSAGES = /** @type {const} */ ({
   GAME_ERROR: "gameError",
   GAME_LOG: "gameLog",
   GAME_TOAST: "gameToast",
+  BOT_DECK_VALIDATION_RESULT: "botDeckValidationResult",
 });
 
 /**

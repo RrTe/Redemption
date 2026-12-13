@@ -132,7 +132,8 @@ class InterruptHandler {
       });
     }
 
-    // Temporarily reverse affectable abilities without refunding activation count (REG Interrupt -> How to Play)
+    // Temporarily reverse affectable abilities without refunding activation count (REG Interrupt -> How to Play).
+    // Never revert movements that brought the interrupting sourceCard itself into play.
     const revertRes = AbilityExecutionLedger.revertRecordsSimultaneously(room, affectable, player, {
       targetStatus: EXECUTION_STATUS.SUSPENDED,
       refundActivation: false,
@@ -140,6 +141,7 @@ class InterruptHandler {
       skipDivertedLostSouls: true,
       actionFilter,
       refundReason: "interrupted",
+      excludeCardIds: sourceCard?.id ? [sourceCard.id] : [],
     });
 
     // Chained Interrupt-on-Interrupt: abort/release inner interrupt frames so their targets resume during outer paired effects
@@ -208,7 +210,15 @@ class InterruptHandler {
       },
     };
 
-    const logEntry = this._buildLogEntry(room, player, sourceCard, affectable, blocked, isInterruptTheBattle);
+    const logEntry = this._buildLogEntry(
+      room,
+      player,
+      sourceCard,
+      affectable,
+      blocked,
+      isInterruptTheBattle,
+      resolvedCardIds
+    );
     logger.debug(`[InterruptHandler] Interrupted ${affectable.length} record(s), blocked ${blocked.length}, frame=${frame?.frameId || "none"}.`);
 
     return {
@@ -236,8 +246,10 @@ class InterruptHandler {
       byId.set(rec.execId, rec);
     };
 
-    // 1. Active/completed abilities in the current battle
-    for (const rec of AbilityExecutionLedger.getCurrentBattleEntries(room)) {
+    // 1. All active (ongoing, not completed) abilities in the current battle (REG L390, L1966)
+    for (const rec of AbilityExecutionLedger.getCurrentBattleEntries(room, {
+      statuses: [EXECUTION_STATUS.ACTIVE],
+    })) {
       addIfValid(rec);
     }
 
@@ -273,9 +285,22 @@ class InterruptHandler {
   }
 
   /** @private */
-  static _buildLogEntry(room, player, sourceCard, affectable, blocked, isInterruptTheBattle) {
+  static _buildLogEntry(room, player, sourceCard, affectable, blocked, isInterruptTheBattle, targetCardIds = []) {
     const srcLabel = sourceCard ? formatCardLink(sourceCard) : "ability";
     const parts = [];
+
+    const formatCardIdList = (ids) =>
+      Array.from(
+        new Set(
+          (Array.isArray(ids) ? ids : [])
+            .filter((cid) => cid && cid !== sourceCard?.id)
+            .map((cid) => {
+              const c = room.cardLookup?.get?.(cid);
+              return c ? formatCardLink(c) : null;
+            })
+            .filter(Boolean)
+        )
+      );
 
     if (affectable.length > 0) {
       const names = Array.from(
@@ -300,10 +325,22 @@ class InterruptHandler {
         const reasonText = BLOCK_REASON_LABELS[b.reason] || "unaffected";
         return `${label} (${reasonText})`;
       });
+      if (affectable.length === 0) {
+        const targetNames = formatCardIdList(targetCardIds);
+        if (targetNames.length > 0) {
+          parts.push(`${player.name}'s ${srcLabel} targets ${targetNames.join(", ")}.`);
+        }
+      }
       parts.push(`Unaffected: ${notes.join(", ")}.`);
     }
 
     if (parts.length === 0) {
+      const targetNames = formatCardIdList(targetCardIds);
+      if (targetNames.length > 0) {
+        return isInterruptTheBattle
+          ? `${player.name}'s ${srcLabel} interrupts the battle (${targetNames.join(", ")}; no active ability to interrupt).`
+          : `${player.name}'s ${srcLabel} targets ${targetNames.join(", ")} (no active ability to interrupt).`;
+      }
       return isInterruptTheBattle
         ? `${player.name}'s ${srcLabel} interrupts the battle (no active abilities affected).`
         : `${player.name}'s ${srcLabel} finds no active abilities to interrupt.`;

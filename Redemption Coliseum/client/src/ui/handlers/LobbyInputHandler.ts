@@ -6,6 +6,8 @@ import { LobbyNetworkManager } from "../../network/LobbyNetworkManager";
 import { LobbyDataManager } from "../managers/LobbyDataManager";
 import { DeckUtils } from "../../utils/DeckUtils";
 import { log } from "../../utils/logger";
+import { UI_STRINGS } from "../../constants/uiStrings";
+import { type BotDifficulty } from "../../../../shared/botConstants.js";
 
 /**
  * Handles all user interactions in the LobbyScene.
@@ -61,6 +63,13 @@ export class LobbyInputHandler {
     // Main Menu Actions
     this.uiManager.createButtons({
       onCreate: () => this.handleCreateGame(),
+      onSinglePlayer: () => this.handleCreateBotGame(),
+      onDifficultyChanged: (difficulty: BotDifficulty) => {
+        log("Lobby", `[LobbyInputHandler] Bot difficulty changed: ${difficulty}`);
+        this.dataManager.botDifficulty = difficulty;
+      },
+      onSelectBotDeck: () => this.handleBotDeckSelection(),
+      onClearBotDeck: () => this.handleClearBotDeck(),
       onSelectDeck: () => this.handleDeckSelection(),
       onLoad: () => this.handleLoadGame(),
       onReconnect: () => this.handleReconnect(),
@@ -68,8 +77,11 @@ export class LobbyInputHandler {
       onModeChanged: (isArena: boolean) => {
         log("Lobby", `[LobbyInputHandler] onModeChanged received: isArena=${isArena}`);
         this.dataManager.isArenaMode = isArena;
+        this.uiManager.setSinglePlayerVisible(!isArena);
+        this.uiManager.resize(this.scene.scale.width, this.scene.scale.height);
       },
     });
+    this.uiManager.setSinglePlayerVisible(!this.dataManager.isArenaMode);
   }
 
   public checkActiveSession() {
@@ -99,6 +111,97 @@ export class LobbyInputHandler {
       this.uiManager.unlockInput();
       this.networkManager.resetTransition();
     }
+  }
+
+  private async handleCreateBotGame() {
+    try {
+      const name = this.domManager.getPlayerName();
+      if (name) this.dataManager.playerName = name;
+
+      this.uiManager.lockAllButtons();
+      this.uiManager.statusText.setText(UI_STRINGS.SINGLE_PLAYER.STATUS_CREATING);
+      log(
+        "Lobby",
+        `[LobbyInputHandler] handleCreateBotGame with difficulty=${this.dataManager.botDifficulty}`,
+      );
+
+      await this.networkManager.createBotGame({
+        playerName: this.dataManager.playerName,
+        deck: this.dataManager.selectedDeck,
+        botDifficulty: this.dataManager.botDifficulty,
+        botCustomDeck: this.dataManager.selectedBotDeck,
+      });
+    } catch (e: any) {
+      this.uiManager.statusText.setText(
+        UI_STRINGS.SINGLE_PLAYER.ERROR_MESSAGE(e?.message || "Unknown error"),
+      );
+      this.uiManager.unlockInput();
+      this.networkManager.resetTransition();
+    }
+  }
+
+  private handleBotDeckSelection() {
+    this.domManager.openFileSelector(".txt,.json,.dek", async (content, fileName) => {
+      try {
+        const deck = DeckUtils.parseDeck(content, fileName);
+        const cleanName = fileName.replace(/\.(json|dek|txt)$/i, "");
+        deck.name = cleanName;
+
+        this.uiManager.statusText.setText(
+          UI_STRINGS.SINGLE_PLAYER.STATUS_VALIDATING_BOT_DECK,
+        );
+        const result = await this.networkManager.validateBotDeck(deck);
+
+        if (result.valid) {
+          this.dataManager.selectedBotDeck = deck;
+          const totalCards = (deck.main?.length || 0) + (deck.reserve?.length || 0);
+          this.uiManager.updateBotDeckButtonText(cleanName, totalCards);
+          this.uiManager.statusText.setText(
+            UI_STRINGS.SINGLE_PLAYER.STATUS_BOT_DECK_LOADED(cleanName),
+          );
+          return;
+        }
+
+        const sections = [
+          {
+            label: UI_STRINGS.SINGLE_PLAYER.BOT_DECK_MISSING_EFFECTS_LABEL,
+            items: result.missingActions || [],
+          },
+          {
+            label: UI_STRINGS.SINGLE_PLAYER.BOT_DECK_MISSING_CONDITIONS_LABEL,
+            items: result.unsupportedConditions || [],
+          },
+          {
+            label: UI_STRINGS.SINGLE_PLAYER.BOT_DECK_TABLETOP_ONLY_LABEL,
+            items: (result.tabletopFallbackCards || []).slice(0, 8),
+          },
+          {
+            label: UI_STRINGS.SINGLE_PLAYER.BOT_DECK_TYPE1_ERRORS_LABEL,
+            items: result.type1Violations || [],
+          },
+          {
+            label: UI_STRINGS.SINGLE_PLAYER.BOT_DECK_MISSING_CARDS_LABEL,
+            items: (result.missingCardIds || []).slice(0, 8),
+          },
+        ];
+
+        this.domManager.showBotDeckCompatibilityNotice(cleanName, sections);
+        this.uiManager.statusText.setText(
+          UI_STRINGS.SINGLE_PLAYER.BOT_DECK_INCOMPATIBLE_TITLE,
+        );
+      } catch (err: any) {
+        log("Lobby", "Error loading/validating bot deck:", err);
+        this.uiManager.statusText.setText(
+          UI_STRINGS.SINGLE_PLAYER.STATUS_BOT_DECK_PARSE_ERROR(err?.message || "Invalid File"),
+        );
+      }
+    });
+  }
+
+  private handleClearBotDeck() {
+    this.dataManager.selectedBotDeck = null;
+    this.uiManager.updateBotDeckButtonText(null);
+    this.uiManager.statusText.setText(UI_STRINGS.SINGLE_PLAYER.STATUS_BOT_DECK_RESET);
   }
 
   private handleDeckSelection() {

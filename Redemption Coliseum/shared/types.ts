@@ -92,6 +92,7 @@ export interface BattleStateData {
   initiativeOverridePlayerId?: string;
   rescueAttemptOccurred?: boolean;
   blockOccurred?: boolean;
+  blockDeclined?: boolean;
   rescueAlreadySucceeded?: boolean;
 }
 
@@ -114,6 +115,9 @@ export interface RoomState {
   activeSequenceCardIds?: ArraySchema<string>;
   effectChronicle?: EffectChronicleStateData;
   isArenaMode?: boolean;
+  isBotMatch?: boolean;
+  botDifficulty?: string;
+  phaseHoldPlayerId?: string;
 }
 
 

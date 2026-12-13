@@ -201,8 +201,14 @@ export class BattleHUD extends Phaser.GameObjects.Container {
    * @param {string} mySessionId Local client session ID.
    */
   public updateState(state: RoomState, mySessionId: string): void {
+    const battle = state.battle;
     const isBattle = state.currentPhase === PHASES.BATTLE;
-    if (!isBattle) {
+    const specialInitPlayerId = isBattle ? (battle?.specialInitiativePlayerId || "") : "";
+    const isChronicleBusy = !specialInitPlayerId && Boolean(state.effectChronicle?.items?.length);
+    const isMyPhaseHold = state.phaseHoldPlayerId === mySessionId;
+    const shouldShowHud = isBattle || (isMyPhaseHold && !isChronicleBusy);
+
+    if (!shouldShowHud) {
       if (this.isBattlePhaseActive) {
         this.isBattlePhaseActive = false;
         this.scene.tweens.killTweensOf(this);
@@ -218,26 +224,39 @@ export class BattleHUD extends Phaser.GameObjects.Container {
       this.scene.tweens.add({ targets: this, alpha: 1, duration: 300 });
     }
 
-    const battle = state.battle;
+    this.panelBg.setVisible(isBattle);
+    this.rescuerContainer.setVisible(isBattle);
+    this.blockerContainer.setVisible(isBattle);
+
     const isPlayerAttacker = state.activePlayer === mySessionId;
-    const rescuerStr = battle ? battle.rescuerStrength : 0;
-    const rescuerTough = battle ? battle.rescuerToughness : 0;
-    const blockerStr = battle ? battle.blockerStrength : 0;
-    const blockerTough = battle ? battle.blockerToughness : 0;
+    if (isBattle) {
+      const rescuerStr = battle ? battle.rescuerStrength : 0;
+      const rescuerTough = battle ? battle.rescuerToughness : 0;
+      const blockerStr = battle ? battle.blockerStrength : 0;
+      const blockerTough = battle ? battle.blockerToughness : 0;
 
-    const rescuerSuffix = isPlayerAttacker ? ` ${UI_STRINGS.BATTLE_HUD.YOU_SUFFIX}` : "";
-    const blockerSuffix = !isPlayerAttacker ? ` ${UI_STRINGS.BATTLE_HUD.YOU_SUFFIX}` : "";
+      const rescuerSuffix = isPlayerAttacker ? ` ${UI_STRINGS.BATTLE_HUD.YOU_SUFFIX}` : "";
+      const blockerSuffix = !isPlayerAttacker ? ` ${UI_STRINGS.BATTLE_HUD.YOU_SUFFIX}` : "";
 
-    this.rescuerLabel.setText(`${UI_STRINGS.BATTLE_HUD.ROLE_RESCUER}${rescuerSuffix}`);
-    this.rescuerNumbersText.setText(`${rescuerStr} / ${rescuerTough}`);
-    this.blockerLabel.setText(`${UI_STRINGS.BATTLE_HUD.ROLE_BLOCKER}${blockerSuffix}`);
-    this.blockerNumbersText.setText(`${blockerStr} / ${blockerTough}`);
+      this.rescuerLabel.setText(`${UI_STRINGS.BATTLE_HUD.ROLE_RESCUER}${rescuerSuffix}`);
+      this.rescuerNumbersText.setText(`${rescuerStr} / ${rescuerTough}`);
+      this.blockerLabel.setText(`${UI_STRINGS.BATTLE_HUD.ROLE_BLOCKER}${blockerSuffix}`);
+      this.blockerNumbersText.setText(`${blockerStr} / ${blockerTough}`);
+    }
 
-    const reason = battle?.stateReason || BATTLE_STATE_REASON.NO_BATTLE;
-    const initPlayerId = battle?.initiativePlayerId || "";
-    const specialInitPlayerId = battle?.specialInitiativePlayerId || "";
-    const isChronicleBusy = !specialInitPlayerId && Boolean(state.effectChronicle?.items?.length);
-    this.updateInitiativeDisplay(reason, initPlayerId, specialInitPlayerId, mySessionId, isChronicleBusy);
+    const reason = isBattle ? (battle?.stateReason || BATTLE_STATE_REASON.NO_BATTLE) : BATTLE_STATE_REASON.NO_BATTLE;
+    const initPlayerId = isBattle ? (battle?.initiativePlayerId || "") : "";
+    const blockDeclined = Boolean(battle?.blockDeclined);
+    this.updateInitiativeDisplay(
+      reason,
+      initPlayerId,
+      specialInitPlayerId,
+      mySessionId,
+      isChronicleBusy,
+      !isPlayerAttacker,
+      blockDeclined,
+      isMyPhaseHold,
+    );
   }
 
   private updateInitiativeDisplay(
@@ -246,11 +265,21 @@ export class BattleHUD extends Phaser.GameObjects.Container {
     specialInitPlayerId: string,
     mySessionId: string,
     isChronicleBusy: boolean,
+    isDefender: boolean,
+    blockDeclined: boolean,
+    isMyPhaseHold: boolean,
   ): void {
     const isSpecialInit = Boolean(specialInitPlayerId);
     const isMySpecialInit = isSpecialInit && specialInitPlayerId === mySessionId;
     const hasInitiative = !isSpecialInit && initPlayerId === mySessionId;
     const oppHasInitiative = !isSpecialInit && Boolean(initPlayerId && initPlayerId !== mySessionId);
+    const isUnblockedDecision =
+      !isSpecialInit &&
+      !initPlayerId &&
+      reason === BATTLE_STATE_REASON.UNBLOCKED &&
+      !blockDeclined;
+    const canPassUnblocked = isDefender && isUnblockedDecision && !isChronicleBusy;
+    const showPriorityHold = isMyPhaseHold && !isSpecialInit;
 
     const { text, accentColor, bgColor } = isSpecialInit
       ? {
@@ -258,21 +287,29 @@ export class BattleHUD extends Phaser.GameObjects.Container {
           accentColor: BATTLE_HUD_CONFIG.SPECIAL_INITIATIVE_COLOR || 0xd946ef,
           bgColor: BATTLE_HUD_CONFIG.SPECIAL_INITIATIVE_BG_COLOR || 0x3b0764,
         }
-      : {
-          ...this.getInitiativeText(reason, hasInitiative),
-          bgColor: BATTLE_HUD_CONFIG.BACKGROUND_COLOR,
-        };
+      : showPriorityHold
+        ? {
+            text: UI_STRINGS.BATTLE_HUD.HOLDING_PRIORITY,
+            accentColor: BATTLE_HUD_CONFIG.RESCUER_COLOR,
+            bgColor: BATTLE_HUD_CONFIG.BACKGROUND_COLOR,
+          }
+        : {
+            ...this.getInitiativeText(reason, hasInitiative, blockDeclined),
+            bgColor: BATTLE_HUD_CONFIG.BACKGROUND_COLOR,
+          };
 
-    const canPass = isMySpecialInit || (hasInitiative && !isChronicleBusy);
+    const canPass =
+      isMySpecialInit ||
+      ((showPriorityHold || hasInitiative || canPassUnblocked) && !isChronicleBusy);
     this.passBtnContainer.setVisible(canPass);
 
     this.currentAccentColor = accentColor;
     this.currentPillBgColor = bgColor;
     this.initiativeLabel.setText(text);
 
-    if (isMySpecialInit || hasInitiative) {
+    if (isMySpecialInit || showPriorityHold || hasInitiative || canPassUnblocked) {
       this.initiativeChevron.setVisible(true).setAngle(0);
-    } else if ((isSpecialInit && !isMySpecialInit) || oppHasInitiative) {
+    } else if ((isSpecialInit && !isMySpecialInit) || oppHasInitiative || (isUnblockedDecision && !isDefender)) {
       this.initiativeChevron.setVisible(true).setAngle(180);
     } else {
       this.initiativeChevron.setVisible(false);
@@ -289,7 +326,9 @@ export class BattleHUD extends Phaser.GameObjects.Container {
     const initH = Math.round(BATTLE_HUD_CONFIG.INITIATIVE_HEIGHT * scale);
 
     this.drawInitiativePill(initW, initH, accentColor, bgColor);
-    this.updateInitiativePulse(isSpecialInit || hasInitiative || oppHasInitiative);
+    this.updateInitiativePulse(
+      isSpecialInit || showPriorityHold || hasInitiative || oppHasInitiative || isUnblockedDecision,
+    );
   }
 
   private alignInitiativeContent(scale: number): void {
@@ -329,12 +368,21 @@ export class BattleHUD extends Phaser.GameObjects.Container {
     this.passBtnBg.strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
   }
 
-  private getInitiativeText(reason: string, hasInitiative: boolean): { text: string; accentColor: number } {
+  private getInitiativeText(
+    reason: string,
+    hasInitiative: boolean,
+    blockDeclined: boolean,
+  ): { text: string; accentColor: number } {
     switch (reason) {
       case BATTLE_STATE_REASON.NO_BATTLE:
         return { text: UI_STRINGS.BATTLE_HUD.AWAITING_ATTACKER, accentColor: 0x666666 };
       case BATTLE_STATE_REASON.UNBLOCKED:
-        return { text: UI_STRINGS.BATTLE_HUD.AWAITING_BLOCKER, accentColor: BATTLE_HUD_CONFIG.RESCUER_COLOR };
+        return {
+          text: blockDeclined
+            ? UI_STRINGS.BATTLE_HUD.BLOCK_DECLINED
+            : UI_STRINGS.BATTLE_HUD.AWAITING_BLOCKER,
+          accentColor: BATTLE_HUD_CONFIG.RESCUER_COLOR,
+        };
       case BATTLE_STATE_REASON.RESCUER_UNOPPOSED:
         return { text: UI_STRINGS.BATTLE_HUD.BLOCKER_REMOVED, accentColor: BATTLE_HUD_CONFIG.RESCUER_COLOR };
       case BATTLE_STATE_REASON.BLOCKER_UNOPPOSED:

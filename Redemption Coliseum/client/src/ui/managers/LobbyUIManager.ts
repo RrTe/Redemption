@@ -4,8 +4,13 @@ import { type SoundManager } from "../../managers/SoundManager";
 import { log } from "../../utils/logger";
 import { SidebarButton } from "../components/SidebarButton";
 import { LobbyModeToggle } from "../components/LobbyModeToggle";
+import { LobbyDifficultySelector } from "../components/LobbyDifficultySelector";
 import { TooltipManager } from "./TooltipManager";
 import { UI_STRINGS } from "../../constants/uiStrings";
+import { type BotDifficulty } from "../../../../shared/botConstants.js";
+
+// "fairydust" bitmap font has asymmetric vertical metrics; shifting by -5px centers it optically.
+const FAIRYDUST_VERTICAL_CENTER_OFFSET = -5;
 
 export class LobbyUIManager {
   private scene: Phaser.Scene;
@@ -20,6 +25,11 @@ export class LobbyUIManager {
   public nameLabel!: Phaser.GameObjects.BitmapText;
   public createBtn!: Phaser.GameObjects.Container;
   public modeToggle!: LobbyModeToggle;
+  public singlePlayerBtn!: Phaser.GameObjects.Container;
+  public singlePlayerExperimentalLabel!: Phaser.GameObjects.BitmapText;
+  public difficultySelector!: LobbyDifficultySelector;
+  public botDeckSelectBtn!: Phaser.GameObjects.Container;
+  public botDeckExperimentalLabel!: Phaser.GameObjects.BitmapText;
   public deckSelectBtn!: Phaser.GameObjects.Container;
   public loadGameBtn!: Phaser.GameObjects.Container;
   public reconnectBtn!: Phaser.GameObjects.Container;
@@ -29,6 +39,7 @@ export class LobbyUIManager {
   public legalBtn!: Phaser.GameObjects.Text;
   public privacyBtn!: Phaser.GameObjects.Text;
   private background!: Phaser.GameObjects.Image; // ✨ NEU: Hintergrundbild-Referenz
+  private isSinglePlayerVisible = true;
 
 
   // Layout Props
@@ -171,6 +182,10 @@ export class LobbyUIManager {
 
   public createButtons(callbacks: {
     onCreate: () => void;
+    onSinglePlayer: () => void;
+    onDifficultyChanged?: (difficulty: BotDifficulty) => void;
+    onSelectBotDeck: () => void;
+    onClearBotDeck: () => void;
     onSelectDeck: () => void;
     onLoad: () => void;
     onReconnect: () => void;
@@ -178,8 +193,8 @@ export class LobbyUIManager {
     onModeChanged?: (isArena: boolean) => void;
   }) {
     // Hilfsfunktion für Buttons
-    const createBtn = (text: string, cb: () => void, tint = 0xffffff) => {
-      const btn = this.createStyledButton(0, 0, text, cb); // Implementierung unten
+    const createBtn = (text: string, cb: () => void, tint = 0xffffff, w = 300, h = 50) => {
+      const btn = this.createStyledButton(0, 0, text, cb, w, h); // Implementierung unten
       btn.setData("defaultTint", tint);
       return btn;
     };
@@ -192,6 +207,56 @@ export class LobbyUIManager {
       this.soundManager,
       callbacks.onModeChanged,
     );
+
+    this.singlePlayerBtn = createBtn(
+      UI_STRINGS.SINGLE_PLAYER.BTN_LABEL,
+      callbacks.onSinglePlayer,
+    );
+    this.scene.add.existing(this.singlePlayerBtn);
+
+    this.singlePlayerExperimentalLabel = this.scene.add
+      .bitmapText(0, 0, "fairydust", UI_STRINGS.SINGLE_PLAYER.EXPERIMENTAL_LABEL, 24)
+      .setTint(0xffe44d)
+      .setDropShadow(3, 3, 0x000000, 1);
+
+    this.difficultySelector = new LobbyDifficultySelector(
+      this.scene,
+      this.soundManager,
+      callbacks.onDifficultyChanged,
+    );
+
+    this.botDeckSelectBtn = createBtn(
+      UI_STRINGS.SINGLE_PLAYER.BTN_BOT_DECK_DEFAULT,
+      callbacks.onSelectBotDeck,
+      0xffffff,
+      300,
+      40,
+    );
+    this.botDeckExperimentalLabel = this.scene.add
+      .bitmapText(0, 0, "fairydust", UI_STRINGS.SINGLE_PLAYER.EXPERIMENTAL_LABEL, 24)
+      .setTint(0xffe44d)
+      .setDropShadow(3, 3, 0x000000, 1);
+    const botDeckText = this.botDeckSelectBtn.getByName("text") as Phaser.GameObjects.BitmapText;
+    const botDeckShadow = this.botDeckSelectBtn.getByName("text_shadow") as Phaser.GameObjects.BitmapText;
+    botDeckText?.setFontSize(22);
+    botDeckShadow?.setFontSize(22);
+    const clearBotDeckBtn = this.scene.add
+      .text(170, 0, "✖", {
+        fontSize: "22px",
+        color: "#ff6666",
+        fontStyle: "bold",
+      })
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true })
+      .setVisible(false)
+      .setName("clearBotDeckBtn");
+    clearBotDeckBtn.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
+      pointer.event?.stopPropagation?.();
+      this.soundManager.playSound("UI_TOGGLE");
+      callbacks.onClearBotDeck();
+    });
+    this.botDeckSelectBtn.add(clearBotDeckBtn);
+    this.scene.add.existing(this.botDeckSelectBtn);
 
 
     this.deckSelectBtn = createBtn(
@@ -322,6 +387,32 @@ export class LobbyUIManager {
     if (shadowText) shadowText.setText(newText);
   }
 
+  public updateBotDeckButtonText(deckName: string | null, totalCount?: number) {
+    if (!this.botDeckSelectBtn) return;
+    const textObj = this.botDeckSelectBtn.getByName("text") as Phaser.GameObjects.BitmapText;
+    const shadowText = this.botDeckSelectBtn.getByName("text_shadow") as Phaser.GameObjects.BitmapText;
+    const clearBtn = this.botDeckSelectBtn.getByName("clearBotDeckBtn") as Phaser.GameObjects.Text;
+
+    let label: string = UI_STRINGS.SINGLE_PLAYER.BTN_BOT_DECK_DEFAULT;
+    if (deckName) {
+      const shortName = deckName.length > 14 ? `${deckName.substring(0, 11)}...` : deckName;
+      label = UI_STRINGS.SINGLE_PLAYER.BTN_BOT_DECK_CUSTOM(shortName, totalCount ?? 0);
+    }
+
+    textObj?.setText(label);
+    shadowText?.setText(label);
+    clearBtn?.setVisible(Boolean(deckName));
+  }
+
+  public setSinglePlayerVisible(visible: boolean) {
+    this.isSinglePlayerVisible = visible;
+    this.singlePlayerBtn?.setVisible(visible);
+    this.singlePlayerExperimentalLabel?.setVisible(visible);
+    this.difficultySelector?.setVisible(visible);
+    this.botDeckSelectBtn?.setVisible(visible);
+    this.botDeckExperimentalLabel?.setVisible(visible);
+  }
+
   public resize(width: number, height: number) {
     if (!this.titleText || !this.titleText.active) return;
     const uiScale = Math.max(0.75, Math.min(1, height / 800));
@@ -400,19 +491,79 @@ export class LobbyUIManager {
         this.modeToggle.setPosition(toggleX, toggleY, uiScale);
       }
     }
-    currentY += 70 * uiScale;
+    currentY += 64 * uiScale;
+
+    if (this.isSinglePlayerVisible && this.singlePlayerBtn) {
+      const placeExperimentalBeside = !isTwoColumn && (leftX - (150 + 18) * uiScale) >= 150 * uiScale;
+      if (this.singlePlayerExperimentalLabel) {
+        if (placeExperimentalBeside) {
+          this.singlePlayerExperimentalLabel.setOrigin(1, 0.5);
+          this.singlePlayerExperimentalLabel.setPosition(
+            leftX - (150 + 18) * uiScale,
+            currentY + FAIRYDUST_VERTICAL_CENTER_OFFSET * uiScale,
+          );
+          this.singlePlayerExperimentalLabel.setScale(uiScale);
+        } else {
+          this.singlePlayerExperimentalLabel.setOrigin(0.5, 0.5);
+          this.singlePlayerExperimentalLabel.setPosition(leftX, currentY);
+          this.singlePlayerExperimentalLabel.setScale(uiScale * 0.85);
+          currentY += 30 * uiScale;
+        }
+      }
+
+      this.singlePlayerBtn.setPosition(leftX, currentY);
+      this.singlePlayerBtn.setData("baseScale", uiScale);
+      this.singlePlayerBtn.setScale(uiScale);
+
+      const placeDifficultyBeside = !isTwoColumn && width >= 850;
+      if (this.difficultySelector) {
+        if (placeDifficultyBeside) {
+          const selectorX = leftX + (150 + 18 + this.difficultySelector.totalWidth / 2) * uiScale;
+          this.difficultySelector.setPosition(selectorX, currentY, uiScale);
+          currentY += 54 * uiScale;
+        } else {
+          this.difficultySelector.setPosition(leftX, currentY + 42 * uiScale, uiScale);
+          currentY += 86 * uiScale;
+        }
+      } else {
+        currentY += 58 * uiScale;
+      }
+
+      if (this.botDeckSelectBtn) {
+        if (this.botDeckExperimentalLabel) {
+          if (placeExperimentalBeside) {
+            this.botDeckExperimentalLabel.setOrigin(1, 0.5);
+            this.botDeckExperimentalLabel.setPosition(
+              leftX - (150 + 18) * uiScale,
+              currentY + FAIRYDUST_VERTICAL_CENTER_OFFSET * uiScale,
+            );
+            this.botDeckExperimentalLabel.setScale(uiScale);
+          } else {
+            this.botDeckExperimentalLabel.setOrigin(0.5, 0.5);
+            this.botDeckExperimentalLabel.setPosition(leftX, currentY);
+            this.botDeckExperimentalLabel.setScale(uiScale * 0.85);
+            currentY += 26 * uiScale;
+          }
+        }
+        this.botDeckSelectBtn.setPosition(leftX, currentY);
+        this.botDeckSelectBtn.setData("baseScale", uiScale);
+        this.botDeckSelectBtn.setScale(uiScale);
+        currentY += 54 * uiScale;
+      }
+    }
+
     if (this.deckSelectBtn) {
       this.deckSelectBtn.setPosition(leftX, currentY);
       this.deckSelectBtn.setData("baseScale", uiScale);
       this.deckSelectBtn.setScale(uiScale);
     }
-    currentY += 70 * uiScale;
+    currentY += 64 * uiScale;
     if (this.loadGameBtn) {
       this.loadGameBtn.setPosition(leftX, currentY);
       this.loadGameBtn.setData("baseScale", uiScale);
       this.loadGameBtn.setScale(uiScale);
     }
-    currentY += 80 * uiScale;
+    currentY += 72 * uiScale;
 
     // Liste positionieren (in der rechten Spalte)
     // Bei 2-Spalten startet die Liste exakt auf der Höhe des ersten Buttons
@@ -479,14 +630,21 @@ export class LobbyUIManager {
   /** ✨ REFACTOR: Schaltet die Eingaben wieder frei (bei Fehlern) */
   public unlockInput() {
     this.createBtn?.setAlpha(1.0);
+    this.singlePlayerBtn?.setAlpha(1.0);
+    this.botDeckSelectBtn?.setAlpha(1.0);
+    this.difficultySelector?.setAlpha(1.0);
     this.deckSelectBtn?.setAlpha(1.0);
     this.loadGameBtn?.setAlpha(1.0);
     this.modeToggle?.setVisible(true);
+    this.setSinglePlayerVisible(this.isSinglePlayerVisible);
   }
 
   /** ✨ NEU: Sperrt die UI visuell (wird beim Start-Versuch gerufen) */
   public lockAllButtons() {
     this.createBtn?.setAlpha(0.5);
+    this.singlePlayerBtn?.setAlpha(0.5);
+    this.botDeckSelectBtn?.setAlpha(0.5);
+    this.difficultySelector?.setAlpha(0.5);
     this.deckSelectBtn?.setAlpha(0.5);
     this.loadGameBtn?.setAlpha(0.5);
     this.reconnectBtn?.setAlpha(0.5);
@@ -513,7 +671,7 @@ export class LobbyUIManager {
     
     // Y-Verschiebung für perfekte Mitte: 
     // "fairydust" hat im Font-File asymmetrische Ränder. -5 bis -6 Pixel ziehen den Text optisch exakt in die Mitte!
-    const textOffsetY = -5;    
+    const textOffsetY = FAIRYDUST_VERTICAL_CENTER_OFFSET;
 
     // SCHATTEN-EINSTELLUNGEN:
     const shadowX = 2;         // Verschiebung des Schattens nach rechts
@@ -581,6 +739,9 @@ export class LobbyUIManager {
     this.nameLabel?.destroy();
     this.createBtn?.destroy();
     this.modeToggle?.destroy();
+    this.singlePlayerBtn?.destroy();
+    this.difficultySelector?.destroy();
+    this.botDeckSelectBtn?.destroy();
     this.deckSelectBtn?.destroy();
     this.loadGameBtn?.destroy();
     this.reconnectBtn?.destroy();

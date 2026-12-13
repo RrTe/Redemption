@@ -43,7 +43,7 @@ export declare const BATTLE_TYPES: {
   readonly BATTLE_CHALLENGE: "battle_challenge";
 };
 
-export type BattleEntryEffect = "band" | "add to battle" | "present" | "choose opponent" | "exchange";
+export type BattleEntryEffect = "band" | "add to battle" | "present" | "choose opponent" | "exchange" | "play";
 
 export declare const BATTLE_ENTRY_EFFECTS: {
   readonly BAND: "band";
@@ -51,6 +51,7 @@ export declare const BATTLE_ENTRY_EFFECTS: {
   readonly PRESENT: "present";
   readonly CHOOSE_OPPONENT: "choose opponent";
   readonly EXCHANGE: "exchange";
+  readonly PLAY: "play";
 };
 
 export type BattleCharacterRole = "attacking" | "defending";

@@ -12,6 +12,7 @@ const { SelectorComposer } = require("../../../../shared/rules/SelectorComposer"
 const { TargetSelectionService } = require("../TargetSelectionService");
 const { parseTargetCount } = require("../TargetCountResolver");
 const { SpecialTargetingRules } = require("../SpecialTargetingRules");
+const { ContextScopeHelper } = require("../ContextScopeHelper");
 const { AttachedCardService } = require("../AttachedCardService");
 const { BattleCharacterClassifier } = require("../../services/BattleCharacterClassifier");
 const { SpecialInitiativeService } = require("../../services/SpecialInitiativeService");
@@ -71,7 +72,8 @@ class ZoneTransferHandler {
       action,
       previousSnapshot,
       toZone,
-      options.actorCard || context.actorCard
+      options.actorCard || context.actorCard,
+      context
     );
 
     if (targets.length === 0) {
@@ -379,7 +381,8 @@ class ZoneTransferHandler {
     action = AST_ACTIONS.BOUNCE,
     previousSnapshot = null,
     toZone = ZONES.HAND,
-    actorCard = null
+    actorCard = null,
+    context = {}
   ) {
     const count = typeof countInfo === "number" ? countInfo : countInfo.count;
     const hasDynamic = Boolean(typeof countInfo === "object" && countInfo?.hasDynamic);
@@ -407,15 +410,16 @@ class ZoneTransferHandler {
       return [{ card: sourceCard, owner }];
     }
 
-    // 3. Resolve explicit or chained card IDs
-    let explicitIds = options.targetCardIds || [];
-    if (
-      explicitIds.length === 0 &&
-      targetDef.selection_mode === AST_SELECTION_MODES.CHAINED_TARGET &&
-      previousSnapshot?.movedCards
-    ) {
-      explicitIds = previousSnapshot.movedCards.map((c) => c.cardId);
-    }
+    // 3. Resolve explicit or context-scoped card IDs
+    const {
+      explicitIds,
+      abortedEmptyContext,
+    } = ContextScopeHelper.resolveScopedExplicitIds(targetDef, options, {
+      previousSnapshot,
+      stepSnapshots: context?.stepSnapshots,
+      accumulatedSnapshots: context?.accumulatedSnapshots,
+    });
+    if (abortedEmptyContext) return [];
 
     const candidates = [];
     const hasAnyOf = Array.isArray(targetDef.any_of) && targetDef.any_of.length > 0;
@@ -437,7 +441,13 @@ class ZoneTransferHandler {
     const effectiveScope = hasAnyOf
       ? SelectorComposer.collectEffectiveScopes(targetDef, AST_SCOPES.IN_PLAY)
       : targetDef.scope;
-    let zoneNames = TargetSelectionService.resolveZonesForAction(effectiveScope, action, targetDef);
+    let zoneNames = ContextScopeHelper.resolveContextZones(
+      room,
+      explicitIds,
+      TargetSelectionService.resolveZonesForAction(effectiveScope, action, targetDef),
+      targetDef,
+      previousSnapshot
+    );
 
     // Restrict scan to the chosen player's single pile for automatic_all + zone_owner: "either"
     if (options.targetPileId && isAutoAllPileChoice) {

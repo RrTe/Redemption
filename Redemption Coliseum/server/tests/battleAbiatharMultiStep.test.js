@@ -4,6 +4,7 @@ const { PlayerState } = require("../src/state/PlayerState");
 const { Card } = require("../src/state/Card");
 const { MoveCardCommand } = require("../src/commands/MoveCardCommand");
 const { RespondOptionalAbilityCommand } = require("../src/commands/RespondOptionalAbilityCommand");
+const { SelectTargetCommand } = require("../src/commands/SelectTargetCommand");
 const { AbilityResolver } = require("../src/ast/AbilityResolver");
 const { ZONES } = require("../../shared/zones");
 const { PHASES } = require("../../shared/phases");
@@ -99,9 +100,10 @@ describe("Phase 3: Multi-Step Attack & Block Resolution (Abiathar & Egyptian Hor
       SpecialAbility: "You may look at opponent's hand or take a good O.T. card from Reserve.",
     });
 
-    // Setup Player 2 with deck and Egyptian Horsemen in Territory
+    // Setup Player 2 with deck, hand card, and Egyptian Horsemen in Territory
     createCard("p2_deck1", "101", "Evil Deck 1", ZONES.DECK, "p2");
     createCard("p2_deck2", "102", "Evil Deck 2", ZONES.DECK, "p2");
+    createCard("p2_hand1", "103", "Opp Hand Card", ZONES.HAND, "p2");
     const horsemen = createCard("c_horse", "2041723113", "Egyptian Horsemen", ZONES.TERRITORY, "p2", {
       Type: "Evil Character",
       Alignment: "Evil",
@@ -137,16 +139,34 @@ describe("Phase 3: Multi-Step Attack & Block Resolution (Abiathar & Egyptian Hor
       })
     );
 
-    // 3. Player 1 selects Abiathar's look_at_hand choice
+    // 3. Player 1 selects Abiathar's look_at_hand choice -> opens read-only viewer for opponent's hand
     const optCmd1 = new RespondOptionalAbilityCommand(room, client1);
     optCmd1.execute({ itemId: abiatharItem.id, accepted: true, chosenAbilityId: "look_at_hand" });
 
-    // Graceful fallback: unsupported action 'look' finishes cleanly and clears queue
+    expect(client1.send).toHaveBeenCalledWith(
+      AST_MESSAGES.REQUEST_TARGET_SELECTION,
+      expect.objectContaining({
+        itemId: abiatharItem.id,
+        isPileTarget: true,
+        minTargets: 0,
+        maxTargets: 0,
+        canCancel: true,
+      })
+    );
+
+    // Dismissing the read-only look viewer completes the Chronicle item cleanly
+    new SelectTargetCommand(room, client1).execute({
+      itemId: abiatharItem.id,
+      abilityId: "look_at_hand",
+      cancelled: true,
+    });
+
+    // Native look executes cleanly, clears queue, and resets visibility on completion
     expect(state.effectChronicle.items.length).toBe(0);
     expect(state.effectChronicle.history.length).toBe(1);
     expect(state.effectChronicle.history[0].status).toBe(CHRONICLE_STATUS.COMPLETED);
     expect(room.broadcastGameLog).toHaveBeenCalledWith(
-      expect.stringContaining("Hero Player activates {{2117585467|Abiathar [K]}}")
+      expect.stringContaining("Hero Player looks at 1 card(s).")
     );
 
     // 4. Player 2 blocks with Egyptian Horsemen (Territory -> Battlefield)
@@ -179,7 +199,7 @@ describe("Phase 3: Multi-Step Attack & Block Resolution (Abiathar & Egyptian Hor
     optCmd2.execute({ itemId: horsemenItem.id, accepted: true });
 
     expect(player2.deck.length).toBe(0);
-    expect(player2.hand.length).toBe(2);
+    expect(player2.hand.length).toBe(3);
     expect(state.effectChronicle.items.length).toBe(0);
     expect(state.effectChronicle.history.length).toBe(2);
   });

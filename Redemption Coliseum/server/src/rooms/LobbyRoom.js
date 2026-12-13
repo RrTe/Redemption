@@ -2,7 +2,12 @@ const colyseus = require("colyseus");
 const fs = require("fs"); // ✨ NEU
 const path = require("path"); // ✨ NEU
 const logger = require("../utils/logger"); // ✨ NEU: Logger importieren
-const { ROOM_NAMES, SERVER_MESSAGES } = require("../../../shared/protocolConstants");
+const {
+  ROOM_NAMES,
+  CLIENT_MESSAGES,
+  SERVER_MESSAGES,
+} = require("../../../shared/protocolConstants");
+const { BotDeckAuditService } = require("../services/BotDeckAuditService");
 
 class LobbyRoom extends colyseus.Room {
   onCreate(options) {
@@ -43,6 +48,30 @@ class LobbyRoom extends colyseus.Room {
           `[LobbyMusic] Client ${client.sessionId} requested music. Sending: ${randomTrack}`,
         );
         client.send("playMusic", { path: trackPath, name: randomTrack });
+      }
+    });
+
+    this.onMessage(CLIENT_MESSAGES.VALIDATE_BOT_DECK, (client, payload) => {
+      try {
+        const result = BotDeckAuditService.auditCustomBotDeck(payload);
+        client.send(SERVER_MESSAGES.BOT_DECK_VALIDATION_RESULT, {
+          requestId: payload?.requestId || "",
+          ...result,
+        });
+      } catch (err) {
+        logger.error("[LobbyRoom] Bot deck validation error:", err);
+        client.send(SERVER_MESSAGES.BOT_DECK_VALIDATION_RESULT, {
+          requestId: payload?.requestId || "",
+          valid: false,
+          deckName: String(payload?.name || ""),
+          type1Violations: [err?.message || "Validation failed"],
+          missingActions: [],
+          unsupportedConditions: [],
+          tabletopFallbackCards: [],
+          missingCardIds: [],
+          incompatibleCount: 0,
+          incompatibleCards: [],
+        });
       }
     });
 

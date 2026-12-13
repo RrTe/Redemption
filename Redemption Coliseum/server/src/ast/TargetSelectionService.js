@@ -19,6 +19,8 @@ const { StateFilterEvaluator } = require("../../../shared/rules/StateFilterEvalu
 const { RelativeFilterEvaluator } = require("../../../shared/rules/RelativeFilterEvaluator");
 const { parseTargetCount } = require("./TargetCountResolver");
 const { SpecialTargetingRules } = require("./SpecialTargetingRules");
+const { ContextScopeHelper } = require("./ContextScopeHelper");
+const { PlayLegalityHelper } = require("./PlayLegalityHelper");
 const { PhasePlayTracker } = require("../services/PhasePlayTracker");
 const {
   matchesTargetType,
@@ -33,6 +35,8 @@ const RESERVE_REMOVAL_ACTIONS = [
   AST_ACTIONS.DISCARD,
   AST_ACTIONS.BANISH,
   AST_ACTIONS.PLACE,
+  AST_ACTIONS.SEARCH,
+  AST_ACTIONS.PLAY,
   AST_ACTIONS.BAND,
   AST_ACTIONS.ADD_TO_BATTLE,
   AST_ACTIONS.SHUFFLE,
@@ -140,7 +144,7 @@ class TargetSelectionService {
     const effectiveZoneOwner = hasAnyOf
       ? SelectorComposer.resolveScanZoneOwner(targetDef)
       : targetDef.zone_owner;
-    const playersToScan = this._getPlayersToScan(room, actingPlayer, effectiveZoneOwner);
+    const playersToScan = this._getPlayersToScan(room, actingPlayer, effectiveZoneOwner, context);
     const initialCount = parseTargetCount(targetDef);
     const isManualOpponent = targetDef.selection_mode === AST_SELECTION_MODES.MANUAL_OPPONENT;
     const isManual =
@@ -301,10 +305,20 @@ class TargetSelectionService {
 
     let effectivePlayersToScan = playersToScan;
     let selectedZoneOverride = null;
-    let allowSelectedOpponentDeck = targetDef.zone_owner === AST_ZONE_OWNERS.OPPONENT;
+    const usesContext = ContextScopeHelper.usesContextScope(targetDef, context.previousSnapshot);
+    const contextCardIds = usesContext ? ContextScopeHelper.resolveContextCardIds(targetDef, context) : [];
+    const contextCardIdSet = contextCardIds.length > 0 ? new Set(contextCardIds) : null;
+    const hasContextScopeOnly =
+      ContextScopeHelper.hasContextScopeToken(scope) &&
+      this._normalizeScopes(scope).every((s) => s === AST_SCOPES.CONTEXT_SCOPE);
+    let allowSelectedOpponentDeck =
+      targetDef.zone_owner === AST_ZONE_OWNERS.OPPONENT ||
+      Boolean(contextCardIdSet) ||
+      action === AST_ACTIONS.LOOK ||
+      action === AST_ACTIONS.REVEAL;
 
-    const isTwoStepChoice = this.isTwoStepPileSearch(targetDef, context);
-    const isAutoAllZoneChoice = this.isEitherPrivateZoneAllChoice(targetDef, context);
+    const isTwoStepChoice = !contextCardIdSet && this.isTwoStepPileSearch(targetDef, context);
+    const isAutoAllZoneChoice = !contextCardIdSet && this.isEitherPrivateZoneAllChoice(targetDef, context);
 
     if (context.selectedPileId && typeof context.selectedPileId === "string") {
       const [selectedOwnerId, selectedZoneName] = context.selectedPileId.split(":");
@@ -388,9 +402,19 @@ class TargetSelectionService {
       }
     }
 
-    const defaultZoneNames = selectedZoneOverride
+    let defaultZoneNames = selectedZoneOverride
       ? [selectedZoneOverride]
       : this.resolveZonesForAction(effectiveScope, action, targetDef);
+    if (contextCardIdSet && (hasContextScopeOnly || context.previousSnapshot?.createsContextScope)) {
+      const contextZones = new Set();
+      for (const cid of contextCardIds) {
+        const ctxCard = room?.cardLookup?.get(cid);
+        if (ctxCard?.zone) contextZones.add(ctxCard.zone);
+      }
+      if (contextZones.size > 0) {
+        defaultZoneNames = Array.from(contextZones);
+      }
+    }
     const eligibleCardIds = [];
     const scannedCardsById = new Map();
     const searchedPiles = [];
@@ -475,6 +499,8 @@ class TargetSelectionService {
         }
 
         for (const card of zoneCards) {
+          if (contextCardIdSet && !contextCardIdSet.has(card.id)) continue;
+          if (usesContext && !contextCardIdSet && hasContextScopeOnly) continue;
           if (action === AST_ACTIONS.WITHDRAW && card.zone === ZONES.TERRITORY) continue;
           if (action === AST_ACTIONS.RESERVE && card.zone === ZONES.RESERVE) continue;
           if (action === AST_ACTIONS.SET_ASIDE && this.isCardSetAside(card)) continue;
@@ -560,6 +586,12 @@ class TargetSelectionService {
               const cardAlign = (card.inGameAlignment || card.Alignment || "").toString().toLowerCase();
               if (isHeroSrc && !cardAlign.includes("good") && !BattleCharacterClassifier.isHero(card)) continue;
               if (isEvilSrc && !cardAlign.includes("evil") && !BattleCharacterClassifier.isEvilCharacter(card)) continue;
+            }
+          }
+          if (action === AST_ACTIONS.PLAY) {
+            const playDest = PlayLegalityHelper.resolvePlayDestination(card, context.effect, room, actingPlayer);
+            if (!PlayLegalityHelper.validatePlayLegality(card, playDest, room, actingPlayer, { fromZone: zName, sourceCard: context.sourceCard }).valid) {
+              continue;
             }
           }
           const filterContext = {
@@ -654,18 +686,39 @@ class TargetSelectionService {
       : initialCount;
     const { isAll, isUnboundedOptional, hasCustomMin, hasCustomMax, hasDynamic, count } = finalCountInfo;
 
+    const isControllerOwnSearch =
+      action === AST_ACTIONS.SEARCH &&
+      targetDef.selection_mode === AST_SELECTION_MODES.MANUAL_CONTROLLER;
     const isOptionalUpTo = hasCustomMin && targetDef.count.min_value === 0;
-    const minTargets = hasCustomMin
+    let minTargets = hasCustomMin
       ? Math.min(targetDef.count.min_value, eligibleCardIds.length)
       : (isAll
         ? (isManual ? Math.min(1, eligibleCardIds.length) : eligibleCardIds.length)
         : Math.min(count, eligibleCardIds.length));
+    if (isControllerOwnSearch) {
+      minTargets = 0;
+    }
     const maxTargets = hasCustomMax
       ? Math.min(targetDef.count.max_value, eligibleCardIds.length)
       : (isAll
         ? eligibleCardIds.length
         : (isOptionalUpTo && hasDynamic ? Math.min(count, eligibleCardIds.length) : count));
-    const requiresSelection = (isManual && (eligibleCardIds.length > 0 || isOptionalUpTo)) || (isBattleEntryTransfer && isAll && eligibleCardIds.length > 1);
+    const isWholeZoneVisibility =
+      (action === AST_ACTIONS.LOOK || action === AST_ACTIONS.REVEAL) &&
+      !targetDef.count &&
+      (!targetType || String(targetType).toLowerCase() === "card") &&
+      !targetDef.alignment &&
+      (!targetDef.brigades || targetDef.brigades.length === 0) &&
+      (!targetDef.classes || targetDef.classes.length === 0) &&
+      (!targetDef.identifiers || targetDef.identifiers.length === 0) &&
+      (!targetDef.card_titles || targetDef.card_titles.length === 0) &&
+      (!targetDef.stat_filters || targetDef.stat_filters.length === 0) &&
+      (!targetDef.state_filters || targetDef.state_filters.length === 0) &&
+      defaultZoneNames.length > 0 &&
+      defaultZoneNames.every((z) => [ZONES.HAND, ZONES.RESERVE, ZONES.DISCARD, ZONES.BANISH].includes(z));
+    const requiresSelection = isWholeZoneVisibility
+      ? false
+      : ((isManual && (eligibleCardIds.length > 0 || isOptionalUpTo)) || (isBattleEntryTransfer && isAll && eligibleCardIds.length > 1));
 
     let defaultPrompt;
     if (isOptionalUpTo) {
@@ -694,9 +747,22 @@ class TargetSelectionService {
       "artifact_pile",
       "artifact",
     ];
+    const CONTEXT_MODAL_ZONES = [
+      ZONES.DECK,
+      ZONES.DISCARD,
+      ZONES.RESERVE,
+      ZONES.BANISH,
+      ZONES.ARTIFACT,
+      ZONES.HAND,
+    ];
+    const isContextPileTarget = Boolean(
+      contextCardIdSet &&
+      defaultZoneNames.length > 0 &&
+      defaultZoneNames.every((z) => CONTEXT_MODAL_ZONES.includes(z))
+    );
     const isPileTarget =
-      normScopes.length > 0 &&
-      normScopes.every((s) => PILE_SCOPES.includes(s));
+      isContextPileTarget ||
+      (normScopes.length > 0 && normScopes.every((s) => PILE_SCOPES.includes(s)));
     let targetZone = undefined;
     if (isPileTarget) {
       if (defaultZoneNames.length === 1) {
@@ -715,6 +781,7 @@ class TargetSelectionService {
       targetType: "card",
       targetZone,
       isPileTarget,
+      contextCardIds: contextCardIdSet ? contextCardIds : undefined,
       hasSearchableNonEmptyPile,
       selectingPlayerId,
       searchedPiles:
@@ -728,7 +795,7 @@ class TargetSelectionService {
       requiresSelection,
       minTargets,
       maxTargets,
-      canCancel: Boolean(targetDef.can_cancel || isOptionalUpTo || context.isOptional),
+      canCancel: Boolean(targetDef.can_cancel || isOptionalUpTo || isControllerOwnSearch || context.isOptional),
       promptText: targetDef.prompt_text || defaultPrompt,
     };
   }
@@ -1576,6 +1643,7 @@ class TargetSelectionService {
         AST_ACTIONS.BOUNCE,
         AST_ACTIONS.PLACE,
         AST_ACTIONS.SEARCH,
+        AST_ACTIONS.PLAY,
         AST_ACTIONS.BAND,
         AST_ACTIONS.ADD_TO_BATTLE,
         AST_ACTIONS.SHUFFLE,
@@ -1587,6 +1655,16 @@ class TargetSelectionService {
       if (isCardTransfer || hasCardFilters || (t && t !== "card" && CARD_TYPES.includes(t))) {
         return false;
       }
+    }
+
+    const pileAction = context.actionType || context.action || targetDef.action;
+    if (pileAction === AST_ACTIONS.LOOK || pileAction === AST_ACTIONS.REVEAL) {
+      if (targetDef.zone_owner !== AST_ZONE_OWNERS.EITHER) return false;
+      if (targetDef.selection_mode === AST_SELECTION_MODES.MANUAL_CONTROLLER) return false;
+      if (scopes.includes("deck")) {
+        return !t || ["deck", "pile", "top_card"].includes(t);
+      }
+      return false;
     }
 
     if (scopes.includes("deck")) {
@@ -1675,6 +1753,9 @@ class TargetSelectionService {
         case AST_SCOPES.ANY:
           [ZONES.TERRITORY, ZONES.BATTLEFIELD, ZONES.HAND, ZONES.DECK, ZONES.DISCARD, ZONES.RESERVE, ZONES.BANISH, ZONES.SET_ASIDE, ZONES.LAND_OF_BONDAGE, ZONES.LAND_OF_REDEMPTION, ZONES.ARTIFACT].forEach((z) => resolved.add(z));
           break;
+        case "context_scope":
+        case AST_SCOPES.CONTEXT_SCOPE:
+          break;
         case "in_play":
         case AST_SCOPES.IN_PLAY:
         default:
@@ -1750,12 +1831,16 @@ class TargetSelectionService {
    * @param {string} [zoneOwner=AST_ZONE_OWNERS.EITHER] Zone owner filter.
    * @returns {Array<object>} Players to scan.
    */
-  static _getPlayersToScan(room, actingPlayer, zoneOwner = AST_ZONE_OWNERS.EITHER) {
+  static _getPlayersToScan(room, actingPlayer, zoneOwner = AST_ZONE_OWNERS.EITHER, context = null) {
     if (!room?.state?.players) return [];
     return Array.from(room.state.players.values()).filter((p) => {
       const isSelf = p.sessionId === actingPlayer.sessionId;
       if (zoneOwner === AST_ZONE_OWNERS.CONTROLLER) return isSelf;
       if (zoneOwner === AST_ZONE_OWNERS.OPPONENT) return !isSelf;
+      if (zoneOwner === AST_ZONE_OWNERS.TARGET_PLAYER) {
+        const targetId = context?.targetPlayer?.sessionId || context?.targetPlayerId || actingPlayer?.sessionId;
+        return Boolean(targetId && p.sessionId === targetId);
+      }
       return true;
     });
   }

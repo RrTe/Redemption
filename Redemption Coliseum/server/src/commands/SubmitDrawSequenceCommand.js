@@ -205,9 +205,7 @@ class SubmitDrawSequenceCommand extends BaseCommand {
               }
             }
 
-            const sorted = Array.isArray(ab.effects)
-              ? [...ab.effects].sort((a, b) => (a.step || 1) - (b.step || 1))
-              : [];
+            const sorted = AbilityLookup.getOrderedAbilitySteps(ab);
             if (sorted.length > 0) {
               const groupId = `grp_${timestamp}_${cIdx}_${aIdx}_${card.id}`;
               for (let sIdx = 0; sIdx < sorted.length; sIdx++) {
@@ -216,7 +214,11 @@ class SubmitDrawSequenceCommand extends BaseCommand {
                   abilityId: ab.ability_id || "",
                   effectStepIndex: sIdx,
                   effectLabel: EffectLabelFormatter.formatSingleEffectLabel(sorted[sIdx], card),
-                  isOptional: isStarStep ? false : (sIdx === 0 ? Boolean(ab.is_optional) : false),
+                  isOptional: isStarStep
+                    ? false
+                    : (sIdx === 0
+                        ? Boolean(ab.is_optional || sorted[sIdx]?.is_optional)
+                        : Boolean(sorted[sIdx]?.is_optional)),
                   abilityGroupId: groupId,
                 });
               }

@@ -498,14 +498,24 @@ describe("Multi-Ability Battle Entry Resolution & Tabletop Fallbacks", () => {
       cardId: judith.id,
     });
 
-    // Judith enqueued opponent_banish_good_card (choice), protect_edomites, band_to_esau
-    expect(state.effectChronicle.items.length).toBe(3);
+    // Judith enqueued opponent_banish_or_protect_edomites (pile choice), band_to_esau
+    expect(state.effectChronicle.items.length).toBe(2);
 
-    // Scenario A: p2 triggers opponent_banish_good_card, opponent (p1) CANCELS banishing -> Edomites become protected!
+    // Scenario A: p2 selects discard pile branch, opponent (p1) accepts prompt then CANCELS banishing -> Edomites become protected via `otherwise`!
     new RespondOptionalAbilityCommand(room, client2).execute({
       itemId: state.effectChronicle.items[0].id,
       accepted: true,
-      chosenAbilityId: "opponent_banish_good_card__scope_discard_pile",
+      chosenAbilityId: "opponent_banish_or_protect_edomites__scope_discard_pile",
+    });
+    expect(state.effectChronicle.priorityPlayerId).toBe("p1");
+    expect(client1.send).toHaveBeenCalledWith(
+      AST_MESSAGES.REQUEST_OPTIONAL_ABILITY,
+      expect.objectContaining({ allowDecline: true })
+    );
+
+    new RespondOptionalAbilityCommand(room, client1).execute({
+      itemId: state.effectChronicle.items[0].id,
+      accepted: true,
     });
     expect(state.effectChronicle.priorityPlayerId).toBe("p1");
     expect(client1.send).toHaveBeenCalledWith(
@@ -515,16 +525,15 @@ describe("Multi-Ability Battle Entry Resolution & Tabletop Fallbacks", () => {
 
     new SelectTargetCommand(room, client1).execute({
       itemId: state.effectChronicle.items[0].id,
-      abilityId: "opponent_banish_good_card__scope_discard_pile",
+      abilityId: "opponent_banish_or_protect_edomites__scope_discard_pile",
       cancelled: true,
     });
 
     expect(edomite.isProtected).toBe(true);
-    expect(room.cardLookup.get(judith.id)._lastCostPaid).toBe(false);
     // Remaining item: band_to_esau (auto-completes with no Esau -> 0 items left)
     expect(state.effectChronicle.items.length).toBe(0);
 
-    // Scenario B: opponent DOES banish the good card -> protect_edomites skips (was_cost_paid == true)
+    // Scenario B: opponent DOES banish the good card -> otherwise protect step skips
     const edomite2 = createCard("ec_edom_2", "202", "Esau Follower", ZONES.TERRITORY, "p2", {
       Type: "Evil Character",
       Alignment: "Evil",
@@ -541,18 +550,27 @@ describe("Multi-Ability Battle Entry Resolution & Tabletop Fallbacks", () => {
     new RespondOptionalAbilityCommand(room, client2).execute({
       itemId: state.effectChronicle.items[0].id,
       accepted: true,
-      chosenAbilityId: "opponent_banish_good_card__scope_discard_pile",
+      chosenAbilityId: "opponent_banish_or_protect_edomites__scope_discard_pile",
+    });
+    new RespondOptionalAbilityCommand(room, client1).execute({
+      itemId: state.effectChronicle.items[0].id,
+      accepted: true,
     });
     new SelectTargetCommand(room, client1).execute({
       itemId: state.effectChronicle.items[0].id,
-      abilityId: "opponent_banish_good_card__scope_discard_pile",
+      abilityId: "opponent_banish_or_protect_edomites__scope_discard_pile",
       selectedCardIds: [oppGoodDiscard.id],
     });
 
     expect(room.cardLookup.get(oppGoodDiscard.id).zone).toBe(ZONES.BANISH);
-    expect(judith2._lastCostPaid).toBe(true);
     expect(edomite2.isProtected).toBe(false);
-    expect(state.effectChronicle.history.some((h) => h.abilityId === "protect_edomites" && h.status === CHRONICLE_STATUS.PASSED)).toBe(true);
+    expect(
+      state.effectChronicle.history.some(
+        (h) =>
+          h.abilityId === "opponent_banish_or_protect_edomites__scope_discard_pile" &&
+          h.status === CHRONICLE_STATUS.PASSED
+      )
+    ).toBe(true);
   });
 
   test("mixed ungrouped -> choice_group cards (-627605698, -888694675, 278813735) execute ungrouped first then choice modal", () => {

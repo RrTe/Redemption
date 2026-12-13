@@ -205,6 +205,12 @@ class DynamicValueResolver {
       sourceCard: context.sourceCard,
       actionType: "dynamic_count",
       skipDynamicCount: true,
+      previousSnapshot: context.previousSnapshot || null,
+      stepSnapshots: context.stepSnapshots,
+      accumulatedSnapshots: context.accumulatedSnapshots,
+      targetPlayer: context.targetPlayer || null,
+      targetPlayerId: context.targetPlayerId || context.targetPlayer?.sessionId || "",
+      options: context.options,
     });
     return (res.eligibleCardIds || [])
       .map((id) => room.cardLookup?.get?.(id) || this._findCardInRoomState(room, id))

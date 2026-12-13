@@ -47,11 +47,15 @@ examples/
 standalone_deck_ediitor/
 
 # Lokale Spezifikationen & Entwürfe
+deck_editor_implementation_plan.md
 docs/action_queue_specification.md
 docs/ast_engine_specification.md
 docs/ast_engine_kickoff.md
+docs/requirements_ability_activation_order_step2.md
 docs/streamlined_chronicle_flow_and_phase_handshake_plan.md
 docs/assets/
 
+docs/5th_Edition_Rulebook.pdf
+docs/5th_Edition_Rulebook.txt
 docs/ORDIR_PDF_*.txt
 docs/REG_PDF_*.txt

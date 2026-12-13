@@ -285,21 +285,18 @@ export class SelectionDialogUIManager {
     eligibleCardIds?: string[]
   ): { xCoords: number[]; targets: (Phaser.GameObjects.GameObject | Phaser.GameObjects.GameObject[])[] } {
     const isShort = ViewportManager.isLowHeightProfile();
-    const isRevealMode = !isInteractive;
-    const cardWidth = isRevealMode
-      ? Math.min(this.scene.scale.width / 8, (this.scene.scale.height * 0.55) / 1.4)
-      : this.scene.scale.width / (isShort ? 15.5 : 16);
+    const cardWidth = this.scene.scale.width / (isShort ? 15.5 : 16);
     const cardHeight = cardWidth * 1.4;
 
     // Config for rows
-    const cardsPerRow = isRevealMode ? 8 : 9;
+    const cardsPerRow = 9;
     const ySpacing = 50; // Space between rows
 
     const xCoords: number[] = [];
     const targets: (Phaser.GameObjects.GameObject | Phaser.GameObjects.GameObject[])[] = [];
 
     const isSingleRow = cards.length <= cardsPerRow;
-    const centerY = isRevealMode ? this.scene.scale.height / 2 : this.scene.scale.height / 2 - 30;
+    const centerY = this.scene.scale.height / 2 - 30;
 
     cards.forEach((data, i) => {
       const rowIndex = Math.floor(i / cardsPerRow);
@@ -333,12 +330,12 @@ export class SelectionDialogUIManager {
       if (selectedCards.has(data.id)) {
         card.setTint(0x00ff00);
         card.setAlpha(1);
-      } else if (!isCardEligible) {
+      } else if (isInteractive && !isCardEligible) {
         card.setTint(0x666666);
         card.setAlpha(0.65);
       }
       if (!isInteractive && fromZone === "hand") {
-        card.badge.show(String(i + 1), "top-left");
+        card.badge.show(String(i + 1), "center");
       }
       this.cardUIs.push(card);
 

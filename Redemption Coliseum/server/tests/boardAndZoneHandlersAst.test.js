@@ -853,11 +853,18 @@ describe("Paket 1 AST Zone & Board Handlers", () => {
       }
     });
 
-    test("gracefully falls back (handled: false) on incomplete 1-step exchange AST without mutating state", () => {
+    test("8771296 Defrauders exchanges an Evil card in hand with an Evil convert enhancement in discard (2-step exchange) and reverts cleanly", () => {
       const defrauders = addToZone(p2, ZONES.BATTLEFIELD, {
         id: "def_1",
         templateId: "8771296",
         Name: "Defrauders",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+      });
+      const evilInHand = addToZone(p2, ZONES.HAND, {
+        id: "evil_hand",
+        Name: "Evil Card",
         Type: "Evil Character",
         Alignment: "Evil",
         IsCharacter: true,
@@ -877,12 +884,19 @@ describe("Paket 1 AST Zone & Board Handlers", () => {
         room,
         player: p2,
         item: { cardId: defrauders.id },
-        options: { targetCardIds: [enh.id] },
+        options: { targetCardIds: [evilInHand.id, enh.id] },
       });
 
-      expect(res.handled).toBe(false);
+      expect(res.handled).toBe(true);
       expect(defrauders.zone).toBe(ZONES.BATTLEFIELD);
-      expect(enh.zone).toBe(ZONES.DISCARD);
+      expect(evilInHand.zone).toBe(ZONES.DISCARD);
+      expect(enh.zone).toBe(ZONES.HAND);
+      expect(p2.discard.some((c) => c.id === evilInHand.id)).toBe(true);
+      expect(p2.hand.some((c) => c.id === enh.id)).toBe(true);
+
+      EffectMutationReverser.revertSnapshots(room, res.snapshots, p2);
+      expect(p2.hand.some((c) => c.id === evilInHand.id)).toBe(true);
+      expect(p2.discard.some((c) => c.id === enh.id)).toBe(true);
     });
 
     test("-1303806539 The Israelite Foremen [L] offers separate Reserve vs Discard choice options in Round 2+, triggers Priests battle-entry, and undoes cleanly", () => {
@@ -1489,7 +1503,7 @@ describe("Paket 1 AST Zone & Board Handlers", () => {
 
       expect(
         BattleTriggerService._isSupportedAstAbility({
-          costs: [{ action: "reveal" }],
+          costs: [{ action: "unsupported_cost_action" }],
           effects: [{ action: AST_ACTIONS.DRAW }],
         })
       ).toBe(false);

@@ -35,6 +35,7 @@ export const BATTLE_ENTRY_EFFECTS = /** @type {const} */ ({
   PRESENT: "present",
   CHOOSE_OPPONENT: "choose opponent",
   EXCHANGE: "exchange",
+  PLAY: "play",
 });
 
 export const BATTLE_CHARACTER_ROLES = /** @type {const} */ ({

@@ -3,6 +3,7 @@ const { RoomState } = require("../src/state/RoomState");
 const { PlayerState } = require("../src/state/PlayerState");
 const { BattleTriggerService } = require("../src/services/BattleTriggerService");
 const { AbilityResolver } = require("../src/ast/AbilityResolver");
+const { AbilityLookup } = require("../src/ast/AbilityLookup");
 const { RespondOptionalAbilityCommand } = require("../src/commands/RespondOptionalAbilityCommand");
 const { CHRONICLE_STATUS } = require("../../shared/effectChronicleConstants");
 const { AST_MESSAGES } = require("../../shared/astConstants");
@@ -45,37 +46,60 @@ describe("Battle Trigger Unsupported AST Graceful Fallback & Sequence", () => {
     room.abilityResolver = new AbilityResolver(room);
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it("completes unsupported AST actions gracefully and does not deadlock subsequent triggers", () => {
-    // 1. Eli the Priest enters battle with unsupported 'search' action
-    const eli = {
-      id: "eli_1",
-      templateId: "-175529066",
-      Name: "Eli the Priest (RoA)",
+    // 1. Synthetic hero enters battle with an unsupported AST action
+    const origHasLogic = AbilityLookup.hasLogic.bind(AbilityLookup);
+    const origHasModeled = AbilityLookup.hasModeledAbilities.bind(AbilityLookup);
+    const origResolve = AbilityLookup.resolveAbilities.bind(AbilityLookup);
+    const unsupportedAbility = {
+      ability_id: "ab_1_unsupported",
+      activation_mode: "immediate",
+      is_optional: true,
+      conditions: [],
+      effects: [{ step: 1, action: "unsupported_custom_action" }],
+    };
+
+    jest.spyOn(AbilityLookup, "hasLogic").mockImplementation((tid) => tid === "tpl_unsupported_test" || origHasLogic(tid));
+    jest.spyOn(AbilityLookup, "hasModeledAbilities").mockImplementation((tid, ctx) => tid === "tpl_unsupported_test" || origHasModeled(tid, ctx));
+    jest.spyOn(AbilityLookup, "resolveAbilities").mockImplementation((tid, ctx) => {
+      if (tid === "tpl_unsupported_test") return [unsupportedAbility];
+      return origResolve(tid, ctx);
+    });
+
+    const hero = {
+      id: "hero_unsup_1",
+      templateId: "tpl_unsupported_test",
+      Name: "Unsupported Hero",
       Type: "Hero",
       Alignment: "Good",
       IsCharacter: true,
+      SpecialAbility: "Do an unsupported action.",
       controllerId: "p1",
     };
-    room.cardLookup.set("eli_1", eli);
+    room.cardLookup.set("hero_unsup_1", hero);
 
-    BattleTriggerService.handleCardBattleEntry(room, p1, eli, { to: "battlefield", from: "territory" });
+    BattleTriggerService.handleCardBattleEntry(room, p1, hero, { to: "battlefield", from: "territory" });
 
-    // Eli prompts Player 1 with its first battle-entry ability (unsupported 'search' tabletop fallback)
+    // Hero prompts Player 1 with its unsupported ability tabletop fallback
     expect(client1.send).toHaveBeenCalledWith(
       AST_MESSAGES.REQUEST_OPTIONAL_ABILITY,
-      expect.objectContaining({ abilityId: "ab_1_search" })
+      expect.objectContaining({ abilityId: "ab_1_unsupported" })
     );
-    expect(state.effectChronicle.items.length).toBe(2);
+    expect(state.effectChronicle.items.length).toBe(1);
 
-    // Player 1 confirms Eli's prompt -> search resolves as tabletop fallback and ab_2_band finds no Samuel targets
-    const respondEli = new RespondOptionalAbilityCommand(room, client1);
-    respondEli.execute({ itemId: state.effectChronicle.items[0].id, accepted: true });
+    // Player 1 confirms prompt -> resolves as tabletop fallback cleanly
+    const respondHero = new RespondOptionalAbilityCommand(room, client1);
+    respondHero.execute({ itemId: state.effectChronicle.items[0].id, accepted: true });
 
-    // Eli completes gracefully and records history for both enqueued abilities
+    // Hero completes gracefully and records history
     expect(state.effectChronicle.items.length).toBe(0);
     expect(state.effectChronicle.isResolving).toBe(false);
-    expect(state.effectChronicle.history.length).toBe(2);
-    expect(state.effectChronicle.history[0].title).toBe("Eli the Priest (RoA)");
+    expect(state.effectChronicle.history.length).toBe(1);
+    expect(state.effectChronicle.history[0].title).toBe("Unsupported Hero");
     expect(state.effectChronicle.history[0].status).toBe(CHRONICLE_STATUS.COMPLETED);
 
     // 2. Player 2 blocks with Egyptian Horsemen (optional draw trigger)

@@ -6,6 +6,7 @@ const { Server } = require("colyseus");
 const { WebSocketTransport } = require("@colyseus/ws-transport");
 const { GameRoom } = require("./rooms/GameRoom");
 const { LobbyRoom } = require("./rooms/LobbyRoom"); // ✨ NEU: Hinzufügen
+const { botProcessService } = require("./services/BotProcessService");
 
 const { NETWORK_CONFIG } = require("../../shared/networkConfig");
 const { ROOM_NAMES } = require("../../shared/protocolConstants");
@@ -34,5 +35,29 @@ gameServer.define(ROOM_NAMES.LOBBY, LobbyRoom); // ✨ NEU: Hinzufügen
 
 gameServer.listen(PORT, () => {
   logger.info(`Colyseus läuft: ws://localhost:${PORT}`);
+});
+
+let shuttingDownServer = false;
+const handleServerShutdown = async (signal) => {
+  if (shuttingDownServer) return;
+  shuttingDownServer = true;
+  logger.info(`[Server] Received ${signal}. Cleaning up bot processes and shutting down...`);
+  try {
+    await botProcessService.shutdownAll();
+    if (typeof gameServer.gracefullyShutdown === "function") {
+      await gameServer.gracefullyShutdown(false);
+    }
+  } catch (err) {
+    logger.error("[Server] Error during graceful shutdown:", err);
+  } finally {
+    process.exit(0);
+  }
+};
+
+process.on("SIGINT", () => {
+  void handleServerShutdown("SIGINT");
+});
+process.on("SIGTERM", () => {
+  void handleServerShutdown("SIGTERM");
 });
 

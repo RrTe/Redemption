@@ -1,0 +1,558 @@
+// server/src/ast/EffectMutationReapplier.js
+const {
+  restoreCardAtIndex,
+  getZoneCollection,
+  replaceArraySchemaOrder,
+} = require("../services/cardService");
+const { MoveCardSnapshotHelper } = require("../commands/MoveCardSnapshotHelper");
+const { ZONES, PILE_ZONES } = require("../../../shared/zones");
+const { AST_ACTIONS } = require("../../../shared/astConstants");
+
+const IN_PLAY_ZONES = new Set([ZONES.BATTLEFIELD, ZONES.TERRITORY]);
+const BOARD_SURFACE_ZONES = new Set([
+  ZONES.BATTLEFIELD,
+  ZONES.TERRITORY,
+  ZONES.LAND_OF_BONDAGE,
+  ZONES.SET_ASIDE,
+  ZONES.ARTIFACT,
+]);
+
+/**
+ * Pure forward-replay utility that restores previously reverted AST MutationSnapshots 1:1
+ * without re-executing handlers, triggering battle-entry abilities, prompting players,
+ * opening Special Initiative windows, or emitting action telegraphs.
+ */
+class EffectMutationReapplier {
+  /**
+   * Re-applies a single previously reverted MutationSnapshot onto the live room state.
+   * Returns a fresh revertible snapshot so subsequent Undo / Negate / Interrupt rollbacks work atomically.
+   *
+   * @param {import('../rooms/GameRoom').GameRoom} room Active game room.
+   * @param {object} snapshot Previously recorded MutationSnapshot.
+   * @param {object|null} [actingPlayer=null] Controller of the reactivating ability.
+   * @param {object} [options={}] Replay options (`requireCurrentZoneMatch`, `skipDivertedLostSouls`, `sourceExecId`).
+   * @returns {{
+   *   applied: boolean,
+   *   snapshot: object|null,
+   *   battlefieldAffected: boolean,
+   * }}
+   */
+  static reapplySnapshot(room, snapshot, actingPlayer = null, options = {}) {
+    const empty = { applied: false, snapshot: null, battlefieldAffected: false };
+    if (!room || !room.state || !snapshot) return empty;
+
+    const { EffectMutationReverser } = require("./EffectMutationReverser");
+    const requireCurrentZoneMatch = options.requireCurrentZoneMatch !== false;
+    const skipDivertedLostSouls = options.skipDivertedLostSouls !== false;
+    const restoreAsMuchAsPossible = Boolean(options.restoreAsMuchAsPossible);
+
+    const reapplied = {
+      action: snapshot.action || "",
+      timestamp: Date.now(),
+      playerId: snapshot.playerId || actingPlayer?.sessionId || "",
+      cardId: snapshot.cardId || "",
+    };
+    if (snapshot._effect) reapplied._effect = snapshot._effect;
+    if (snapshot._selectionMode) reapplied._selectionMode = snapshot._selectionMode;
+    if (Array.isArray(snapshot._selectedTargetIds)) {
+      reapplied._selectedTargetIds = [...snapshot._selectedTargetIds];
+    }
+    if (Array.isArray(snapshot.targetCardIds)) {
+      reapplied.targetCardIds = [...snapshot.targetCardIds];
+    }
+    if (snapshot.leaderCardId) reapplied.leaderCardId = snapshot.leaderCardId;
+    if (Array.isArray(snapshot.bandedCards)) {
+      reapplied.bandedCards = snapshot.bandedCards.map((b) => ({ ...b }));
+    }
+
+    let battlefieldAffected = false;
+    let appliedAny = false;
+
+    // 1. Replay card zone movements in original forward order
+    const movements = EffectMutationReverser.extractMovements(snapshot, actingPlayer);
+    if (movements.length > 0) {
+      const moveRes = this._reapplyMovements(room, snapshot, movements, actingPlayer, {
+        requireCurrentZoneMatch,
+        skipDivertedLostSouls,
+        restoreAsMuchAsPossible,
+      });
+      if (moveRes.movedCards.length > 0) {
+        reapplied.movedCards = moveRes.movedCards;
+        appliedAny = true;
+      }
+      if (moveRes.battlefieldAffected) battlefieldAffected = true;
+    }
+
+    // 2. Replay stat counter modifications relative to current counter values
+    if (Array.isArray(snapshot.modifications) && snapshot.modifications.length > 0) {
+      const modRes = this._reapplyModifications(room, snapshot.modifications, { restoreAsMuchAsPossible });
+      if (modRes.modifications.length > 0) {
+        reapplied.modifications = modRes.modifications;
+        appliedAny = true;
+      }
+      if (modRes.battlefieldAffected) battlefieldAffected = true;
+    }
+
+    // 3. Replay zone & card immunity / protection state
+    if (snapshot.zoneProtectionChange?.cardId) {
+      const sourceCard = room.cardLookup?.get(snapshot.zoneProtectionChange.cardId);
+      if (sourceCard && (!restoreAsMuchAsPossible || BOARD_SURFACE_ZONES.has(sourceCard.zone))) {
+        const nextZP = snapshot.zoneProtectionChange._reapplyZoneProtection
+          ? { ...snapshot.zoneProtectionChange._reapplyZoneProtection }
+          : (snapshot.protectionDef
+            ? { ...snapshot.protectionDef, sourceCardId: snapshot.cardId || "" }
+            : null);
+        reapplied.zoneProtectionChange = {
+          cardId: sourceCard.id,
+          prevZoneProtection: sourceCard._zoneProtection ? { ...sourceCard._zoneProtection } : null,
+          _reapplyZoneProtection: nextZP ? { ...nextZP } : null,
+        };
+        sourceCard._zoneProtection = nextZP;
+        appliedAny = true;
+      }
+    }
+
+    if (Array.isArray(snapshot.immunityChanges) && snapshot.immunityChanges.length > 0) {
+      const immRes = this._reapplyImmunityChanges(room, snapshot, { restoreAsMuchAsPossible });
+      if (immRes.immunityChanges.length > 0) {
+        reapplied.immunityChanges = immRes.immunityChanges;
+        reapplied.protectedCardIds = immRes.immunityChanges.map((c) => c.cardId);
+        if (snapshot.protectionDef) reapplied.protectionDef = snapshot.protectionDef;
+        appliedAny = true;
+      }
+      if (immRes.battlefieldAffected) battlefieldAffected = true;
+    }
+
+    // 4. Replay set-aside flags and counters
+    if (Array.isArray(snapshot.setAsideChanges) && snapshot.setAsideChanges.length > 0) {
+      const saRes = this._reapplySetAsideChanges(room, snapshot.setAsideChanges, { restoreAsMuchAsPossible });
+      if (saRes.setAsideChanges.length > 0) {
+        reapplied.setAsideChanges = saRes.setAsideChanges;
+        appliedAny = true;
+      }
+      if (saRes.battlefieldAffected) battlefieldAffected = true;
+    }
+
+    // 5. Replay attachment mutations
+    if (Array.isArray(snapshot.attachmentChanges) && snapshot.attachmentChanges.length > 0) {
+      const attChanges = [];
+      for (const chg of snapshot.attachmentChanges) {
+        const card = chg?.cardId ? room.cardLookup?.get(chg.cardId) : null;
+        if (!card) continue;
+        const nextAttachedTo = chg._reapplyAttachedTo !== undefined ? chg._reapplyAttachedTo : null;
+        if (restoreAsMuchAsPossible) {
+          if (!BOARD_SURFACE_ZONES.has(card.zone)) continue;
+          if (nextAttachedTo) {
+            const host = room.cardLookup?.get(nextAttachedTo);
+            if (!host || !BOARD_SURFACE_ZONES.has(host.zone)) continue;
+          }
+        }
+        attChanges.push({
+          cardId: card.id,
+          prevAttachedTo: card.attachedTo ?? null,
+          _reapplyAttachedTo: nextAttachedTo,
+        });
+        card.attachedTo = nextAttachedTo;
+        appliedAny = true;
+      }
+      if (attChanges.length > 0) reapplied.attachmentChanges = attChanges;
+    }
+
+    // 6. Replay redeemedSouls & mid-battle rescue flag changes
+    if (Array.isArray(snapshot.redeemedSoulChanges) && snapshot.redeemedSoulChanges.length > 0) {
+      const rsChanges = [];
+      for (const chg of snapshot.redeemedSoulChanges) {
+        const targetPlayer = chg?.playerId ? room.state.players?.get(chg.playerId) : null;
+        if (!targetPlayer || typeof chg._reapplyRedeemedSouls !== "number") continue;
+        rsChanges.push({
+          playerId: chg.playerId,
+          prevRedeemedSouls: targetPlayer.redeemedSouls,
+          _reapplyRedeemedSouls: chg._reapplyRedeemedSouls,
+        });
+        targetPlayer.redeemedSouls = chg._reapplyRedeemedSouls;
+        appliedAny = true;
+      }
+      if (rsChanges.length > 0) reapplied.redeemedSoulChanges = rsChanges;
+    }
+
+    if (snapshot.rescueAlreadySucceededChange && room.state?.battle) {
+      const nextVal = snapshot.rescueAlreadySucceededChange._reapplyValue !== undefined
+        ? Boolean(snapshot.rescueAlreadySucceededChange._reapplyValue)
+        : !snapshot.rescueAlreadySucceededChange.prevValue;
+      reapplied.rescueAlreadySucceededChange = {
+        prevValue: Boolean(room.state.battle.rescueAlreadySucceeded),
+        _reapplyValue: nextVal,
+      };
+      room.state.battle.rescueAlreadySucceeded = nextVal;
+      appliedAny = true;
+    }
+
+    // 7. Replay suspended Interrupt / Negate control records with exact preserved targets (REG L1969)
+    if (snapshot.interruptRecord) {
+      const ctrlRes = this._reapplyInterruptRecord(room, snapshot, actingPlayer, options);
+      if (ctrlRes.interruptRecord) {
+        reapplied.interruptRecord = ctrlRes.interruptRecord;
+        appliedAny = true;
+      }
+      if (ctrlRes.battlefieldAffected) battlefieldAffected = true;
+    }
+
+    if (snapshot.negateRecord) {
+      const ctrlRes = this._reapplyNegateRecord(room, snapshot, actingPlayer);
+      if (ctrlRes.negateRecord) {
+        reapplied.negateRecord = ctrlRes.negateRecord;
+        appliedAny = true;
+      }
+      if (ctrlRes.battlefieldAffected) battlefieldAffected = true;
+    }
+
+    return {
+      applied: appliedAny,
+      snapshot: reapplied,
+      battlefieldAffected,
+    };
+  }
+
+  /** @private */
+  static _reapplyMovements(room, snapshot, movements, actingPlayer, options) {
+    const movedCards = [];
+    const touchedCollections = new Set();
+    let battlefieldAffected = false;
+    const bandByCardId = new Map(
+      (Array.isArray(snapshot.bandedCards) ? snapshot.bandedCards : [])
+        .filter((b) => b?.bandedCardId)
+        .map((b) => [b.bandedCardId, b])
+    );
+
+    for (const move of movements) {
+      if (!move || !move.cardId) continue;
+      if (options.skipDivertedLostSouls && move.wasLostSoulDiversion) continue;
+      if (options.restoreAsMuchAsPossible && move._revertedByLastRollback === false) continue;
+
+      const card = room.cardLookup?.get(move.cardId);
+      if (!card) continue;
+
+      const targetZone = move._reapplyToZone || move.toZone;
+      if (!targetZone || card.zone === targetZone) continue;
+      if (options.requireCurrentZoneMatch && move.fromZone && card.zone !== move.fromZone) continue;
+
+      const fromZone = card.zone;
+      const currentCtrl = (card.controllerId && room.state.players?.get(card.controllerId)) || actingPlayer;
+      const fromColl = getZoneCollection(currentCtrl, room.state, fromZone);
+      const fromIndex = fromColl?.findIndex ? fromColl.findIndex((c) => c.id === card.id) : -1;
+      const preSnapshot = MoveCardSnapshotHelper.createSnapshot(card, fromZone, currentCtrl, fromIndex);
+
+      const bandEntry = bandByCardId.get(move.cardId);
+      const destOwnerId =
+        move._reapplyToControllerId ||
+        (bandEntry?.isTemporaryControl ? (snapshot.playerId || actingPlayer?.sessionId) : null) ||
+        (PILE_ZONES.includes(targetZone) ? (card.originalOwnerId || card.ownerId) : null) ||
+        move.destOwnerId ||
+        move.ownerId ||
+        actingPlayer?.sessionId;
+      const destOwner = (destOwnerId && room.state.players?.get(destOwnerId)) || actingPlayer || currentCtrl;
+      const targetIndex = options.restoreAsMuchAsPossible
+        ? -1
+        : (typeof move._reapplyToIndex === "number"
+          ? move._reapplyToIndex
+          : (typeof move.toIndex === "number" ? move.toIndex : -1));
+
+      if (movements.length > 1) {
+        if (fromColl) touchedCollections.add(fromColl);
+        try {
+          const toColl = getZoneCollection(destOwner, room.state, targetZone);
+          if (toColl) touchedCollections.add(toColl);
+        } catch (_e) {}
+      }
+
+      const restoreRes = restoreCardAtIndex(
+        destOwner,
+        room.state,
+        room.cardLookup,
+        move.cardId,
+        fromZone,
+        targetZone,
+        targetIndex,
+        move._reapplyToSnapshot || null,
+        { clearLostSoulActions: false }
+      );
+      if (!restoreRes.restored) continue;
+
+      const movedCard = restoreRes.movedCards?.[0] || room.cardLookup?.get(move.cardId);
+      if (movedCard && (snapshot.action === AST_ACTIONS.BAND || bandEntry)) {
+        movedCard.isBanded = true;
+        movedCard.bandedTo = snapshot.leaderCardId || movedCard.bandedTo || "";
+        if (bandEntry?.isTemporaryControl && (snapshot.playerId || actingPlayer?.sessionId)) {
+          movedCard.controllerId = snapshot.playerId || actingPlayer.sessionId;
+        }
+      }
+
+      if (fromZone === ZONES.BATTLEFIELD || targetZone === ZONES.BATTLEFIELD) {
+        battlefieldAffected = true;
+      }
+
+      movedCards.push({
+        cardId: move.cardId,
+        name: movedCard?.Name || move.name || "",
+        fromZone,
+        toZone: targetZone,
+        ownerId: move.ownerId || currentCtrl?.sessionId || "",
+        previousControllerId: currentCtrl?.sessionId || move.previousControllerId || "",
+        originalOwnerId: movedCard?.originalOwnerId || move.originalOwnerId || "",
+        fromIndex,
+        cardSnapshot: preSnapshot,
+        _reapplyToZone: targetZone,
+        _reapplyToIndex: targetIndex,
+        _reapplyToControllerId: movedCard?.controllerId || destOwner?.sessionId || "",
+        _reapplyToSnapshot: move._reapplyToSnapshot || null,
+      });
+    }
+
+    if (movements.length > 1) {
+      for (const coll of touchedCollections) {
+        if (typeof coll?.clear === "function") {
+          replaceArraySchemaOrder(coll, Array.from(coll));
+        }
+      }
+    }
+
+    return { movedCards, battlefieldAffected };
+  }
+
+  /** @private */
+  static _reapplyModifications(room, mods, options = {}) {
+    const applied = [];
+    let battlefieldAffected = false;
+
+    for (const mod of mods) {
+      const card = mod?.cardId ? room.cardLookup?.get(mod.cardId) : null;
+      if (!card || !card.counters) continue;
+      if (options.restoreAsMuchAsPossible && !IN_PLAY_ZONES.has(card.zone)) continue;
+
+      const sDelta = typeof mod.strengthDelta === "number" ? mod.strengthDelta : 0;
+      const tDelta = typeof mod.toughnessDelta === "number" ? mod.toughnessDelta : 0;
+      const isMap = typeof card.counters.get === "function";
+      const hadStrengthMod = isMap
+        ? card.counters.has("strength_mod")
+        : Object.prototype.hasOwnProperty.call(card.counters, "strength_mod");
+      const hadToughnessMod = isMap
+        ? card.counters.has("toughness_mod")
+        : Object.prototype.hasOwnProperty.call(card.counters, "toughness_mod");
+      const prevStrengthMod = isMap ? (card.counters.get("strength_mod") || 0) : (card.counters.strength_mod || 0);
+      const prevToughnessMod = isMap ? (card.counters.get("toughness_mod") || 0) : (card.counters.toughness_mod || 0);
+      const newStrengthMod = prevStrengthMod + sDelta;
+      const newToughnessMod = prevToughnessMod + tDelta;
+
+      if (isMap) {
+        card.counters.set("strength_mod", newStrengthMod);
+        card.counters.set("toughness_mod", newToughnessMod);
+      } else {
+        card.counters.strength_mod = newStrengthMod;
+        card.counters.toughness_mod = newToughnessMod;
+      }
+
+      if (card.zone === ZONES.BATTLEFIELD) battlefieldAffected = true;
+
+      applied.push({
+        cardId: card.id,
+        name: card.Name || mod.name || "",
+        strengthDelta: sDelta,
+        toughnessDelta: tDelta,
+        hadStrengthMod,
+        hadToughnessMod,
+        prevStrengthMod,
+        prevToughnessMod,
+        newStrengthMod,
+        newToughnessMod,
+      });
+    }
+
+    return { modifications: applied, battlefieldAffected };
+  }
+
+  /** @private */
+  static _reapplyImmunityChanges(room, snapshot, options = {}) {
+    const applied = [];
+    let battlefieldAffected = false;
+
+    for (const chg of snapshot.immunityChanges) {
+      const card = chg?.cardId ? room.cardLookup?.get(chg.cardId) : null;
+      if (!card) continue;
+      if (options.restoreAsMuchAsPossible && !BOARD_SURFACE_ZONES.has(card.zone)) continue;
+
+      const nextState = chg._reapplyState || {
+        isImmune: true,
+        isProtected: true,
+        protectionReason: snapshot._effect?.action || "protect",
+        _protection: snapshot.protectionDef
+          ? { ...snapshot.protectionDef, sourceCardId: snapshot.cardId || "" }
+          : null,
+      };
+
+      applied.push({
+        cardId: card.id,
+        prevIsImmune: Boolean(card.isImmune),
+        prevIsProtected: Boolean(card.isProtected),
+        prevProtectionReason: card.protectionReason || "",
+        prevProtection: card._protection ? { ...card._protection } : null,
+        _reapplyState: {
+          ...nextState,
+          _protection: nextState._protection ? { ...nextState._protection } : null,
+        },
+      });
+
+      card.isImmune = Boolean(nextState.isImmune);
+      card.isProtected = Boolean(nextState.isProtected);
+      card.protectionReason = nextState.protectionReason || "";
+      card._protection = nextState._protection ? { ...nextState._protection } : null;
+
+      if (card.zone === ZONES.BATTLEFIELD) battlefieldAffected = true;
+    }
+
+    return { immunityChanges: applied, battlefieldAffected };
+  }
+
+  /** @private */
+  static _reapplySetAsideChanges(room, changes, options = {}) {
+    const applied = [];
+    let battlefieldAffected = false;
+
+    for (const chg of changes) {
+      const card = chg?.cardId ? room.cardLookup?.get(chg.cardId) : null;
+      if (!card) continue;
+      if (options.restoreAsMuchAsPossible && !BOARD_SURFACE_ZONES.has(card.zone)) continue;
+
+      const isMap = typeof card.counters?.get === "function";
+      const hadCounter = isMap
+        ? card.counters.has("setaside")
+        : Object.prototype.hasOwnProperty.call(card.counters || {}, "setaside");
+      const prevCounter = isMap ? (card.counters.get("setaside") || 0) : (card.counters?.setaside || 0);
+      const nextState = chg._reapplyState || {
+        isSetAside: true,
+        setAsideRounds: chg.newSetAsideRounds || 1,
+        setAsideCounter: chg.newSetAsideRounds || 1,
+        hadSetAsideCounter: true,
+      };
+
+      applied.push({
+        cardId: card.id,
+        prevIsSetAside: Boolean(card.isSetAside),
+        prevSetAsideRounds: card.setAsideRounds || 0,
+        prevSetAsideCounter: prevCounter,
+        hadSetAsideCounter: hadCounter,
+        _reapplyState: { ...nextState },
+      });
+
+      card.isSetAside = Boolean(nextState.isSetAside);
+      card.setAsideRounds = nextState.setAsideRounds || 0;
+      if (card.counters) {
+        if (nextState.hadSetAsideCounter === false && !nextState.setAsideCounter) {
+          if (typeof card.counters.delete === "function") card.counters.delete("setaside");
+          else delete card.counters.setaside;
+        } else if (typeof card.counters.set === "function") {
+          card.counters.set("setaside", nextState.setAsideCounter || 0);
+        } else {
+          card.counters.setaside = nextState.setAsideCounter || 0;
+        }
+      }
+
+      if (card.zone === ZONES.BATTLEFIELD) battlefieldAffected = true;
+    }
+
+    return { setAsideChanges: applied, battlefieldAffected };
+  }
+
+  /** @private */
+  static _reapplyInterruptRecord(room, snapshot, actingPlayer, options) {
+    const { AbilityExecutionLedger, EXECUTION_STATUS } = require("../services/AbilityExecutionLedger");
+    const { InterruptFrameService } = require("../services/InterruptFrameService");
+    const ids = Array.isArray(snapshot.interruptRecord?.suspendedExecIds)
+      ? snapshot.interruptRecord.suspendedExecIds
+      : [];
+    const targets = ids
+      .map((eid) => AbilityExecutionLedger.getById(room, eid))
+      .filter((r) => r && (r.status === EXECUTION_STATUS.ACTIVE || r.status === EXECUTION_STATUS.COMPLETED));
+
+    if (targets.length === 0) {
+      return {
+        interruptRecord: {
+          frameId: null,
+          suspendedExecIds: [],
+          affectedExecs: [],
+          reactivatedSnapshots: [],
+        },
+        battlefieldAffected: false,
+      };
+    }
+
+    const revertRes = AbilityExecutionLedger.revertRecordsSimultaneously(room, targets, actingPlayer, {
+      targetStatus: EXECUTION_STATUS.SUSPENDED,
+      refundActivation: false,
+      requireCurrentZoneMatch: true,
+      skipDivertedLostSouls: true,
+      refundReason: "interrupted",
+      excludeCardIds: snapshot.cardId ? [snapshot.cardId] : [],
+    });
+
+    const frame = InterruptFrameService.openFrame(room, {
+      sourceExecId: options.sourceExecId || "",
+      sourceCardId: snapshot.cardId || "",
+      controllerId: actingPlayer?.sessionId || snapshot.playerId || "",
+      suspendedRecords: targets,
+      pausedSuppressionIds: revertRes.removedSuppressionIds,
+    });
+
+    return {
+      interruptRecord: {
+        frameId: frame?.frameId || null,
+        suspendedExecIds: targets.map((r) => r.execId),
+        affectedExecs: revertRes.affectedExecs,
+        reactivatedSnapshots: [],
+      },
+      battlefieldAffected: Boolean(revertRes.battlefieldAffected),
+    };
+  }
+
+  /** @private */
+  static _reapplyNegateRecord(room, snapshot, actingPlayer) {
+    const { AbilityExecutionLedger, EXECUTION_STATUS } = require("../services/AbilityExecutionLedger");
+    const ids = (Array.isArray(snapshot.negateRecord?.affectedExecs) ? snapshot.negateRecord.affectedExecs : [])
+      .map((a) => a?.execId)
+      .filter(Boolean);
+    const targets = ids
+      .map((eid) => AbilityExecutionLedger.getById(room, eid))
+      .filter((r) => r && (r.status === EXECUTION_STATUS.ACTIVE || r.status === EXECUTION_STATUS.COMPLETED));
+
+    if (targets.length === 0) {
+      return {
+        negateRecord: {
+          affectedExecs: [],
+          createdSuppressionId: null,
+          reactivatedSnapshots: [],
+          abortedFrameIds: [],
+        },
+        battlefieldAffected: false,
+      };
+    }
+
+    const revertRes = AbilityExecutionLedger.revertRecordsSimultaneously(room, targets, actingPlayer, {
+      targetStatus: EXECUTION_STATUS.NEGATED,
+      refundActivation: true,
+      requireCurrentZoneMatch: true,
+      skipDivertedLostSouls: true,
+      refundReason: "negated",
+    });
+
+    return {
+      negateRecord: {
+        affectedExecs: revertRes.affectedExecs,
+        createdSuppressionId: null,
+        reactivatedSnapshots: [],
+        abortedFrameIds: revertRes.abortedFrameIds,
+      },
+      battlefieldAffected: Boolean(revertRes.battlefieldAffected),
+    };
+  }
+}
+
+module.exports = { EffectMutationReapplier };

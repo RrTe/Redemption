@@ -8,6 +8,8 @@ const { ZONES } = require("../../../shared/zones");
 const { AST_ACTIONS, AST_DIRECTIONAL_FILTER_ACTIONS } = require("../../../shared/astConstants");
 const { AbilityActivationTracker } = require("../../../shared/rules/AbilityActivationTracker");
 const { BattleEntryTracker } = require("../../../shared/rules/BattleEntryTracker");
+const { MoveCardSnapshotHelper } = require("../commands/MoveCardSnapshotHelper");
+const { EffectMutationReapplier } = require("./EffectMutationReapplier");
 const { formatCardLink } = require("../utils/gameLogFormatter");
 
 /**
@@ -132,7 +134,9 @@ class EffectMutationReverser {
       skipDivertedLostSouls = false,
       refundActivation = true,
       actionFilter = null,
+      excludeCardIds = null,
     } = options;
+    const excludeCardIdSet = Array.isArray(excludeCardIds) && excludeCardIds.length > 0 ? new Set(excludeCardIds) : null;
 
     if (actionFilter && !this.matchesActionFilter(snapshot, actionFilter)) {
       return emptyResult;
@@ -152,11 +156,19 @@ class EffectMutationReverser {
     for (let i = movements.length - 1; i >= 0; i--) {
       const move = movements[i];
       if (!move || !move.cardId) continue;
+      if (excludeCardIdSet && excludeCardIdSet.has(move.cardId)) continue;
       if (skipDivertedLostSouls && move.wasLostSoulDiversion) continue;
 
       const card = room.cardLookup?.get(move.cardId);
-      if (!card) continue;
-      if (requireCurrentZoneMatch && card.zone !== move.toZone) continue;
+      if (!card) {
+        move._revertedByLastRollback = false;
+        continue;
+      }
+      if (requireCurrentZoneMatch && card.zone !== move.toZone) {
+        move._revertedByLastRollback = false;
+        continue;
+      }
+      move._revertedByLastRollback = true;
 
       const currentZone = card.zone || move.toZone;
       const currentCtrl =
@@ -168,11 +180,20 @@ class EffectMutationReverser {
         actingPlayer?.sessionId;
       const owner = (targetOwnerId && room.state.players?.get(targetOwnerId)) || actingPlayer;
 
+      let fromColl = null;
+      try {
+        fromColl = getZoneCollection(currentCtrl, room.state, currentZone);
+      } catch (_e) {}
+      const currentIndex = fromColl?.findIndex ? fromColl.findIndex((c) => c.id === card.id) : -1;
+      if (!move._reapplyToZone) move._reapplyToZone = currentZone;
+      if (move._reapplyToIndex === undefined) move._reapplyToIndex = currentIndex;
+      if (!move._reapplyToControllerId) move._reapplyToControllerId = card.controllerId || currentCtrl?.sessionId || "";
+      if (!move._reapplyToSnapshot) {
+        move._reapplyToSnapshot = MoveCardSnapshotHelper.createSnapshot(card, currentZone, currentCtrl, currentIndex);
+      }
+
       if (movements.length > 1) {
-        try {
-          const fromColl = getZoneCollection(currentCtrl, room.state, currentZone);
-          if (fromColl) touchedCollections.add(fromColl);
-        } catch (_e) {}
+        if (fromColl) touchedCollections.add(fromColl);
         try {
           const toColl = getZoneCollection(owner, room.state, move.fromZone);
           if (toColl) touchedCollections.add(toColl);
@@ -232,6 +253,11 @@ class EffectMutationReverser {
     if (snapshot.zoneProtectionChange?.cardId) {
       const sourceCard = room.cardLookup?.get(snapshot.zoneProtectionChange.cardId);
       if (sourceCard) {
+        if (snapshot.zoneProtectionChange._reapplyZoneProtection === undefined) {
+          snapshot.zoneProtectionChange._reapplyZoneProtection = sourceCard._zoneProtection
+            ? { ...sourceCard._zoneProtection }
+            : null;
+        }
         const prevZP = snapshot.zoneProtectionChange.prevZoneProtection;
         sourceCard._zoneProtection = prevZP ? { ...prevZP } : null;
       }
@@ -242,6 +268,15 @@ class EffectMutationReverser {
       const chg = immunityChanges[i];
       const card = chg?.cardId ? room.cardLookup?.get(chg.cardId) : null;
       if (!card) continue;
+
+      if (!chg._reapplyState) {
+        chg._reapplyState = {
+          isImmune: Boolean(card.isImmune),
+          isProtected: Boolean(card.isProtected),
+          protectionReason: card.protectionReason || "",
+          _protection: card._protection ? { ...card._protection } : null,
+        };
+      }
 
       card.isImmune = Boolean(chg.prevIsImmune);
       card.isProtected = Boolean(chg.prevIsProtected);
@@ -261,6 +296,18 @@ class EffectMutationReverser {
       const card = chg?.cardId ? room.cardLookup?.get(chg.cardId) : null;
       if (!card) continue;
 
+      if (!chg._reapplyState) {
+        const isMap = typeof card.counters?.get === "function";
+        chg._reapplyState = {
+          isSetAside: Boolean(card.isSetAside),
+          setAsideRounds: card.setAsideRounds || 0,
+          setAsideCounter: isMap ? (card.counters.get("setaside") || 0) : (card.counters?.setaside || 0),
+          hadSetAsideCounter: isMap
+            ? card.counters.has("setaside")
+            : Object.prototype.hasOwnProperty.call(card.counters || {}, "setaside"),
+        };
+      }
+
       card.isSetAside = Boolean(chg.prevIsSetAside);
       card.setAsideRounds = chg.prevSetAsideRounds || 0;
       this._restoreCounterValue(card.counters, "setaside", chg.prevSetAsideCounter, chg.hadSetAsideCounter);
@@ -277,6 +324,9 @@ class EffectMutationReverser {
       const chg = attachmentChanges[i];
       const card = chg?.cardId ? room.cardLookup?.get(chg.cardId) : null;
       if (!card) continue;
+      if (chg._reapplyAttachedTo === undefined) {
+        chg._reapplyAttachedTo = card.attachedTo ?? null;
+      }
       card.attachedTo = chg.prevAttachedTo ?? null;
     }
 
@@ -339,10 +389,16 @@ class EffectMutationReverser {
       const chg = redeemedSoulChanges[i];
       const targetPlayer = chg?.playerId ? room.state.players?.get(chg.playerId) : null;
       if (targetPlayer && typeof chg.prevRedeemedSouls === "number") {
+        if (chg._reapplyRedeemedSouls === undefined) {
+          chg._reapplyRedeemedSouls = targetPlayer.redeemedSouls;
+        }
         targetPlayer.redeemedSouls = chg.prevRedeemedSouls;
       }
     }
     if (snapshot.rescueAlreadySucceededChange && room.state?.battle) {
+      if (snapshot.rescueAlreadySucceededChange._reapplyValue === undefined) {
+        snapshot.rescueAlreadySucceededChange._reapplyValue = Boolean(room.state.battle.rescueAlreadySucceeded);
+      }
       room.state.battle.rescueAlreadySucceeded = Boolean(
         snapshot.rescueAlreadySucceededChange.prevValue
       );
@@ -431,6 +487,12 @@ class EffectMutationReverser {
       }
     }
 
+    if (snapshot.visibilityChange) {
+      const { CardVisibilityService } = require("../services/CardVisibilityService");
+      CardVisibilityService.revertSession(room, snapshot.visibilityChange);
+      extraDetails.push("reverted card visibility");
+    }
+
     return {
       reversedMovements,
       extraDetails,
@@ -494,6 +556,20 @@ class EffectMutationReverser {
       abortedFrameIds,
       retriggerSiContexts,
     };
+  }
+
+  /**
+   * Forward-replays a previously reverted MutationSnapshot 1:1 without invoking handlers,
+   * battle-entry triggers, interactive prompts, Special Initiative, or action telegraphs.
+   *
+   * @param {import('../rooms/GameRoom').GameRoom} room Active game room.
+   * @param {object} snapshot Captured MutationSnapshot.
+   * @param {object|null} [actingPlayer=null] Acting player controlling the reactivated ability.
+   * @param {object} [options={}] Replay options forwarded to EffectMutationReapplier.
+   * @returns {{ applied: boolean, snapshot: object|null, battlefieldAffected: boolean }}
+   */
+  static reapplySnapshot(room, snapshot, actingPlayer = null, options = {}) {
+    return EffectMutationReapplier.reapplySnapshot(room, snapshot, actingPlayer, options);
   }
 
   /** @private */

@@ -4,6 +4,8 @@ export declare const AST_ACTIONS: {
   readonly DRAW: "draw";
   readonly DISCARD: "discard";
   readonly SEARCH: "search";
+  readonly LOOK: "look";
+  readonly REVEAL: "reveal";
   readonly NEGATE: "negate";
   readonly INTERRUPT: "interrupt";
   readonly PLAY: "play";
@@ -139,6 +141,20 @@ export declare const AST_ACTIVATION_MODES: {
   readonly STATIC: "static";
 };
 
+export declare const AST_DEPENDENCIES: {
+  readonly ALWAYS: "always";
+  readonly IF_PREVIOUS_SUCCESSFUL: "if_previous_successful";
+  readonly IF_YOU_DO: "if_you_do";
+  readonly IF_YOU_CANNOT: "if_you_cannot";
+  readonly OTHERWISE: "otherwise";
+};
+
+export declare const AST_OPTIONAL_ACTORS: {
+  readonly CONTROLLER: "controller";
+  readonly OPPONENT: "opponent";
+  readonly BOTH: "both";
+};
+
 export declare const AST_ALIGNMENTS: {
   readonly GOOD: "good";
   readonly EVIL: "evil";
@@ -196,6 +212,8 @@ export type AstScope = typeof AST_SCOPES[keyof typeof AST_SCOPES];
 export type AstZoneOwner = typeof AST_ZONE_OWNERS[keyof typeof AST_ZONE_OWNERS];
 export type AstCardSide = typeof AST_CARD_SIDES[keyof typeof AST_CARD_SIDES];
 export type AstActivationMode = typeof AST_ACTIVATION_MODES[keyof typeof AST_ACTIVATION_MODES];
+export type AstDependency = typeof AST_DEPENDENCIES[keyof typeof AST_DEPENDENCIES];
+export type AstOptionalActor = typeof AST_OPTIONAL_ACTORS[keyof typeof AST_OPTIONAL_ACTORS];
 export type AstAlignment = typeof AST_ALIGNMENTS[keyof typeof AST_ALIGNMENTS];
 export type AstMessage = typeof AST_MESSAGES[keyof typeof AST_MESSAGES];
 export type AstStatFilterStat = typeof AST_STAT_FILTER_STATS[keyof typeof AST_STAT_FILTER_STATS];
@@ -377,7 +395,9 @@ export interface ActionEffect {
   target_phase?: AstTargetPhase;
   battle_restriction?: AstBattleRestriction;
   creates_context_scope?: boolean;
-  dependency?: string;
+  is_optional?: boolean;
+  optional_by?: AstOptionalActor;
+  dependency?: AstDependency | string;
   conditions?: AbilityCondition[];
   strength_mod?: number | { dynamic?: Record<string, unknown> };
   toughness_mod?: number | { dynamic?: Record<string, unknown> };

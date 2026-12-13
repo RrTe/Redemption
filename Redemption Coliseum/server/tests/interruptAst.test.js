@@ -189,10 +189,11 @@ describe("InterruptHandler & InterruptFrameService", () => {
     const ee = addCard(p2, ZONES.BATTLEFIELD, { id: "ee1", Name: "Plague", Type: "Evil Enhancement", Alignment: "Evil", Brigade: "Black" });
     const ge = addCard(p1, ZONES.BATTLEFIELD, { id: "ge1", Name: "Staff", Type: "Good Enhancement", Alignment: "Good", Brigade: "Blue" });
 
-    // Record 1: ec buffs itself +2/+2
+    // 1. Record ongoing ACTIVE battle buff on ec (+2/+2)
     const buffEff = {
       action: AST_ACTIONS.MODIFY_STATS,
-      effect_type: "instant",
+      effect_type: AST_EFFECT_TYPES.ONGOING,
+      duration: "until_end_of_battle",
       strength_mod: 2,
       toughness_mod: 2,
       target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_SELF },
@@ -278,7 +279,7 @@ describe("InterruptHandler & InterruptFrameService", () => {
     expect(InterruptFrameService.hasOpenFrames(room)).toBe(false);
 
     // Survivor `ec` reactivated (+2/+2 restored), discarded `ee` did NOT reactivate (Moses stays on battlefield!)
-    expect(recEc.status).toBe(EXECUTION_STATUS.COMPLETED);
+    expect(recEc.status).toBe(EXECUTION_STATUS.ACTIVE);
     expect(ec.counters.get("strength_mod")).toBe(2);
     expect(recEe.status).toBe(EXECUTION_STATUS.SUSPENDED);
     expect(room.cardLookup.get(hero1.id).zone).toBe(ZONES.BATTLEFIELD);
@@ -565,5 +566,55 @@ describe("InterruptHandler & InterruptFrameService", () => {
     expect(rffRun.snapshot.interruptRecord.suspendedExecIds).toHaveLength(0);
     expect(rffRun.snapshot.interruptRecord.reactivatedSnapshots).toHaveLength(0);
     expect(InterruptFrameService.hasOpenFrames(room)).toBe(false);
+  });
+
+  test("does NOT revert the movement that put the interrupting sourceCard itself into play (no self-bounce loop)", () => {
+    const { room, p1, p2, addCard } = createMockRoom();
+    addCard(p1, ZONES.BATTLEFIELD, { id: "h1", Name: "Hero", Type: "Hero", Alignment: "Good", Brigade: "Blue" });
+    addCard(p2, ZONES.BATTLEFIELD, { id: "ec1", Name: "Blocker", Type: "Evil Character", Alignment: "Evil", Brigade: "Black" });
+    const maskFear = addCard(p2, ZONES.BATTLEFIELD, { id: "mask_fear", Name: "Mask of Fear (Roots)", Type: "Evil Enhancement", Alignment: "Evil", Brigade: "Black", IsEnhancement: true });
+    const maskArr = addCard(p2, ZONES.HAND, { id: "mask_arr", Name: "Mask of Arrogance (Roots)", Type: "Evil Enhancement", Alignment: "Evil", Brigade: "Black", Class: "Territory", IsEnhancement: true });
+
+    // Step 1: Mask of Fear plays Mask of Arrogance from hand into territory and records execution
+    const playEff = {
+      action: AST_ACTIONS.PLAY,
+      effect_type: "instant",
+      destination: "territory",
+      target: {
+        selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+        zone_owner: "controller",
+        scope: [AST_SCOPES.HAND],
+        target_type: "evil_enhancement",
+        count: { fixed_value: 1 },
+      },
+    };
+    const playRun = AstEffectRunner.runAbility(
+      { ability_id: "ab-play-mask", effects: [playEff] },
+      { room, player: p2, card: maskFear, item: { id: "i-mf", cardId: maskFear.id }, options: { targetCardIds: [maskArr.id] } }
+    );
+    AbilityExecutionLedger.recordExecution(room, {
+      chronicleItemId: "i-mf",
+      cardId: maskFear.id,
+      controllerId: p2.sessionId,
+      ability: { ability_id: "ab-play-mask", effects: [playEff] },
+      snapshots: playRun.snapshots,
+    });
+    expect(room.cardLookup.get(maskArr.id).zone).toBe(ZONES.TERRITORY);
+
+    // Step 2: Mask of Arrogance interrupts the battle -> must NOT bounce itself back to hand
+    const intEff = {
+      action: AST_ACTIONS.INTERRUPT,
+      effect_type: "instant",
+      target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, scope: [AST_SCOPES.BATTLE] },
+    };
+    const intRun = AstEffectRunner.runSingleEffect(intEff, {
+      room,
+      player: p2,
+      card: room.cardLookup.get(maskArr.id),
+      item: { id: "i-ma", cardId: maskArr.id },
+    });
+    expect(intRun.handled).toBe(true);
+    expect(room.cardLookup.get(maskArr.id).zone).toBe(ZONES.TERRITORY);
+    expect(p2[ZONES.HAND].map((c) => c.id)).not.toContain(maskArr.id);
   });
 });

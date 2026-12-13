@@ -175,11 +175,15 @@ export class TargetingManager {
     const maxTargets = request.maxTargets ?? 1;
     const isMultiTarget = maxTargets > 1;
     const isOptionalUpTo = request.minTargets === 0;
+    const hasEligibleHandCard = (request.eligibleCardIds || []).some(
+      (id) => this.cardRenderer.getCardUI(id)?.currentZone === ZONES.HAND,
+    );
     const shouldShowHUD =
       isMultiTarget ||
       isOptionalUpTo ||
       Boolean(request.canCancel) ||
       request.targetZone === ZONES.HAND ||
+      hasEligibleHandCard ||
       request.targetType === "pile";
 
     this.scene.input.keyboard?.on("keydown-ESC", this.handleEscKey, this);

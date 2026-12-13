@@ -7,6 +7,7 @@ const { AbilityLookup } = require("../src/ast/AbilityLookup");
 const { AbilityResolver } = require("../src/ast/AbilityResolver");
 const { BattleTriggerService } = require("../src/services/BattleTriggerService");
 const { RespondOptionalAbilityCommand } = require("../src/commands/RespondOptionalAbilityCommand");
+const { SelectTargetCommand } = require("../src/commands/SelectTargetCommand");
 const { SubmitDrawSequenceCommand } = require("../src/commands/SubmitDrawSequenceCommand");
 const { MoveCardCommand } = require("../src/commands/MoveCardCommand");
 const { CardRepository } = require("../../shared/CardRepository");
@@ -134,6 +135,7 @@ describe("Durchgang 3 & 4 AST Sync Verification", () => {
         Alignment: "Good",
         IsCharacter: true,
       });
+      createCard("p1_hand_card", "102", "P1 Hand Card", ZONES.HAND, "p1");
       const goliath = createCard("c_goliath", "-431554481", "Goliath, Fear Bringer [Fundraiser]", ZONES.HAND, "p2", {
         Type: "Evil Character",
         Alignment: "Evil",
@@ -204,6 +206,12 @@ describe("Durchgang 3 & 4 AST Sync Verification", () => {
         Alignment: "Neutral",
       });
       createCard("d_p2_1", "202", "Deck 1", ZONES.DECK, "p2");
+      createCard("opp_good_in_play", "103", "Good Hero In Play", ZONES.TERRITORY, "p1", {
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "Blue",
+        IsCharacter: true,
+      });
 
       const brokenCov = createCard("bc_1", "383853753", "Broken Covenant", ZONES.HAND, "p2", {
         Type: "EE",
@@ -488,10 +496,26 @@ describe("Durchgang 3 & 4 AST Sync Verification", () => {
         })
       );
 
+      const tamarItemId = state.effectChronicle.items[0].id;
       new RespondOptionalAbilityCommand(room, client1).execute({
-        itemId: state.effectChronicle.items[0].id,
+        itemId: tamarItemId,
         accepted: true,
         chosenAbilityId: "star_look_at_reserve",
+      });
+      expect(client1.send).toHaveBeenCalledWith(
+        AST_MESSAGES.REQUEST_TARGET_SELECTION,
+        expect.objectContaining({
+          itemId: tamarItemId,
+          isPileTarget: true,
+          minTargets: 0,
+          maxTargets: 0,
+          canCancel: true,
+        })
+      );
+      new SelectTargetCommand(room, client1).execute({
+        itemId: tamarItemId,
+        abilityId: "star_look_at_reserve",
+        cancelled: true,
       });
       expect(state.effectChronicle.items).toHaveLength(0);
       expect(state.drawStep).toBe(DRAW_STEPS.NONE);

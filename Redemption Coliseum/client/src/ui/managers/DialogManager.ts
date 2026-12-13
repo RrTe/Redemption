@@ -20,6 +20,7 @@ export class DialogManager {
   private scene: Phaser.Scene;
   private room: TypedRoom;
   private networkManager: GameNetworkManager;
+  private pendingRevealLaunch = false;
 
   constructor(
     scene: Phaser.Scene,
@@ -153,13 +154,22 @@ export class DialogManager {
   }
 
   public showRevealDialog() {
-    if (this.room.state.revealedCards.length === 0) return;
+    if (this.pendingRevealLaunch) return;
+    this.pendingRevealLaunch = true;
+    queueMicrotask(() => {
+      this.pendingRevealLaunch = false;
+      this.launchPassiveRevealDialog();
+    });
+  }
+
+  private launchPassiveRevealDialog() {
+    if (!this.room?.state || this.room.state.revealedCards.length === 0) return;
 
     const actionTakerId = this.room.state.actionTakerId;
     const isMyAction = actionTakerId === this.room.sessionId;
 
     // Für den ausführenden Spieler (Reveal-Aktionär) wird bereits showSearchDialog
-    // über das presentPileSearchResult Event aufgerufen. Wir brechen hier ab,
+    // über das presentPileSearchResult Event oder TargetingManager aufgerufen. Wir brechen hier ab,
     // um doppelt geöffnete Szenen und doppelte Close-Sounds zu verhindern.
     if (isMyAction) {
       return;

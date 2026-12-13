@@ -1,9 +1,15 @@
 import { DeckUtils, type DeckData } from "../../utils/DeckUtils";
 import Phaser from "phaser";
+import {
+  DEFAULT_BOT_DIFFICULTY,
+  type BotDifficulty,
+} from "../../../../shared/botConstants.js";
 
 export class LobbyDataManager {
   private _playerName: string;
   private _selectedDeck: DeckData = { main: [], reserve: [] };
+  private _botDifficulty: BotDifficulty = DEFAULT_BOT_DIFFICULTY;
+  private _selectedBotDeck: DeckData | null = null;
   private readonly STORAGE_KEY = "redemption_player_name";
 
   constructor() {
@@ -45,6 +51,22 @@ export class LobbyDataManager {
 
   public set isSandboxMode(val: boolean) {
     this._isArenaMode = val;
+  }
+
+  public get botDifficulty(): BotDifficulty {
+    return this._botDifficulty;
+  }
+
+  public set botDifficulty(val: BotDifficulty) {
+    this._botDifficulty = val;
+  }
+
+  public get selectedBotDeck(): DeckData | null {
+    return this._selectedBotDeck;
+  }
+
+  public set selectedBotDeck(deck: DeckData | null) {
+    this._selectedBotDeck = deck;
   }
 
 

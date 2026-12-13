@@ -136,6 +136,11 @@ class ChronicleRollbackService {
       _choiceGroup: item._choiceGroup || "",
       _abilityGroupId: item._abilityGroupId || "",
       _previousSnapshot: item._previousSnapshot || null,
+      _stepOutcomes: item._stepOutcomes ? { ...item._stepOutcomes } : null,
+      _stepOptionalDecisions: item._stepOptionalDecisions
+        ? JSON.parse(JSON.stringify(item._stepOptionalDecisions))
+        : null,
+      _pendingStepOptional: item._pendingStepOptional ? { ...item._pendingStepOptional } : null,
       _inspectedOpponentReserve: Boolean(item._inspectedOpponentReserve),
       _selectedPileId: item._selectedPileId || "",
       _inspectedEmptyPile: Boolean(item._inspectedEmptyPile),
@@ -171,6 +176,11 @@ class ChronicleRollbackService {
     if (data._choiceGroup) item._choiceGroup = data._choiceGroup;
     if (data._abilityGroupId) item._abilityGroupId = data._abilityGroupId;
     if (data._previousSnapshot) item._previousSnapshot = data._previousSnapshot;
+    if (data._stepOutcomes) item._stepOutcomes = { ...data._stepOutcomes };
+    if (data._stepOptionalDecisions) {
+      item._stepOptionalDecisions = JSON.parse(JSON.stringify(data._stepOptionalDecisions));
+    }
+    if (data._pendingStepOptional) item._pendingStepOptional = { ...data._pendingStepOptional };
     if (data._inspectedOpponentReserve) item._inspectedOpponentReserve = true;
     if (data._selectedPileId) item._selectedPileId = data._selectedPileId;
     if (data._inspectedEmptyPile) item._inspectedEmptyPile = true;
@@ -557,6 +567,14 @@ class ChronicleRollbackService {
     if (itemData._abilityGroupId && (itemData.effectStepIndex <= 0 || itemData.effectStepIndex === -1)) {
       room._abilityGroupLastSnapshot?.delete(itemData._abilityGroupId);
       room._abilityGroupMovedAny?.delete(itemData._abilityGroupId);
+      room._abilityGroupStepOutcomes?.delete(itemData._abilityGroupId);
+    } else if (
+      itemData._abilityGroupId &&
+      typeof itemData.effectStepIndex === "number" &&
+      itemData.effectStepIndex > 0 &&
+      room._abilityGroupStepOutcomes?.has(itemData._abilityGroupId)
+    ) {
+      delete room._abilityGroupStepOutcomes.get(itemData._abilityGroupId)[itemData.effectStepIndex];
     }
 
     if (Array.isArray(entry.removedSiblingItems) && entry.removedSiblingItems.length > 0) {

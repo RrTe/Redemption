@@ -13,6 +13,7 @@ const { SelectorComposer } = require("../../../../shared/rules/SelectorComposer"
 const { TargetSelectionService } = require("../TargetSelectionService");
 const { parseTargetCount } = require("../TargetCountResolver");
 const { SpecialTargetingRules } = require("../SpecialTargetingRules");
+const { ContextScopeHelper } = require("../ContextScopeHelper");
 const { AttachedCardService } = require("../AttachedCardService");
 const { BattleCharacterClassifier } = require("../../services/BattleCharacterClassifier");
 const { SpecialInitiativeService } = require("../../services/SpecialInitiativeService");
@@ -62,7 +63,8 @@ class DiscardHandler {
       initialCountInfo,
       sourceCard,
       previousSnapshot,
-      options.actorCard || context.actorCard
+      options.actorCard || context.actorCard,
+      context
     );
 
     if (targets.length === 0) {
@@ -211,7 +213,7 @@ class DiscardHandler {
    * @returns {Array<{ card: object, owner: object }>} Selected targets with owners.
    * @private
    */
-  static _resolveTargets(room, actingPlayer, targetDef, options, countInfo, sourceCard = null, previousSnapshot = null, actorCard = null) {
+  static _resolveTargets(room, actingPlayer, targetDef, options, countInfo, sourceCard = null, previousSnapshot = null, actorCard = null, context = {}) {
     const count = typeof countInfo === "number" ? countInfo : countInfo.count;
     const hasDynamic = Boolean(typeof countInfo === "object" && countInfo?.hasDynamic);
     const isAutoAllPileChoice = TargetSelectionService.isEitherPrivateZoneAllChoice(targetDef, {
@@ -238,14 +240,15 @@ class DiscardHandler {
       return [{ card: sourceCard, owner }];
     }
 
-    let explicitIds = options.targetCardIds || [];
-    if (
-      explicitIds.length === 0 &&
-      targetDef.selection_mode === AST_SELECTION_MODES.CHAINED_TARGET &&
-      previousSnapshot?.movedCards
-    ) {
-      explicitIds = previousSnapshot.movedCards.map((c) => c.cardId);
-    }
+    const {
+      explicitIds,
+      abortedEmptyContext,
+    } = ContextScopeHelper.resolveScopedExplicitIds(targetDef, options, {
+      previousSnapshot,
+      stepSnapshots: context?.stepSnapshots,
+      accumulatedSnapshots: context?.accumulatedSnapshots,
+    });
+    if (abortedEmptyContext) return [];
 
     const candidates = [];
     const hasAnyOf = Array.isArray(targetDef.any_of) && targetDef.any_of.length > 0;
@@ -267,7 +270,13 @@ class DiscardHandler {
     const effectiveScope = hasAnyOf
       ? SelectorComposer.collectEffectiveScopes(targetDef, AST_SCOPES.IN_PLAY)
       : targetDef.scope;
-    let zoneNames = TargetSelectionService.resolveZonesForAction(effectiveScope, AST_ACTIONS.DISCARD, targetDef);
+    let zoneNames = ContextScopeHelper.resolveContextZones(
+      room,
+      explicitIds,
+      TargetSelectionService.resolveZonesForAction(effectiveScope, AST_ACTIONS.DISCARD, targetDef),
+      targetDef,
+      previousSnapshot
+    );
 
     // Restrict scan to the chosen player's single pile for automatic_all + zone_owner: "either"
     if (options.targetPileId && isAutoAllPileChoice) {

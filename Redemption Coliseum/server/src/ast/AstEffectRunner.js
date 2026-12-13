@@ -13,11 +13,15 @@ const { ImmunityHandler } = require("./handlers/ImmunityHandler");
 const { ZoneTransferHandler } = require("./handlers/ZoneTransferHandler");
 const { BoardTransferHandler } = require("./handlers/BoardTransferHandler");
 const { ShuffleHandler } = require("./handlers/ShuffleHandler");
+const { SearchHandler } = require("./handlers/SearchHandler");
+const { PlayHandler } = require("./handlers/PlayHandler");
+const { VisibilityHandler } = require("./handlers/VisibilityHandler");
 const { ExchangeHandler } = require("./handlers/ExchangeHandler");
 const { RescueHandler } = require("./handlers/RescueHandler");
 const { NegateHandler } = require("./handlers/NegateHandler");
 const { InterruptHandler } = require("./handlers/InterruptHandler");
 const { InterruptFrameService } = require("../services/InterruptFrameService");
+const { CardVisibilityService } = require("../services/CardVisibilityService");
 const logger = require("../utils/logger");
 
 /**
@@ -51,6 +55,10 @@ class AstEffectRunner {
     [AST_ACTIONS.SET_ASIDE]: BoardTransferHandler,
     [AST_ACTIONS.RESCUE]: RescueHandler,
     [AST_ACTIONS.SHUFFLE]: ShuffleHandler,
+    [AST_ACTIONS.SEARCH]: SearchHandler,
+    [AST_ACTIONS.PLAY]: PlayHandler,
+    [AST_ACTIONS.LOOK]: VisibilityHandler,
+    [AST_ACTIONS.REVEAL]: VisibilityHandler,
     [AST_ACTIONS.EXCHANGE]: ExchangeHandler,
     [AST_ACTIONS.NEGATE]: NegateHandler,
     [AST_ACTIONS.INTERRUPT]: InterruptHandler,
@@ -64,6 +72,31 @@ class AstEffectRunner {
    */
   static isActionSupported(action) {
     return Boolean(action && this._handlers[action]);
+  }
+
+  /**
+   * Determines whether an executed cost step snapshot actually paid a cost
+   * (zone movement, discard, stat/immunity/set-aside change, card visibility,
+   * deck shuffle, negate, or interrupt).
+   *
+   * @param {object|null} snap Executed effect snapshot.
+   * @returns {boolean} True if the cost step produced a concrete game effect.
+   */
+  static isCostSnapshotPaid(snap) {
+    if (!snap) return false;
+    return Boolean(
+      (snap.movedCards?.length || 0) > 0 ||
+      (snap.discardedCards?.length || 0) > 0 ||
+      (snap.modifications?.length || 0) > 0 ||
+      (snap.immunityChanges?.length || 0) > 0 ||
+      (snap.setAsideChanges?.length || 0) > 0 ||
+      (snap.revealedCardIds?.length || 0) > 0 ||
+      (snap.lookedCardIds?.length || 0) > 0 ||
+      (snap.deckOrderSnapshots?.length || 0) > 0 ||
+      (snap.negateRecord?.affectedExecs?.length || 0) > 0 ||
+      Boolean(snap.negateRecord?.createdSuppressionId) ||
+      Boolean(snap.interruptRecord?.frameId)
+    );
   }
 
   /**
@@ -209,14 +242,22 @@ class AstEffectRunner {
       }
     }
 
+    const { StepDependencyHelper } = require("./StepDependencyHelper");
     const snapshots = [];
     const logEntries = [];
     const stepSnapshots = {};
+    const stepOutcomes = {};
     const openedFrameIds = [];
+    const openedVisibilitySessionIds = [];
     let previousSnapshot = null;
 
     for (let i = 0; i < sortedEffects.length; i++) {
       const effect = sortedEffects[i];
+      if (!StepDependencyHelper.isDependencyMet(sortedEffects, i, stepOutcomes)) {
+        stepOutcomes[i] = false;
+        continue;
+      }
+
       const stepRes = this.runSingleEffect(effect, {
         ...context,
         ability,
@@ -224,18 +265,23 @@ class AstEffectRunner {
         effectIndex: i,
         previousSnapshot,
         stepSnapshots,
+        accumulatedSnapshots: snapshots,
       });
 
       if (stepRes.awaitingSpecialInitiative || stepRes.awaitingTargetSelection || !stepRes.handled) {
         return stepRes;
       }
 
+      stepOutcomes[i] = StepDependencyHelper.isSnapshotSuccessful(stepRes.snapshot);
       if (stepRes.snapshot) {
         snapshots.push(stepRes.snapshot);
         previousSnapshot = stepRes.snapshot;
         stepSnapshots[effect.step || (i + 1)] = stepRes.snapshot;
         if (stepRes.snapshot.interruptRecord?.frameId) {
           openedFrameIds.push(stepRes.snapshot.interruptRecord.frameId);
+        }
+        if (stepRes.snapshot.visibilitySessionId) {
+          openedVisibilitySessionIds.push(stepRes.snapshot.visibilitySessionId);
         }
       }
       if (stepRes.logEntry) {
@@ -259,16 +305,11 @@ class AstEffectRunner {
       }
 
       if (effect._isCostStep) {
-        const snap = stepRes.snapshot;
-        const costPaid = Boolean(
-          snap &&
-          ((snap.movedCards?.length || 0) > 0 ||
-            (snap.discardedCards?.length || 0) > 0 ||
-            (snap.modifications?.length || 0) > 0 ||
-            (snap.immunityChanges?.length || 0) > 0 ||
-            (snap.setAsideChanges?.length || 0) > 0)
-        );
+        const costPaid = this.isCostSnapshotPaid(stepRes.snapshot);
         if (!costPaid) {
+          if (room && openedVisibilitySessionIds.length > 0 && !context.options?.keepVisibilityOpen) {
+            CardVisibilityService.closeAbilitySessions(room, openedVisibilitySessionIds);
+          }
           return {
             handled: true,
             noValidTargets: true,
@@ -277,6 +318,11 @@ class AstEffectRunner {
           };
         }
       }
+    }
+
+    // Close any temporary look/reveal visibility sessions opened during this ability
+    if (room && openedVisibilitySessionIds.length > 0 && !context.options?.keepVisibilityOpen) {
+      CardVisibilityService.closeAbilitySessions(room, openedVisibilitySessionIds);
     }
 
     // Close any synchronous Interrupt frames whose paired effects finished inline (when no Chronicle items remain pending)

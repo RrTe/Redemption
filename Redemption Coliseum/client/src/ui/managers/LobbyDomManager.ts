@@ -1,8 +1,15 @@
 import Phaser from "phaser";
+import { UI_STRINGS } from "../../constants/uiStrings";
+
+export interface BotDeckNoticeSection {
+  label: string;
+  items: string[];
+}
 
 export class LobbyDomManager {
   private scene: Phaser.Scene;
   private helpOverlay: HTMLElement | null = null;
+  private botDeckNoticeOverlay: HTMLElement | null = null;
   public playerNameInput!: Phaser.GameObjects.DOMElement;
 
   constructor(scene: Phaser.Scene) {
@@ -98,8 +105,129 @@ export class LobbyDomManager {
     document.body.appendChild(this.helpOverlay);
   }
 
+  /**
+   * Displays a dismissible notice overlay explaining why a custom bot deck cannot be used yet.
+   *
+   * @param deckName Display name of the attempted bot deck.
+   * @param sections Structured summary sections (unimplemented effects, conditions, rule violations).
+   */
+  public showBotDeckCompatibilityNotice(
+    deckName: string,
+    sections: BotDeckNoticeSection[],
+  ) {
+    if (this.botDeckNoticeOverlay) {
+      this.botDeckNoticeOverlay.remove();
+      this.botDeckNoticeOverlay = null;
+    }
+
+    const backdrop = document.createElement("div");
+    backdrop.id = "lobby-bot-deck-notice";
+    Object.assign(backdrop.style, {
+      position: "fixed",
+      inset: "0",
+      backgroundColor: "rgba(0, 0, 0, 0.72)",
+      zIndex: "10001",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      padding: "16px",
+    });
+
+    const dialog = document.createElement("div");
+    Object.assign(dialog.style, {
+      maxWidth: "560px",
+      width: "100%",
+      maxHeight: "80vh",
+      overflowY: "auto",
+      backgroundColor: "#1a1714",
+      border: "2px solid #ffe44d",
+      borderRadius: "10px",
+      color: "#f2ead8",
+      fontFamily: "Georgia, serif",
+      padding: "20px 24px",
+      boxShadow: "0 12px 36px rgba(0, 0, 0, 0.85)",
+    });
+
+    const title = document.createElement("h3");
+    title.textContent = UI_STRINGS.SINGLE_PLAYER.BOT_DECK_INCOMPATIBLE_TITLE;
+    Object.assign(title.style, {
+      margin: "0 0 10px 0",
+      color: "#ffe44d",
+      fontSize: "22px",
+    });
+    dialog.appendChild(title);
+
+    const intro = document.createElement("p");
+    intro.textContent = UI_STRINGS.SINGLE_PLAYER.BOT_DECK_INCOMPATIBLE_INTRO(deckName);
+    Object.assign(intro.style, {
+      margin: "0 0 14px 0",
+      fontSize: "15px",
+      lineHeight: "1.45",
+    });
+    dialog.appendChild(intro);
+
+    for (const section of sections) {
+      if (!section.items || section.items.length === 0) continue;
+      const secBlock = document.createElement("div");
+      secBlock.style.marginBottom = "10px";
+
+      const heading = document.createElement("div");
+      heading.textContent = `${section.label}:`;
+      Object.assign(heading.style, {
+        color: "#ffd966",
+        fontWeight: "bold",
+        fontSize: "14px",
+        marginBottom: "4px",
+      });
+      secBlock.appendChild(heading);
+
+      const list = document.createElement("div");
+      list.textContent = section.items.join(", ");
+      Object.assign(list.style, {
+        fontSize: "13px",
+        lineHeight: "1.4",
+        color: "#e6decb",
+        backgroundColor: "rgba(255, 255, 255, 0.06)",
+        padding: "8px 10px",
+        borderRadius: "6px",
+      });
+      secBlock.appendChild(list);
+      dialog.appendChild(secBlock);
+    }
+
+    const closeBtn = document.createElement("button");
+    closeBtn.textContent = UI_STRINGS.SINGLE_PLAYER.BOT_DECK_DIALOG_CLOSE;
+    Object.assign(closeBtn.style, {
+      marginTop: "12px",
+      padding: "8px 20px",
+      backgroundColor: "#3a2e1f",
+      color: "#ffe44d",
+      border: "1px solid #ffe44d",
+      borderRadius: "6px",
+      cursor: "pointer",
+      fontWeight: "bold",
+      fontSize: "14px",
+    });
+    const dismiss = () => {
+      backdrop.remove();
+      if (this.botDeckNoticeOverlay === backdrop) {
+        this.botDeckNoticeOverlay = null;
+      }
+    };
+    closeBtn.onclick = dismiss;
+    backdrop.onclick = (e) => {
+      if (e.target === backdrop) dismiss();
+    };
+    dialog.appendChild(closeBtn);
+
+    backdrop.appendChild(dialog);
+    document.body.appendChild(backdrop);
+    this.botDeckNoticeOverlay = backdrop;
+  }
+
   public destroy() {
     if (this.helpOverlay) this.helpOverlay.remove();
+    if (this.botDeckNoticeOverlay) this.botDeckNoticeOverlay.remove();
     this.playerNameInput?.destroy();
   }
 }

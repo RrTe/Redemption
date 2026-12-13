@@ -47,6 +47,9 @@ class RespondPhaseTransitionCommand extends BaseCommand {
         `[RespondPhaseTransitionCommand] Handshake accepted by ${this.client.sessionId} (${fromPhase} -> ${toPhase}).`,
       );
 
+      this.state.phaseHoldPlayerId = "";
+      this.room._heldPhaseTransition = null;
+
       // Close modal dialogs on both clients
       this.room.broadcast(SERVER_MESSAGES.PHASE_TRANSITION_RESOLVED, {
         accepted: true,
@@ -63,6 +66,13 @@ class RespondPhaseTransitionCommand extends BaseCommand {
       logger.info(
         `[RespondPhaseTransitionCommand] Handshake declined / held by ${this.client.sessionId} (${fromPhase} -> ${toPhase}).`,
       );
+
+      this.state.phaseHoldPlayerId = this.client.sessionId;
+      this.room._heldPhaseTransition = {
+        requestingPlayerId: pending.requestingPlayerId,
+        fromPhase,
+        toPhase,
+      };
 
       // Close modal dialogs on both clients
       this.room.broadcast(SERVER_MESSAGES.PHASE_TRANSITION_RESOLVED, {

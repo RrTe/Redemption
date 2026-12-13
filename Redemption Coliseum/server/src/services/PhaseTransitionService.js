@@ -107,6 +107,8 @@ class PhaseTransitionService {
       }
       if (state.currentPhase !== prevPhase || state.activePlayer !== prevActivePlayer) {
         PhasePlayTracker.resetPhase(room);
+        state.phaseHoldPlayerId = "";
+        room._heldPhaseTransition = null;
       }
 
       // Reset undo stack and archive chronicle history

@@ -5,6 +5,7 @@ const MatchService = require("./MatchService");
 const { NETWORK_CONFIG } = require("../../../shared/networkConfig");
 const { AST_MESSAGES } = require("../../../shared/astConstants");
 const { SPECIAL_INITIATIVE_KEY } = require("../../../shared/protocolConstants");
+const { botProcessService } = require("./BotProcessService");
 
 class RoomLifecycleService {
   /**
@@ -39,12 +40,26 @@ class RoomLifecycleService {
     }
 
     // Standard new player creation
+    const isBotClient = Boolean(
+      room.isBotMatch &&
+        room._botJoinToken &&
+        options?.botToken === room._botJoinToken,
+    );
     client.userData = {
-      deck: options.deck || { main: [], reserve: [] },
+      deck: options?.deck || { main: [], reserve: [] },
       playerName:
-        options.playerName || `Player ${client.sessionId.substr(0, 4)}`,
-      deckName: options.deckName || "Random Deck",
+        options?.playerName || `Player ${client.sessionId.substr(0, 4)}`,
+      deckName: options?.deckName || "Random Deck",
+      isBot: isBotClient,
     };
+
+    if (room.isBotMatch) {
+      if (isBotClient) {
+        room.botSessionId = client.sessionId;
+      } else if (!room.humanSessionId) {
+        room.humanSessionId = client.sessionId;
+      }
+    }
 
     const playerState = PlayerFactory.createPlayer(client, room.cardLookup);
     room.state.players.set(client.sessionId, playerState);
@@ -97,6 +112,11 @@ class RoomLifecycleService {
         room.clientViews.delete(client.sessionId);
       }
 
+      const humanLeftBotMatch = Boolean(
+        room.isBotMatch &&
+          (client.sessionId === room.humanSessionId || !client.userData?.isBot),
+      );
+
       // If match was in progress, award victory to remaining opponent by forfeit
       if (room.state.currentPhase) {
         const remainingPlayerId = Array.from(room.state.players.keys())[0];
@@ -108,6 +128,15 @@ class RoomLifecycleService {
             "Opponent left the match",
           );
         }
+      }
+
+      if (humanLeftBotMatch) {
+        logger.info(
+          `[Lifecycle] Human player left bot match '${room.roomId}'. Stopping bot process and closing room.`,
+        );
+        await botProcessService.stopBotForRoom(room.roomId);
+        room.disconnect();
+        return;
       }
 
       // If room is now empty, disconnect immediately
@@ -169,7 +198,20 @@ class RoomLifecycleService {
         }
       }
 
-      // If room is empty, disconnect immediately
+      // If room is empty or human timed out in a bot match, stop bot and disconnect immediately
+      const humanTimedOutBotMatch = Boolean(
+        room.isBotMatch &&
+          (client.sessionId === room.humanSessionId || !client.userData?.isBot),
+      );
+      if (humanTimedOutBotMatch) {
+        logger.info(
+          `[Lifecycle] Human player timed out in bot match '${room.roomId}'. Stopping bot process.`,
+        );
+        await botProcessService.stopBotForRoom(room.roomId);
+        room.disconnect();
+        return;
+      }
+
       if (room.state.players.size === 0) {
         logger.info(`[Lifecycle] Room empty after timeout. Disconnecting.`);
         room.disconnect();

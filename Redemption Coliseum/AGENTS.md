@@ -20,6 +20,7 @@
 ## AST Engine & Game Rules Guardrails
 - Register AST action identifiers in `shared/astConstants.js` (`AST_ACTIONS`) and handlers in `server/src/ast/AstEffectRunner.js` (`_handlers`).
 - Treat `shared/cards_logic.json` as upstream card data unless explicitly asked to patch an entry; never invent undocumented AST fields.
+- Never add card-specific ID checks or code workarounds in engine/handler code to compensate for upstream card data errors.
 - Reuse shared evaluators instead of re-implementing rule logic:
   - `shared/cardHierarchy.js` (`resolveActiveSideIndex`, `matchesCardType`, `matchesTargetType`)
   - `shared/rules/ProtectionService.js`, `MovementRules.js`, `StatFilterEvaluator.js`, `GenderEvaluator.js`, `SideAttributeEvaluator.js`
@@ -32,6 +33,9 @@
 - Organize Jest tests by rule/mechanic class inside the matching module test file (`server/tests/<feature>.test.js`) instead of per-card or catch-all bugfix files (e.g., `playtestBugfixes.test.js`); keep at most one real card sample per mechanic class.
 - Never claim checks passed without running them after the final edit. Report exact commands run and exact counts/failures observed.
 - Do not leave unused imports, commented-out blocks, or dead helpers behind.
+- **Keep Existing Tests 100% Green**: Never leave failing tests behind as "pre-existing". Whenever code or upstream `shared/cards_logic.json` updates break an existing test expectation, update the affected test to match the new valid behavior/AST format in the same session.
+- **Targeted Test Iteration**: During development, run ONLY the single affected Jest test file (e.g., `npm --prefix server test -- tests/<feature>.test.js`). Run `node scripts/verify.js` strictly **once** at the very end after all edits are complete.
+
 
 ## Workflow & Planning Boundary (Auto-Triage Before Editing)
 On every task start, briefly inspect scope and decide before modifying code:

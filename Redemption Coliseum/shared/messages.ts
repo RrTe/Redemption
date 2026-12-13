@@ -87,11 +87,20 @@ export interface SelectTargetMessage {
   cancelled?: boolean;
 }
 
+export interface AbilityChoiceDestinationOption {
+  destination: string;
+  label: string;
+  abilityId: string;
+  disabled?: boolean;
+  choiceLabel?: string;
+}
+
 export interface AbilityChoiceOption {
   abilityId: string;
   label: string;
   action: string;
   disabled?: boolean;
+  destinationOptions?: AbilityChoiceDestinationOption[];
 }
 
 export interface RequestOptionalAbilityMessage {

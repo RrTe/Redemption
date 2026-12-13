@@ -556,4 +556,233 @@ describe("Choice Group & Universal Pile Targeting (Transitional Solution)", () =
       expect(payload.pileCards.map((c) => c.id)).toEqual(["deck_only_filler"]);
     });
   });
+
+  describe("5. Destination Grouping & Round 1 Reserve Lock in Choice Dialog", () => {
+    beforeEach(() => {
+      AbilityLookup._loadData();
+      AbilityLookup._cardsLogic["multi_dest_search_test"] = {
+        card_id: "multi_dest_search_test",
+        card_name: "Multi-Dest Search Card",
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "search_evil_character_to_hand",
+                is_optional: true,
+                trigger_event: ["on_drawn"],
+                choice_group: "choice_1",
+                conditions: [],
+                costs: [],
+                effects: [
+                  {
+                    step: 1,
+                    action: AST_ACTIONS.SEARCH,
+                    destination: "hand",
+                    target: {
+                      selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+                      zone_owner: "controller",
+                      scope: [AST_SCOPES.DECK, AST_SCOPES.RESERVE_PILE],
+                      target_type: "evil_character",
+                      alignment: "evil",
+                      count: { fixed_value: 1 },
+                    },
+                  },
+                ],
+              },
+              {
+                ability_id: "search_evil_character_to_play",
+                is_optional: true,
+                trigger_event: ["on_drawn"],
+                choice_group: "choice_1",
+                conditions: [],
+                costs: [],
+                effects: [
+                  {
+                    step: 1,
+                    action: AST_ACTIONS.SEARCH,
+                    destination: "in_play",
+                    target: {
+                      selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+                      zone_owner: "controller",
+                      scope: [AST_SCOPES.DECK, AST_SCOPES.RESERVE_PILE],
+                      target_type: "evil_character",
+                      alignment: "evil",
+                      count: { fixed_value: 1 },
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      };
+    });
+
+    test("Groups source-zone choices with Hand preselected and Territory option in Round 2+", () => {
+      state.round = 2;
+      const source = createCard({
+        id: "src_multi_dest",
+        templateId: "multi_dest_search_test",
+        Name: "Multi-Dest Search Card",
+        Type: "Lost Soul",
+        controllerId: "p1",
+        originalOwnerId: "p1",
+        zone: ZONES.LAND_OF_BONDAGE,
+      });
+      const deckEvil = createCard({
+        id: "deck_evil_1",
+        Name: "Deck Evil",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Brigade: "Black",
+        IsCharacter: true,
+        controllerId: "p1",
+        originalOwnerId: "p1",
+        zone: ZONES.DECK,
+      });
+      const reserveEvil = createCard({
+        id: "res_evil_1",
+        Name: "Reserve Evil",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Brigade: "Black",
+        IsCharacter: true,
+        controllerId: "p1",
+        originalOwnerId: "p1",
+        zone: ZONES.RESERVE,
+      });
+      p1[ZONES.LAND_OF_BONDAGE].push(source);
+      p1.deck.push(deckEvil);
+      p1.reserve.push(reserveEvil);
+      room.cardLookup.set(source.id, source);
+      room.cardLookup.set(deckEvil.id, deckEvil);
+      room.cardLookup.set(reserveEvil.id, reserveEvil);
+
+      const item = {
+        id: "item_multi_dest_r2",
+        cardId: source.id,
+        controllerId: "p1",
+        title: source.Name,
+        actionType: ActionType.PLAY_CARD,
+        abilityId: "",
+      };
+
+      const res = resolver.resolve(item);
+      expect(res.awaitingConfirmation).toBe(true);
+
+      const clientP1 = room.clients.find((c) => c.sessionId === "p1");
+      const optCall = clientP1.send.mock.calls.find(([m]) => m === AST_MESSAGES.REQUEST_OPTIONAL_ABILITY);
+      expect(optCall).toBeDefined();
+      const choices = optCall[1].choices;
+
+      expect(choices).toHaveLength(2);
+      expect(choices[0]).toMatchObject({
+        abilityId: "search_evil_character_to_hand__scope_deck",
+        label: "Search evil character from deck",
+        disabled: false,
+      });
+      expect(choices[1]).toMatchObject({
+        abilityId: "search_evil_character_to_hand__scope_reserve_pile",
+        label: "Search evil character from reserve",
+        disabled: false,
+      });
+      expect(choices[0].destinationOptions).toEqual([
+        {
+          destination: "hand",
+          label: "Hand",
+          abilityId: "search_evil_character_to_hand__scope_deck",
+          disabled: false,
+          choiceLabel: "Search evil character from deck",
+        },
+        {
+          destination: "in_play",
+          label: "Territory",
+          abilityId: "search_evil_character_to_play__scope_deck",
+          disabled: false,
+          choiceLabel: "Search evil character from deck",
+        },
+      ]);
+    });
+
+    test("Disables Reserve source button with (Round 1) for both destinations in Round 1 while keeping Deck enabled", () => {
+      state.round = 1;
+      const source = createCard({
+        id: "src_multi_dest_r1",
+        templateId: "multi_dest_search_test",
+        Name: "Multi-Dest Search Card",
+        Type: "Lost Soul",
+        controllerId: "p1",
+        originalOwnerId: "p1",
+        zone: ZONES.LAND_OF_BONDAGE,
+      });
+      const deckEvil = createCard({
+        id: "deck_evil_r1",
+        Name: "Deck Evil",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Brigade: "Black",
+        IsCharacter: true,
+        controllerId: "p1",
+        originalOwnerId: "p1",
+        zone: ZONES.DECK,
+      });
+      const reserveEvil = createCard({
+        id: "res_evil_r1",
+        Name: "Reserve Evil",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Brigade: "Black",
+        IsCharacter: true,
+        controllerId: "p1",
+        originalOwnerId: "p1",
+        zone: ZONES.RESERVE,
+      });
+      p1[ZONES.LAND_OF_BONDAGE].push(source);
+      p1.deck.push(deckEvil);
+      p1.reserve.push(reserveEvil);
+      room.cardLookup.set(source.id, source);
+      room.cardLookup.set(deckEvil.id, deckEvil);
+      room.cardLookup.set(reserveEvil.id, reserveEvil);
+
+      const item = {
+        id: "item_multi_dest_r1",
+        cardId: source.id,
+        controllerId: "p1",
+        title: source.Name,
+        actionType: ActionType.PLAY_CARD,
+        abilityId: "",
+      };
+
+      const res = resolver.resolve(item);
+      expect(res.awaitingConfirmation).toBe(true);
+
+      const clientP1 = room.clients.find((c) => c.sessionId === "p1");
+      const optCall = clientP1.send.mock.calls.find(([m]) => m === AST_MESSAGES.REQUEST_OPTIONAL_ABILITY);
+      expect(optCall).toBeDefined();
+      const choices = optCall[1].choices;
+
+      expect(choices).toHaveLength(2);
+      expect(choices[0].disabled).toBe(false);
+      expect(choices[0].label).toBe("Search evil character from deck");
+
+      expect(choices[1].disabled).toBe(true);
+      expect(choices[1].label).toBe("Search evil character from reserve (Round 1)");
+      expect(choices[1].destinationOptions).toEqual([
+        {
+          destination: "hand",
+          label: "Hand",
+          abilityId: "search_evil_character_to_hand__scope_reserve_pile",
+          disabled: true,
+          choiceLabel: "Search evil character from reserve (Round 1)",
+        },
+        {
+          destination: "in_play",
+          label: "Territory",
+          abilityId: "search_evil_character_to_play__scope_reserve_pile",
+          disabled: true,
+          choiceLabel: "Search evil character from reserve (Round 1)",
+        },
+      ]);
+    });
+  });
 });

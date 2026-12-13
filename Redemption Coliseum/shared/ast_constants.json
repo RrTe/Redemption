@@ -360,6 +360,11 @@
     "if_you_cannot",
     "otherwise"
   ],
+  "optional_actors": [
+    "controller",
+    "opponent",
+    "both"
+  ],
   "zone_owners": [
     "controller",
     "opponent",

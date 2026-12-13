@@ -352,10 +352,15 @@ class EffectLabelFormatter {
         return `Exchange ${phrase}${pileSuffix}`;
       case AST_ACTIONS.SEARCH:
         return `Search ${phrase}${pileSuffix}`;
-      case "look": {
+      case AST_ACTIONS.LOOK: {
         const lookScope = this.formatScopeText(target.scope) || "cards";
         const ownerPrefix = target.zone_owner === "opponent" ? "opponent's " : "";
         return `Look at ${ownerPrefix}${lookScope}`;
+      }
+      case AST_ACTIONS.REVEAL: {
+        const revScope = this.formatScopeText(target.scope) || "cards";
+        const ownerPrefix = target.zone_owner === "opponent" ? "opponent's " : "";
+        return `Reveal ${ownerPrefix}${revScope}`;
       }
       case AST_ACTIONS.PLACE: {
         const dest = effect.destination ? String(effect.destination).replace(/_pile/g, "").replace(/_/g, " ") : "play";
@@ -490,14 +495,30 @@ class EffectLabelFormatter {
   }
 
   /**
-   * Generates a readable prompt question for optional abilities.
+   * Generates a readable prompt question for optional abilities or optional effect steps.
    *
-   * @param {object} [effect] First effect in the ability definition.
+   * @param {object} [effect] Effect in the ability definition.
    * @param {object} card Card object.
    * @param {object} [item] Chronicle item.
+   * @param {{ perspective?: "controller" | "opponent" }} [options] Prompt perspective options.
    * @returns {string} Prompt question.
    */
-  static formatOptionalPromptText(effect, card, item = null) {
+  static formatOptionalPromptText(effect, card, item = null, options = {}) {
+    const raw = this._formatOptionalPromptTextBase(effect, card, item);
+    if (options?.perspective === "opponent") {
+      return raw
+        .replace(/\bopponent's\s+/gi, "your ")
+        .replace(/\bfrom hand\?$/i, "from your hand?")
+        .replace(/\bfrom deck\?$/i, "from your deck?")
+        .replace(/\bfrom territory\?$/i, "from your territory?")
+        .replace(/\bfrom discard\?$/i, "from your discard?")
+        .replace(/\bfrom reserve\?$/i, "from your reserve?");
+    }
+    return raw;
+  }
+
+  /** @private */
+  static _formatOptionalPromptTextBase(effect, card, item = null) {
     const cardName = card?.Name || item?.title || "this card";
     if (!effect) {
       return `Activate the optional ability of ${cardName}?`;

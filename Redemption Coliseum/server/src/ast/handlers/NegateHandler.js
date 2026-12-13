@@ -163,7 +163,8 @@ class NegateHandler {
     if (remainingReactivateIds.length > 0) {
       const subReact = AbilityControlHelper.reactivateRecords(room, remainingReactivateIds, {
         onlyRevertedSteps: false,
-        skipSpecialInitiative: false,
+        skipSpecialInitiative: true,
+        restoreAsMuchAsPossible: true,
       });
       reactivateRes.reactivatedExecIds.push(...subReact.reactivatedExecIds);
       reactivateRes.skippedExecIds.push(...subReact.skippedExecIds);
@@ -207,7 +208,17 @@ class NegateHandler {
       },
     };
 
-    const logEntry = this._buildLogEntry(room, player, sourceCard, affectable, blocked, reactivateRes, createdSuppressionId);
+    const logEntry = this._buildLogEntry(
+      room,
+      player,
+      sourceCard,
+      affectable,
+      blocked,
+      reactivateRes,
+      createdSuppressionId,
+      resolved.targetCardIds,
+      negatedSiContext
+    );
     logger.debug(`[NegateHandler] Negated ${affectable.length} record(s), blocked ${blocked.length}.`);
 
     return {
@@ -286,9 +297,32 @@ class NegateHandler {
   }
 
   /** @private */
-  static _buildLogEntry(room, player, sourceCard, affectable, blocked, reactivateRes, createdSuppressionId) {
+  static _buildLogEntry(
+    room,
+    player,
+    sourceCard,
+    affectable,
+    blocked,
+    reactivateRes,
+    createdSuppressionId,
+    targetCardIds = [],
+    negatedSiContext = null
+  ) {
     const srcLabel = sourceCard ? formatCardLink(sourceCard) : "ability";
     const parts = [];
+
+    const formatCardIdList = (ids) =>
+      Array.from(
+        new Set(
+          (Array.isArray(ids) ? ids : [])
+            .filter((cid) => cid && cid !== sourceCard?.id)
+            .map((cid) => {
+              const c = room.cardLookup?.get?.(cid);
+              return c ? formatCardLink(c) : null;
+            })
+            .filter(Boolean)
+        )
+      );
 
     if (affectable.length > 0) {
       const names = Array.from(
@@ -300,6 +334,10 @@ class NegateHandler {
         )
       );
       parts.push(`${player.name}'s ${srcLabel} negates ${names.join(", ")}.`);
+    } else if (negatedSiContext?.sourceCardId) {
+      const siCard = negatedSiContext.sourceCard || room.cardLookup?.get?.(negatedSiContext.sourceCardId);
+      const siLabel = siCard ? formatCardLink(siCard) : "paused ability";
+      parts.push(`${player.name}'s ${srcLabel} negates ${siLabel}.`);
     }
 
     if (reactivateRes?.reactivatedExecIds?.length > 0) {
@@ -316,13 +354,25 @@ class NegateHandler {
           return `${label} (${reasonText})`;
         });
       if (blockedNotes.length > 0) {
+        if (parts.length === 0) {
+          const targetNames = formatCardIdList(targetCardIds);
+          if (targetNames.length > 0) {
+            parts.push(`${player.name}'s ${srcLabel} targets ${targetNames.join(", ")}.`);
+          }
+        }
         parts.push(`Unaffected: ${blockedNotes.join(", ")}.`);
       }
     }
 
     if (parts.length === 0) {
+      const targetNames = formatCardIdList(targetCardIds);
       if (createdSuppressionId) {
-        return `${player.name}'s ${srcLabel} establishes an ongoing negate.`;
+        return targetNames.length > 0
+          ? `${player.name}'s ${srcLabel} establishes an ongoing negate targeting ${targetNames.join(", ")}.`
+          : `${player.name}'s ${srcLabel} establishes an ongoing negate.`;
+      }
+      if (targetNames.length > 0) {
+        return `${player.name}'s ${srcLabel} targets ${targetNames.join(", ")} (no active ability to negate).`;
       }
       return `${player.name}'s ${srcLabel} finds no active abilities to negate.`;
     }

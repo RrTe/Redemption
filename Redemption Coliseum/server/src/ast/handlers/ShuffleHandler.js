@@ -8,6 +8,7 @@ const { ProtectionService } = require("../../../../shared/rules/ProtectionServic
 const { TargetSelectionService } = require("../TargetSelectionService");
 const { parseTargetCount } = require("../TargetCountResolver");
 const { SpecialTargetingRules } = require("../SpecialTargetingRules");
+const { ContextScopeHelper } = require("../ContextScopeHelper");
 const { AttachedCardService } = require("../AttachedCardService");
 const { SpecialInitiativeService } = require("../../services/SpecialInitiativeService");
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
@@ -45,7 +46,7 @@ class ShuffleHandler {
     }
 
     const countInfo = parseTargetCount(targetDef, effect?.count, { room, player, sourceCard, previousSnapshot, options });
-    const targets = this._resolveCardTargets(room, player, targetDef, options, countInfo, sourceCard, previousSnapshot, actorCard);
+    const targets = this._resolveCardTargets(room, player, targetDef, options, countInfo, sourceCard, previousSnapshot, actorCard, context);
 
     if (targets.length === 0) {
       // REG 2736: If targeting all cards in an empty location, the player's deck is still shuffled.
@@ -150,6 +151,10 @@ class ShuffleHandler {
       players = TargetSelectionService._getPlayersToScan(room, actingPlayer, zoneOwner);
     }
 
+    if (Array.isArray(options.optionalAcceptedPlayerIds)) {
+      const allowed = new Set(options.optionalAcceptedPlayerIds);
+      players = players.filter((p) => allowed.has(p.sessionId));
+    }
     players = players.filter((p) =>
       (!requireNonEmpty || (p[ZONES.DECK]?.length || 0) > 0) &&
       (!sourceCard || !ProtectionService.isZoneProtected(room, p, ZONES.DECK, sourceCard, AST_ACTIONS.SHUFFLE, { room, actorCard }))
@@ -174,7 +179,7 @@ class ShuffleHandler {
   }
 
   /** @private */
-  static _resolveCardTargets(room, actingPlayer, targetDef, options, countInfo, sourceCard, previousSnapshot, actorCard) {
+  static _resolveCardTargets(room, actingPlayer, targetDef, options, countInfo, sourceCard, previousSnapshot, actorCard, context = {}) {
     const count = typeof countInfo === "number" ? countInfo : countInfo.count;
     const hasDynamic = Boolean(typeof countInfo === "object" && countInfo?.hasDynamic);
 
@@ -185,17 +190,28 @@ class ShuffleHandler {
       return [{ card: sourceCard, owner }];
     }
 
-    let explicitIds = Array.isArray(options.targetCardIds) ? options.targetCardIds : [];
-    if (explicitIds.length === 0 && targetDef.selection_mode === AST_SELECTION_MODES.CHAINED_TARGET && previousSnapshot?.movedCards) {
-      explicitIds = previousSnapshot.movedCards.map((c) => c.cardId);
-    }
+    const {
+      explicitIds,
+      abortedEmptyContext,
+    } = ContextScopeHelper.resolveScopedExplicitIds(targetDef, options, {
+      previousSnapshot,
+      stepSnapshots: context?.stepSnapshots,
+      accumulatedSnapshots: context?.accumulatedSnapshots,
+    });
+    if (abortedEmptyContext) return [];
 
     const candidates = [];
     const hasAnyOf = Array.isArray(targetDef.any_of) && targetDef.any_of.length > 0;
     const zoneOwner = hasAnyOf ? SelectorComposer.resolveScanZoneOwner(targetDef) : (targetDef.zone_owner || "either");
     let playersToScan = TargetSelectionService._getPlayersToScan(room, actingPlayer, zoneOwner);
     const effectiveScope = hasAnyOf ? SelectorComposer.collectEffectiveScopes(targetDef, AST_SCOPES.IN_PLAY) : targetDef.scope;
-    let zoneNames = TargetSelectionService.resolveZonesForAction(effectiveScope, AST_ACTIONS.SHUFFLE, targetDef);
+    let zoneNames = ContextScopeHelper.resolveContextZones(
+      room,
+      explicitIds,
+      TargetSelectionService.resolveZonesForAction(effectiveScope, AST_ACTIONS.SHUFFLE, targetDef),
+      targetDef,
+      previousSnapshot
+    );
     if (options.targetPileId) {
       const [chosenOwnerId, chosenZone] = String(options.targetPileId).split(":");
       const chosenPlayer = room.state.players.get(chosenOwnerId);
@@ -203,6 +219,10 @@ class ShuffleHandler {
       if (chosenZone) {
         zoneNames = [chosenZone];
       }
+    }
+    if (Array.isArray(options.optionalAcceptedPlayerIds)) {
+      const allowed = new Set(options.optionalAcceptedPlayerIds);
+      playersToScan = playersToScan.filter((p) => allowed.has(p.sessionId));
     }
     const isRandom = targetDef.selection_mode === AST_SELECTION_MODES.RANDOM;
 

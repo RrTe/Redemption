@@ -249,16 +249,16 @@ describe("ConditionEvaluator: Advantage, Turn, and Cost Conditions", () => {
       expect(ConditionEvaluator.evaluate(condNewBeg, { room, player: p2 }).valid).toBe(true);
     });
 
-    test("was_cost_paid (-293124111 Judith) evaluates explicit context, card._lastCostPaid, and boolean variants", () => {
-      const condJudith = AbilityLookup.getCardLogic("-293124111").sides.top.abilities[1].conditions;
+    test("was_cost_paid evaluates explicit context, card._lastCostPaid, and boolean variants", () => {
+      const condNotPaid = [{ condition_type: "was_cost_paid", operator: "==", value: false }];
       const judith = createCard("judith_c", "-293124111", "Judith", ZONES.BATTLEFIELD, "p2");
 
-      expect(ConditionEvaluator.evaluate(condJudith, { room, player: p2, card: judith }).valid).toBe(true);
+      expect(ConditionEvaluator.evaluate(condNotPaid, { room, player: p2, card: judith }).valid).toBe(true);
 
       judith._lastCostPaid = true;
-      expect(ConditionEvaluator.evaluate(condJudith, { room, player: p2, card: judith }).valid).toBe(false);
+      expect(ConditionEvaluator.evaluate(condNotPaid, { room, player: p2, card: judith }).valid).toBe(false);
       expect(ConditionEvaluator.evaluate([{ condition_type: "was_cost_paid", operator: "==", value: true }], { room, player: p2, card: judith }).valid).toBe(true);
-      expect(ConditionEvaluator.evaluate(condJudith, { room, player: p2, card: judith, wasCostPaid: false }).valid).toBe(true);
+      expect(ConditionEvaluator.evaluate(condNotPaid, { room, player: p2, card: judith, wasCostPaid: false }).valid).toBe(true);
     });
 
     test("zone_owner: 'either' on private deck (1513746253 Grain Tenders) evaluates per player and explicit ['in_play'] (-622696180 Amminadab) excludes set-aside", () => {
