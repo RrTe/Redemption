@@ -1460,7 +1460,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -1527,7 +1528,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -1976,7 +1978,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -2124,7 +2127,7 @@
                       "exclude_self": false,
                       "state_filters": [],
                       "relative_filters": [],
-                      "targets_abilities": false,
+                      "targets_abilities": true,
                       "ability_target_actions": [],
                       "exclude_ability_actions": [],
                       "ability_text_contains": [],
@@ -2181,7 +2184,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -2329,7 +2333,7 @@
                       "exclude_self": false,
                       "state_filters": [],
                       "relative_filters": [],
-                      "targets_abilities": false,
+                      "targets_abilities": true,
                       "ability_target_actions": [],
                       "exclude_ability_actions": [],
                       "ability_text_contains": [],
@@ -5190,7 +5194,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "hero",
                   "brigades": [],
@@ -5261,7 +5266,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "hero",
                   "brigades": [],
@@ -9634,7 +9640,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -15394,7 +15401,7 @@
                   "selection_mode": "chained_target",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "battle"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -18629,7 +18636,8 @@
                   "selection_mode": "automatic_self",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -18737,7 +18745,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -19982,7 +19991,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "evil_character",
                   "brigades": [],
@@ -22299,7 +22309,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -22413,7 +22424,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -23028,7 +23040,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -23145,7 +23158,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -25786,7 +25800,7 @@
             "ability_id": "ab_2_context_scope",
             "is_star": false,
             "activation_mode": "immediate",
-            "is_optional": true,
+            "is_optional": false,
             "is_preventable": true,
             "is_interruptible": true,
             "is_negatable": true,
@@ -26297,7 +26311,7 @@
                         "next_played"
                       ],
                       "relative_filters": [],
-                      "targets_abilities": false,
+                      "targets_abilities": true,
                       "ability_target_actions": [],
                       "exclude_ability_actions": [],
                       "ability_text_contains": [],
@@ -28519,7 +28533,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -31821,7 +31836,9 @@
                       "alignment": "evil",
                       "classes": [],
                       "references": [],
-                      "identifiers": [],
+                      "identifiers": [
+                        "House of Eleazar"
+                      ],
                       "card_titles": [],
                       "target_card_ids": [],
                       "stat_filters": [],
@@ -32567,7 +32584,7 @@
                   "selection_mode": "chained_target",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "battle"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -33168,7 +33185,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -34300,7 +34318,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -34423,7 +34442,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -35807,7 +35827,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -39124,7 +39145,8 @@
                   "selection_mode": "automatic_self",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -39769,7 +39791,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -40067,7 +40090,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -41098,7 +41122,7 @@
                   "selection_mode": "chained_target",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "battle"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -41499,7 +41523,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -41616,7 +41641,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -43374,7 +43400,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -44932,7 +44959,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -45052,7 +45080,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -45641,7 +45670,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -46398,7 +46428,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -50366,7 +50397,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -50433,7 +50465,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -51348,8 +51381,7 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "in_play",
-                    "set_aside"
+                    "deck"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -51454,7 +51486,7 @@
                   "selection_mode": "chained_target",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "battle"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -53733,7 +53765,7 @@
                   "selection_mode": "chained_target",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "battle"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -59445,7 +59477,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -59523,7 +59556,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "hero",
                   "brigades": [],
@@ -61122,7 +61156,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -61505,7 +61540,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -61622,7 +61658,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -61776,7 +61813,7 @@
                   "selection_mode": "chained_target",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "battle"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -62268,7 +62305,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "evil_character",
                   "brigades": [],
@@ -63190,7 +63228,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -63512,7 +63551,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -66366,7 +66406,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -68703,7 +68744,7 @@
                   "selection_mode": "chained_target",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "battle"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -80158,7 +80199,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "evil_character",
                   "brigades": [],
@@ -81832,6 +81874,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
+                    "in_play",
+                    "set_aside",
                     "territory"
                   ],
                   "target_type": "hero",
@@ -82931,7 +82975,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "character",
                   "brigades": [],
@@ -83317,7 +83362,8 @@
                   "selection_mode": "automatic_self",
                   "zone_owner": "controller",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -83555,7 +83601,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -84626,7 +84673,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -84999,7 +85047,9 @@
                   "brigades": [],
                   "classes": [],
                   "references": [],
-                  "identifiers": [],
+                  "identifiers": [
+                    "King"
+                  ],
                   "card_titles": [
                     "King Elah"
                   ],
@@ -85135,13 +85185,11 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "automatic_self",
-                  "zone_owner": "either",
+                  "zone_owner": "controller",
                   "scope": [
                     "battle"
                   ],
-                  "target_type": "evil_character",
                   "brigades": [],
-                  "alignment": "evil",
                   "classes": [],
                   "references": [],
                   "identifiers": [],
@@ -85155,10 +85203,7 @@
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": 1
-                  }
+                  "any_of": []
                 },
                 "destination": "discard_pile",
                 "destination_position": "as_is",
@@ -85317,7 +85362,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "character",
                   "brigades": [],
@@ -85383,7 +85429,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "character",
                   "brigades": [],
@@ -89051,7 +89098,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "lost_soul",
                   "brigades": [],
@@ -89318,7 +89366,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "opponent",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -89383,7 +89432,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "opponent",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -89453,7 +89503,6 @@
                   ],
                   "target_type": "lost_soul",
                   "brigades": [],
-                  "alignment": "neutral",
                   "classes": [],
                   "references": [],
                   "identifiers": [],
@@ -89467,7 +89516,10 @@
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
-                  "any_of": []
+                  "any_of": [],
+                  "count": {
+                    "fixed_value": 1
+                  }
                 },
                 "protection_filter": {
                   "from_harm": false,
@@ -89498,7 +89550,8 @@
                         "selection_mode": "automatic_all",
                         "zone_owner": "both",
                         "scope": [
-                          "in_play"
+                          "in_play",
+                          "set_aside"
                         ],
                         "target_type": "hero",
                         "brigades": [],
@@ -89724,7 +89777,8 @@
                         "selection_mode": "automatic_all",
                         "zone_owner": "both",
                         "scope": [
-                          "in_play"
+                          "in_play",
+                          "set_aside"
                         ],
                         "target_type": "hero",
                         "brigades": [],
@@ -90076,7 +90130,6 @@
                   ],
                   "target_type": "lost_soul",
                   "brigades": [],
-                  "alignment": "neutral",
                   "classes": [],
                   "references": [],
                   "identifiers": [],
@@ -90090,7 +90143,10 @@
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
-                  "any_of": []
+                  "any_of": [],
+                  "count": {
+                    "fixed_value": 1
+                  }
                 },
                 "protection_filter": {
                   "from_harm": false,
@@ -90690,7 +90746,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "opponent",
                   "scope": [
-                    "in_play"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "hero",
                   "brigades": [],
@@ -93248,7 +93305,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -95210,7 +95268,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "evil_character",
                   "brigades": [],
@@ -98519,7 +98578,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "alignment": "evil",
@@ -99042,7 +99102,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -99337,7 +99398,7 @@
                   "selection_mode": "chained_target",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "battle"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -99600,7 +99661,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -99887,7 +99949,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -100135,7 +100198,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -100256,7 +100320,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -100377,7 +100442,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -101942,6 +102008,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
+                    "in_play",
+                    "set_aside",
                     "discard_pile"
                   ],
                   "target_type": "card",
@@ -101961,6 +102029,7 @@
                   "ability_text_contains": [],
                   "any_of": [],
                   "count": {
+                    "min_value": 0,
                     "dynamic": {
                       "source": "count_brigades",
                       "operation": "add",
@@ -109075,6 +109144,7 @@
                     }
                   ],
                   "count": {
+                    "min_value": 0,
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
@@ -109105,7 +109175,8 @@
                           {
                             "zone_owner": "controller",
                             "scope": [
-                              "in_play"
+                              "in_play",
+                              "set_aside"
                             ],
                             "target_type": "hero",
                             "alignment": "good",
@@ -109116,7 +109187,8 @@
                           {
                             "zone_owner": "controller",
                             "scope": [
-                              "in_play"
+                              "in_play",
+                              "set_aside"
                             ],
                             "target_type": "character",
                             "identifiers": [
@@ -109190,7 +109262,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "evil_character",
                   "brigades": [],
@@ -109936,7 +110009,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "evil_character",
                   "brigades": [],
@@ -110632,7 +110706,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -112853,7 +112928,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -112973,7 +113049,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -113886,7 +113963,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -113999,7 +114077,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -114282,7 +114361,7 @@
                   "scope": [
                     "battle"
                   ],
-                  "target_type": "artifact",
+                  "target_type": "card",
                   "brigades": [],
                   "classes": [],
                   "references": [],
@@ -116072,6 +116151,7 @@
                   "ability_text_contains": [],
                   "any_of": [],
                   "count": {
+                    "min_value": 0,
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
@@ -116168,6 +116248,7 @@
                   "ability_text_contains": [],
                   "any_of": [],
                   "count": {
+                    "min_value": 0,
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
@@ -116879,7 +116960,8 @@
                         "selection_mode": "automatic_all",
                         "zone_owner": "both",
                         "scope": [
-                          "in_play"
+                          "in_play",
+                          "set_aside"
                         ],
                         "target_type": "card",
                         "brigades": [],
@@ -122472,7 +122554,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -125257,7 +125340,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "evil_character",
                   "brigades": [],
@@ -125948,7 +126032,7 @@
                   "selection_mode": "chained_target",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "battle"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -126061,7 +126145,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -126178,7 +126263,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -126449,7 +126535,7 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "manual_controller",
+                  "selection_mode": "random",
                   "zone_owner": "either",
                   "scope": [
                     "hand"
@@ -126590,7 +126676,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "character",
                   "brigades": [],
@@ -127786,7 +127873,7 @@
                   "selection_mode": "chained_target",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "battle"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -128039,7 +128126,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -128471,7 +128559,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -128548,7 +128637,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -129179,7 +129269,8 @@
                   "selection_mode": "automatic_self",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -130350,7 +130441,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -130742,7 +130834,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -131966,7 +132059,6 @@
                     {
                       "target_type": "hero",
                       "alignment": "good",
-                      "is_human": true,
                       "references": [
                         "Daniel"
                       ],
@@ -132588,8 +132680,7 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "in_play",
-                    "set_aside"
+                    "in_play"
                   ],
                   "target_type": "evil_character",
                   "brigades": [],
@@ -132663,7 +132754,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -133777,7 +133869,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -134655,7 +134748,7 @@
                   "selection_mode": "chained_target",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "battle"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -136072,7 +136165,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "hero",
                   "brigades": [],
@@ -136145,7 +136239,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "hero",
                   "brigades": [],
@@ -136371,7 +136466,8 @@
                         "selection_mode": "automatic_all",
                         "zone_owner": "both",
                         "scope": [
-                          "in_play"
+                          "in_play",
+                          "set_aside"
                         ],
                         "target_type": "hero",
                         "brigades": [],
@@ -138798,7 +138894,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "evil_character",
                   "brigades": [],
@@ -140211,7 +140308,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "in_play"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "evil_character",
                   "brigades": [],
@@ -140487,7 +140585,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -142141,8 +142240,7 @@
                         "selection_mode": "automatic_all",
                         "zone_owner": "both",
                         "scope": [
-                          "in_play",
-                          "set_aside"
+                          "in_play"
                         ],
                         "target_type": "hero",
                         "brigades": [],
@@ -142895,7 +142993,8 @@
                   "selection_mode": "automatic_self",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -144515,7 +144614,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -144908,7 +145008,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -145973,7 +146074,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -146631,7 +146733,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -151032,7 +151135,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -152812,7 +152916,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -152887,7 +152992,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -153010,7 +153116,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -154734,7 +154841,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -154810,7 +154918,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -157454,6 +157563,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "opponent",
                   "scope": [
+                    "in_play",
+                    "set_aside",
                     "territory"
                   ],
                   "target_type": "evil_character",
@@ -158155,7 +158266,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -158386,7 +158498,7 @@
                   "selection_mode": "chained_target",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "battle"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -158742,7 +158854,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -159519,7 +159632,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "artifact",
                   "brigades": [],
@@ -159895,6 +160009,7 @@
                   "ability_text_contains": [],
                   "any_of": [],
                   "count": {
+                    "min_value": 0,
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
@@ -160189,7 +160304,7 @@
                   "selection_mode": "chained_target",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "battle"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -160703,7 +160818,7 @@
                   "selection_mode": "chained_target",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "battle"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -160827,7 +160942,7 @@
                   "selection_mode": "chained_target",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "battle"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -160951,7 +161066,7 @@
                   "selection_mode": "chained_target",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "battle"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -162611,7 +162726,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -163258,7 +163374,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "hero",
                   "brigades": [],
@@ -164390,7 +164507,7 @@
                   "selection_mode": "chained_target",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "battle"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -165243,7 +165360,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "automatic_all",
-                  "zone_owner": "either",
+                  "zone_owner": "controller",
                   "scope": [
                     "deck"
                   ],
@@ -165358,7 +165475,7 @@
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
-                  "exclude_self": true,
+                  "exclude_self": false,
                   "state_filters": [],
                   "relative_filters": [],
                   "exclude": {
@@ -165582,7 +165699,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "character",
                   "brigades": [
@@ -165652,6 +165770,7 @@
                   "ability_text_contains": [],
                   "any_of": [],
                   "count": {
+                    "min_value": 0,
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
@@ -166124,7 +166243,7 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "manual_controller",
+                  "selection_mode": "random",
                   "zone_owner": "either",
                   "scope": [
                     "hand"
@@ -167355,6 +167474,7 @@
                   "ability_text_contains": [],
                   "any_of": [],
                   "count": {
+                    "min_value": 0,
                     "dynamic": {
                       "source": "count_cards",
                       "operation": "add",
@@ -169401,7 +169521,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -169712,7 +169833,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -170673,7 +170795,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -171661,7 +171784,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -174734,7 +174858,8 @@
                         "selection_mode": "automatic_all",
                         "zone_owner": "both",
                         "scope": [
-                          "in_play"
+                          "in_play",
+                          "set_aside"
                         ],
                         "target_type": "character",
                         "brigades": [],
@@ -175369,6 +175494,7 @@
                   "ability_text_contains": [],
                   "any_of": [],
                   "count": {
+                    "min_value": 0,
                     "dynamic": {
                       "source": "count_brigades",
                       "operation": "add",
@@ -175656,7 +175782,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -175691,7 +175818,7 @@
             "ability_id": "ab_2_context_scope",
             "is_star": false,
             "activation_mode": "immediate",
-            "is_optional": true,
+            "is_optional": false,
             "is_preventable": true,
             "is_interruptible": true,
             "is_negatable": true,
@@ -175904,7 +176031,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -178345,7 +178473,7 @@
                   "selection_mode": "chained_target",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "battle"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -179701,7 +179829,8 @@
                         "selection_mode": "automatic_all",
                         "zone_owner": "both",
                         "scope": [
-                          "in_play"
+                          "in_play",
+                          "set_aside"
                         ],
                         "target_type": "character",
                         "brigades": [],
@@ -180336,6 +180465,7 @@
                   "ability_text_contains": [],
                   "any_of": [],
                   "count": {
+                    "min_value": 0,
                     "dynamic": {
                       "source": "count_brigades",
                       "operation": "add",
@@ -180623,7 +180753,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -180658,7 +180789,7 @@
             "ability_id": "ab_2_context_scope",
             "is_star": false,
             "activation_mode": "immediate",
-            "is_optional": true,
+            "is_optional": false,
             "is_preventable": true,
             "is_interruptible": true,
             "is_negatable": true,
@@ -180871,7 +181002,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -182949,7 +183081,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "opponent",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -185701,7 +185834,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -185779,7 +185913,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "hero",
                   "brigades": [],
@@ -186607,8 +186742,9 @@
                   "scope": [
                     "battle"
                   ],
-                  "target_type": "character",
+                  "target_type": "evil_character",
                   "brigades": [],
+                  "alignment": "evil",
                   "classes": [],
                   "references": [],
                   "identifiers": [
@@ -186957,7 +187093,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -187982,7 +188119,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "automatic_next",
-                  "zone_owner": "either",
+                  "zone_owner": "controller",
                   "scope": [
                     "deck"
                   ],
@@ -188347,7 +188484,8 @@
                         "selection_mode": "automatic_all",
                         "zone_owner": "both",
                         "scope": [
-                          "in_play"
+                          "in_play",
+                          "set_aside"
                         ],
                         "target_type": "character",
                         "brigades": [],
@@ -188421,7 +188559,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "lost_soul",
                   "brigades": [],
@@ -188538,7 +188677,8 @@
                         "selection_mode": "automatic_all",
                         "zone_owner": "both",
                         "scope": [
-                          "in_play"
+                          "in_play",
+                          "set_aside"
                         ],
                         "target_type": "hero",
                         "brigades": [],
@@ -188830,7 +188970,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -189216,7 +189357,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -189329,7 +189471,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -190294,7 +190437,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -190499,7 +190643,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -190844,7 +190989,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -190957,7 +191103,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -191271,7 +191418,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -191813,7 +191961,7 @@
                   "selection_mode": "chained_target",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "territory"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -192198,7 +192346,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -192925,7 +193074,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -193006,7 +193156,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -193610,7 +193761,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "opponent",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "brigades": [],
                   "classes": [],
@@ -193675,7 +193827,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "lost_soul",
                   "brigades": [],
@@ -194388,7 +194541,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -195480,7 +195634,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -196080,7 +196235,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -196674,7 +196830,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "either",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -197275,7 +197432,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "card",
                   "brigades": [],
@@ -197481,7 +197639,8 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "both",
                   "scope": [
-                    "battle"
+                    "in_play",
+                    "set_aside"
                   ],
                   "target_type": "enhancement",
                   "brigades": [],
@@ -197992,7 +198151,7 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
+                  "selection_mode": "random",
                   "zone_owner": "either",
                   "scope": [
                     "hand"
@@ -198011,7 +198170,39 @@
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
-                  "any_of": []
+                  "any_of": [],
+                  "count": {
+                    "dynamic": {
+                      "source": "count_cards",
+                      "operation": "add",
+                      "multiplier": 1,
+                      "selector": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "both",
+                        "scope": [
+                          "in_play",
+                          "set_aside"
+                        ],
+                        "target_type": "character",
+                        "brigades": [],
+                        "is_human": true,
+                        "classes": [],
+                        "references": [],
+                        "identifiers": [],
+                        "card_titles": [],
+                        "target_card_ids": [],
+                        "stat_filters": [],
+                        "exclude_self": false,
+                        "state_filters": [],
+                        "relative_filters": [],
+                        "targets_abilities": false,
+                        "ability_target_actions": [],
+                        "exclude_ability_actions": [],
+                        "ability_text_contains": [],
+                        "any_of": []
+                      }
+                    }
+                  }
                 },
                 "destination_position": "as_is",
                 "creates_context_scope": true,

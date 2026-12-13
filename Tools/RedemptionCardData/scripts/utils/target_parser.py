@@ -313,10 +313,13 @@ def parse_target_zone_suffix(
     # Split compound zone list on ',', 'or', 'and'
     raw_parts = re.split(r"\s*(?:,\s*(?:or\s+|and\s+)?|\s+or\s+|\s+and\s+)\s*", zones_raw, flags=re.I)
     scopes: List[Zone] = []
-    for part in raw_parts:
-        z = _map_zone_token(part)
-        if z and z not in scopes:
-            scopes.append(z)
+    if prep == "from" and zones_raw.strip().lower() == "play":
+        scopes = list(PLAYING_SURFACE_SCOPE)
+    else:
+        for part in raw_parts:
+            z = _map_zone_token(part)
+            if z and z not in scopes:
+                scopes.append(z)
 
     if not scopes:
         scopes = list(PLAYING_SURFACE_SCOPE)
@@ -374,6 +377,17 @@ def parse_target_classification_with_gender(
     if inline_exc:
         identifiers.append(inline_exc.group(1).strip())
         clean = clean[:inline_exc.start()].strip()
+
+    # Inline 'with a brigade other than <brigade>' / 'other than <brigade>' exclusion
+    # Extracted before brigade matching so the excluded brigade is not added to target.brigades.
+    other_than_exc = re.search(
+        r"\b(?:with\s+(?:a\s+)?brigade\s+)?other\s+than\s+([a-zA-Z\s\.\-]+)$",
+        clean,
+        re.I,
+    )
+    if other_than_exc:
+        identifiers.append(f"except {other_than_exc.group(1).strip()}")
+        clean = clean[:other_than_exc.start()].strip()
 
     # Strip leading determiners/quantifiers
     clean = re.sub(
@@ -675,7 +689,11 @@ def _split_top_level_disjunction(text: str) -> Tuple[List[str], List[str]]:
     buf: List[str] = []
     i = 0
     n = len(text)
-    sep_pat = re.compile(r"^(?:\s*,\s*(?:and/or|or|and)\s+|\s+(?:and/or|or|and)\s+|\s*,\s+)", re.IGNORECASE)
+    sep_pat = re.compile(
+        r"^(?:\s*,\s*(?:and/or|or|and)\s+|\s+(?:and/or|or|and)\s+|"
+        r"\s*,(?!\s*(?:son|daughter|wife|mother)\s+of\b|\s*the\s+)\s+)",
+        re.IGNORECASE,
+    )
 
     while i < n:
         ch = text[i]
@@ -1213,9 +1231,9 @@ def build_target_selector(
     """
     text = raw_target.strip().rstrip(".")
 
-    # 1. Self-reference check: 'this card', 'this Hero', 'this character', 'this Site', 'this Artifact'
+    # 1. Self-reference check: 'this card', 'this Hero', 'this character', 'this Lost Soul', etc.
     self_match = re.match(
-        r"^this\s+(card|hero|evil\s+character|character|site|fortress|artifact|enhancement)\b$",
+        r"^this\s+(card|hero|evil\s+character|character|site|fortress|city|artifact|enhancement|lost\s+soul|covenant|curse|dominant)\b$",
         text,
         re.IGNORECASE,
     )

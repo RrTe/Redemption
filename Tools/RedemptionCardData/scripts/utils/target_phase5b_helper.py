@@ -314,6 +314,10 @@ _EXCLUDE_SELECTOR_MAP: Dict[str, Dict[str, Any]] = {
         "target_type": "artifact",
         "identifiers": ["Temple Artifact"],
     },
+    "except temple artifacts": {
+        "target_type": "artifact",
+        "identifiers": ["Temple Artifact"],
+    },
     "except a tabernacle artifact": {
         "target_type": "artifact",
         "identifiers": ["Tabernacle Artifact"],
@@ -756,6 +760,7 @@ def _append_unique(target: List[Any], items: List[Any]) -> List[Any]:
 def _try_promote_ability_text_or_meek(low: str, sel: Dict[str, Any], action: str) -> bool:
     """Handles self-contained card-state flags like is_meek, is_cloud, is_star."""
     if low in {
+        "meek",
         "has no special ability",
         "no special ability",
         "with no special ability",
@@ -873,6 +878,16 @@ def promote_phase5b_fields(
                 sel["targets_abilities"] = True
             sel["exclude"] = _merge_exclude_dict(sel.get("exclude"), addition)
             continue
+
+        # 3a. Generic 'except <brigade>' exclusion for any canonical brigade
+        if low.startswith("except "):
+            from models.logic.target_decomposer import CANONICAL_BRIGADE_MAP
+            exc_rest = low[len("except "):].strip()
+            if exc_rest in CANONICAL_BRIGADE_MAP:
+                sel["exclude"] = _merge_exclude_dict(
+                    sel.get("exclude"), {"brigades": [CANONICAL_BRIGADE_MAP[exc_rest]]}
+                )
+                continue
 
         # 3b. Contextual single-word type/reference/opponent tokens
         if low == "daniel":

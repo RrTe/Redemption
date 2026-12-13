@@ -36,7 +36,7 @@ game_ast_interpreter_handover_guide.md
 *.pdf
 data/ORDIR_PDF_*.txt
 data/REG_PDF_*.txt
-Bedata/REL_PDF_*.txt
+data/REL_PDF_*.txt
 data/ORDIR.txt
 data/REG.txt
 
@@ -60,6 +60,11 @@ data/unparsed_abilities.log
 data/semantic_audit_report.md
 data/implementation_plan.md
 data/KonzeptUmsetzungCardAbilities.md
+
+# Baseline Snapshots und temporäre Dateien
+baseline/snapshot/
+*.tmp
+*.bak
 
 # Ausnahmen (Config und Template müssen eingecheckt werden)
 !config.json

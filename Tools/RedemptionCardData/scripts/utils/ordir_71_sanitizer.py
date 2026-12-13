@@ -16,8 +16,12 @@ from models.logic.card_logic import CardSideLogic
 
 try:
     from utils.card_linker import CardLinker, link_side_logic_targets
+    from utils.target_phase5a_helper import promote_phase5a_fields
+    from utils.target_phase5b_helper import promote_phase5b_fields
 except ImportError:
     from scripts.utils.card_linker import CardLinker, link_side_logic_targets
+    from scripts.utils.target_phase5a_helper import promote_phase5a_fields
+    from scripts.utils.target_phase5b_helper import promote_phase5b_fields
 
 _SET_TAG_RE = re.compile(r"(?:\s*[\(\[].*?[\)\]])+$")
 
@@ -111,6 +115,8 @@ def _sanitize_selector(
     raw_text: str,
     parent_pf: Optional[Dict[str, Any]] = None,
     is_card_source: bool = False,
+    action: str = "",
+    effect_step: int = 1,
 ) -> bool:
     """Sanitizes ORDIR 7.1.0 terminology and unresolved card_titles in a selector dict.
 
@@ -120,6 +126,8 @@ def _sanitize_selector(
         raw_text: Combined raw ability text of the card/side.
         parent_pf: Optional parent ProtectionFilter dictionary when inside ``card_sources``.
         is_card_source: True when selector lives inside ``protection_filter.card_sources``.
+        action: Enclosing effect/cost action string for Phase 5a/5b promotion context.
+        effect_step: 1-based step index of the enclosing effect (guards chained_target on step 1).
 
     Returns:
         True if any field in ``sel`` or ``parent_pf`` was modified.
@@ -236,6 +244,23 @@ def _sanitize_selector(
                 p in raw_low for p in ("this card", "this character", "if played from hand", "if played in battle", "if used during battle", "if alone")
             ):
                 sel["selection_mode"] = "automatic_self"
+                sel["zone_owner"] = "controller"
+                sel["count"] = None
+                continue
+            # REG v11.1.0 lines 420-435: singular self-name targeting without exclude_self,
+            # plural/duplicate qualifiers, or band/search actions -> automatic_self.
+            if (
+                is_self_name
+                and len(titles) == 1
+                and not is_card_source
+                and not sel.get("exclude_self")
+                and action not in ("band", "search")
+                and not t_base.endswith("s")
+                and not re.search(rf"\b(?:your|a|an|all|any|other|another)\s+{re.escape(t_base)}\b", raw_low)
+            ):
+                sel["selection_mode"] = "automatic_self"
+                sel["zone_owner"] = "controller"
+                sel["count"] = None
                 continue
 
             if t_low == "antediluvian human":
@@ -321,8 +346,12 @@ def _sanitize_selector(
                 sel["target_type"] = "card"
                 continue
             if t_low == "that idol":
-                sel["selection_mode"] = "chained_target"
-                sel["ref_step"] = sel.get("ref_step") or 1
+                if effect_step > 1:
+                    sel["selection_mode"] = "chained_target"
+                    sel["ref_step"] = sel.get("ref_step") or 1
+                else:
+                    sel["selection_mode"] = "manual_controller"
+                    sel["ref_step"] = None
                 sel["target_type"] = sel.get("target_type") or "artifact"
                 _append_unique(sel["identifiers"], "Idol")
                 continue
@@ -435,6 +464,11 @@ def _sanitize_selector(
             if not new_titles:
                 sel["target_card_ids"] = []
 
+    # 3. Post-decomposition Phase 5a and 5b promotion (handles any_of branches,
+    # compound ORDIR tokens created by TargetSelector decomposition, and newly added identifiers).
+    promote_phase5a_fields(sel, action=action)
+    promote_phase5b_fields(sel, action=action)
+
     after_snapshot = json.dumps(sel, sort_keys=True) + json.dumps(parent_pf or {}, sort_keys=True)
     return side_snapshot_changed(before_snapshot, after_snapshot)
 
@@ -480,15 +514,25 @@ def sanitize_side_dict(
                 changed |= _sanitize_selector(cond["selector"], card_name, raw_text)
         for cost in ab.get("costs", []):
             if isinstance(cost.get("target"), dict):
-                changed |= _sanitize_selector(cost["target"], card_name, raw_text)
+                raw_c_act = cost.get("action")
+                c_act = raw_c_act.value if hasattr(raw_c_act, "value") else str(raw_c_act or "")
+                c_step = int(cost.get("step") or 1)
+                changed |= _sanitize_selector(cost["target"], card_name, raw_text, action=c_act, effect_step=c_step)
         for eff in ab.get("effects", []):
+            raw_e_act = eff.get("action")
+            e_act = raw_e_act.value if hasattr(raw_e_act, "value") else str(raw_e_act or "")
+            e_step = int(eff.get("step") or 1)
             pf = eff.get("protection_filter") if isinstance(eff.get("protection_filter"), dict) else None
             if isinstance(eff.get("target"), dict):
-                changed |= _sanitize_selector(eff["target"], card_name, raw_text, parent_pf=None)
+                changed |= _sanitize_selector(
+                    eff["target"], card_name, raw_text, parent_pf=None, action=e_act, effect_step=e_step
+                )
             if pf:
                 for cs in pf.get("card_sources", []):
                     if isinstance(cs, dict):
-                        changed |= _sanitize_selector(cs, card_name, raw_text, parent_pf=pf, is_card_source=True)
+                        changed |= _sanitize_selector(
+                            cs, card_name, raw_text, parent_pf=pf, is_card_source=True, action=e_act, effect_step=e_step
+                        )
 
     if changed:
         validated = CardSideLogic.model_validate(working)

@@ -51,6 +51,7 @@ from models.logic.modifier import Modifier
 from models.logic.dynamic_value import DynamicValue, DynamicValueCalculation
 from models.logic.condition_expression import ConditionExpression
 from models.enums.activation_mode import ActivationMode
+from models.enums.condition_type import ConditionType
 from models.enums.trigger_event import TriggerEvent
 from models.enums.action_verb import ActionVerb
 from models.enums.zone import Zone
@@ -281,7 +282,7 @@ def parse_colon_clause(
     first_verb = ActionVerb.LOOK if "look" in action_word.lower() else ActionVerb.REVEAL
 
     count_match = re.search(
-        r"(?:(?:top|bottom)?\s*(up\s+to\s+(?:\d+|x)|\d+|x)\s+cards|until\s+(\d+|x)\b)",
+        r"(?:(?:top|bottom)?\s*(up\s+to\s+(?:\d+|x)|\d+|x)\s+(?:random\s+)?cards?|until\s+(\d+|x)\b)",
         target_desc,
         re.IGNORECASE,
     )
@@ -1243,17 +1244,113 @@ def _parse_paralyze_blocked_by_selector(blocker_clause: str) -> Optional[TargetS
     return merged
 
 
+_OPPONENT_BRIGADE_COND_RE = re.compile(
+    r"\s+of\s+(?:any|an)\s+opponent\s+with\s+"
+    r"(more\s+than|at\s+least|fewer\s+than|less\s+than)\s+"
+    r"(one|two|three|four|five|six|\d+)\s+"
+    r"(good|evil)?\s*brigades(?:\s+in\s+(play|battle|territory))?\.?$",
+    re.IGNORECASE,
+)
+
+_TRAILING_AFTER_BLOCK_RE = re.compile(
+    r"\s+after\s+(?:one|a)\s+block\.?$",
+    re.IGNORECASE,
+)
+
+_SET_TAG_STRIP_RE = re.compile(r"(?:\s*[\(\[].*?[\)\]])+$")
+
+
 def parse_deterministic_clause(
     clause: str,
     ability_idx: int,
     condition: Optional[ConditionExpression] = None,
     activation_mode: ActivationMode = ActivationMode.IMMEDIATE,
     x_dynamic: Optional[DynamicValueCalculation] = None,
+    card_name: str = "",
 ) -> Optional[Ability]:
     """Matches an individual clause against deterministic regex patterns."""
     cleaned = clause.strip()
     is_optional = bool(re.search(r"\b(?:you\s+may|holder\s+may|may(?!\s+not))\b", cleaned, re.IGNORECASE))
     conditions = [condition] if condition else []
+    trigger_event: Optional[TriggerEvent] = None
+    force_opponent_owner = False
+
+    # 0a. Trailing temporal block trigger: e.g. 'Discard <self> after one block.'
+    after_block_m = _TRAILING_AFTER_BLOCK_RE.search(cleaned)
+    if after_block_m:
+        cleaned = cleaned[:after_block_m.start()].strip()
+        activation_mode = ActivationMode.TRIGGERED
+        trigger_event = TriggerEvent.AFTER_BATTLE
+
+    # 0b. Trailing opponent brigade-count condition:
+    # e.g. 'Negate Hero special abilities of any opponent with more than three good brigades in play.'
+    opp_brig_m = _OPPONENT_BRIGADE_COND_RE.search(cleaned)
+    if opp_brig_m:
+        op_phrase = opp_brig_m.group(1).lower().strip()
+        val_tok = opp_brig_m.group(2).lower().strip()
+        align_tok = (opp_brig_m.group(3) or "").lower().strip() or None
+        zone_tok = (opp_brig_m.group(4) or "play").lower().strip()
+        op_map = {
+            "more than": ">",
+            "at least": ">=",
+            "fewer than": "<",
+            "less than": "<",
+        }
+        num_map = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
+        zone_map = {"play": Zone.IN_PLAY, "battle": Zone.BATTLE, "territory": Zone.TERRITORY}
+        cond_val = num_map.get(val_tok, int(val_tok) if val_tok.isdigit() else 1)
+        conditions.append(
+            ConditionExpression(
+                condition_type=ConditionType.BRIGADE_COUNT,
+                selector=TargetSelector(
+                    selection_mode=SelectionMode.AUTOMATIC_ALL,
+                    zone_owner="opponent",
+                    scope=[zone_map.get(zone_tok, Zone.IN_PLAY)],
+                    target_type="card",
+                    alignment=align_tok,
+                ),
+                operator=op_map[op_phrase],
+                value=cond_val,
+            )
+        )
+        cleaned = cleaned[:opp_brig_m.start()].strip()
+        force_opponent_owner = True
+
+    # 0c. Self-name discard targeting (REG v11.1.0 lines 420-435):
+    # e.g. 'Discard <CardName> after one block.' -> automatic_self without card_titles/identifiers.
+    if card_name:
+        base_cname = _SET_TAG_STRIP_RE.sub("", card_name).strip().lower()
+        self_disc_m = re.match(
+            r"^(?:you\s+may\s+|holder\s+may\s+)?discard\s+(.+?)\.?$",
+            cleaned,
+            re.IGNORECASE,
+        )
+        if self_disc_m and base_cname and self_disc_m.group(1).strip().lower() == base_cname:
+            self_scope = (
+                [Zone.BATTLE]
+                if trigger_event == TriggerEvent.AFTER_BATTLE
+                else list(PLAYING_SURFACE_SCOPE)
+            )
+            return Ability(
+                ability_id=f"ab_{ability_idx}_discard",
+                activation_mode=activation_mode,
+                trigger_event=trigger_event,
+                is_optional=is_optional,
+                conditions=conditions,
+                effects=[
+                    ActionEffect(
+                        step=1,
+                        action=ActionVerb.DISCARD,
+                        effect_type="instant",
+                        destination=Zone.DISCARD_PILE,
+                        target=TargetSelector(
+                            selection_mode=SelectionMode.AUTOMATIC_SELF,
+                            zone_owner="controller",
+                            scope=self_scope,
+                        ),
+                    )
+                ],
+            )
 
     # 1. Colon Context Scope (Look/Reveal ... : ...)
     colon_ab = parse_colon_clause(cleaned, ability_idx, x_dynamic=x_dynamic)
@@ -1365,9 +1462,14 @@ def parse_deterministic_clause(
     single_parsed = _parse_single_action_effects(cleaned, x_dynamic=x_dynamic)
     if single_parsed:
         s_suffix, s_effects, override_mode = single_parsed
+        if force_opponent_owner:
+            for eff in s_effects:
+                if eff.target is not None:
+                    eff.target.zone_owner = "opponent"
         return Ability(
             ability_id=f"ab_{ability_idx}_{s_suffix}",
             activation_mode=override_mode or activation_mode,
+            trigger_event=trigger_event,
             is_optional=is_optional,
             conditions=conditions,
             effects=s_effects,
@@ -1450,7 +1552,14 @@ def parse_side_ability(
         )
 
         for branch in modal_clauses:
-            ability = parse_deterministic_clause(branch, next_ab_idx, cond_for_clause, activation_mode, x_dynamic=x_dynamic)
+            ability = parse_deterministic_clause(
+                branch,
+                next_ab_idx,
+                cond_for_clause,
+                activation_mode,
+                x_dynamic=x_dynamic,
+                card_name=card_name,
+            )
             if not ability:
                 return None, f"Unmatched clause: '{clean_sentence}'"
 
