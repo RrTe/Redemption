@@ -16,6 +16,8 @@ if str(ROOT_DIR / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT_DIR / "scripts"))
 
 from models.enums import SelectionMode
+from models.logic.card_logic import CardSideLogic
+from rules.zone_scope_rules import sanitize_each_hand_scope
 
 STAGE08 = importlib.import_module("scripts.08_parse_abilities")
 STAGE10 = importlib.import_module("scripts.10_verify_logic")
@@ -283,6 +285,159 @@ class TestExportedSelectionModeInvariants(unittest.TestCase):
 
         for aid in ("take_dance_of_death_discard", "take_dance_of_death_reserve"):
             self.assertEqual(_find_effect(self.cards_logic["-469707056"], aid, "take")["target"]["selection_mode"], "manual_controller")
+
+    def test_from_each_hand_cards_exported_cleanly(self) -> None:
+        """Verifies Scattered Sheep (479192138) and GoC 'Topdeck a Dominant from each hand' Star abilities."""
+        sheep = self.cards_logic["479192138"]
+        sheep_star = next(
+            ab for ab in sheep["sides"]["top"]["abilities"] if ab["ability_id"] == "star_ab_1_context_scope"
+        )
+        self.assertEqual(len(sheep_star["effects"]), 3)
+        s1, s2, s3 = sheep_star["effects"]
+        self.assertEqual(s1["action"], "reveal")
+        self.assertEqual(s1["target"]["zone_owner"], "both")
+        self.assertEqual(s1["target"]["scope"], ["hand"])
+        self.assertTrue(s1["creates_context_scope"])
+
+        for step_idx, owner, step_obj in ((2, "controller", s2), (3, "opponent", s3)):
+            self.assertEqual(step_obj["step"], step_idx)
+            self.assertEqual(step_obj["action"], "underdeck")
+            self.assertEqual(step_obj["target"]["zone_owner"], owner)
+            self.assertEqual(step_obj["target"]["scope"], ["hand"])
+            self.assertEqual(step_obj["target"]["target_type"], "hero")
+            self.assertEqual(step_obj["target"]["selection_mode"], "manual_controller")
+            self.assertEqual(step_obj["target"]["count"], {"fixed_value": 1})
+
+        for cid in ("-660213726", "775555841", "-643369192", "-816750532"):
+            star_ab = next(
+                ab for ab in self.cards_logic[cid]["sides"]["top"]["abilities"] if ab.get("is_star")
+            )
+            self.assertEqual(len(star_ab["effects"]), 2, f"Expected 2 effects on {cid}")
+            self.assertEqual(
+                [e["target"]["zone_owner"] for e in star_ab["effects"]],
+                ["controller", "opponent"],
+            )
+            for ef in star_ab["effects"]:
+                self.assertEqual(ef["action"], "topdeck")
+                self.assertEqual(ef["target"]["scope"], ["hand"])
+                self.assertEqual(ef["target"]["target_type"], "dominant")
+                self.assertEqual(ef["target"]["selection_mode"], "manual_controller")
+                self.assertEqual(ef["target"]["count"], {"fixed_value": 1})
+
+
+class TestEachHandExpansionAndSanitization(unittest.TestCase):
+    """Tests generic '<Verb> <target> from each hand' parsing and Stage 10 sanitization."""
+
+    def test_colon_reveal_all_hands_underdeck_hero_from_each_hand(self) -> None:
+        """Parses 'Reveal all hands: Underdeck a Hero from each hand.' into 3 clean steps."""
+        ab = STAGE08.parse_colon_clause("Reveal all hands: Underdeck a Hero from each hand.", 1)
+        self.assertIsNotNone(ab)
+        assert ab is not None
+        self.assertEqual(len(ab.effects), 3)
+        self.assertEqual(ab.effects[0].action.value, "reveal")
+        self.assertEqual(ab.effects[0].target.zone_owner, "both")
+        self.assertEqual([z.value for z in ab.effects[0].target.scope], ["hand"])
+        self.assertTrue(ab.effects[0].creates_context_scope)
+
+        for idx, owner in ((1, "controller"), (2, "opponent")):
+            eff = ab.effects[idx]
+            self.assertEqual(eff.step, idx + 1)
+            self.assertEqual(eff.action.value, "underdeck")
+            self.assertEqual(eff.target.zone_owner, owner)
+            self.assertEqual([z.value for z in eff.target.scope], ["hand"])
+            self.assertEqual(eff.target.target_type, "hero")
+            self.assertEqual(eff.target.selection_mode, SelectionMode.MANUAL_CONTROLLER)
+            self.assertEqual(eff.target.count.fixed_value, 1)
+
+    def test_single_action_topdeck_dominant_from_each_hand(self) -> None:
+        """Parses 'Topdeck a Dominant from each hand.' into controller and opponent manual steps."""
+        ab = STAGE08.parse_deterministic_clause("Topdeck a Dominant from each hand.", 1)
+        self.assertIsNotNone(ab)
+        assert ab is not None
+        self.assertEqual(len(ab.effects), 2)
+        for idx, owner in ((0, "controller"), (1, "opponent")):
+            eff = ab.effects[idx]
+            self.assertEqual(eff.step, idx + 1)
+            self.assertEqual(eff.action.value, "topdeck")
+            self.assertEqual(eff.target.zone_owner, owner)
+            self.assertEqual([z.value for z in eff.target.scope], ["hand"])
+            self.assertEqual(eff.target.target_type, "dominant")
+            self.assertEqual(eff.target.selection_mode, SelectionMode.MANUAL_CONTROLLER)
+            self.assertEqual(eff.target.count.fixed_value, 1)
+
+    def test_sanitizer_repairs_ai_automatic_all_and_context_scope_variants(self) -> None:
+        """Sanitizer repairs both automatic_all/both AI ASTs and legacy context_scope ASTs."""
+        ai_side = CardSideLogic.model_validate({
+            "abilities": [{
+                "ability_id": "star_topdeck_dominant",
+                "is_star": True,
+                "activation_mode": "triggered",
+                "trigger_event": "star_phase",
+                "effects": [{
+                    "step": 1,
+                    "action": "topdeck",
+                    "effect_type": "instant",
+                    "destination": "deck",
+                    "destination_position": "top",
+                    "target": {
+                        "selection_mode": "automatic_all",
+                        "zone_owner": "both",
+                        "scope": ["hand"],
+                        "target_type": "dominant",
+                    },
+                }],
+            }],
+        })
+        self.assertTrue(sanitize_each_hand_scope(ai_side, "Topdeck a Dominant from each hand."))
+        self.assertEqual(len(ai_side.abilities[0].effects), 2)
+        self.assertEqual(
+            [e.target.zone_owner for e in ai_side.abilities[0].effects],
+            ["controller", "opponent"],
+        )
+        self.assertTrue(
+            all(e.target.selection_mode == SelectionMode.MANUAL_CONTROLLER for e in ai_side.abilities[0].effects)
+        )
+        self.assertTrue(
+            all(e.target.count and e.target.count.fixed_value == 1 for e in ai_side.abilities[0].effects)
+        )
+
+        ctx_side = CardSideLogic.model_validate({
+            "abilities": [{
+                "ability_id": "star_ab_1_context_scope",
+                "is_star": True,
+                "activation_mode": "triggered",
+                "trigger_event": "star_phase",
+                "effects": [
+                    {
+                        "step": 1,
+                        "action": "reveal",
+                        "effect_type": "instant",
+                        "creates_context_scope": True,
+                        "target": {"selection_mode": "automatic_all", "zone_owner": "both", "scope": ["hand"]},
+                    },
+                    {
+                        "step": 2,
+                        "action": "underdeck",
+                        "effect_type": "instant",
+                        "destination": "deck",
+                        "destination_position": "bottom",
+                        "target": {
+                            "selection_mode": "manual_controller",
+                            "zone_owner": "controller",
+                            "scope": ["context_scope"],
+                            "count": {"fixed_value": 1},
+                        },
+                    },
+                ],
+            }],
+        })
+        self.assertTrue(sanitize_each_hand_scope(ctx_side, "Reveal all hands: Underdeck a Hero from each hand."))
+        self.assertEqual(len(ctx_side.abilities[0].effects), 3)
+        self.assertEqual(ctx_side.abilities[0].effects[1].target.target_type, "hero")
+        self.assertEqual([z.value for z in ctx_side.abilities[0].effects[1].target.scope], ["hand"])
+        self.assertEqual(ctx_side.abilities[0].effects[2].target.zone_owner, "opponent")
+        self.assertEqual(ctx_side.abilities[0].effects[2].target.target_type, "hero")
+        self.assertEqual([z.value for z in ctx_side.abilities[0].effects[2].target.scope], ["hand"])
 
 
 if __name__ == "__main__":

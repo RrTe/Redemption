@@ -39,6 +39,7 @@ from utils.reg_targeting import (
     VERB_DEFAULT_SCOPES,
 )
 from utils.x_identifier_parser import parse_x_identifier_calculation
+from rules.zone_scope_rules import FROM_EACH_HAND_CLAUSE_RE, expand_each_hand_effects
 
 from mappings.special_ability_overrides import SPECIAL_ABILITY_OVERRIDES
 
@@ -349,13 +350,25 @@ def parse_colon_clause(
     if cleaned_action:
         if UNPARSED_CLAUSE_GUARD.search(cleaned_action):
             return None
+        if FROM_EACH_HAND_CLAUSE_RE.search(cleaned_action):
+            single_parsed = _parse_single_action_effects(cleaned_action, x_dynamic=x_dynamic)
+            if single_parsed:
+                _, sub_effects, _ = single_parsed
+                for sub_eff in sub_effects:
+                    sub_eff.step = len(effects) + 1
+                    sub_eff.is_optional = step_is_optional
+                    sub_eff.optional_by = "controller" if step_is_optional else None
+                    effects.append(sub_eff)
+                cleaned_action = ""
         cnt_m = re.search(
             r"\b(up\s+to\s+(?:\d+|one|two|three|four|five|six)|\d+|one|two|three|four|a|an)\b",
             cleaned_action,
             re.IGNORECASE,
         )
         act_cnt = _build_count_value(cnt_m.group(1) if cnt_m else "1")
-        if re.search(r"\bdiscard\b", cleaned_action, re.IGNORECASE):
+        if not cleaned_action:
+            pass
+        elif re.search(r"\bdiscard\b", cleaned_action, re.IGNORECASE):
             effects.append(
                 ActionEffect(
                     step=2,
@@ -448,6 +461,18 @@ def _has_unparsed_clause(target_str: str) -> bool:
 
 
 def _parse_single_action_effects(
+    clause: str,
+    x_dynamic: Optional[DynamicValueCalculation] = None,
+) -> Optional[Tuple[str, List[ActionEffect], Optional[ActivationMode]]]:
+    """Parses a single-verb or compound-dual clause and expands 'from each hand' targets."""
+    parsed = _parse_single_action_effects_raw(clause, x_dynamic=x_dynamic)
+    if parsed is None:
+        return None
+    suffix_name, effects, override_mode = parsed
+    return suffix_name, expand_each_hand_effects(effects, clause), override_mode
+
+
+def _parse_single_action_effects_raw(
     clause: str,
     x_dynamic: Optional[DynamicValueCalculation] = None,
 ) -> Optional[Tuple[str, List[ActionEffect], Optional[ActivationMode]]]:

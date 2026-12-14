@@ -96,6 +96,7 @@ from rules.zone_scope_rules import (
     audit_selection_mode_and_private_owner as _audit_selection_mode_and_private_owner,
     audit_zone_move_destination as _audit_zone_move_destination,
     sanitize_a_or_b_zone_scope as _sanitize_a_or_b_zone_scope,
+    sanitize_each_hand_scope as _sanitize_each_hand_scope,
 )
 from fact_matrix import extract_ast_facts, verify_fact_matrix
 
@@ -1003,6 +1004,7 @@ def verify_card_logic(
 
         normalize_chained_targets(side_logic)
         _sanitize_a_or_b_zone_scope(side_logic, raw_text_for_side)
+        _sanitize_each_hand_scope(side_logic, raw_text_for_side)
         _repair_missing_ordir_family_identifiers(side_logic, raw_text_for_side)
         _sanitize_generic_card_target_types(side_logic, raw_text_for_side)
         has_explicit_star_ab = any(

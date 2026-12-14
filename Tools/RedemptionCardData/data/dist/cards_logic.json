@@ -11001,7 +11001,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "random",
-                  "zone_owner": "either",
+                  "zone_owner": "both",
                   "scope": [
                     "territory"
                   ],
@@ -11129,7 +11129,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "random",
-                  "zone_owner": "either",
+                  "zone_owner": "both",
                   "scope": [
                     "territory"
                   ],
@@ -11257,7 +11257,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "random",
-                  "zone_owner": "either",
+                  "zone_owner": "both",
                   "scope": [
                     "territory"
                   ],
@@ -42788,6 +42788,43 @@
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "topdeck",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "manual_controller",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "hand"
+                  ],
+                  "target_type": "dominant",
+                  "brigades": [],
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "count": {
+                    "fixed_value": 1
+                  }
+                },
+                "destination": "deck",
+                "destination_position": "top",
+                "creates_context_scope": false,
+                "is_optional": false,
+                "dependency": "always"
               }
             ],
             "modifiers": []
@@ -49218,8 +49255,8 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "both",
+                  "selection_mode": "manual_controller",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand"
                   ],
@@ -49238,7 +49275,47 @@
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
-                  "any_of": []
+                  "any_of": [],
+                  "count": {
+                    "fixed_value": 1
+                  }
+                },
+                "destination": "deck",
+                "destination_position": "top",
+                "creates_context_scope": false,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "topdeck",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "manual_controller",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "hand"
+                  ],
+                  "target_type": "dominant",
+                  "brigades": [],
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "count": {
+                    "fixed_value": 1
+                  }
                 },
                 "destination": "deck",
                 "destination_position": "top",
@@ -66757,6 +66834,43 @@
                 "target": {
                   "selection_mode": "manual_controller",
                   "zone_owner": "controller",
+                  "scope": [
+                    "hand"
+                  ],
+                  "target_type": "dominant",
+                  "brigades": [],
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "count": {
+                    "fixed_value": 1
+                  }
+                },
+                "destination": "deck",
+                "destination_position": "top",
+                "creates_context_scope": false,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "topdeck",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "manual_controller",
+                  "zone_owner": "opponent",
                   "scope": [
                     "hand"
                   ],
@@ -129677,9 +129791,49 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "controller",
                   "scope": [
-                    "context_scope"
+                    "hand"
                   ],
+                  "target_type": "hero",
                   "brigades": [],
+                  "alignment": "good",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "count": {
+                    "fixed_value": 1
+                  }
+                },
+                "destination": "deck",
+                "destination_position": "bottom",
+                "creates_context_scope": false,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 3,
+                "action": "underdeck",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "manual_controller",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "hand"
+                  ],
+                  "target_type": "hero",
+                  "brigades": [],
+                  "alignment": "good",
                   "classes": [],
                   "references": [],
                   "identifiers": [],
@@ -150338,6 +150492,43 @@
                 "target": {
                   "selection_mode": "manual_controller",
                   "zone_owner": "controller",
+                  "scope": [
+                    "hand"
+                  ],
+                  "target_type": "dominant",
+                  "brigades": [],
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "count": {
+                    "fixed_value": 1
+                  }
+                },
+                "destination": "deck",
+                "destination_position": "top",
+                "creates_context_scope": false,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "topdeck",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "manual_controller",
+                  "zone_owner": "opponent",
                   "scope": [
                     "hand"
                   ],

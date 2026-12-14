@@ -10,6 +10,8 @@ import re
 from typing import Any, Dict, FrozenSet, List
 
 from models.enums import ActionVerb, SelectionMode, StateFilter, Zone
+from models.logic.dynamic_value import DynamicValue
+from models.logic.target_decomposer import try_decompose_phrase
 from utils.reg_targeting import (
     COMPOUND_INDEFINITE_PRIVATE_ZONE_RE,
     INDEFINITE_PRIVATE_ZONE_RE,
@@ -706,3 +708,152 @@ def audit_a_or_b_zone_scope(
             f"Disjunctive 'A or B + Zone' leak: '{va_str}' ('{step.action.value}') in '{ab.ability_id}' "
             f"({side_key}) illegally inherited '{leaked_zone.value}' from branch B"
         )
+
+
+FROM_EACH_HAND_CLAUSE_RE = re.compile(
+    r"\b(?P<verb>underdeck|topdeck|discard|shuffle|banish|bounce|take|reserve|play)\s+"
+    r"(?P<target>(?:a|an|one|two|three|\d+)\s+[^.;:]+?)\s+from\s+each\s+hand\b",
+    re.IGNORECASE,
+)
+
+_EACH_HAND_VERB_MAP: Dict[str, ActionVerb] = {
+    "underdeck": ActionVerb.UNDERDECK,
+    "topdeck": ActionVerb.TOPDECK,
+    "discard": ActionVerb.DISCARD,
+    "shuffle": ActionVerb.SHUFFLE,
+    "banish": ActionVerb.BANISH,
+    "bounce": ActionVerb.BOUNCE,
+    "take": ActionVerb.TAKE,
+    "reserve": ActionVerb.RESERVE,
+    "play": ActionVerb.PLAY,
+}
+
+
+def _infer_each_hand_target_type(target_phrase: str) -> str | None:
+    """Infers a canonical card target_type from a 'from each hand' target phrase.
+
+    Args:
+        target_phrase: Raw target fragment before 'from each hand' (e.g. 'a Hero').
+
+    Returns:
+        Canonical target_type string (e.g. 'hero', 'dominant'), or None if unknown.
+    """
+    stripped = re.sub(r"^(?:a|an|one|two|three|\d+)\s+", "", target_phrase.strip(), flags=re.IGNORECASE)
+    decomp = try_decompose_phrase(stripped)
+    if decomp and decomp.get("target_type"):
+        return str(decomp["target_type"])
+    low = stripped.lower()
+    if "evil character" in low:
+        return "evil_character"
+    for tok in ("hero", "dominant", "character", "enhancement", "artifact", "fortress", "curse", "covenant", "lost soul", "site", "card"):
+        if tok in low:
+            return tok.replace(" ", "_")
+    return None
+
+
+def _split_effect_for_each_hand(eff: Any, inferred_target_type: str | None = None) -> tuple[Any, Any]:
+    """Converts a single 'from each hand' effect into controller and opponent manual steps.
+
+    Args:
+        eff: EffectStep instance to normalize and clone.
+        inferred_target_type: Optional fallback target_type if missing on ``eff.target``.
+
+    Returns:
+        Tuple of ``(controller_effect, opponent_effect)``.
+    """
+    tgt = eff.target
+    tgt.scope = [Zone.HAND]
+    tgt.selection_mode = SelectionMode.MANUAL_CONTROLLER
+    if tgt.count is None:
+        tgt.count = DynamicValue.from_int(1)
+    if tgt.target_type is None and inferred_target_type is not None:
+        tgt.target_type = inferred_target_type
+    tgt.zone_owner = "controller"
+
+    opp_eff = eff.model_copy(deep=True)
+    opp_eff.target.zone_owner = "opponent"
+    return eff, opp_eff
+
+
+def expand_each_hand_effects(effects: List[Any], clause_text: str) -> List[Any]:
+    """Expands a parsed single-action '<Verb> <target> from each hand' effect into two steps.
+
+    Args:
+        effects: Parsed ActionEffect list for the clause.
+        clause_text: Raw clause text being parsed.
+
+    Returns:
+        Either the original list or a 2-element list (controller then opponent).
+    """
+    if len(effects) != 1 or not FROM_EACH_HAND_CLAUSE_RE.search(clause_text or ""):
+        return effects
+
+    eff = effects[0]
+    tgt = getattr(eff, "target", None)
+    if tgt is None or eff.action in (ActionVerb.REVEAL, ActionVerb.LOOK):
+        return effects
+    if tgt.selection_mode == SelectionMode.AUTOMATIC_ALL:
+        return effects
+
+    ctrl_eff, opp_eff = _split_effect_for_each_hand(eff)
+    ctrl_eff.step = 1
+    opp_eff.step = 2
+    return [ctrl_eff, opp_eff]
+
+
+def sanitize_each_hand_scope(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Repairs '<Verb> <target> from each hand' ASTs missing target_type, hand scope, or opponent step.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any ability effect list was modified.
+    """
+    matches = list(FROM_EACH_HAND_CLAUSE_RE.finditer(raw_text_for_side or ""))
+    if not matches:
+        return False
+
+    changed = False
+    for match in matches:
+        expected_verb = _EACH_HAND_VERB_MAP.get(match.group("verb").lower())
+        if expected_verb is None:
+            continue
+        inferred_type = _infer_each_hand_target_type(match.group("target"))
+
+        for ab in getattr(side_logic, "abilities", []) or []:
+            effs = list(getattr(ab, "effects", []) or [])
+            matching_indices = [i for i, e in enumerate(effs) if e.action == expected_verb]
+            if len(matching_indices) != 1:
+                continue
+
+            idx = matching_indices[0]
+            eff = effs[idx]
+            tgt = getattr(eff, "target", None)
+            if tgt is None:
+                continue
+
+            needs_repair = (
+                tgt.zone_owner in ("controller", "both", "either")
+                or tgt.scope != [Zone.HAND]
+                or tgt.selection_mode != SelectionMode.MANUAL_CONTROLLER
+                or tgt.target_type is None
+                or tgt.count is None
+            )
+            if not needs_repair:
+                continue
+
+            ctrl_eff, opp_eff = _split_effect_for_each_hand(eff, inferred_target_type=inferred_type)
+            effs[idx : idx + 1] = [ctrl_eff, opp_eff]
+
+            cost_offset = max((c.step for c in (getattr(ab, "costs", []) or [])), default=0)
+            for step_num, item in enumerate(effs, start=cost_offset + 1):
+                item.step = step_num
+            ab.effects = effs
+            changed = True
+
+    return changed

@@ -418,7 +418,7 @@ def parse_target_zone_suffix(
         owner = "opponent"
     elif owner_str in ("your", "own", "holder's"):
         owner = "controller"
-    elif "each player" in owner_str or "both" in owner_str:
+    elif owner_str in ("each", "all") or "each player" in owner_str or "both" in owner_str:
         owner = "both"
     elif any(z in PRIVATE_ZONES for z in scopes):
         if owner_str in (
