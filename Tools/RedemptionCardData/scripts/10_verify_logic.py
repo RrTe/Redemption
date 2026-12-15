@@ -80,6 +80,12 @@ from rules.constants import (
 from rules.target_type_rules import (
     audit_generic_card_target_types as _audit_generic_card_target_types,
     sanitize_generic_card_target_types as _sanitize_generic_card_target_types,
+    sanitize_missing_scripture_references as _sanitize_missing_scripture_references,
+    sanitize_site_alignment as _sanitize_site_alignment,
+    sanitize_site_or_fortress_any_of as _sanitize_site_or_fortress_any_of,
+)
+from rules.trigger_rules import (
+    sanitize_causal_draw_trigger_source as _sanitize_causal_draw_trigger_source,
 )
 from rules.zone_scope_rules import (
     BAND_ZONE_RESTRICTION_RE as _BAND_ZONE_RESTRICTION_RE,
@@ -97,6 +103,8 @@ from rules.zone_scope_rules import (
     audit_zone_move_destination as _audit_zone_move_destination,
     sanitize_a_or_b_zone_scope as _sanitize_a_or_b_zone_scope,
     sanitize_each_hand_scope as _sanitize_each_hand_scope,
+    sanitize_explicit_territory_scope as _sanitize_explicit_territory_scope,
+    sanitize_plural_opponent_negate_and_search_modes as _sanitize_plural_opponent_negate_and_search_modes,
 )
 from fact_matrix import extract_ast_facts, verify_fact_matrix
 
@@ -1005,8 +1013,14 @@ def verify_card_logic(
         normalize_chained_targets(side_logic)
         _sanitize_a_or_b_zone_scope(side_logic, raw_text_for_side)
         _sanitize_each_hand_scope(side_logic, raw_text_for_side)
+        _sanitize_explicit_territory_scope(side_logic, raw_text_for_side)
+        _sanitize_causal_draw_trigger_source(side_logic, raw_text_for_side)
         _repair_missing_ordir_family_identifiers(side_logic, raw_text_for_side)
         _sanitize_generic_card_target_types(side_logic, raw_text_for_side)
+        _sanitize_site_alignment(side_logic)
+        _sanitize_site_or_fortress_any_of(side_logic, raw_text_for_side)
+        _sanitize_missing_scripture_references(side_logic, raw_text_for_side)
+        _sanitize_plural_opponent_negate_and_search_modes(side_logic, raw_text_for_side)
         has_explicit_star_ab = any(
             ability.is_star or ability.ability_id.lower().startswith("star_")
             for ability in side_logic.abilities

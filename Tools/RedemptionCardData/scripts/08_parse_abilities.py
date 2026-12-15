@@ -39,6 +39,10 @@ from utils.reg_targeting import (
     VERB_DEFAULT_SCOPES,
 )
 from utils.x_identifier_parser import parse_x_identifier_calculation
+from rules.trigger_rules import (
+    CAUSAL_DRAW_PREFIX_RE,
+    build_causal_draw_trigger_source,
+)
 from rules.zone_scope_rules import FROM_EACH_HAND_CLAUSE_RE, expand_each_hand_effects
 
 from mappings.special_ability_overrides import SPECIAL_ABILITY_OVERRIDES
@@ -1298,7 +1302,33 @@ def parse_deterministic_clause(
     is_optional = bool(re.search(r"\b(?:you\s+may|holder\s+may|may(?!\s+not))\b", cleaned, re.IGNORECASE))
     conditions = [condition] if condition else []
     trigger_event: Optional[TriggerEvent] = None
+    trigger_subject: Optional[TargetSelector] = None
+    trigger_source: Optional[TargetSelector] = None
     force_opponent_owner = False
+
+    # 0. Causal draw trigger prefix:
+    # e.g. 'If an opponent draws because of their special ability, you may discard a card in their territory.'
+    causal_draw_m = CAUSAL_DRAW_PREFIX_RE.match(cleaned)
+    if causal_draw_m:
+        subj_txt, would_tok, cause_txt, rest_txt = causal_draw_m.groups()
+        cleaned = rest_txt.strip()
+        is_optional = bool(re.search(r"\b(?:you\s+may|holder\s+may|may(?!\s+not))\b", cleaned, re.IGNORECASE))
+        activation_mode = ActivationMode.TRIGGERED
+        trigger_event = TriggerEvent.WOULD_DRAW if would_tok else TriggerEvent.ON_DRAW
+        is_opp_subj = "opponent" in subj_txt.lower()
+        trigger_subject = TargetSelector(
+            selection_mode=SelectionMode.AUTOMATIC_ALL,
+            zone_owner="opponent" if is_opp_subj else "either",
+            scope=[Zone.DECK],
+            target_type="card",
+        )
+        trigger_source = build_causal_draw_trigger_source(subj_txt, cause_txt)
+        if is_opp_subj and re.search(
+            r"\bin\s+(?:their|his|her|that\s+player'?s)\s+territory\b",
+            cleaned,
+            re.IGNORECASE,
+        ):
+            force_opponent_owner = True
 
     # 0a. Trailing temporal block trigger: e.g. 'Discard <self> after one block.'
     after_block_m = _TRAILING_AFTER_BLOCK_RE.search(cleaned)
@@ -1495,6 +1525,8 @@ def parse_deterministic_clause(
             ability_id=f"ab_{ability_idx}_{s_suffix}",
             activation_mode=override_mode or activation_mode,
             trigger_event=trigger_event,
+            trigger_subject=trigger_subject,
+            trigger_source=trigger_source,
             is_optional=is_optional,
             conditions=conditions,
             effects=s_effects,

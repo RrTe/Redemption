@@ -26,7 +26,29 @@ class CardLinker:
         """
         self.cards: List[Dict[str, Any]] = cards
         self._index: List[tuple[str, str, List[str]]] = []
+        self._non_char_ids: Set[str] = set()
         self._build_index()
+
+    @staticmethod
+    def _is_character_card(card: Dict[str, Any]) -> bool:
+        """Determines whether a card entry represents a character (Hero / Evil Character)."""
+        is_char = card.get("IsCharacter")
+        if isinstance(is_char, bool):
+            return is_char
+        sides = card.get("CardSides", {})
+        side_types = [
+            str(sv.get("Type") or "").strip().lower()
+            for sv in sides.values()
+            if isinstance(sv, dict) and sv.get("Type")
+        ]
+        if not side_types:
+            return True
+        return any(
+            t in ("hero", "evil character", "character", "dual")
+            or "hero" in t
+            or "evil character" in t
+            for t in side_types
+        )
 
     def _build_index(self) -> None:
         """Extracts and normalizes card names and side names for fast lookup."""
@@ -53,8 +75,10 @@ class CardLinker:
                 for n in names if n
             ]
             self._index.append((cid, primary, clean_names))
+            if not self._is_character_card(c):
+                self._non_char_ids.add(cid)
 
-    def resolve_title(self, target_title: str) -> List[str]:
+    def resolve_title(self, target_title: str, character_only: bool = False) -> List[str]:
         """Resolves a single card title to all matching canonical card IDs.
 
         Follows REG v11.1.0 rules:
@@ -64,6 +88,8 @@ class CardLinker:
 
         Args:
             target_title: Card or character name referenced in ability text.
+            character_only: When True, excludes non-character cards (e.g., Enhancements,
+                Artifacts, Fortresses, Covenants) from the resolved IDs.
 
         Returns:
             List of unique matching card IDs, sorted deterministically.
@@ -78,6 +104,9 @@ class CardLinker:
             stripped = re.sub(r"(?:\s*[\(\[].*?[\)\]])+$", "", title_clean).strip()
             if stripped and stripped != title_clean and len(stripped) >= 3:
                 matched_ids = self._match_exact_title(stripped)
+
+        if character_only and self._non_char_ids:
+            matched_ids = {cid for cid in matched_ids if cid not in self._non_char_ids}
 
         return sorted(matched_ids)
 
@@ -99,18 +128,19 @@ class CardLinker:
                     break
         return matched_ids
 
-    def resolve_titles(self, target_titles: List[str]) -> List[str]:
+    def resolve_titles(self, target_titles: List[str], character_only: bool = False) -> List[str]:
         """Resolves multiple card titles and returns unified list of matching IDs.
 
         Args:
             target_titles: List of referenced card titles.
+            character_only: When True, excludes non-character cards from matches.
 
         Returns:
             List of unique matching card IDs.
         """
         all_ids: Set[str] = set()
         for title in target_titles:
-            all_ids.update(self.resolve_title(title))
+            all_ids.update(self.resolve_title(title, character_only=character_only))
         return sorted(all_ids)
 
 
@@ -148,7 +178,10 @@ def _link_selector_targets(sel: Any, linker: CardLinker) -> None:
             sel.identifiers = kept_idents
 
     if getattr(sel, "card_titles", None):
-        sel.target_card_ids = linker.resolve_titles(sel.card_titles)
+        tt_raw = getattr(sel, "target_type", None)
+        tt_str = str(getattr(tt_raw, "value", tt_raw) or "").strip().lower()
+        char_only = tt_str in ("hero", "evil_character", "character")
+        sel.target_card_ids = linker.resolve_titles(sel.card_titles, character_only=char_only)
     elif hasattr(sel, "target_card_ids") and getattr(sel, "target_card_ids", None) is not None:
         sel.target_card_ids = [] if type(sel).__name__ == "TargetSelector" else None
 

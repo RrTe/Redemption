@@ -857,3 +857,161 @@ def sanitize_each_hand_scope(
             changed = True
 
     return changed
+
+
+_TERRITORY_OWNER_RE = r"(?:their|his|her|that\s+player'?s|opponent'?s|your|a|an)"
+_EXPLICIT_TERRITORY_EXCLUDED_ACTIONS: FrozenSet[ActionVerb] = frozenset({
+    ActionVerb.PLACE,
+    ActionVerb.EXCHANGE,
+})
+
+
+def _sentence_restricts_action_to_territory(sentence: str, action_val: str) -> bool:
+    """Returns True when a sentence unambiguously scopes ``action_val`` to a territory."""
+    escaped = re.escape(action_val)
+    action_pat = rf"\b{escaped}(?!\s+pile)\b" if action_val == "discard" else rf"\b{escaped}\b"
+    clause_re = re.compile(
+        action_pat
+        + rf"(?![^.;]*\b(?:place|put|return)\b[^.;]*\bin\s+{_TERRITORY_OWNER_RE}\s+territory\b)"
+        + rf"(?:(?!(?:\bor\b|\bthen\b|\bto\s+[a-z]+\b)).)*?"
+        + rf"\bin\s+{_TERRITORY_OWNER_RE}\s+territory\b",
+        re.IGNORECASE,
+    )
+    if not clause_re.search(sentence):
+        return False
+    # Do not narrow if the same action also appears in an unscoped 'or <action>' branch.
+    if re.search(
+        action_pat + rf"(?:(?!\bterritory\b).)*,\s*or\s+{action_pat}",
+        sentence,
+        re.IGNORECASE,
+    ):
+        return False
+    # Do not narrow if the territory phrase is paired with another zone (e.g. 'in your territory and battle').
+    if re.search(
+        rf"\bin\s+{_TERRITORY_OWNER_RE}\s+territory\s+and\s+(?:in\s+)?(?:battle|hand|play)\b",
+        sentence,
+        re.IGNORECASE,
+    ):
+        return False
+    return True
+
+
+def sanitize_explicit_territory_scope(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Restricts ``['in_play', 'set_aside']``/``['in_play']`` to ``['territory']`` when text says 'in <owner> territory'.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any effect target scope was narrowed to ``[Zone.TERRITORY]``.
+    """
+    if not raw_text_for_side or "territory" not in raw_text_for_side.lower():
+        return False
+
+    sentences = [s.strip() for s in re.split(r"[.!;]", raw_text_for_side) if s.strip()]
+    if not sentences:
+        return False
+
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        for eff in getattr(ab, "effects", []) or []:
+            tgt = getattr(eff, "target", None)
+            if tgt is None:
+                continue
+            if tgt.scope not in ([Zone.IN_PLAY, Zone.SET_ASIDE], [Zone.IN_PLAY]):
+                continue
+            if tgt.selection_mode in (
+                SelectionMode.AUTOMATIC_SELF,
+                SelectionMode.CHAINED_TARGET,
+                SelectionMode.CONTEXT_REMAINDER,
+            ):
+                continue
+            if eff.action in _EXPLICIT_TERRITORY_EXCLUDED_ACTIONS:
+                continue
+            action_val = eff.action.value if isinstance(eff.action, ActionVerb) else str(eff.action)
+            if any(_sentence_restricts_action_to_territory(s, action_val) for s in sentences):
+                tgt.scope = [Zone.TERRITORY]
+                changed = True
+
+    return changed
+
+
+_PLURAL_OPPONENT_NEGATE_RE = re.compile(
+    r"(?P<may>\byou\s+may\s+|\bholder\s+may\s+|\bmay\s+|\bto\s+)?"
+    r"\bnegate\s+(?:opponent'?s|opponents')\s+"
+    r"(?!a\b|an\b|one\b|up\s+to\b|any\s+number\b)"
+    r"(?:[a-zA-Z0-9.'-]+\s+){0,3}"
+    r"(?:cards|heroes|evil\s+characters|characters|enhancements|artifacts|sites|fortresses|lost\s+souls|covenants|curses)\b",
+    re.IGNORECASE,
+)
+
+_SEARCH_ALT_DEST_RE = re.compile(
+    r"\bsearch\b[^.;]*(?:and\s+(?:play|put\s+(?:it|them)\s+in\s+(?:play|battle|territory)|place|exchange|shuffle|discard|topdeck|underdeck)|to\s+exchange)\b",
+    re.IGNORECASE,
+)
+
+
+def sanitize_plural_opponent_negate_and_search_modes(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Normalizes plural opponent negates to automatic_all and repairs invalid search targets.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any ability or effect was modified.
+    """
+    changed = False
+    negate_match = _PLURAL_OPPONENT_NEGATE_RE.search(raw_text_for_side) if raw_text_for_side else None
+    has_alt_search_dest = bool(raw_text_for_side and _SEARCH_ALT_DEST_RE.search(raw_text_for_side))
+
+    for ab in getattr(side_logic, "abilities", []) or []:
+        effects = list(getattr(ab, "effects", []) or [])
+        for eff in effects:
+            tgt = getattr(eff, "target", None)
+            if tgt is None:
+                continue
+            if (
+                negate_match is not None
+                and eff.action == ActionVerb.NEGATE
+                and getattr(tgt, "zone_owner", None) == "opponent"
+                and tgt.selection_mode in (SelectionMode.MANUAL_OPPONENT, SelectionMode.MANUAL_CONTROLLER)
+                and not getattr(tgt, "card_titles", None)
+            ):
+                tgt.selection_mode = SelectionMode.AUTOMATIC_ALL
+                tgt.count = None
+                eff.is_optional = False
+                if (
+                    not negate_match.group("may")
+                    and len(effects) == 1
+                    and not getattr(ab, "costs", None)
+                ):
+                    ab.is_optional = False
+                changed = True
+
+            if eff.action == ActionVerb.SEARCH:
+                if tgt.selection_mode == SelectionMode.AUTOMATIC_SELF:
+                    tgt.selection_mode = SelectionMode.MANUAL_CONTROLLER
+                    if tgt.count is None:
+                        tgt.count = DynamicValue(fixed_value=1)
+                    changed = True
+                if getattr(eff, "destination", None) is None and not has_alt_search_dest:
+                    has_chained_followup = any(
+                        getattr(other, "target", None) is not None
+                        and getattr(other.target, "selection_mode", None) == SelectionMode.CHAINED_TARGET
+                        and getattr(other.target, "ref_step", None) == getattr(eff, "step", None)
+                        for other in effects
+                        if other is not eff
+                    )
+                    if not has_chained_followup:
+                        eff.destination = Zone.HAND
+                        changed = True
+
+    return changed

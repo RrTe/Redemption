@@ -671,6 +671,10 @@ def parse_target_classification_with_gender(
     if target_type is None and not card_titles and (brigades or alignment or identifiers or gender):
         target_type = "card"
 
+    # Sites are always neutral in Redemption; never assign good/evil alignment to target_type 'site'.
+    if target_type == "site" and alignment in ("good", "evil"):
+        alignment = None
+
     return target_type, alignment, brigades, identifiers, card_titles, is_plural, gender
 
 
@@ -1271,7 +1275,7 @@ def _try_build_disjunctive_selector(
         branch_kwargs: Dict[str, object] = {}
         if b_tt is not None:
             branch_kwargs["target_type"] = b_tt
-        if al is not None:
+        if al is not None and not (b_tt == "site" and al in ("good", "evil")):
             branch_kwargs["alignment"] = al
         if br:
             branch_kwargs["brigades"] = br
@@ -1298,6 +1302,8 @@ def _try_build_disjunctive_selector(
 
     parent_tt = next(iter(unique_types)) if len(unique_types) == 1 else None
     parent_align = next(iter(unique_aligns)) if len(unique_aligns) == 1 else None
+    if parent_tt == "site" and parent_align in ("good", "evil"):
+        parent_align = None
     return _build_selector_with_phase5a(
         selection_mode=sel_mode,
         scope=scopes,

@@ -10,6 +10,8 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from models.enums import ActionVerb, SelectionMode, Zone
+from models.logic.target_decomposer import CANONICAL_BOOKS, _BOOK_PATTERN_STR
+from models.logic.target_selector import TargetSelectorBranch
 
 _CHARACTER_ONLY_TARGET_TYPES = frozenset({"hero", "evil_character", "character"})
 
@@ -317,3 +319,187 @@ def audit_generic_card_target_types(
                             f"Over-narrowed protection card_source target_type='{cs.target_type}' "
                             f"in '{ab_id}' ({side_key}); expected 'card'"
                         )
+
+
+_SENTENCE_SPLIT_RE = re.compile(
+    r"(?<!\b[ON])(?<!\b[ON]\.T)\.|(?<=\b[ON]\.T)\.(?=\s+[A-Z])|[;:]+"
+)
+
+_SITE_OR_FORTRESS_RE = re.compile(
+    r"\b(?:site\s+or\s+(?:(?P<fort_align>good|evil)\s+)?fortress|"
+    r"(?:(?P<fort_align2>good|evil)\s+)?fortress\s+or\s+site)\b",
+    re.IGNORECASE,
+)
+
+_SCRIPTURE_CHAPTER_NOUN_RE = re.compile(
+    rf"\b(?P<book>{_BOOK_PATTERN_STR})\s+(?P<chap>\d+(?:\s*[:\-–]\s*\d+)?)\s+"
+    r"(?:[a-zA-Z0-9.'-]+\s+){0,2}"
+    r"(?P<noun>hero|heroes|evil\s+characters?|characters?|cards?|enhancements?|artifacts?|sites?|fortresses?)\b",
+    re.IGNORECASE,
+)
+
+
+def _walk_selectors(sel: Any):
+    """Yields a selector and all nested TargetSelector / TargetSelectorBranch objects."""
+    if sel is None:
+        return
+    yield sel
+    for branch in getattr(sel, "any_of", None) or []:
+        yield from _walk_selectors(branch)
+    ub = getattr(sel, "used_by", None)
+    if ub is not None and not isinstance(ub, str):
+        yield from _walk_selectors(ub)
+    excl = getattr(sel, "exclude", None)
+    if excl is not None:
+        yield from _walk_selectors(excl)
+    cnt = getattr(sel, "count", None)
+    dyn = getattr(cnt, "dynamic", None) if cnt else None
+    if dyn is not None and getattr(dyn, "selector", None) is not None:
+        yield from _walk_selectors(dyn.selector)
+
+
+def sanitize_site_alignment(side_logic: Any) -> bool:
+    """Clears invalid 'good'/'evil' alignment on any selector with target_type == 'site'.
+
+    Sites in Redemption are always neutral, so 'good' or 'evil' alignment on a site
+    selector causes zero runtime matches.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+
+    Returns:
+        True if any selector's alignment was cleared.
+    """
+    changed = False
+
+    def _clean(root_sel: Any) -> None:
+        nonlocal changed
+        for s in _walk_selectors(root_sel):
+            tt = _norm_enum_val(getattr(s, "target_type", None))
+            al = _norm_enum_val(getattr(s, "alignment", None))
+            if tt == "site" and al in ("good", "evil"):
+                s.alignment = None
+                changed = True
+
+    for ab in getattr(side_logic, "abilities", []) or []:
+        _clean(getattr(ab, "trigger_subject", None))
+        _clean(getattr(ab, "trigger_source", None))
+        _clean(getattr(ab, "trigger_filter", None))
+        for cond in getattr(ab, "conditions", []) or []:
+            _clean(getattr(cond, "selector", None))
+        for cost in getattr(ab, "costs", []) or []:
+            _clean(getattr(cost, "target", None))
+        for eff in getattr(ab, "effects", []) or []:
+            _clean(getattr(eff, "target", None))
+            pf = getattr(eff, "protection_filter", None)
+            if pf is not None:
+                for cs in getattr(pf, "card_sources", []) or []:
+                    _clean(cs)
+        for mod in getattr(ab, "modifiers", []) or []:
+            dyn = getattr(mod, "dynamic", None)
+            if dyn is not None:
+                _clean(getattr(dyn, "selector", None))
+    return changed
+
+
+def sanitize_site_or_fortress_any_of(side_logic: Any, raw_text: str) -> bool:
+    """Expands dropped 'Site or Fortress' targets into explicit any_of site + fortress branches.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text: Combined raw ability text for the card side.
+
+    Returns:
+        True if any effect target was expanded into site/fortress any_of branches.
+    """
+    if not raw_text or not _SITE_OR_FORTRESS_RE.search(raw_text):
+        return False
+
+    clauses = [c.strip() for c in _SENTENCE_SPLIT_RE.split(raw_text) if c.strip()]
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        for eff in getattr(ab, "effects", []) or []:
+            tgt = getattr(eff, "target", None)
+            if tgt is None:
+                continue
+            tt = _norm_enum_val(getattr(tgt, "target_type", None))
+            if tt not in ("site", "fortress"):
+                continue
+            if getattr(tgt, "any_of", None) or getattr(tgt, "card_titles", None):
+                continue
+            act = _norm_enum_val(getattr(eff, "action", None))
+            verb_pat = _ACTION_VERB_PATTERNS.get(act, re.escape(act))
+            matched_fort_align: Optional[str] = None
+            has_matching_clause = False
+            for cl in clauses:
+                if not re.search(rf"\b{verb_pat}\b", cl, re.IGNORECASE):
+                    continue
+                m_sf = _SITE_OR_FORTRESS_RE.search(cl)
+                if m_sf:
+                    has_matching_clause = True
+                    fa = m_sf.group("fort_align") or m_sf.group("fort_align2")
+                    if fa:
+                        matched_fort_align = fa.lower()
+                    break
+            if not has_matching_clause:
+                continue
+            tgt.target_type = None
+            if _norm_enum_val(getattr(tgt, "alignment", None)) in ("good", "evil"):
+                tgt.alignment = None
+            fort_branch = (
+                TargetSelectorBranch(target_type="fortress", alignment=matched_fort_align)
+                if matched_fort_align
+                else TargetSelectorBranch(target_type="fortress")
+            )
+            tgt.any_of = [
+                TargetSelectorBranch(target_type="site"),
+                fort_branch,
+            ]
+            changed = True
+    return changed
+
+
+def sanitize_missing_scripture_references(side_logic: Any, raw_text: str) -> bool:
+    """Recovers missing '<Book> <chapter[-chapter]>' references on targets from raw text.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text: Combined raw ability text for the card side.
+
+    Returns:
+        True if any target's ``references`` list was populated.
+    """
+    if not raw_text:
+        return False
+
+    clauses = [c.strip() for c in _SENTENCE_SPLIT_RE.split(raw_text) if c.strip()]
+    clause_refs: List[Tuple[str, str]] = []
+    for cl in clauses:
+        for m in _SCRIPTURE_CHAPTER_NOUN_RE.finditer(cl):
+            canon_book = CANONICAL_BOOKS.get(m.group("book").lower())
+            if not canon_book:
+                continue
+            chap = re.sub(r"\s+", "", m.group("chap"))
+            clause_refs.append((cl, f"{canon_book} {chap}"))
+
+    if not clause_refs:
+        return False
+
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        for eff in getattr(ab, "effects", []) or []:
+            tgt = getattr(eff, "target", None)
+            if tgt is None:
+                continue
+            if getattr(tgt, "references", None) or getattr(tgt, "card_titles", None):
+                continue
+            if _norm_enum_val(getattr(tgt, "target_type", None)) == "lost_soul":
+                continue
+            act = _norm_enum_val(getattr(eff, "action", None))
+            verb_pat = _ACTION_VERB_PATTERNS.get(act, re.escape(act))
+            for cl, ref_str in clause_refs:
+                if re.search(rf"\b{verb_pat}\b", cl, re.IGNORECASE):
+                    tgt.references = [ref_str]
+                    changed = True
+                    break
+    return changed
