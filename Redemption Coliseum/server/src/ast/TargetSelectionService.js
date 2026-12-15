@@ -8,6 +8,8 @@ const {
 } = require("../../../shared/astConstants");
 const { BattleCharacterClassifier } = require("../services/BattleCharacterClassifier");
 const { ProtectionService } = require("../../../shared/rules/ProtectionService");
+const { AbilityModifierService } = require("../../../shared/rules/AbilityModifierService");
+const logger = require("../utils/logger");
 const { MovementRules } = require("../../../shared/rules/MovementRules");
 const { CombatRules } = require("../../../shared/rules/CombatRules");
 const { BattleEntryTracker } = require("../../../shared/rules/BattleEntryTracker");
@@ -263,8 +265,12 @@ class TargetSelectionService {
         const pileLabel = isSelf ? `My ${pileLabelSuffix}` : `${p.name}'s ${pileLabelSuffix}`;
 
         // Check if the pile is protected from sourceCard
-        if (!skipProtection && context.sourceCard && ProtectionService.isZoneProtected(room, p, pileZone, context.sourceCard, action, context)) {
-          continue;
+        if (!skipProtection && context.sourceCard) {
+          const zoneProt = ProtectionService.explainZoneProtection(room, p, pileZone, context.sourceCard, action, context);
+          if (zoneProt.protected) {
+            this._logZoneRejection(p, pileZone, action, context.sourceCard, zoneProt);
+            continue;
+          }
         }
 
         eligiblePiles.push({
@@ -355,12 +361,12 @@ class TargetSelectionService {
         for (const p of playersToScan) {
           const cardsInPile = p[pileZone] || [];
           if (cardsInPile.length === 0) continue;
-          if (
-            !skipProtection &&
-            context.sourceCard &&
-            ProtectionService.isZoneProtected(room, p, pileZone, context.sourceCard, action, context)
-          ) {
-            continue;
+          if (!skipProtection && context.sourceCard) {
+            const zoneProt = ProtectionService.explainZoneProtection(room, p, pileZone, context.sourceCard, action, context);
+            if (zoneProt.protected) {
+              this._logZoneRejection(p, pileZone, action, context.sourceCard, zoneProt);
+              continue;
+            }
           }
           const isSelf = p.sessionId === actingPlayer?.sessionId;
           eligiblePiles.push({
@@ -452,12 +458,12 @@ class TargetSelectionService {
           continue;
         }
 
-        if (
-          !skipProtection &&
-          context.sourceCard &&
-          ProtectionService.isZoneProtected(room, p, zName, context.sourceCard, action, context)
-        ) {
-          continue;
+        if (!skipProtection && context.sourceCard) {
+          const zoneProt = ProtectionService.explainZoneProtection(room, p, zName, context.sourceCard, action, context);
+          if (zoneProt.protected) {
+            this._logZoneRejection(p, zName, action, context.sourceCard, zoneProt);
+            continue;
+          }
         }
 
         const zoneCards = this.getLogicalZoneCards(room, p, zName);
@@ -1316,6 +1322,7 @@ class TargetSelectionService {
       SpecialTargetingRules.isFaceDownBoardCard(card) &&
       !SpecialTargetingRules.passesSpecialInstantTargetGuards(card, targetDef, context)
     ) {
+      this._logTargetRejection(card, "face_down", "card is face-down", context);
       return false;
     }
 
@@ -1324,6 +1331,7 @@ class TargetSelectionService {
       const cardId = String(card.templateId || card.id || "");
       if (targetDef.target_card_ids.some((id) => String(id) === cardId)) {
         if (!this._matchesStructuredConstraints(card, targetDef, context)) {
+          this._logTargetRejection(card, "structured_constraints", "failed structured constraints on target_card_ids", context);
           return false;
         }
         if (this._isCardOrZoneProtected(card, targetDef, context)) {
@@ -1331,11 +1339,13 @@ class TargetSelectionService {
         }
         return true;
       }
+      this._logTargetRejection(card, "target_card_ids", `templateId=${cardId}`, context);
       return false;
     }
 
     // 1b. REG lines 505-513: Special rules for Lost Souls, Captured Characters, and Face-Down Cards
     if (!SpecialTargetingRules.passesSpecialInstantTargetGuards(card, targetDef, context)) {
+      this._logTargetRejection(card, "special_instant_guard", "blocked by Lost Soul / Captured / Face-Down guard", context);
       return false;
     }
 
@@ -1354,12 +1364,14 @@ class TargetSelectionService {
         targetDef.alignment
       );
       if (!cardAlign.includes(targetDef.alignment.toLowerCase()) && !impliedByHierarchy) {
+        this._logTargetRejection(card, "alignment", `expected=${targetDef.alignment} actual=${cardAlign || "none"}`, context);
         return false;
       }
     }
 
     // 3. Check testament filter (Bucket 3: "OT" or "NT")
     if (targetDef.testament && !this._matchesTestament(card, targetDef.testament)) {
+      this._logTargetRejection(card, "testament", `expected=${targetDef.testament}`, context);
       return false;
     }
 
@@ -1429,6 +1441,7 @@ class TargetSelectionService {
           !matchesTargetType(card, rawType, activeType) &&
           !(allowsWeaponEnhancement && matchesTargetType(card, "enhancement", activeType))
         ) {
+          this._logTargetRejection(card, "target_type", `expected=${rawType} actual=${activeType || "none"}`, context);
           return false;
         }
       }
@@ -1439,12 +1452,16 @@ class TargetSelectionService {
       const cardBrigades = Array.isArray(card.Brigades)
         ? card.Brigades.map((b) => b.toLowerCase())
         : (card.Brigade ? String(card.Brigade).split("/").map((b) => b.trim().toLowerCase()) : []);
-      if (!targetDef.brigades.some((b) => cardBrigades.includes(b.toLowerCase()))) return false;
+      if (!targetDef.brigades.some((b) => cardBrigades.includes(b.toLowerCase()))) {
+        this._logTargetRejection(card, "brigades", `expected=${targetDef.brigades.join(",")} actual=${cardBrigades.join(",") || "none"}`, context);
+        return false;
+      }
     }
 
     // 7. Check card titles filter (Bucket 6: Specifically named titles & IDs)
     if (Array.isArray(targetDef.card_titles) && targetDef.card_titles.length > 0) {
       if (!this._matchesCardTitles(card, targetDef.card_titles)) {
+        this._logTargetRejection(card, "card_titles", `expected=${targetDef.card_titles.join(",")}`, context);
         return false;
       }
     }
@@ -1510,13 +1527,17 @@ class TargetSelectionService {
           const hasIdentMatch = standardIdents.some((id) =>
             SideAttributeEvaluator.matchesOrdirIdentifier(card, id, { targetDef })
           );
-          if (!hasIdentMatch) return false;
+          if (!hasIdentMatch) {
+            this._logTargetRejection(card, "identifiers", `expected=${standardIdents.join(",")}`, context);
+            return false;
+          }
         }
       }
     }
 
     // 9. Structured constraints (gender, booleans, classes, stat/state/relative filters, used_by, ability meta)
     if (!this._matchesStructuredConstraints(card, targetDef, context, { includeTestament: false })) {
+      this._logTargetRejection(card, "structured_constraints", "failed structured constraints", context);
       return false;
     }
 
@@ -1529,29 +1550,134 @@ class TargetSelectionService {
   }
 
   /**
+   * Emits a debug-level target rejection log entry when debug logging is enabled.
+   *
+   * @private
+   */
+  static _logTargetRejection(card, reason, detail, context = {}) {
+    const debugOn = typeof logger.isLevelEnabled === "function"
+      ? logger.isLevelEnabled("debug")
+      : logger.level === "debug";
+    if (!debugOn) return;
+    const cardLabel = `${card?.Name || card?.card_name || "unknown"}(${card?.id || "?"})`;
+    const srcLabel = context?.sourceCard
+      ? `${context.sourceCard.Name || context.sourceCard.card_name || "unknown"}(${context.sourceCard.id || "?"})`
+      : "none";
+    const zone = context?.candidateZone || card?.zone || "?";
+    const action = context?.actionType || "?";
+    logger.debug(`[TargetSelectionService] Rejected ${cardLabel} in ${zone} for action=${action} src=${srcLabel} reason=${reason}${detail ? ` (${detail})` : ""}`);
+  }
+
+  /**
+   * Emits a debug-level log entry when an entire zone/pile is skipped due to zone protection.
+   *
+   * @private
+   */
+  static _logZoneRejection(player, zone, action, sourceCard, zoneProt) {
+    const debugOn = typeof logger.isLevelEnabled === "function"
+      ? logger.isLevelEnabled("debug")
+      : logger.level === "debug";
+    if (!debugOn) return;
+    const srcLabel = sourceCard
+      ? `${sourceCard.Name || sourceCard.card_name || "unknown"}(${sourceCard.id || "?"})`
+      : "none";
+    logger.debug(`[TargetSelectionService] Skipped zone=${zone} owner=${player?.name || player?.sessionId || "?"} for action=${action || "?"} src=${srcLabel} protector=${zoneProt.protectorName || zoneProt.protectorCardId || "?"} reason=${zoneProt.reason}`);
+  }
+
+  /**
+   * Determines whether a card carries an ability (used by REG Interrupt/Negate separate
+   * card-vs-ability targeting checks).
+   *
+   * @private
+   */
+  static _cardHasAbility(card, room) {
+    if (!card) return false;
+    if (card.hasAbility === false) return false;
+    if (card.SpecialAbility || card.specialAbility) return true;
+    if (card.templateId) {
+      const { AbilityLookup } = require("./AbilityLookup");
+      const abilities = AbilityLookup.resolveAbilities(card.templateId, {
+        card,
+        inGameType: card.inGameType,
+        inGameAlignment: card.inGameAlignment,
+        includePassiveModifiers: true,
+      });
+      if (abilities.length > 0) return true;
+      if (room) {
+        const { AbilityExecutionLedger, EXECUTION_STATUS } = require("../services/AbilityExecutionLedger");
+        const recs = AbilityExecutionLedger.queryEntries(room, {
+          cardId: card.id,
+          statuses: [EXECUTION_STATUS.ACTIVE, EXECUTION_STATUS.COMPLETED],
+        });
+        if (recs.length > 0) return true;
+      }
+      return false;
+    }
+    return true;
+  }
+
+  /**
    * Evaluates both card-level protection (`isProtected`) and zone-level protection (`isZoneProtected`).
+   * For NEGATE/INTERRUPT actions, honors REG v11.1.0 L1839-1840 / L1954-1956 / L2023-2024:
+   * card-only protection does not prevent targeting the ability on the card.
    *
    * @private
    */
   static _isCardOrZoneProtected(card, targetDef = {}, context = {}) {
     if (context.skipProtection || !context.sourceCard) return false;
     const actionType = context.actionType || targetDef.action;
-    if (
-      ProtectionService.isProtected(card, context.sourceCard, actionType, {
-        room: context.room,
-        actorCard: context.actorCard,
-        strengthDelta: context.strengthDelta,
-        toughnessDelta: context.toughnessDelta,
-        statDirection: context.statDirection,
-      })
-    ) {
-      return true;
+    const protCtx = {
+      room: context.room,
+      actorCard: context.actorCard,
+      strengthDelta: context.strengthDelta,
+      toughnessDelta: context.toughnessDelta,
+      statDirection: context.statDirection,
+    };
+
+    if (actionType === AST_ACTIONS.NEGATE || actionType === AST_ACTIONS.INTERRUPT) {
+      const targetCheck = AbilityModifierService.canTargetAbility({
+        sourceCard: context.sourceCard,
+        sourceAbility: context.ability || null,
+        targetCard: card,
+        actionType,
+        hasAbility: this._cardHasAbility(card, context.room),
+        context: protCtx,
+      });
+      if (!targetCheck.canTarget) {
+        const cardProt = ProtectionService.explainProtection(card, context.sourceCard, actionType, protCtx);
+        this._logTargetRejection(
+          card,
+          "protection",
+          `modifierReason=${targetCheck.reason || "protected"} protReason=${cardProt.reason || "none"} protector=${cardProt.protectorCardId || card.id}`,
+          context
+        );
+        return true;
+      }
+    } else {
+      const cardProt = ProtectionService.explainProtection(card, context.sourceCard, actionType, protCtx);
+      if (cardProt.protected) {
+        this._logTargetRejection(
+          card,
+          "protection",
+          `protReason=${cardProt.reason} protector=${cardProt.protectorCardId}`,
+          context
+        );
+        return true;
+      }
     }
+
     const zone = context.candidateZone || card.zone;
     const ownerId = context.candidateOwnerId || card.controllerId || card.ownerId;
     const owner = context.room?.state?.players?.get?.(ownerId);
     if (context.room && owner && zone) {
-      if (ProtectionService.isZoneProtected(context.room, owner, zone, context.sourceCard, actionType, context)) {
+      const zoneProt = ProtectionService.explainZoneProtection(context.room, owner, zone, context.sourceCard, actionType, context);
+      if (zoneProt.protected) {
+        this._logTargetRejection(
+          card,
+          "zone_protection",
+          `zoneProtReason=${zoneProt.reason} protector=${zoneProt.protectorName || zoneProt.protectorCardId}`,
+          context
+        );
         return true;
       }
     }

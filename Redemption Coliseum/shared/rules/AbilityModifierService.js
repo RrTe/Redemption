@@ -167,15 +167,16 @@ class AbilityModifierService {
     const prot = targetCard._protection || null;
     const isGenerallyProtected = ProtectionService.isProtected(targetCard, sourceCard, actionType, context);
 
-    // Card-only protection (e.g. all_cards without all_abilities or action-specific negate/interrupt block)
-    // prevents targeting the card while leaving the ability targetable per REG Interrupt/Negate How to Play.
-    const isCardOnlyProtection = Boolean(
-      isGenerallyProtected &&
-      prot &&
-      prot.all_cards === true &&
-      prot.all_abilities !== true &&
-      !(Array.isArray(prot.actions) && prot.actions.includes(actionType))
+    // REG v11.1.0 Immune and Protect -> Clarifications (L1839-1840) & Interrupt/Negate -> How to Play (L1954-1956, L2023-2024):
+    // Immune/protect effects only protect the card, not the ability on the card, unless the protection
+    // explicitly covers all abilities or explicitly names the incoming actionType (interrupt/negate).
+    const explicitlyProtectsAbility = Boolean(
+      prot && (
+        prot.all_abilities === true ||
+        (Array.isArray(prot.actions) && prot.actions.includes(actionType))
+      )
     );
+    const isCardOnlyProtection = Boolean(isGenerallyProtected && !explicitlyProtectsAbility);
 
     const canTargetCard = !isGenerallyProtected;
     const canTargetAbility = Boolean(hasAbility) && (!isGenerallyProtected || isCardOnlyProtection);

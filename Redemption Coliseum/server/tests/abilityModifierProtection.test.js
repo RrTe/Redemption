@@ -207,4 +207,79 @@ describe("AbilityModifierService — CBI / CBN / Dominant / Self-Negate / Protec
     expect(blocked.affected).toBe(false);
     expect(blocked.reason).toBe(MODIFIER_BLOCK_REASONS.CARD_OR_ABILITY_PROTECTED);
   });
+
+  test("card_sources card-only protection allows INTERRUPT and NEGATE on the card's ability (REG L1839-1840)", () => {
+    const evilOtHumanEnh = mkCard({
+      id: "evil-enh",
+      Type: "Evil Enhancement",
+      Alignment: "Evil",
+      controllerId: "p2",
+      ownerId: "p2",
+    });
+    const heroWithCardSourcesProt = mkCard({
+      id: "abram-like",
+      Type: "Hero",
+      Alignment: "Good",
+      controllerId: "p1",
+      ownerId: "p1",
+      isProtected: true,
+      _protection: {
+        card_sources: [
+          { target_type: "character", alignment: "evil", is_human: true, testament: "OT", zone_owner: "both" },
+        ],
+      },
+    });
+    const evilOtHumanChar = mkCard({
+      id: "evil-ot-human",
+      Type: "Evil Character",
+      Alignment: "Evil",
+      Testament: "OT",
+      ORDIR: ["Human", "OT Character"],
+      controllerId: "p2",
+      ownerId: "p2",
+      zone: "battlefield",
+    });
+    const room = {
+      state: { battlefield: [heroWithCardSourcesProt, evilOtHumanChar] },
+      cardLookup: new Map(),
+    };
+
+    const intCheck = AbilityModifierService.canTargetAbility({
+      sourceCard: evilOtHumanEnh,
+      targetCard: heroWithCardSourcesProt,
+      targetAbility: { ability_id: "protect_from_evil_ot_humans" },
+      actionType: AST_ACTIONS.INTERRUPT,
+      context: { room, actorCard: evilOtHumanChar },
+    });
+    expect(intCheck.canTargetCard).toBe(false);
+    expect(intCheck.canTargetAbility).toBe(true);
+    expect(intCheck.canTarget).toBe(true);
+
+    const negAffect = AbilityModifierService.canAffectAbility({
+      sourceCard: evilOtHumanEnh,
+      targetCard: heroWithCardSourcesProt,
+      targetAbility: { ability_id: "protect_from_evil_ot_humans" },
+      actionType: AST_ACTIONS.NEGATE,
+      context: { room, actorCard: evilOtHumanChar },
+    });
+    expect(negAffect.affected).toBe(true);
+
+    const fullAbilityProt = mkCard({
+      id: "full-ability-prot",
+      Type: "Hero",
+      Alignment: "Good",
+      controllerId: "p1",
+      ownerId: "p1",
+      isProtected: true,
+      _protection: { all_abilities: true },
+    });
+    const blockedInt = AbilityModifierService.canAffectAbility({
+      sourceCard: evilOtHumanEnh,
+      targetCard: fullAbilityProt,
+      targetAbility: { ability_id: "ab-1" },
+      actionType: AST_ACTIONS.INTERRUPT,
+    });
+    expect(blockedInt.affected).toBe(false);
+    expect(blockedInt.reason).toBe(MODIFIER_BLOCK_REASONS.CARD_OR_ABILITY_PROTECTED);
+  });
 });

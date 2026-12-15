@@ -13,6 +13,7 @@ const { AbilityLookup } = require("../AbilityLookup");
 const { EffectMutationReverser } = require("../EffectMutationReverser");
 const { parseTargetCount } = require("../TargetCountResolver");
 const { SelectorComposer } = require("../../../../shared/rules/SelectorComposer");
+const logger = require("../../utils/logger");
 
 const BATTLE_SCOPE_TOKENS = new Set([AST_SCOPES.BATTLE, ZONES.BATTLEFIELD]);
 const ONGOING_DURATIONS = new Set([
@@ -427,6 +428,9 @@ class AbilityControlHelper {
       if (check.affected) {
         affectable.push(rec);
       } else {
+        logger.debug(
+          `[AbilityControlHelper] Blocked ${action} by ${sourceCard?.Name || sourceCard?.id || "unknown"} on ${targetCard?.Name || rec.cardId || "?"} (${rec.abilityId || "unknown"}): reason=${check.reason}`
+        );
         blocked.push({ record: rec, reason: check.reason });
       }
     }

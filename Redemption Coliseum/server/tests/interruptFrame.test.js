@@ -561,4 +561,141 @@ describe("InterruptFrame exact restoration, Interrupt-the-battle scope, and targ
     expect(room.state.effectChronicle.items).toHaveLength(0);
     expect(telegraphs.filter((t) => t.action === AST_ACTIONS.BAND || t.action === AST_ACTIONS.MODIFY_STATS)).toHaveLength(0);
   });
+
+  test("Interrupt the battle suspends Hero card_sources protection so chained Evil Enhancement discards all Heroes, and Withdraw/Negate still find valid targets", () => {
+    const { TargetSelectionService } = require("../src/ast/TargetSelectionService");
+    const { room, p1, p2, addCard } = createMockRoom();
+
+    // Attacker (p1): Abram-like Hero with ongoing protection from Evil O.T. Humans + 2 other Heroes + Good Fortress in Territory
+    const abramHero = addCard(p1, ZONES.BATTLEFIELD, {
+      id: "abram-hero",
+      Name: "Abram, the Blameless (Roots)",
+      Type: "Hero",
+      Alignment: "Good",
+      Brigade: "Blue",
+      SpecialAbility: "Negate Lost Souls. Protect this card from evil O.T. humans. Cannot be prevented.",
+    });
+    const otherHero1 = addCard(p1, ZONES.BATTLEFIELD, { id: "hero-2", Name: "Moses", Type: "Hero", Alignment: "Good", Brigade: "White" });
+    const otherHero2 = addCard(p1, ZONES.BATTLEFIELD, { id: "hero-3", Name: "Aaron", Type: "Hero", Alignment: "Good", Brigade: "White" });
+    const goodFortress = addCard(p1, ZONES.TERRITORY, {
+      id: "fort-1",
+      Name: "Storehouse",
+      Type: "Fortress",
+      Alignment: "Good",
+      IsCharacter: false,
+      SpecialAbility: "Protect your hand.",
+    });
+
+    // Defender (p2): Evil O.T. Human in battle + Mask-like Interrupt Enhancement + Trampled-like Discard Enhancement + Adjourn-like Negate/Withdraw Enhancement
+    const evilOtHuman = addCard(p2, ZONES.BATTLEFIELD, {
+      id: "ec-ot-human",
+      Name: "Philistine Soldier",
+      Type: "Evil Character",
+      Alignment: "Evil",
+      Brigade: "Black",
+      Testament: "OT",
+      ORDIR: ["Human", "OT Character", "Greek"],
+    });
+    const maskEnh = addCard(p2, ZONES.BATTLEFIELD, {
+      id: "mask-enh",
+      Name: "Mask of Self-glorification (Roots)",
+      Type: "Evil Enhancement",
+      Alignment: "Evil",
+      Brigade: "Black",
+    });
+    const trampledEnh = addCard(p2, ZONES.BATTLEFIELD, {
+      id: "trampled-enh",
+      Name: "Allowed to Be Trampled",
+      Type: "Evil Enhancement",
+      Alignment: "Evil",
+      Brigade: "Black",
+    });
+    const adjournEnh = addCard(p2, ZONES.BATTLEFIELD, {
+      id: "adjourn-enh",
+      Name: "Adjourn (Roots)",
+      Type: "Evil Enhancement",
+      Alignment: "Evil",
+      Brigade: "Black",
+    });
+
+    // 1. Activate Abram's ongoing protection (scope: ["in_play", "set_aside"], card_sources: Evil O.T. Humans)
+    const protEff = {
+      action: AST_ACTIONS.PROTECT,
+      effect_type: AST_EFFECT_TYPES.ONGOING,
+      duration: "until_end_of_phase",
+      target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_SELF, zone_owner: "controller", scope: ["in_play", "set_aside"], target_type: "hero", alignment: "good" },
+      protection_filter: {
+        card_sources: [
+          { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, zone_owner: "both", scope: ["in_play", "set_aside"], target_type: "character", alignment: "evil", is_human: true, testament: "OT" },
+        ],
+      },
+    };
+    const protAb = { ability_id: "protect_from_evil_ot_humans", effects: [protEff] };
+    const protRun = AstEffectRunner.runAbility(protAb, {
+      room, player: p1, card: abramHero, item: { id: "i-abram-prot", cardId: abramHero.id },
+    });
+    const protRec = AbilityExecutionLedger.recordExecution(room, {
+      chronicleItemId: "i-abram-prot", cardId: abramHero.id, controllerId: p1.sessionId, ability: protAb, snapshots: protRun.snapshots,
+    });
+    expect(abramHero.isProtected).toBe(true);
+    expect(protRec.status).toBe(EXECUTION_STATUS.ACTIVE);
+
+    // 2. While protection is active (pre-interrupt), Bug B checks:
+    //    - Withdraw all good Heroes still targets otherHero1 & otherHero2 (not blocked by Abram's _protection)
+    //    - Negate a good card (scope in_play + set_aside) still targets goodFortress in Territory AND abramHero in Battle (ability targetable per REG L1839-1840)
+    const withdrawTargetDef = { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, zone_owner: "both", scope: ["battle"], target_type: "hero", alignment: "good" };
+    const withdrawEligible = TargetSelectionService.resolveEligibleTargets(room, p2, withdrawTargetDef, {
+      room, sourceCard: adjournEnh, actionType: AST_ACTIONS.WITHDRAW,
+    });
+    expect(withdrawEligible.eligibleCardIds).toEqual(expect.arrayContaining([otherHero1.id, otherHero2.id]));
+    expect(withdrawEligible.eligibleCardIds).not.toContain(abramHero.id);
+
+    const negateTargetDef = { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, zone_owner: "both", scope: ["in_play", "set_aside"], alignment: "good" };
+    const negateEligible = TargetSelectionService.resolveEligibleTargets(room, p2, negateTargetDef, {
+      room, sourceCard: adjournEnh, actionType: AST_ACTIONS.NEGATE,
+    });
+    expect(negateEligible.eligibleCardIds).toEqual(expect.arrayContaining([goodFortress.id, abramHero.id, otherHero1.id, otherHero2.id]));
+
+    // 3. Mask of Self-glorification executes "Interrupt the battle" -> MUST suspend Abram's ongoing protection!
+    const intEff = {
+      action: AST_ACTIONS.INTERRUPT,
+      effect_type: "instant",
+      target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, zone_owner: "both", scope: ["battle"] },
+    };
+    const intRun = AstEffectRunner.runSingleEffect(intEff, {
+      room, player: p2, card: maskEnh, item: { id: "i-mask-int", cardId: maskEnh.id },
+    });
+    expect(intRun.handled).toBe(true);
+    expect(protRec.status).toBe(EXECUTION_STATUS.SUSPENDED);
+    expect(abramHero.isProtected).toBe(false);
+    expect(abramHero.isImmune).toBe(false);
+
+    // 4. While InterruptFrame is open, Allowed to Be Trampled discards opposing Fortress & ALL opposing Heroes (including Abram!)
+    const discardFortressEff = {
+      action: AST_ACTIONS.DISCARD,
+      effect_type: "instant",
+      target: { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, zone_owner: "opponent", scope: ["in_play", "set_aside"], target_type: "fortress", alignment: "good" },
+    };
+    const fortEligible = TargetSelectionService.resolveEligibleTargets(room, p2, discardFortressEff.target, {
+      room, sourceCard: trampledEnh, actionType: AST_ACTIONS.DISCARD,
+    });
+    expect(fortEligible.eligibleCardIds).toEqual([goodFortress.id]);
+
+    const discardHeroesEff = {
+      action: AST_ACTIONS.DISCARD,
+      effect_type: "instant",
+      target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, zone_owner: "opponent", scope: ["battle"], target_type: "hero", alignment: "good" },
+    };
+    const discardHeroesRun = AstEffectRunner.runSingleEffect(discardHeroesEff, {
+      room,
+      player: p2,
+      card: trampledEnh,
+      item: { id: "i-trampled-heroes", cardId: trampledEnh.id },
+      options: { specialInitiativeDeclined: true },
+    });
+    expect(discardHeroesRun.handled).toBe(true);
+    expect(abramHero.zone).toBe(ZONES.DISCARD);
+    expect(otherHero1.zone).toBe(ZONES.DISCARD);
+    expect(otherHero2.zone).toBe(ZONES.DISCARD);
+  });
 });

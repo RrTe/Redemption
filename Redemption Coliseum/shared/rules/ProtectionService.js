@@ -610,8 +610,9 @@ class ProtectionService {
   }
 
   /**
-   * Evaluates a structured protection definition against a sourceCard and actionType.
-   * Shared by both card-level `isProtected` and zone-level `isZoneProtected`.
+   * Evaluates a structured protection definition against a sourceCard and actionType
+   * and returns the matching protection reason key (or `""` if not protected).
+   * Shared by card-level `isProtected`/`explainProtection` and zone-level `isZoneProtected`/`explainZoneProtection`.
    *
    * @private
    * @param {object} prot Protection rule definition (`_protection` or `_zoneProtection`).
@@ -619,16 +620,16 @@ class ProtectionService {
    * @param {object} sourceCard Source card attempting the action.
    * @param {string} [actionType=""] Action type being executed.
    * @param {object} [context={}] Runtime context.
-   * @returns {boolean} True if the protection rule blocks sourceCard.
+   * @returns {string} Protection reason token, or `""` when not protected.
    */
-  static _matchesProtectionDef(prot = {}, targetRef, sourceCard, actionType = "", context = {}) {
-    if (!prot || !targetRef || !sourceCard) return false;
+  static _getProtectionMatchReason(prot = {}, targetRef, sourceCard, actionType = "", context = {}) {
+    if (!prot || !targetRef || !sourceCard) return "";
 
     const harm = this.isHarmful(targetRef, sourceCard);
 
     // 1. Exception actions override protection (e.g. "except discard")
     if (this._matchesActionList(prot.except_actions, actionType, harm, context)) {
-      return false;
+      return "";
     }
 
     const targetController = targetRef.controllerId || targetRef.ownerId;
@@ -637,19 +638,19 @@ class ProtectionService {
 
     // 2. Complete card immunity (all_cards: true)
     if (prot.all_cards === true && (isOpponent || harm)) {
-      return true;
+      return "all_cards";
     }
 
     // 3. Complete ability immunity (all_abilities: true)
     if (prot.all_abilities === true && (isOpponent || harm)) {
-      return true;
+      return "all_abilities";
     }
 
     // 4. Card sources matching (structured TargetSelector[] filter)
     if (Array.isArray(prot.card_sources) && prot.card_sources.length > 0) {
       if (Array.isArray(prot.actions) && prot.actions.length > 0 && actionType) {
         if (!this._matchesActionList(prot.actions, actionType, harm, context)) {
-          return false;
+          return "";
         }
       }
 
@@ -662,10 +663,10 @@ class ProtectionService {
           this._matchesExceptionCardSource(sourceCard, cs, targetRef, directCtx)
         );
         if (isExcepted) {
-          return false;
+          return "";
         }
         if (blockingSources.length === 0) {
-          return true;
+          return "card_sources";
         }
       }
 
@@ -673,7 +674,7 @@ class ProtectionService {
         this._matchesSourceDirect(sourceCard, cs, targetRef, directCtx)
       );
       if (matchesDirectSource) {
-        return true;
+        return "card_sources";
       }
 
       // REG v11.1.0 lines 1799–1801: Enhancement inherits protection from its using character(s)
@@ -695,12 +696,12 @@ class ProtectionService {
             );
           });
           if (allCharsBlocked) {
-            return true;
+            return "card_sources";
           }
         }
       }
 
-      return false;
+      return "";
     }
 
     // 5. Action-specific protection (e.g. protect from discard, capture, negate, harm, decrease)
@@ -709,13 +710,13 @@ class ProtectionService {
       const actionMatches = this._matchesActionList(prot.actions, actionType, harm, context);
       if (actionMatches) {
         if (prot.opponent || prot.from_harm || prot.harm) {
-          if (isOpponent || harm) return true;
+          if (isOpponent || harm) return "actions";
         } else {
-          return true;
+          return "actions";
         }
       }
       if (!prot.harm && !prot.from_harm && (!prot.alignments || prot.alignments.length === 0) && (!prot.brigades || prot.brigades.length === 0) && !prot.opponent) {
-        return false;
+        return "";
       }
     }
 
@@ -726,14 +727,14 @@ class ProtectionService {
       prot.negative_effect === true ||
       (targetRef.protectionReason || "").toLowerCase().includes("harm");
     if (protectsFromHarm && harm) {
-      return true;
+      return "harm";
     }
 
     // 7. Protection from specific alignments
     if (Array.isArray(prot.alignments) && prot.alignments.length > 0) {
       const srcAlign = (sourceCard.inGameAlignment || sourceCard.Alignment || "").toString().toLowerCase();
       if (prot.alignments.some((a) => srcAlign.includes(String(a).toLowerCase()))) {
-        return true;
+        return "alignments";
       }
     }
 
@@ -741,18 +742,18 @@ class ProtectionService {
     if (Array.isArray(prot.brigades) && prot.brigades.length > 0) {
       const srcBrigades = CombatClassifier.getBrigades(sourceCard);
       if (prot.brigades.some((b) => srcBrigades.includes(String(b).toLowerCase()))) {
-        return true;
+        return "brigades";
       }
     }
 
     // 9. Protection from opponent's cards in general
     if (prot.opponent === true && isOpponent) {
-      return true;
+      return "opponent";
     }
 
     // 10. Generic immunity / protection defaults to protecting against opponent's harm (or rescue on neutral Lost Souls)
     if (!hasSpecificActions && (context.isImmune || context.isProtected) && (harm || (actionType === AST_ACTIONS.RESCUE && isOpponent))) {
-      return true;
+      return "generic";
     }
 
     // 11. REG v11.1.0 lines 1799–1801: Inherit character protection for non-card_sources rules
@@ -760,13 +761,77 @@ class ProtectionService {
       const usingChars = this._resolveUsingCharacters(sourceCard, context);
       if (usingChars.length > 0) {
         const inheritedCtx = { ...context, _skipEnhancementInheritance: true };
-        if (usingChars.every((ch) => this._matchesProtectionDef(prot, targetRef, ch, actionType, inheritedCtx))) {
-          return true;
+        for (const ch of usingChars) {
+          if (!this._getProtectionMatchReason(prot, targetRef, ch, actionType, inheritedCtx)) {
+            return "";
+          }
         }
+        return this._getProtectionMatchReason(prot, targetRef, usingChars[0], actionType, inheritedCtx) || "inherited";
       }
     }
 
-    return false;
+    return "";
+  }
+
+  /**
+   * Evaluates a structured protection definition against a sourceCard and actionType.
+   * Shared by both card-level `isProtected` and zone-level `isZoneProtected`.
+   *
+   * @private
+   * @param {object} prot Protection rule definition (`_protection` or `_zoneProtection`).
+   * @param {object} targetRef Card or owner reference carrying `controllerId` / `ownerId`.
+   * @param {object} sourceCard Source card attempting the action.
+   * @param {string} [actionType=""] Action type being executed.
+   * @param {object} [context={}] Runtime context.
+   * @returns {boolean} True if the protection rule blocks sourceCard.
+   */
+  static _matchesProtectionDef(prot = {}, targetRef, sourceCard, actionType = "", context = {}) {
+    return Boolean(this._getProtectionMatchReason(prot, targetRef, sourceCard, actionType, context));
+  }
+
+  /**
+   * Explains whether targetCard is immune to or protected from sourceCard and/or an action type.
+   *
+   * @param {object} targetCard Card being targeted or affected.
+   * @param {object} [sourceCard] Source card executing the ability or attack.
+   * @param {string} [actionType=""] Action type being executed.
+   * @param {object} [context={}] Optional runtime context.
+   * @returns {{ protected: boolean, reason: string, protectorCardId: string }} Diagnostic protection result.
+   */
+  static explainProtection(targetCard, sourceCard, actionType = "", context = {}) {
+    if (!targetCard) return { protected: false, reason: "", protectorCardId: "" };
+
+    const isImmune = Boolean(targetCard.isImmune);
+    const isProtected = Boolean(targetCard.isProtected);
+
+    if (!isImmune && !isProtected && !targetCard._protection) {
+      return { protected: false, reason: "", protectorCardId: "" };
+    }
+
+    const prot = targetCard._protection || {};
+    const protectorCardId = String(prot.sourceCardId || targetCard.id || "");
+    if (typeof prot.isConditionMet === "function" && !prot.isConditionMet(context?.room)) {
+      return { protected: false, reason: "", protectorCardId: "" };
+    }
+
+    if (!sourceCard) {
+      return {
+        protected: true,
+        reason: isImmune ? "generic_immune" : "generic_protected",
+        protectorCardId,
+      };
+    }
+
+    const reason = this._getProtectionMatchReason(prot, targetCard, sourceCard, actionType, {
+      ...context,
+      isImmune,
+      isProtected,
+    });
+    return {
+      protected: Boolean(reason),
+      reason,
+      protectorCardId: reason ? protectorCardId : "",
+    };
   }
 
   /**
@@ -779,34 +844,12 @@ class ProtectionService {
    * @returns {boolean} True if targetCard is protected or immune.
    */
   static isProtected(targetCard, sourceCard, actionType = "", context = {}) {
-    if (!targetCard) return false;
-
-    const isImmune = Boolean(targetCard.isImmune);
-    const isProtected = Boolean(targetCard.isProtected);
-
-    if (!isImmune && !isProtected && !targetCard._protection) {
-      return false;
-    }
-
-    const prot = targetCard._protection || {};
-    if (typeof prot.isConditionMet === "function" && !prot.isConditionMet(context?.room)) {
-      return false;
-    }
-
-    // If no specific sourceCard is provided, general immune/protected flag holds
-    if (!sourceCard) {
-      return true;
-    }
-
-    return this._matchesProtectionDef(prot, targetCard, sourceCard, actionType, {
-      ...context,
-      isImmune,
-      isProtected,
-    });
+    return this.explainProtection(targetCard, sourceCard, actionType, context).protected;
   }
 
   /**
-   * Checks whether a whole player zone or pile is protected from actions executed by sourceCard.
+   * Explains whether a whole player zone or pile is protected from actions executed by sourceCard.
+   * Evaluates strictly `_zoneProtection` on active in-play cards (never individual `_protection`).
    *
    * @param {object} room Active room instance.
    * @param {object} targetPlayer Player owning the zone.
@@ -814,14 +857,15 @@ class ProtectionService {
    * @param {object} [sourceCard] Card attempting the action.
    * @param {string} [actionType=""] Action being performed.
    * @param {object} [context={}] Optional runtime context (`actorCard`, etc.).
-   * @returns {boolean} True if the zone/pile is protected.
+   * @returns {{ protected: boolean, reason: string, protectorCardId: string, protectorName: string, zone: string }}
    */
-  static isZoneProtected(room, targetPlayer, zone, sourceCard, actionType = "", context = {}) {
-    if (!targetPlayer || !zone || !sourceCard) return false;
+  static explainZoneProtection(room, targetPlayer, zone, sourceCard, actionType = "", context = {}) {
+    const empty = { protected: false, reason: "", protectorCardId: "", protectorName: "", zone: String(zone || "") };
+    if (!targetPlayer || !zone || !sourceCard) return empty;
 
     // Opponent check
     const isOpponent = (sourceCard.controllerId || sourceCard.ownerId) !== targetPlayer.sessionId;
-    if (!isOpponent) return false;
+    if (!isOpponent) return empty;
 
     const normalizedZone = zone.toLowerCase().replace(/_pile$/, "");
     const activeTerritoryCards = (targetPlayer.territory || []).filter((c) => {
@@ -842,7 +886,7 @@ class ProtectionService {
     ];
 
     for (const card of inPlayCards) {
-      const prot = card._zoneProtection || card._protection;
+      const prot = card._zoneProtection;
       if (!prot) continue;
       if (typeof prot.isConditionMet === "function" && !prot.isConditionMet(room)) continue;
 
@@ -853,20 +897,40 @@ class ProtectionService {
       });
 
       if (matchesZone) {
-        if (
-          this._matchesProtectionDef(prot, card, sourceCard, actionType, {
-            ...context,
-            room,
-            isImmune: Boolean(card.isImmune),
-            isProtected: Boolean(card.isProtected),
-          })
-        ) {
-          return true;
+        const reason = this._getProtectionMatchReason(prot, card, sourceCard, actionType, {
+          ...context,
+          room,
+          isImmune: Boolean(card.isImmune),
+          isProtected: Boolean(card.isProtected),
+        });
+        if (reason) {
+          return {
+            protected: true,
+            reason,
+            protectorCardId: String(prot.sourceCardId || card.id || ""),
+            protectorName: String(card.Name || card.card_name || ""),
+            zone: String(zone),
+          };
         }
       }
     }
 
-    return false;
+    return empty;
+  }
+
+  /**
+   * Checks whether a whole player zone or pile is protected from actions executed by sourceCard.
+   *
+   * @param {object} room Active room instance.
+   * @param {object} targetPlayer Player owning the zone.
+   * @param {string} zone Zone name (e.g. "deck", "hand", "reserve", "discard").
+   * @param {object} [sourceCard] Card attempting the action.
+   * @param {string} [actionType=""] Action being performed.
+   * @param {object} [context={}] Optional runtime context (`actorCard`, etc.).
+   * @returns {boolean} True if the zone/pile is protected.
+   */
+  static isZoneProtected(room, targetPlayer, zone, sourceCard, actionType = "", context = {}) {
+    return this.explainZoneProtection(room, targetPlayer, zone, sourceCard, actionType, context).protected;
   }
 }
 

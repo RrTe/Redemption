@@ -18,7 +18,7 @@ const { ImmunityHandler } = require("../src/ast/handlers/ImmunityHandler");
 const { ZoneTransferHandler } = require("../src/ast/handlers/ZoneTransferHandler");
 const { BattleCalculator } = require("../../shared/BattleCalculator");
 const { BATTLE_STATE_REASON } = require("../../shared/battleConstants");
-const { AST_ACTIONS } = require("../../shared/astConstants");
+const { AST_ACTIONS, AST_SELECTION_MODES } = require("../../shared/astConstants");
 const { PHASES } = require("../../shared/phases");
 const { ZONES } = require("../../shared/zones");
 
@@ -564,6 +564,94 @@ describe("Side Attributes (IsGeneric, IsHuman, Classes) & Conditional Protection
       expect(discardRes.success).toBe(true);
       expect(discardRes.snapshot.discardedCards).toEqual([]);
       expect(p1.hand).toHaveLength(1);
+    });
+
+    test("individual card._protection with scope ['in_play', 'set_aside'] does NOT protect the rest of battlefield or territory", () => {
+      const protectedHero = {
+        id: "h_prot",
+        Name: "Abram, the Blameless (Roots)",
+        Type: "Hero",
+        Alignment: "Good",
+        zone: ZONES.BATTLEFIELD,
+        controllerId: "p1",
+        ownerId: "p1",
+        isImmune: true,
+        isProtected: true,
+        _protection: {
+          scope: ["in_play", "set_aside"],
+          card_sources: [{ target_type: "character", alignment: "evil", is_human: true, testament: "OT" }],
+        },
+      };
+      const otherHero = {
+        id: "h_other",
+        Name: "Unprotected Hero",
+        Type: "Hero",
+        Alignment: "Good",
+        zone: ZONES.BATTLEFIELD,
+        controllerId: "p1",
+        ownerId: "p1",
+      };
+      const goodTerritoryCard = {
+        id: "terr_good",
+        Name: "Good Fortress",
+        Type: "Fortress",
+        Alignment: "Good",
+        zone: ZONES.TERRITORY,
+        controllerId: "p1",
+        ownerId: "p1",
+      };
+      const oppEvilOtHuman = {
+        id: "ec_ot",
+        Name: "Evil O.T. Human",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Testament: "OT",
+        ORDIR: ["Human", "OT Character"],
+        zone: ZONES.BATTLEFIELD,
+        controllerId: "p2",
+        ownerId: "p2",
+      };
+      const oppEvilEnh = {
+        id: "ee_1",
+        Name: "Allowed to Be Trampled",
+        Type: "Evil Enhancement",
+        Alignment: "Evil",
+        zone: ZONES.BATTLEFIELD,
+        controllerId: "p2",
+        ownerId: "p2",
+      };
+
+      const p1 = { sessionId: "p1", name: "P1", territory: [goodTerritoryCard], hand: [], deck: [], discard: [], reserve: [], banish: [], setAside: [], landOfBondage: [], landOfRedemption: [], artifact: [] };
+      const p2 = { sessionId: "p2", name: "P2", territory: [], hand: [], deck: [], discard: [], reserve: [], banish: [], setAside: [], landOfBondage: [], landOfRedemption: [], artifact: [] };
+      const room = buildRoom({ p1Territory: [goodTerritoryCard], battlefield: [protectedHero, otherHero, oppEvilOtHuman, oppEvilEnh] });
+      room.state.players = new Map([["p1", p1], ["p2", p2]]);
+      room.cardLookup = new Map([
+        [protectedHero.id, protectedHero],
+        [otherHero.id, otherHero],
+        [goodTerritoryCard.id, goodTerritoryCard],
+        [oppEvilOtHuman.id, oppEvilOtHuman],
+        [oppEvilEnh.id, oppEvilEnh],
+      ]);
+
+      expect(ProtectionService.isProtected(protectedHero, oppEvilEnh, AST_ACTIONS.DISCARD, { room })).toBe(true);
+      expect(ProtectionService.isZoneProtected(room, p1, ZONES.BATTLEFIELD, oppEvilEnh, AST_ACTIONS.DISCARD, { room })).toBe(false);
+      expect(ProtectionService.isZoneProtected(room, p1, ZONES.TERRITORY, oppEvilEnh, AST_ACTIONS.DISCARD, { room })).toBe(false);
+
+      const heroesEligible = TargetSelectionService.resolveEligibleTargets(
+        room,
+        p2,
+        { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, zone_owner: "opponent", scope: ["battle"], target_type: "hero", alignment: "good" },
+        { room, sourceCard: oppEvilEnh, actionType: AST_ACTIONS.DISCARD }
+      );
+      expect(heroesEligible.eligibleCardIds).toEqual([otherHero.id]);
+
+      const fortressEligible = TargetSelectionService.resolveEligibleTargets(
+        room,
+        p2,
+        { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, zone_owner: "opponent", scope: ["in_play", "set_aside"], target_type: "fortress", alignment: "good" },
+        { room, sourceCard: oppEvilEnh, actionType: AST_ACTIONS.DISCARD }
+      );
+      expect(fortressEligible.eligibleCardIds).toEqual([goodTerritoryCard.id]);
     });
   });
 });
