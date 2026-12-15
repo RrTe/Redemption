@@ -6,7 +6,6 @@ const { ZONES } = require("../../../../shared/zones");
 const {
   AST_ACTIONS,
   AST_SELECTION_MODES,
-  AST_TRIGGER_EVENTS,
 } = require("../../../../shared/astConstants");
 const { TargetSelectionService } = require("../TargetSelectionService");
 const { parseTargetCount } = require("../TargetCountResolver");
@@ -14,7 +13,7 @@ const { ContextScopeHelper } = require("../ContextScopeHelper");
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
 const { SearchTracker } = require("../../services/SearchTracker");
 const { StaticAbilityService } = require("../../services/StaticAbilityService");
-const { TriggeredEffectService } = require("../../services/TriggeredEffectService");
+const { TerritoryPlayTriggerService } = require("../../services/TerritoryPlayTriggerService");
 const { formatCardLink } = require("../../utils/gameLogFormatter");
 const logger = require("../../utils/logger");
 
@@ -214,14 +213,14 @@ class ActivateArtifactHandler {
         durationMs: 500,
       });
 
-      const triggerPayload = {
-        actingPlayerId: player.sessionId,
-        affectedCards: activatedCards,
+      const enteredPlayIds = new Set(
+        movedCards.filter((m) => m.fromZone !== ZONES.ARTIFACT).map((m) => m.cardId)
+      );
+      const enteredPlayCards = activatedCards.filter((c) => enteredPlayIds.has(c.id));
+      TerritoryPlayTriggerService.emitArtifactActivationTriggers(room, player, activatedCards, {
         triggerSourceCard: sourceCard || null,
-      };
-      TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_ACTIVATE_ARTIFACT, triggerPayload);
-      TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_ACTIVATE, triggerPayload);
-      StaticAbilityService.activateForCards(room, player, activatedCards);
+        enteredPlayCards,
+      });
     }
 
     const snapshot = {

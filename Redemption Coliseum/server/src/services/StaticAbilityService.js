@@ -8,6 +8,7 @@ const { ConditionEvaluator } = require("../ast/ConditionEvaluator");
 const { EffectLabelFormatter } = require("../ast/EffectLabelFormatter");
 const { AbilityExecutionLedger, EXECUTION_STATUS } = require("./AbilityExecutionLedger");
 const { BattleCharacterClassifier } = require("./BattleCharacterClassifier");
+const { NegateSuppressionService } = require("./NegateSuppressionService");
 
 const PROTECTION_ACTIONS = new Set([
   AST_ACTIONS.PROTECT,
@@ -108,6 +109,7 @@ class StaticAbilityService {
         const key = `${card.id}:${ability.choice_group || ability.ability_id}`;
         if (dedupeKeys.has(key)) continue;
         if (this.hasActiveStaticAbility(room, card.id, ability.ability_id)) continue;
+        if (NegateSuppressionService.isAbilitySuppressed(room, card, ability)) continue;
 
         const isProtectionOnly = ability.effects.every((eff) => PROTECTION_ACTIONS.has(eff?.action));
         if (!isProtectionOnly && !ConditionEvaluator.evaluate(ability.conditions, { room, player, card }).valid) {

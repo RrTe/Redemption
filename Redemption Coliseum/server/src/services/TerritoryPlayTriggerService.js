@@ -9,6 +9,7 @@ const { AbilityLookup } = require("../ast/AbilityLookup");
 const { ConditionEvaluator } = require("../ast/ConditionEvaluator");
 const { EffectLabelFormatter } = require("../ast/EffectLabelFormatter");
 const { BattleCharacterClassifier } = require("./BattleCharacterClassifier");
+const { NegateSuppressionService } = require("./NegateSuppressionService");
 const { StaticAbilityService } = require("./StaticAbilityService");
 const { TriggeredEffectService } = require("./TriggeredEffectService");
 
@@ -140,32 +141,9 @@ class TerritoryPlayTriggerService {
       queued += res.queued || 0;
     }
 
-    const immediateEntries = [];
-    for (const card of immediateCards) {
-      if (!card.templateId || !AbilityLookup.hasLogic(card.templateId)) continue;
-
-      const abilities = AbilityLookup.resolveAbilities(card.templateId, {
-        actionType: ActionType.PLAY_CARD,
-        inGameType: card.inGameType,
-        inGameAlignment: card.inGameAlignment,
-        isStarCard: card.IsStarCard,
-        card,
-      });
-      for (const ability of abilities) {
-        if (ability.activation_mode !== AST_ACTIVATION_MODES.IMMEDIATE) continue;
-        const key = `${card.id}:${ability.choice_group || ability.ability_id}`;
-        if (dedupeKeys.has(key)) continue;
-        if (!ConditionEvaluator.evaluate(ability.conditions, { room, player, card }).valid) continue;
-        if (!AbilityActivationTracker.canActivate(room, { playerId: player?.sessionId, card, ability }).allowed) continue;
-        dedupeKeys.add(key);
-        immediateEntries.push({
-          card,
-          abilityId: ability.ability_id,
-          isOptional: Boolean(ability.is_optional),
-          effectLabel: EffectLabelFormatter.formatAbilityChoiceLabel(ability, card),
-        });
-      }
-    }
+    const immediateEntries = this._collectImmediateEntries(room, player, immediateCards, dedupeKeys, {
+      actionType: ActionType.PLAY_CARD,
+    });
 
     const staticCandidates = cards.filter(
       (c) => c && !c.isFaceDown && !excludeSet.has(c.id) && !NON_PLAY_ZONES.has(c.zone)
@@ -176,15 +154,122 @@ class TerritoryPlayTriggerService {
     });
     immediateEntries.push(...staticEntries);
 
+    return this._dispatchCollectedEntries(room, player, immediateEntries, queued, wasBusy, ActionType.PLAY_CARD);
+  }
+
+  /**
+   * Emits activation triggers (`on_activate_artifact`, `on_activate`, `on_put_in_play`)
+   * and enqueues immediate/static abilities for newly activated Artifacts.
+   *
+   * @param {import('../rooms/GameRoom').GameRoom} room Active game room.
+   * @param {object} player Acting player.
+   * @param {Array<object>} cards Activated Artifact cards.
+   * @param {object} [opts={}] Optional settings (`triggerSourceCard`, `enteredPlayCards`, `actionType`).
+   * @returns {{ queued: number, flushed: number, deferred: boolean }} Dispatch summary.
+   */
+  static emitArtifactActivationTriggers(room, player, cards, opts = {}) {
+    const isArena = Boolean(room?.state?.isArenaMode ?? room?.state?.isSandboxMode);
+    if (!room?.state || isArena || !Array.isArray(cards) || cards.length === 0) {
+      return { queued: 0, flushed: 0, deferred: false };
+    }
+
+    const activeCards = cards.filter(
+      (c) => c && !c.isFaceDown && c.isFaceUp !== false && !NON_PLAY_ZONES.has(c.zone)
+    );
+    if (activeCards.length === 0) {
+      return { queued: 0, flushed: 0, deferred: false };
+    }
+
+    const chronicle = room.state.effectChronicle;
+    const wasBusy = Boolean(
+      chronicle?.isResolving || (chronicle?.items?.length || 0) > 0 || room._isFlushingTriggers
+    );
+    const dedupeKeys = new Set();
+    const actionType = opts.actionType || ActionType.ACTIVATE_ABILITY;
+
+    let queued = 0;
+    const baseTriggerPayload = {
+      actingPlayerId: player?.sessionId || "",
+      subjectCards: activeCards,
+      extraSourceCards: activeCards,
+      triggerSourceCard: opts.triggerSourceCard || null,
+      deferToPending: true,
+      dedupeKeys,
+    };
+    queued += TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_ACTIVATE_ARTIFACT, baseTriggerPayload).queued || 0;
+    queued += TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_ACTIVATE, baseTriggerPayload).queued || 0;
+
+    const enteredPlayCards = Array.isArray(opts.enteredPlayCards)
+      ? opts.enteredPlayCards.filter((c) => c && !c.isFaceDown && c.isFaceUp !== false && !NON_PLAY_ZONES.has(c.zone))
+      : [];
+    if (enteredPlayCards.length > 0) {
+      queued += TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_PUT_IN_PLAY, {
+        actingPlayerId: player?.sessionId || "",
+        subjectCards: enteredPlayCards,
+        extraSourceCards: enteredPlayCards,
+        triggerSourceCard: opts.triggerSourceCard || null,
+        deferToPending: true,
+        dedupeKeys,
+      }).queued || 0;
+    }
+
+    const immediateEntries = this._collectImmediateEntries(room, player, activeCards, dedupeKeys, { actionType });
+    const staticEntries = StaticAbilityService.collectStaticEntries(room, player, activeCards, {
+      dedupeKeys,
+      actionType,
+    });
+    immediateEntries.push(...staticEntries);
+
+    return this._dispatchCollectedEntries(room, player, immediateEntries, queued, wasBusy, actionType);
+  }
+
+  /** @private */
+  static _collectImmediateEntries(room, player, cards, dedupeKeys, opts = {}) {
+    const entries = [];
+    const actionType = opts.actionType || ActionType.PLAY_CARD;
+    for (const card of cards) {
+      if (!card?.templateId || !AbilityLookup.hasLogic(card.templateId)) continue;
+
+      const abilities = AbilityLookup.resolveAbilities(card.templateId, {
+        actionType,
+        inGameType: card.inGameType,
+        inGameAlignment: card.inGameAlignment,
+        isStarCard: card.IsStarCard,
+        card,
+      });
+      for (const ability of abilities) {
+        if (ability.activation_mode !== AST_ACTIVATION_MODES.IMMEDIATE) continue;
+        if (AbilityLookup.isStarAbility(ability, { isStarCard: Boolean(card.IsStarCard) })) continue;
+        if (AbilityLookup.isPassiveModifierAbility(ability)) continue;
+        const key = `${card.id}:${ability.choice_group || ability.ability_id}`;
+        if (dedupeKeys.has(key)) continue;
+        if (NegateSuppressionService.isAbilitySuppressed(room, card, ability)) continue;
+        if (!ConditionEvaluator.evaluate(ability.conditions, { room, player, card }).valid) continue;
+        if (!AbilityActivationTracker.canActivate(room, { playerId: player?.sessionId, card, ability }).allowed) continue;
+        dedupeKeys.add(key);
+        entries.push({
+          card,
+          abilityId: ability.ability_id,
+          isOptional: Boolean(ability.is_optional),
+          effectLabel: EffectLabelFormatter.formatAbilityChoiceLabel(ability, card),
+        });
+      }
+    }
+    return entries;
+  }
+
+  /** @private */
+  static _dispatchCollectedEntries(room, player, immediateEntries, queued, wasBusy, actionType) {
     if (immediateEntries.length > 0 && player?.sessionId) {
       const { EffectChronicleService } = require("./EffectChronicleService");
-      EffectChronicleService.enqueueCards(room, immediateEntries, player.sessionId, ActionType.PLAY_CARD, {
+      EffectChronicleService.enqueueCards(room, immediateEntries, player.sessionId, actionType, {
         autoExecute: true,
         autoExecuteSupported: true,
       });
       queued += immediateEntries.length;
     }
 
+    const chronicle = room.state.effectChronicle;
     let flushed = 0;
     const isNowBusy = Boolean(
       chronicle?.isResolving || (chronicle?.items?.length || 0) > 0 || room._isFlushingTriggers

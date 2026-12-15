@@ -313,4 +313,99 @@ describe("AST Activate Artifact Handler (REG v11.1.0 lines 914-940)", () => {
     expect(activated.isFaceUp).toBe(true);
     expect(activated.isFaceDown).toBe(false);
   });
+
+  test("Activating an Artifact with an immediate ability (Abomination of Desolation [T2C] 1680405084) enqueues its immediate ability unless negated", () => {
+    const { ChronicleItem } = require("../src/state/EffectChronicleState");
+    const { NegateSuppressionService } = require("../src/services/NegateSuppressionService");
+
+    const antiochus = createCard({
+      id: "ant_2",
+      templateId: "1022474380",
+      Name: "Antiochus' Army [T2C AB]",
+      Type: "Evil Character",
+      Alignment: "Evil",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.BATTLEFIELD,
+    });
+    const abomination = createCard({
+      id: "abom_1",
+      templateId: "1680405084",
+      Name: "Abomination of Desolation [T2C]",
+      Type: "Artifact",
+      Alignment: "Evil",
+      Identifier: "Idol",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.DECK,
+    });
+
+    // Simulate active Chronicle resolution (e.g., Antiochus' Army resolving its activate effect)
+    state.effectChronicle.items.push(
+      new ChronicleItem({
+        id: "chr_ant",
+        cardId: antiochus.id,
+        templateId: antiochus.templateId,
+        controllerId: "p1",
+        title: antiochus.Name,
+      })
+    );
+    state.effectChronicle.isResolving = true;
+    state.effectChronicle.priorityPlayerId = "p1";
+
+    const ability = AbilityLookup.getCardLogic("1022474380").sides.top.abilities[0];
+    const execRes = AstEffectRunner.runAbility(ability, {
+      room,
+      player: p1,
+      card: antiochus,
+      item: { id: "chr_ant", cardId: antiochus.id, controllerId: "p1" },
+      options: { targetCardIds: [abomination.id] },
+    });
+
+    expect(execRes.handled).toBe(true);
+    const activatedAbom = room.cardLookup.get(abomination.id);
+    expect(activatedAbom.zone).toBe(ZONES.ARTIFACT);
+    expect(activatedAbom.isFaceUp).toBe(true);
+    expect(activatedAbom.isFaceDown).toBe(false);
+
+    const enqueuedAbom = Array.from(state.effectChronicle.items).filter((i) => i.cardId === abomination.id);
+    expect(enqueuedAbom.map((i) => i.abilityId)).toContain("abomination_reserve_to_discard_hero");
+
+    // Verify negated Artifact does NOT enqueue its immediate ability
+    state.effectChronicle.items.splice(1);
+    const abomNegated = createCard({
+      id: "abom_neg",
+      templateId: "1680405084",
+      Name: "Abomination of Desolation [T2C]",
+      Type: "Artifact",
+      Alignment: "Evil",
+      Identifier: "Idol",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.DECK,
+    });
+
+    const store = NegateSuppressionService.ensureStore(room);
+    store.entries.push({
+      id: "sup_abom",
+      active: true,
+      pausedByInterrupt: false,
+      explicitTargetCardIds: [abomNegated.id],
+      duration: "this_turn",
+    });
+
+    const execNegatedRes = AstEffectRunner.runAbility(ability, {
+      room,
+      player: p1,
+      card: antiochus,
+      item: { id: "chr_ant", cardId: antiochus.id, controllerId: "p1" },
+      options: { targetCardIds: [abomNegated.id] },
+    });
+
+    expect(execNegatedRes.handled).toBe(true);
+    const movedNegated = room.cardLookup.get(abomNegated.id);
+    expect(movedNegated.zone).toBe(ZONES.ARTIFACT);
+    const enqueuedWhenNegated = Array.from(state.effectChronicle.items).filter((i) => i.cardId === abomNegated.id);
+    expect(enqueuedWhenNegated).toHaveLength(0);
+  });
 });

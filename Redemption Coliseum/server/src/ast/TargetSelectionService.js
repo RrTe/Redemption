@@ -1559,11 +1559,22 @@ class TargetSelectionService {
       ? logger.isLevelEnabled("debug")
       : logger.level === "debug";
     if (!debugOn) return;
+    const zone = context?.candidateZone || card?.zone || "?";
+    // Skip per-card rejection logs for deck/pile searches to avoid flooding debug logs.
+    if (
+      zone !== ZONES.BATTLEFIELD &&
+      zone !== ZONES.TERRITORY &&
+      zone !== ZONES.SET_ASIDE &&
+      zone !== ZONES.HAND &&
+      zone !== "in_play" &&
+      zone !== "battle"
+    ) {
+      return;
+    }
     const cardLabel = `${card?.Name || card?.card_name || "unknown"}(${card?.id || "?"})`;
     const srcLabel = context?.sourceCard
       ? `${context.sourceCard.Name || context.sourceCard.card_name || "unknown"}(${context.sourceCard.id || "?"})`
       : "none";
-    const zone = context?.candidateZone || card?.zone || "?";
     const action = context?.actionType || "?";
     logger.debug(`[TargetSelectionService] Rejected ${cardLabel} in ${zone} for action=${action} src=${srcLabel} reason=${reason}${detail ? ` (${detail})` : ""}`);
   }
