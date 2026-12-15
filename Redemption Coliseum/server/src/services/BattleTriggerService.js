@@ -3,10 +3,14 @@ const { ZONES } = require("../../../shared/zones");
 const { ActionType } = require("../../../shared/actions");
 const { AST_ACTIVATION_MODES } = require("../../../shared/astConstants");
 const { AbilityLookup } = require("../ast/AbilityLookup");
-const { AstEffectRunner } = require("../ast/AstEffectRunner");
 const { ConditionEvaluator } = require("../ast/ConditionEvaluator");
+const { StaticAbilityService } = require("./StaticAbilityService");
 const { EffectLabelFormatter } = require("../ast/EffectLabelFormatter");
 const { EffectChronicleService } = require("./EffectChronicleService");
+const { ChronicleHistoryService } = require("./ChronicleHistoryService");
+const { ChronicleRollbackService } = require("./ChronicleRollbackService");
+const { ChronicleItem } = require("../state/EffectChronicleState");
+const { CHRONICLE_STATUS } = require("../../../shared/effectChronicleConstants");
 const { BattleCharacterClassifier } = require("./BattleCharacterClassifier");
 const { SideAttributeEvaluator } = require("../../../shared/rules/SideAttributeEvaluator");
 const { AbilityActivationTracker } = require("../../../shared/rules/AbilityActivationTracker");
@@ -90,11 +94,22 @@ class BattleTriggerService {
     card._lastCostPaid = false;
 
     // 1. Try finding automated AST battle entrance abilities in printed order
-    const astEntries = this.findBattleEntryAstAbilities(room, player, card, actionType);
+    const skippedBattleAbilities = [];
+    const astEntries = this.findBattleEntryAstAbilities(room, player, card, actionType, skippedBattleAbilities);
     if (astEntries.length > 0) {
       return this._enqueueBattleAbilities(room, card, controllerId, actionType, astEntries, {
         prepend: Boolean(message?._prependChronicle),
       });
+    }
+    if (skippedBattleAbilities.length > 0) {
+      this._recordSkippedBattleAbilitiesToChronicle(
+        room,
+        card,
+        controllerId,
+        actionType,
+        skippedBattleAbilities
+      );
+      return { triggered: false, reason: skippedBattleAbilities[0].reason || "CONDITIONS_UNMET", cardId: card.id };
     }
     if (
       card.templateId &&
@@ -169,7 +184,7 @@ class BattleTriggerService {
    * @param {string} actionType Battle action type.
    * @returns {Array<{ ability: object, abilityId: string, choiceGroup: string, isSupported: boolean, isChoice: boolean, isOptional: boolean }>} Ordered enqueue descriptors.
    */
-  static findBattleEntryAstAbilities(room, player, card, actionType) {
+  static findBattleEntryAstAbilities(room, player, card, actionType, skippedOut = null) {
     const templateId = card?.templateId;
     if (!templateId || !AbilityLookup.hasLogic(templateId)) return [];
 
@@ -185,7 +200,11 @@ class BattleTriggerService {
     const matching = abilities.filter(
       (a) =>
         this.isAbilityTriggeredOnBattleEntry(a, actionType, card) &&
-        this.matchesTriggerParticipants(a, { room, player, card })
+        this.matchesTriggerParticipants(a, { room, player, card }) &&
+        !(
+          String(a.activation_mode || "").toLowerCase() === AST_ACTIVATION_MODES.STATIC &&
+          StaticAbilityService.hasActiveStaticAbility(room, card.id, a.ability_id)
+        )
     );
     if (matching.length === 0) return [];
 
@@ -217,7 +236,19 @@ class BattleTriggerService {
               sideModifiers,
             }).allowed
         );
-        if (!anyConditionAndLimitMet) continue;
+        if (!anyConditionAndLimitMet) {
+          if (Array.isArray(skippedOut)) {
+            const anyConditionMet = groupAbilities.some(
+              (a) => ConditionEvaluator.evaluate(a.conditions, { room, player, card }).valid
+            );
+            skippedOut.push({
+              ability: groupAbilities[0],
+              groupAbilities,
+              reason: anyConditionMet ? "ACTIVATION_LIMIT_REACHED" : "CONDITIONS_UNMET",
+            });
+          }
+          continue;
+        }
 
         entries.push({
           ability: groupAbilities[0],
@@ -237,7 +268,12 @@ class BattleTriggerService {
         ability,
         sideModifiers,
       });
-      if (!limitCheck.allowed) continue;
+      if (!limitCheck.allowed) {
+        if (Array.isArray(skippedOut)) {
+          skippedOut.push({ ability, reason: "ACTIVATION_LIMIT_REACHED" });
+        }
+        continue;
+      }
 
       const evalResult = ConditionEvaluator.evaluate(ability.conditions, {
         room,
@@ -248,7 +284,12 @@ class BattleTriggerService {
         // Defer was_cost_paid evaluation to execution time if an earlier ability on this card may fulfill the cost
         const failedCostCheck =
           evalResult.failedCondition?.condition_type === "was_cost_paid" && entries.length > 0;
-        if (!failedCostCheck) continue;
+        if (!failedCostCheck) {
+          if (Array.isArray(skippedOut)) {
+            skippedOut.push({ ability, reason: "CONDITIONS_UNMET" });
+          }
+          continue;
+        }
       }
 
       const flags = this._resolveAbilityFlags(card, ability, {
@@ -377,12 +418,13 @@ class BattleTriggerService {
   }
 
   static _isSupportedAstAbility(ability) {
+    const { AstEffectRunner } = require("../ast/AstEffectRunner");
     const firstEffectAction = ability?.effects?.[0]?.action;
-    if (!firstEffectAction || !AstEffectRunner._handlers[firstEffectAction]) {
+    if (!firstEffectAction || !AstEffectRunner?._handlers?.[firstEffectAction]) {
       return false;
     }
     if (Array.isArray(ability?.costs) && ability.costs.length > 0) {
-      return ability.costs.every((c) => Boolean(c?.action && AstEffectRunner._handlers[c.action]));
+      return ability.costs.every((c) => Boolean(c?.action && AstEffectRunner?._handlers?.[c.action]));
     }
     return true;
   }
@@ -410,11 +452,22 @@ class BattleTriggerService {
     card._lastCostPaid = false;
 
     // 1. Try finding automated AST abilities for the Dominant
-    const astEntries = this.findBattleEntryAstAbilities(room, player, card, actionType);
+    const skippedDomAbilities = [];
+    const astEntries = this.findBattleEntryAstAbilities(room, player, card, actionType, skippedDomAbilities);
     if (astEntries.length > 0) {
       return this._enqueueBattleAbilities(room, card, controllerId, actionType, astEntries, {
         prepend: Boolean(message?._prependChronicle),
       });
+    }
+    if (skippedDomAbilities.length > 0) {
+      this._recordSkippedBattleAbilitiesToChronicle(
+        room,
+        card,
+        controllerId,
+        actionType,
+        skippedDomAbilities
+      );
+      return { triggered: false, reason: skippedDomAbilities[0].reason || "CONDITIONS_UNMET", cardId: card.id };
     }
     if (
       card.templateId &&
@@ -522,23 +575,50 @@ class BattleTriggerService {
    */
   static matchesTriggerParticipants(ability, context = {}) {
     if (!ability) return true;
-    const { room, player, card, subjectCard = null, triggerSourceCard = null } = context;
+    const {
+      room,
+      player,
+      card,
+      subjectCard = null,
+      triggerSourceCard = null,
+      triggerSourceAbility = null,
+      triggerSourceControllerId = "",
+      requireTriggerSource = false,
+    } = context;
     const actingId = player?.sessionId || card?.controllerId || card?.ownerId || "";
     const { TargetSelectionService } = require("../ast/TargetSelectionService");
 
-    const matchesParticipant = (participantCard, selectorDef) => {
+    const matchesParticipant = (participantCard, selectorDef, opts = {}) => {
       if (!selectorDef || typeof selectorDef !== "object") return true;
       if (!participantCard) return false;
       const owner = String(selectorDef.zone_owner || "").toLowerCase();
-      const pOwner = participantCard.controllerId || participantCard.ownerId || "";
+      const pOwner = opts.overrideOwnerId || participantCard.controllerId || participantCard.ownerId || "";
       if (owner === "controller" && actingId && pOwner && pOwner !== actingId) return false;
       if (owner === "opponent" && actingId && pOwner && pOwner === actingId) return false;
+
+      const candidateZone = TargetSelectionService.isCardSetAside(participantCard)
+        ? ZONES.SET_ASIDE
+        : participantCard.zone;
+      const hasAnyOf = Array.isArray(selectorDef.any_of) && selectorDef.any_of.length > 0;
+      if (opts.checkScope && !hasAnyOf && Array.isArray(selectorDef.scope) && selectorDef.scope.length > 0 && candidateZone) {
+        const allowedZones = TargetSelectionService.resolveZonesForAction(
+          selectorDef.scope,
+          context.actionType || selectorDef.action || "",
+          selectorDef
+        );
+        if (allowedZones.length > 0 && !allowedZones.includes(candidateZone)) {
+          return false;
+        }
+      }
+
       return TargetSelectionService.matchesFilter(participantCard, selectorDef, {
         room,
         actingPlayer: player,
         sourceCard: card,
-        candidateZone: participantCard.zone,
+        candidateZone,
         candidateOwnerId: pOwner,
+        triggerSourceAbility: opts.participantAbility || null,
+        skipProtection: Boolean(opts.skipProtection),
       });
     };
 
@@ -548,13 +628,85 @@ class BattleTriggerService {
       }
     }
 
-    if (ability.trigger_source && typeof ability.trigger_source === "object" && triggerSourceCard) {
-      if (!matchesParticipant(triggerSourceCard, ability.trigger_source)) {
+    if (ability.trigger_source && typeof ability.trigger_source === "object") {
+      if (triggerSourceCard) {
+        if (!matchesParticipant(triggerSourceCard, ability.trigger_source, {
+          overrideOwnerId: triggerSourceControllerId,
+          participantAbility: triggerSourceAbility,
+          skipProtection: true,
+          checkScope: true,
+        })) {
+          return false;
+        }
+      } else if (requireTriggerSource) {
         return false;
       }
     }
 
     return true;
+  }
+
+  /**
+   * Records battle-entry AST abilities that were skipped due to unmet conditions or activation
+   * limits into Effect Chronicle Phase History so both human and bot card plays remain visible.
+   *
+   * @param {import('../rooms/GameRoom').GameRoom} room Active GameRoom.
+   * @param {object} card Played card instance.
+   * @param {string} controllerId Controlling player sessionId.
+   * @param {string} actionType ActionType of the play.
+   * @param {Array<{ ability: object, groupAbilities?: Array<object>, reason: string }>} skippedEntries
+   * @private
+   */
+  static _recordSkippedBattleAbilitiesToChronicle(room, card, controllerId, actionType, skippedEntries) {
+    const chronicle = room?.state?.effectChronicle;
+    if (!chronicle || !Array.isArray(skippedEntries) || skippedEntries.length === 0) return;
+
+    const timestamp = Date.now();
+    skippedEntries.forEach((entry, idx) => {
+      const ab = entry.ability;
+      const resultSummary =
+        entry.reason === "ACTIVATION_LIMIT_REACHED"
+          ? "Skipped (activation limit reached)"
+          : "Skipped (condition unmet)";
+      const sortedSteps = ab ? AbilityLookup.getOrderedAbilitySteps(ab) : [];
+      const effectLabel = entry.groupAbilities?.length > 1
+        ? EffectLabelFormatter.formatChoiceGroupLabel(entry.groupAbilities, card)
+        : (sortedSteps.length > 0
+            ? EffectLabelFormatter.formatSingleEffectLabel(sortedSteps[0], card)
+            : EffectLabelFormatter.formatTabletopFallbackLabel(card, actionType));
+
+      const item = new ChronicleItem({
+        id: `chronicle_skip_${timestamp}_${idx}_${card.id || "card"}`,
+        cardId: card.id || "",
+        templateId: card.templateId || "",
+        controllerId: controllerId || "",
+        actionType: actionType || "",
+        title: card.Name || card.name || "Card",
+        description: card.SpecialAbility || card.specialAbility || "",
+        effectLabel,
+        resultSummary,
+        effectStepIndex: -1,
+        status: CHRONICLE_STATUS.PASSED,
+        order: (chronicle.history?.length || 0) + 1,
+        abilityId: ab?.ability_id || "",
+        isOptional: Boolean(ab?.is_optional),
+      });
+
+      const historyRec = ChronicleHistoryService.recordHistory(
+        chronicle,
+        item,
+        CHRONICLE_STATUS.PASSED,
+        resultSummary
+      );
+      ChronicleRollbackService.recordResolution(room, {
+        itemData: ChronicleRollbackService.cloneChronicleItemData(item),
+        historyItemId: historyRec?.id || item.id,
+        snapshots: [],
+        wasInteractiveRoot: false,
+        action: actionType,
+        targetCardIds: [],
+      });
+    });
   }
 
   static _hasBattleAbilityHeader(text) {

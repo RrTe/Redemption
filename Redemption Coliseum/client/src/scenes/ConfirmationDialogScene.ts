@@ -2,6 +2,7 @@
 import Phaser from "phaser";
 import { SoundManager } from "../managers/SoundManager";
 import { PreviewManager } from "../ui/managers/PreviewManager";
+import { CardDetailOverlay } from "../ui/overlays/CardDetailOverlay";
 import { UI_STRINGS } from "../constants/uiStrings";
 
 export interface ConfirmationDialogDestinationOption {
@@ -57,6 +58,8 @@ export class ConfirmationDialogScene extends Phaser.Scene {
     this.dialogData = data;
     this.soundManager = this.registry.get("soundManager");
     this.previewManager = new PreviewManager(this);
+    CardDetailOverlay.hide();
+    this.game?.events?.emit("ui:modalDialogOpened");
     this.events.once("shutdown", () => {
       this.previewManager?.hide();
       this.game.events.off("viewport-changed", this.onResize, this);

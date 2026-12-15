@@ -15,6 +15,8 @@ const { PhasePlayTracker } = require("../../services/PhasePlayTracker");
 const { SpecialInitiativeService } = require("../../services/SpecialInitiativeService");
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
 const { BattleService } = require("../../services/BattleService");
+const { TerritoryPlayTriggerService } = require("../../services/TerritoryPlayTriggerService");
+const { shouldRevealCardInLog } = require("../../utils/targetVerificationHelper");
 const logger = require("../../utils/logger");
 
 const DEST_TO_ZONE = {
@@ -100,7 +102,7 @@ class ExchangeHandler {
     if (targets.length >= 2) {
       const pairs = [];
       for (let i = 0; i + 1 < targets.length; i += 2) pairs.push({ a: targets[i], b: targets[i + 1] });
-      return this._executeAtomicSwap(room, player, pairs, item, options, targets.map((t) => t.card.id));
+      return this._executeAtomicSwap(room, player, pairs, item, options, targets.map((t) => t.card.id), sourceCard, targetDef);
     }
 
     // Mode 5: Single-step self-with-target exchange (1 target resolved; sourceCard is the other side)
@@ -109,7 +111,7 @@ class ExchangeHandler {
       return { success: false, snapshot: null, error: "INCOMPLETE_EXCHANGE_SELECTOR" };
     }
     const sourceOwner = room.state.players.get(sourceCard.controllerId || sourceCard.ownerId || player.sessionId) || player;
-    return this._executeAtomicSwap(room, player, [{ a: { card: sourceCard, owner: sourceOwner }, b: targetB }], item, options, [targetB.card.id]);
+    return this._executeAtomicSwap(room, player, [{ a: { card: sourceCard, owner: sourceOwner }, b: targetB }], item, options, [targetB.card.id], sourceCard, targetDef);
   }
 
   /** @private */
@@ -132,7 +134,7 @@ class ExchangeHandler {
 
     const pairs = [];
     for (let i = 0; i < pairCount; i++) pairs.push({ a: stagedCards[i], b: targetsB[i] });
-    return this._executeAtomicSwap(room, player, pairs, item, options, targetsB.slice(0, pairCount).map((t) => t.card.id));
+    return this._executeAtomicSwap(room, player, pairs, item, options, targetsB.slice(0, pairCount).map((t) => t.card.id), sourceCard, targetDef);
   }
 
   /**
@@ -172,6 +174,7 @@ class ExchangeHandler {
     const setAsideChanges = [];
     const logEntries = [];
     const enteredBattle = [];
+    const enteredTerritory = [];
     const touchedCollections = new Set();
     for (const { card, owner } of targets) {
       const fromZone = card.zone;
@@ -183,15 +186,24 @@ class ExchangeHandler {
       if (fromColl) touchedCollections.add(fromColl);
       if (toColl) touchedCollections.add(toColl);
 
-      const moveRes = this._moveSingleCard(room, card, owner, destZone, destOwner, AST_ACTIONS.EXCHANGE);
+      const moveRes = this._moveSingleCard(room, card, owner, destZone, destOwner, AST_ACTIONS.EXCHANGE, effect?.target || null);
       if (moveRes) {
         movedSnapshots.push(moveRes.descriptor, ...moveRes.extraDescriptors);
         attachmentChanges.push(...moveRes.attachmentChanges);
         setAsideChanges.push(...moveRes.setAsideChanges);
         if (moveRes.logEntry) logEntries.push(moveRes.logEntry);
         logEntries.push(...moveRes.extraLogs);
-        if (fromZone !== ZONES.BATTLEFIELD && (moveRes.descriptor.toZone || destZone) === ZONES.BATTLEFIELD && moveRes.movedCard) {
+        const actualToZone = moveRes.descriptor.toZone || destZone;
+        if (fromZone !== ZONES.BATTLEFIELD && actualToZone === ZONES.BATTLEFIELD && moveRes.movedCard) {
           enteredBattle.push({ card: moveRes.movedCard, player: destOwner, fromZone });
+        } else if (
+          fromZone !== ZONES.TERRITORY &&
+          fromZone !== ZONES.BATTLEFIELD &&
+          fromZone !== ZONES.SET_ASIDE &&
+          (actualToZone === ZONES.TERRITORY || actualToZone === ZONES.SET_ASIDE) &&
+          moveRes.movedCard
+        ) {
+          enteredTerritory.push({ card: moveRes.movedCard, player: destOwner, toZone: actualToZone });
         }
       }
     }
@@ -202,6 +214,7 @@ class ExchangeHandler {
 
     if (movedSnapshots.some((s) => s.fromZone === ZONES.BATTLEFIELD || s.toZone === ZONES.BATTLEFIELD)) BattleService.recalculate(room);
     const { battleEntryIds, phasePlaySeqs } = this._triggerBattleEntries(room, enteredBattle);
+    this._triggerTerritoryEntries(room, enteredTerritory, sourceCard);
 
     const snapshot = { action: AST_ACTIONS.EXCHANGE, timestamp: Date.now(), playerId: player.sessionId, cardId: item?.cardId || "", movedCards: movedSnapshots };
     if (attachmentChanges.length > 0) snapshot.attachmentChanges = attachmentChanges;
@@ -217,7 +230,7 @@ class ExchangeHandler {
   }
 
   /** @private */
-  static _executeAtomicSwap(room, player, pairs, item, options, secondStepTargetIds) {
+  static _executeAtomicSwap(room, player, pairs, item, options, secondStepTargetIds, sourceCard = null, targetDef = null) {
     if (!Array.isArray(pairs) || pairs.length === 0) return this._emptySuccess(player, item, "exchange has no valid pair.");
 
     const siCandidates = [];
@@ -238,6 +251,7 @@ class ExchangeHandler {
     const setAsideChanges = [];
     const logEntries = [];
     const enteredBattle = [];
+    const enteredTerritory = [];
     const touchedCollections = new Set();
 
     for (const { a, b } of pairs) {
@@ -258,15 +272,24 @@ class ExchangeHandler {
         if (fromColl) touchedCollections.add(fromColl);
         if (toColl) touchedCollections.add(toColl);
 
-        const res = this._moveSingleCard(room, leg.card, leg.owner, leg.toZone, leg.destOwner, AST_ACTIONS.EXCHANGE);
+        const res = this._moveSingleCard(room, leg.card, leg.owner, leg.toZone, leg.destOwner, AST_ACTIONS.EXCHANGE, targetDef);
         if (res) {
           movedSnapshots.push(res.descriptor, ...res.extraDescriptors);
           attachmentChanges.push(...res.attachmentChanges);
           setAsideChanges.push(...res.setAsideChanges);
           if (res.logEntry) logEntries.push(res.logEntry);
           logEntries.push(...res.extraLogs);
-          if (fromZone !== ZONES.BATTLEFIELD && (res.descriptor.toZone || leg.toZone) === ZONES.BATTLEFIELD && res.movedCard) {
+          const actualToZone = res.descriptor.toZone || leg.toZone;
+          if (fromZone !== ZONES.BATTLEFIELD && actualToZone === ZONES.BATTLEFIELD && res.movedCard) {
             enteredBattle.push({ card: res.movedCard, player: leg.destOwner, fromZone });
+          } else if (
+            fromZone !== ZONES.TERRITORY &&
+            fromZone !== ZONES.BATTLEFIELD &&
+            fromZone !== ZONES.SET_ASIDE &&
+            (actualToZone === ZONES.TERRITORY || actualToZone === ZONES.SET_ASIDE) &&
+            res.movedCard
+          ) {
+            enteredTerritory.push({ card: res.movedCard, player: leg.destOwner, toZone: actualToZone });
           }
         }
       }
@@ -279,6 +302,7 @@ class ExchangeHandler {
 
     if (movedSnapshots.some((s) => s.fromZone === ZONES.BATTLEFIELD || s.toZone === ZONES.BATTLEFIELD)) BattleService.recalculate(room);
     const { battleEntryIds, phasePlaySeqs } = this._triggerBattleEntries(room, enteredBattle);
+    this._triggerTerritoryEntries(room, enteredTerritory, sourceCard);
 
     const snapshot = { action: AST_ACTIONS.EXCHANGE, timestamp: Date.now(), playerId: player.sessionId, cardId: item?.cardId || "", movedCards: movedSnapshots };
     if (attachmentChanges.length > 0) snapshot.attachmentChanges = attachmentChanges;
@@ -328,8 +352,33 @@ class ExchangeHandler {
     return { battleEntryIds, phasePlaySeqs };
   }
 
+  /**
+   * Emits territory-entry triggers and immediate abilities for cards entering Territory/Set-Aside via exchange.
+   * @private
+   */
+  static _triggerTerritoryEntries(room, enteredTerritory, sourceCard = null) {
+    if (!Array.isArray(enteredTerritory) || enteredTerritory.length === 0) return;
+    const grouped = new Map();
+    for (const entry of enteredTerritory) {
+      if (!entry?.card || !entry?.player?.sessionId) continue;
+      const key = `${entry.player.sessionId}:${entry.toZone}`;
+      let bucket = grouped.get(key);
+      if (!bucket) {
+        bucket = { player: entry.player, toZone: entry.toZone, cards: [] };
+        grouped.set(key, bucket);
+      }
+      bucket.cards.push(entry.card);
+    }
+    for (const bucket of grouped.values()) {
+      TerritoryPlayTriggerService.emitTerritoryPlayTriggers(room, bucket.player, bucket.cards, {
+        triggerSourceCard: sourceCard,
+        toZone: bucket.toZone,
+      });
+    }
+  }
+
   /** @private */
-  static _moveSingleCard(room, card, currentOwner, toZone, destPlayer, action = AST_ACTIONS.EXCHANGE) {
+  static _moveSingleCard(room, card, currentOwner, toZone, destPlayer, action = AST_ACTIONS.EXCHANGE, targetDef = null) {
     const fromZone = card.zone;
     const previousControllerId = card.controllerId || currentOwner?.sessionId;
     const coll = getZoneCollection(currentOwner, room.state, fromZone);
@@ -345,15 +394,22 @@ class ExchangeHandler {
       inGameAlignment = isAttacker ? ALIGNMENTS.GOOD : ALIGNMENTS.EVIL;
     }
 
+    const revealCardInLog = shouldRevealCardInLog(room, card, fromZone, targetDef);
     const moveOptions = toZone === ZONES.BATTLEFIELD
-      ? { isAbilityAction: true, battleEntryEffect: AST_ACTIONS.EXCHANGE }
-      : { isAbilityAction: true };
+      ? { isAbilityAction: true, battleEntryEffect: AST_ACTIONS.EXCHANGE, revealCardInLog }
+      : { isAbilityAction: true, revealCardInLog };
     const result = moveCard(destPlayer, room.state, room.cardLookup, fromZone, toZone, card.id, 1, { targetPlayerId: destPlayer.sessionId }, inGameType, inGameAlignment, moveOptions);
     const moved = (result?.movedCards && result.movedCards[0]) || (result?.divertedCards && result.divertedCards[0]);
     if (!moved) return null;
 
-    if ((moved.zone || toZone) === ZONES.LAND_OF_BONDAGE && card.isCaptured) moved.isCaptured = true;
-    if ((moved.zone || toZone) === ZONES.TERRITORY && fromZone === ZONES.LAND_OF_BONDAGE && moved.isCaptured) moved.isCaptured = false;
+    const effectiveToZone = moved.zone || toZone;
+    if (effectiveToZone === ZONES.TERRITORY || effectiveToZone === ZONES.BATTLEFIELD || effectiveToZone === ZONES.SET_ASIDE) {
+      moved.isFaceDown = false;
+      moved.isFaceUp = true;
+    }
+
+    if (effectiveToZone === ZONES.LAND_OF_BONDAGE && card.isCaptured) moved.isCaptured = true;
+    if (effectiveToZone === ZONES.TERRITORY && fromZone === ZONES.LAND_OF_BONDAGE && moved.isCaptured) moved.isCaptured = false;
 
     const followRes = AttachedCardService.handleMovedHost(room, moved, {
       toZone: moved.zone || toZone,

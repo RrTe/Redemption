@@ -5,6 +5,10 @@ const { Card } = require("../src/state/Card");
 const { AstEffectRunner } = require("../src/ast/AstEffectRunner");
 const { TargetSelectionService } = require("../src/ast/TargetSelectionService");
 const { EffectMutationReverser } = require("../src/ast/EffectMutationReverser");
+const { ConditionEvaluator } = require("../src/ast/ConditionEvaluator");
+const { SearchTracker } = require("../src/services/SearchTracker");
+const { DiscardHandler } = require("../src/ast/handlers/DiscardHandler");
+const { ZoneTransferHandler } = require("../src/ast/handlers/ZoneTransferHandler");
 const { AST_ACTIONS, AST_SELECTION_MODES, AST_SCOPES, AST_ZONE_OWNERS } = require("../../shared/astConstants");
 const { PHASES } = require("../../shared/phases");
 const { ZONES } = require("../../shared/zones");
@@ -369,5 +373,113 @@ describe("AST Search Handler (REG v11.1.0)", () => {
 
     expect(room.cardLookup.get("d2").zone).toBe(ZONES.DECK);
     expect(p1.deck.map((c) => c.id)).toEqual(["d1", "d2", "d3"]);
+  });
+
+  test("REG Search tracking captures explicit and implicit searches (including 0 targets), scopes phase vs turn, evaluates Prince of Greece condition, and rolls back on Undo", () => {
+    const princeCard = createCard({
+      id: "prince_1",
+      Name: "The Prince of Greece [T2C]",
+      Type: "Evil Character",
+      Alignment: "Evil",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.BATTLEFIELD,
+    });
+    const oppDeckFiller = createCard({
+      id: "opp_d1",
+      Name: "Opponent Card",
+      Type: "Hero",
+      controllerId: "p2",
+      originalOwnerId: "p2",
+      zone: ZONES.DECK,
+    });
+    const oppHandCard = createCard({
+      id: "opp_h1",
+      Name: "Opponent Hand Card",
+      Type: "Enhancement",
+      controllerId: "p2",
+      originalOwnerId: "p2",
+      zone: ZONES.HAND,
+    });
+    [princeCard, oppDeckFiller, oppHandCard].forEach((c) => room.cardLookup.set(c.id, c));
+    state.battlefield.push(princeCard);
+    p2.deck.push(oppDeckFiller);
+    p2.hand.push(oppHandCard);
+
+    const princeCondition = [
+      {
+        condition_type: "zone_check",
+        selector: {
+          selection_mode: "automatic_all",
+          zone_owner: "opponent",
+          scope: ["in_play", "set_aside"],
+          targets_abilities: true,
+          ability_target_actions: ["search"],
+        },
+        operator: "==",
+      },
+    ];
+
+    // Before any opponent search: condition must be false
+    expect(ConditionEvaluator.evaluate(princeCondition, { room, player: p1, card: princeCard }).valid).toBe(false);
+
+    // Opponent performs an implicit search on their Reserve with 0 matching targets -> still counts as a search per REG!
+    const zeroTargetRes = ZoneTransferHandler.execute({
+      room,
+      player: p2,
+      effect: {
+        action: AST_ACTIONS.TAKE,
+        target: {
+          selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+          zone_owner: AST_ZONE_OWNERS.CONTROLLER,
+          scope: [AST_SCOPES.RESERVE_PILE],
+          target_type: "artifact",
+          count: { fixed_value: 1 },
+        },
+      },
+      item: { cardId: "p2_src" },
+    });
+    expect(zeroTargetRes.success).toBe(true);
+    expect(SearchTracker.hasSearchedThisPhase(room, "p2")).toBe(true);
+    expect(SearchTracker.hasSearchedThisTurn(room, "p2")).toBe(true);
+    expect(ConditionEvaluator.evaluate(princeCondition, { room, player: p1, card: princeCard }).valid).toBe(true);
+
+    // Undo rolls back search count cleanly
+    EffectMutationReverser.revertSnapshot(room, zeroTargetRes.snapshot, p2, { isUndo: true });
+    expect(SearchTracker.hasSearchedThisTurn(room, "p2")).toBe(false);
+    expect(ConditionEvaluator.evaluate(princeCondition, { room, player: p1, card: princeCard }).valid).toBe(false);
+
+    // Opponent discards from opponent's hand (targeted search of concealed hand)
+    const oppHandDiscard = DiscardHandler.execute({
+      room,
+      player: p2,
+      effect: {
+        action: AST_ACTIONS.DISCARD,
+        target: {
+          selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+          zone_owner: AST_ZONE_OWNERS.OPPONENT,
+          scope: [AST_SCOPES.HAND],
+        },
+      },
+      item: { cardId: "p2_src" },
+    });
+    expect(oppHandDiscard.success).toBe(true);
+    expect(SearchTracker.hasSearchedThisPhase(room, "p2")).toBe(true);
+
+    // Phase reset clears phase count while preserving turn count until turn reset
+    SearchTracker.resetPhase(room);
+    expect(SearchTracker.hasSearchedThisPhase(room, "p2")).toBe(false);
+    expect(SearchTracker.hasSearchedThisTurn(room, "p2")).toBe(true);
+    expect(ConditionEvaluator.evaluate([{ condition_type: "searched_this_phase" }], { room, player: p1, card: princeCard }).valid).toBe(false);
+    expect(ConditionEvaluator.evaluate(princeCondition, { room, player: p1, card: princeCard }).valid).toBe(true);
+
+    SearchTracker.resetTurn(room);
+    expect(SearchTracker.hasSearchedThisTurn(room, "p2")).toBe(false);
+    expect(ConditionEvaluator.evaluate(princeCondition, { room, player: p1, card: princeCard }).valid).toBe(false);
+
+    // Positional top_of_deck target must NOT be flagged as a search
+    expect(SearchTracker.isImplicitSearchTarget({ scope: ["top_of_deck"], zone_owner: AST_ZONE_OWNERS.CONTROLLER })).toBe(false);
+    expect(SearchTracker.isImplicitSearchTarget({ scope: [AST_SCOPES.HAND], zone_owner: AST_ZONE_OWNERS.OPPONENT })).toBe(true);
+    expect(SearchTracker.isImplicitSearchTarget({ scope: [AST_SCOPES.HAND], zone_owner: AST_ZONE_OWNERS.CONTROLLER })).toBe(false);
   });
 });

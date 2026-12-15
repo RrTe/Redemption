@@ -1,5 +1,5 @@
 // server/src/ast/handlers/NegateHandler.js
-const { AST_ACTIONS } = require("../../../../shared/astConstants");
+const { AST_ACTIONS, AST_SELECTION_MODES } = require("../../../../shared/astConstants");
 const { MODIFIER_BLOCK_REASONS } = require("../../../../shared/rules/AbilityModifierService");
 const { AbilityExecutionLedger, EXECUTION_STATUS } = require("../../services/AbilityExecutionLedger");
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
@@ -13,6 +13,7 @@ const BLOCK_REASON_LABELS = Object.freeze({
   [MODIFIER_BLOCK_REASONS.DOMINANT_CBN]: "Dominant cannot be negated",
   [MODIFIER_BLOCK_REASONS.CANNOT_BE_NEGATED]: "cannot be negated",
   [MODIFIER_BLOCK_REASONS.CANNOT_BE_INTERRUPTED]: "cannot be interrupted",
+  [MODIFIER_BLOCK_REASONS.CANNOT_BE_PREVENTED]: "cannot be prevented",
   [MODIFIER_BLOCK_REASONS.CARD_OR_ABILITY_PROTECTED]: "protected from negate",
   [MODIFIER_BLOCK_REASONS.SELF_NEGATE]: "cannot negate itself",
 });
@@ -175,7 +176,10 @@ class NegateHandler {
 
     // Hook 4: Ongoing negate suppression registration (Slice 5)
     let createdSuppressionId = null;
-    if (AbilityControlHelper.isOngoingNegateEffect(effect)) {
+    if (
+      AbilityControlHelper.isOngoingNegateEffect(effect) &&
+      this._shouldRegisterOngoingSuppression(effect, resolved)
+    ) {
       createdSuppressionId = this._registerOngoingSuppression(room, player, sourceCard, ability, effect, {
         targetCardIds: resolved.targetCardIds,
         sourcePlayedAtSeq,
@@ -269,6 +273,19 @@ class NegateHandler {
       if (res?.battlefieldAffected) out.battlefieldAffected = true;
     }
     return out;
+  }
+
+  /**
+   * Targeted ongoing negates (e.g. manual_controller / manual_opponent) must only register
+   * an ongoing suppression when at least one valid target was resolved.
+   *
+   * @private
+   */
+  static _shouldRegisterOngoingSuppression(effect, resolved) {
+    const mode = effect?.target?.selection_mode;
+    const isAutoAll = !mode || mode === AST_SELECTION_MODES.AUTOMATIC_ALL;
+    if (isAutoAll) return true;
+    return Array.isArray(resolved?.targetCardIds) && resolved.targetCardIds.length > 0;
   }
 
   /**

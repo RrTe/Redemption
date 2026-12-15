@@ -88,6 +88,14 @@ class BattleService {
       return;
     }
 
+    const stillInBattle = Boolean(
+      card?.id && Array.from(room.state.battlefield || []).some((c) => c.id === card.id)
+    );
+    if (!stillInBattle) {
+      this.recalculate(room);
+      return;
+    }
+
     // Dominants are never played "in battle"
     const typeStr = (card?.inGameType || card?.Type || "").toString().toLowerCase();
     const isDominant = typeStr.includes("dominant") || (card?.Identifier || "").toLowerCase().includes("dominant");
@@ -139,6 +147,7 @@ class BattleService {
       if (room.state.battle) {
         room.state.battle.initiativeOverridePlayerId = "";
         room.state.battle.blockDeclined = false;
+        room.state.battle.consecutivePasses = 0;
         if (room.state.battle.specialInitiativePlayerId === playerId) {
           room.state.battle.specialInitiativePlayerId = "";
           logger.info(
@@ -352,7 +361,44 @@ class BattleService {
       state.battle.initiativePlayerId = result.initiativePlayerId;
     }
     state.battle.stateReason = result.stateReason;
+    if (
+      result.stateReason !== BATTLE_STATE_REASON.STALEMATE &&
+      result.stateReason !== BATTLE_STATE_REASON.MUTUAL_DESTRUCTION
+    ) {
+      state.battle.consecutivePasses = 0;
+    }
     state.battle.lastCardPlayedPlayerId = state.lastBattleCardPlayerId || "";
+
+    // Clean up aborted rescue attempt if all attackers (and blockers) have left the battlefield
+    if (
+      state.currentPhase === PHASES.BATTLE &&
+      state.battle.rescueAttemptOccurred &&
+      result.rescuer.characters.length === 0 &&
+      result.blocker.characters.length === 0 &&
+      !state.battle.rescueAlreadySucceeded &&
+      !roomOrState?._pendingBattleResolution
+    ) {
+      state.battle.rescueAttemptOccurred = false;
+      state.battle.blockOccurred = false;
+      state.battle.blockDeclined = false;
+      state.battle.initiativeOverridePlayerId = "";
+      state.battle.specialInitiativePlayerId = "";
+      state.battle.consecutivePasses = 0;
+      state.lastBattleCardPlayerId = "";
+      state.battle.lastCardPlayedPlayerId = "";
+      state.battle.rescuerStrength = 0;
+      state.battle.rescuerToughness = 0;
+      state.battle.blockerStrength = 0;
+      state.battle.blockerToughness = 0;
+      state.battle.initiativePlayerId = "";
+      state.battle.stateReason = BATTLE_STATE_REASON.NO_BATTLE;
+      logger.debug("[BattleService] Aborted rescue attempt cleaned up (0 attackers and 0 blockers remaining).");
+      return {
+        ...result,
+        stateReason: BATTLE_STATE_REASON.NO_BATTLE,
+        initiativePlayerId: "",
+      };
+    }
 
     logger.debug(
       `[BattleService] Recalculated: Rescuer ${result.rescuer.strength}/${result.rescuer.toughness}, ` +
@@ -386,6 +432,7 @@ class BattleService {
     state.battle.blockOccurred = false;
     state.battle.blockDeclined = false;
     state.battle.rescueAlreadySucceeded = false;
+    state.battle.consecutivePasses = 0;
     state.battle.stateReason = BATTLE_STATE_REASON.NO_BATTLE;
     state.battle.lastCardPlayedPlayerId = "";
     if (room) {

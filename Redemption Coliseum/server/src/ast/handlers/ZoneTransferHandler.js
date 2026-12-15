@@ -19,6 +19,8 @@ const { SpecialInitiativeService } = require("../../services/SpecialInitiativeSe
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
 const { BattleService } = require("../../services/BattleService");
 const { VictoryService } = require("../../services/VictoryService");
+const { SearchTracker } = require("../../services/SearchTracker");
+const { shouldRevealCardInLog } = require("../../utils/targetVerificationHelper");
 const logger = require("../../utils/logger");
 
 /**
@@ -77,6 +79,13 @@ class ZoneTransferHandler {
     );
 
     if (targets.length === 0) {
+      const searchSeq = SearchTracker.isImplicitSearchTarget(targetDef, effect)
+        ? SearchTracker.recordSearch(room, player.sessionId, {
+            sourceCardId: item?.cardId,
+            action,
+            searchedZones: targetDef.scope || [],
+          })
+        : 0;
       logger.info(`[ZoneTransferHandler] No eligible targets found for action '${action}'.`);
       return {
         success: true,
@@ -87,6 +96,7 @@ class ZoneTransferHandler {
           cardId: item?.cardId || "",
           transferredCards: [],
           movedCards: [],
+          ...(searchSeq ? { searchSeqs: [searchSeq] } : {}),
         },
         logEntry: `${player.name} finds no eligible targets for ${action}.`,
       };
@@ -106,17 +116,67 @@ class ZoneTransferHandler {
       return siResult;
     }
 
+    const { AST_TRIGGER_EVENTS } = require("../../../../shared/astConstants");
+    const { ProtectionService } = require("../../../../shared/rules/ProtectionService");
+    const { ReplacementEffectService } = require("../../services/ReplacementEffectService");
+    const eventByAction = {
+      [AST_ACTIONS.BANISH]: AST_TRIGGER_EVENTS.WOULD_BE_BANISHED,
+      [AST_ACTIONS.BOUNCE]: AST_TRIGGER_EVENTS.WOULD_BE_BOUNCED,
+      [AST_ACTIONS.TOPDECK]: AST_TRIGGER_EVENTS.WOULD_BE_TOPDECKED,
+      [AST_ACTIONS.UNDERDECK]: AST_TRIGGER_EVENTS.WOULD_BE_UNDERDECKED,
+    };
+    const harmfulZonesOrActions = new Set([
+      AST_ACTIONS.CAPTURE, AST_ACTIONS.BANISH, AST_ACTIONS.BOUNCE,
+      AST_ACTIONS.TOPDECK, AST_ACTIONS.UNDERDECK, AST_ACTIONS.RESERVE, AST_ACTIONS.SET_ASIDE,
+    ]);
+    const replRes = ReplacementEffectService.interceptTargets(
+      room,
+      player,
+      targets,
+      ({ card, owner }) => {
+        const events = [];
+        if (eventByAction[action]) events.push(eventByAction[action]);
+        else if (action === AST_ACTIONS.PLACE && toZone === ZONES.DISCARD) events.push(AST_TRIGGER_EVENTS.WOULD_BE_DISCARDED);
+        else if (action === AST_ACTIONS.PLACE && toZone === ZONES.BANISH) events.push(AST_TRIGGER_EVENTS.WOULD_BE_BANISHED);
+        const isOpponentOwned = (card.controllerId || owner?.sessionId) !== player.sessionId;
+        if (
+          (harmfulZonesOrActions.has(action) || toZone === ZONES.DISCARD || toZone === ZONES.BANISH) &&
+          (isOpponentOwned || (sourceCard && ProtectionService.isHarmful(card, sourceCard)))
+        ) {
+          events.push(AST_TRIGGER_EVENTS.WOULD_BE_HARMED);
+        }
+        if (card.zone === ZONES.BATTLEFIELD && toZone !== ZONES.BATTLEFIELD) {
+          events.push(AST_TRIGGER_EVENTS.WOULD_BE_REMOVED_FROM_BATTLE);
+        }
+        return events;
+      },
+      { item, sourceCard, originalAction: action, options }
+    );
+    if (replRes.awaitingConfirmation) {
+      return { success: true, handled: true, awaitingConfirmation: true };
+    }
+    const effectiveTargets = replRes.remainingTargets;
+    const searchSeq = SearchTracker.isImplicitSearchTarget(targetDef, effect)
+      ? SearchTracker.recordSearch(room, player.sessionId, {
+          sourceCardId: item?.cardId,
+          action,
+          searchedZones: targetDef.scope || [],
+        })
+      : 0;
+
     // Broadcast action telegraph to both players for deterministic/resolved targets
-    const explicitPileId =
-      options.targetPileId ||
-      (targets[0]?.card?.zone === ZONES.DECK ? `${targets[0].owner.sessionId}:${ZONES.DECK}` : undefined);
-    ActionTelegraphService.send(room, {
-      sourceCardId: item?.cardId,
-      targetCardIds: targets.map((t) => t.card.id),
-      targetPileId: explicitPileId,
-      action,
-      durationMs: 500,
-    });
+    if (effectiveTargets.length > 0) {
+      const explicitPileId =
+        options.targetPileId ||
+        (effectiveTargets[0]?.card?.zone === ZONES.DECK ? `${effectiveTargets[0].owner.sessionId}:${ZONES.DECK}` : undefined);
+      ActionTelegraphService.send(room, {
+        sourceCardId: item?.cardId,
+        targetCardIds: effectiveTargets.map((t) => t.card.id),
+        targetPileId: explicitPileId,
+        action,
+        durationMs: 500,
+      });
+    }
 
     if (options.specialInitiativeDeclined && room.state?.battle) {
       room.state.battle.specialInitiativePlayerId = "";
@@ -125,11 +185,11 @@ class ZoneTransferHandler {
     const transferredSnapshots = [];
     const attachmentChanges = [];
     const setAsideChanges = [];
-    const logEntries = [];
+    const logEntries = [...replRes.logEntries];
     const processedIds = new Set();
 
     // Execute zone transfers for each resolved target
-    for (const { card, owner } of targets) {
+    for (const { card, owner } of effectiveTargets) {
       if (!card || processedIds.has(card.id)) continue;
       const fromZone = card.zone;
       const previousControllerId = card.controllerId || owner?.sessionId;
@@ -182,6 +242,7 @@ class ZoneTransferHandler {
         inGameAlignment = isAttacker ? ALIGNMENTS.GOOD : ALIGNMENTS.EVIL;
       }
 
+      const revealCardInLog = shouldRevealCardInLog(room, card, fromZone, targetDef);
       const result = moveCard(
         destPlayer,
         room.state,
@@ -193,7 +254,7 @@ class ZoneTransferHandler {
         moveCoords,
         inGameType,
         inGameAlignment,
-        { isAbilityAction: true }
+        { isAbilityAction: true, revealCardInLog }
       );
 
       const movedOrDiverted =
@@ -264,11 +325,10 @@ class ZoneTransferHandler {
       }
     }
 
-    if (transferredSnapshots.some((s) => s.fromZone === ZONES.BATTLEFIELD)) {
+    if (replRes.battlefieldAffected || transferredSnapshots.some((s) => s.fromZone === ZONES.BATTLEFIELD)) {
       BattleService.recalculate(room);
     }
 
-    const { AST_TRIGGER_EVENTS } = require("../../../../shared/astConstants");
     const { TriggeredEffectService } = require("../../services/TriggeredEffectService");
     const harmfulActions = new Set([
       AST_ACTIONS.CAPTURE, AST_ACTIONS.BANISH, AST_ACTIONS.BOUNCE,
@@ -317,6 +377,8 @@ class ZoneTransferHandler {
     if (setAsideChanges.length > 0) snapshot.setAsideChanges = setAsideChanges;
     if (battleEntryIds.length > 0) snapshot.battleEntryIds = battleEntryIds;
     if (redeemedSoulChanges.length > 0) snapshot.redeemedSoulChanges = redeemedSoulChanges;
+    if (replRes.replacementSnapshots.length > 0) snapshot.replacementSnapshots = replRes.replacementSnapshots;
+    if (searchSeq) snapshot.searchSeqs = [searchSeq];
 
     return {
       success: true,

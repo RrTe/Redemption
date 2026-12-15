@@ -115,13 +115,16 @@ class NegateSuppressionService {
     const whileConditions =
       effect.while_condition ||
       effect.conditions ||
-      (duration === SUPPRESSION_DURATIONS.WHILE_CONDITION ? ability?.conditions || null : null);
+      (Array.isArray(ability?.conditions) && ability.conditions.length > 0 ? ability.conditions : null);
 
     const isAutoAll = !targetDef.selection_mode || targetDef.selection_mode === AST_SELECTION_MODES.AUTOMATIC_ALL;
     const explicitTargetCardIds =
       !isAutoAll && Array.isArray(params.targetCardIds) && params.targetCardIds.length > 0
         ? [...new Set(params.targetCardIds)]
         : [];
+    if (!isAutoAll && explicitTargetCardIds.length === 0) {
+      return null;
+    }
 
     const requiresSourceInPlay = Boolean(
       (duration === SUPPRESSION_DURATIONS.PERMANENT || duration === SUPPRESSION_DURATIONS.WHILE_CONDITION) &&
@@ -374,7 +377,7 @@ class NegateSuppressionService {
   static reevaluateSuppressions(roomOrState, options = {}) {
     const summary = { removedIds: [], toggledIds: [], battlefieldAffected: false };
     const store = this.ensureStore(roomOrState);
-    if (!store || store.entries.length === 0) return summary;
+    if (!store) return summary;
 
     const room = this._resolveRoomContext(roomOrState, options);
     const snapshot = [...store.entries];
@@ -408,10 +411,76 @@ class NegateSuppressionService {
       }
     }
 
+    this._reevaluateOngoingLedgerConditions(room, summary);
+
     if (summary.battlefieldAffected && room?.state?.battle) {
       BattleService.recalculate(room);
     }
     return summary;
+  }
+
+  /**
+   * Re-evaluates `while` conditions on active/suspended ongoing ledger records (e.g. `modify_stats`)
+   * so ongoing effects cease immediately when their condition fails and reactivate if restored.
+   *
+   * @private
+   */
+  static _reevaluateOngoingLedgerConditions(room, summary) {
+    const candidates = AbilityExecutionLedger.queryEntries(room, {
+      currentPhaseOnly: false,
+      statuses: [EXECUTION_STATUS.ACTIVE, EXECUTION_STATUS.COMPLETED, EXECUTION_STATUS.SUSPENDED],
+    });
+    if (candidates.length === 0) return;
+
+    const { AbilityControlHelper } = require("../ast/handlers/AbilityControlHelper");
+    for (const rec of candidates) {
+      if (!rec || !this.isOngoingExecutionRecord(rec)) continue;
+      if (rec.steps?.every((s) => s?.action === AST_ACTIONS.NEGATE)) continue;
+
+      const stepCond = rec.steps?.find((s) => s?.effect?.while_condition || s?.effect?.conditions)?.effect;
+      const whileConditions =
+        stepCond?.while_condition ||
+        stepCond?.conditions ||
+        (Array.isArray(rec.ability?.conditions) && rec.ability.conditions.length > 0 ? rec.ability.conditions : null);
+      if (!whileConditions) continue;
+
+      const sourceCard = rec.cardId ? room.cardLookup?.get?.(rec.cardId) : null;
+      const controller = rec.controllerId ? room.state?.players?.get?.(rec.controllerId) : null;
+      const inPlayValid = Boolean(sourceCard && IN_PLAY_ZONES.has(sourceCard.zone));
+      const condValid = Boolean(
+        inPlayValid &&
+        controller &&
+        ConditionEvaluator.evaluate(whileConditions, { room, player: controller, card: sourceCard }).valid
+      );
+
+      if ((rec.status === EXECUTION_STATUS.ACTIVE || rec.status === EXECUTION_STATUS.COMPLETED) && !condValid) {
+        const rev = AbilityExecutionLedger.revertRecordsSimultaneously(room, [rec], controller, {
+          targetStatus: EXECUTION_STATUS.SUSPENDED,
+          refundActivation: false,
+          requireCurrentZoneMatch: true,
+          skipDivertedLostSouls: true,
+        });
+        if (rev.affectedExecs.length > 0) {
+          rec._suspendedByCondition = true;
+          summary.toggledIds.push(rec.execId);
+          if (rev.battlefieldAffected) summary.battlefieldAffected = true;
+        }
+      } else if (rec.status === EXECUTION_STATUS.SUSPENDED && rec._suspendedByCondition && condValid) {
+        if (!this.isAbilitySuppressed(room, sourceCard, rec.ability, { playedAtSeq: rec.playedAtSeq })) {
+          const reactRes = AbilityControlHelper.reactivateRecords(room, [rec.execId], {
+            onlyRevertedSteps: false,
+            skipSpecialInitiative: true,
+            preserveExactTargets: true,
+            skipUndo: true,
+          });
+          if (reactRes.reactivatedExecIds.length > 0) {
+            rec._suspendedByCondition = false;
+            summary.toggledIds.push(rec.execId);
+            if (reactRes.battlefieldAffected) summary.battlefieldAffected = true;
+          }
+        }
+      }
+    }
   }
 
   /** Expires `until_end_of_battle` suppressions on battle reset. */

@@ -47,6 +47,7 @@ export interface RequestTargetSelectionMessage {
   abilityId: string;
   itemId?: string;
   sourceCardId?: string;
+  action?: string;
   promptText: string;
   targetType: "card" | "pile";
   targetZone?: Zone | string;

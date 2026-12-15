@@ -8,6 +8,7 @@ import { PileUI } from "../PileUI.js";
 import { StackedPileUI } from "../StackedPileUI.js";
 import { type MoveCardMessage } from "../../../../shared/messages.js";
 import { ZONES, PILE_ZONES, type Zone } from "../../../../shared/zones.js";
+import { CombatClassifier } from "../../../../shared/rules/CombatClassifier.js";
 import { log } from "../../utils/logger.js";
 import { ElementManager } from "../managers/ElementManager";
 import { TypeSelectionOverlay, type TypeSelectionOption } from "../components/TypeSelectionOverlay";
@@ -519,6 +520,29 @@ export class DragDropHandler {
       gameObject.setData("drop_action_taken", true);
       this.snapBack(gameObject);
       return;
+    }
+
+    const isArenaMode = Boolean(this.room.state?.isArenaMode ?? (this.room.state as any)?.isSandboxMode);
+    const activeSiPlayerId = this.room.state?.battle?.specialInitiativePlayerId || "";
+    if (!isArenaMode && this.room.state?.currentPhase === "battle" && activeSiPlayerId) {
+      if (activeSiPlayerId !== this.room.sessionId) {
+        log("Input", `[DROP] Blocked card move during opponent's Special Initiative.`);
+        ToastManager.show("Waiting for opponent's Special Initiative!", "warning");
+        gameObject.setData("drop_action_taken", true);
+        this.snapBack(gameObject);
+        return;
+      }
+      const isEnhancement =
+        CombatClassifier.isGoodEnhancement(gameObject.cardData) ||
+        CombatClassifier.isEvilEnhancement(gameObject.cardData);
+      const isDominant = CombatClassifier.isDominant(gameObject.cardData);
+      if (toZone !== ZONES.BATTLEFIELD || isDominant || !isEnhancement) {
+        log("Input", `[DROP] Blocked non-Enhancement or non-Battlefield play during Special Initiative.`);
+        ToastManager.show(UI_STRINGS.TOASTS.ONLY_ENHANCEMENTS_IN_SI, "warning");
+        gameObject.setData("drop_action_taken", true);
+        this.snapBack(gameObject);
+        return;
+      }
     }
 
     if (fromZone === ZONES.HAND && toZone === ZONES.HAND) {

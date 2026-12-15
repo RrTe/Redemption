@@ -278,14 +278,20 @@ class SpecialTargetingRules {
       return true;
     }
 
-    // 1. Face-Down Cards (REG 510-511)
+    // 1. Face-Down Cards (REG 510-511) & REG 924-925 (Artifact activation requires inactive Artifact in pile)
     if (this.isFaceDownBoardCard(card)) {
+      if (action === AST_ACTIONS.ACTIVATE_ARTIFACT && card.zone === ZONES.ARTIFACT) {
+        return true;
+      }
       if (
         !this.explicitlyTargetsFaceDownOrInactive(targetDef) &&
         !this.isAllCardsInLocationOrOfType(targetDef, card)
       ) {
         return false;
       }
+    }
+    if (action === AST_ACTIONS.ACTIVATE_ARTIFACT && card.zone === ZONES.ARTIFACT) {
+      return false;
     }
 
     // 2. Printed Lost Souls (REG 506)

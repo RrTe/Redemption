@@ -35,17 +35,17 @@ export class CombatRules {
 
   static specialInitiativeRule(ctx) {
     const isArena = Boolean(ctx.isArena ?? (ctx.state?.isArenaMode ?? ctx.state?.isSandboxMode));
-    const targetPlayerId = ctx.targetPlayerId;
-    const isSpecialInitiativeActive = Boolean(
-      ctx.state?.battle?.specialInitiativePlayerId && ctx.state.battle.specialInitiativePlayerId === targetPlayerId
-    );
-    if (isSpecialInitiativeActive && !isArena) {
+    const siPlayerId = ctx.state?.battle?.specialInitiativePlayerId || "";
+    if (siPlayerId && !isArena) {
       if (ctx.options?.isAbilityAction) return { valid: true };
+      const actingPlayerId = ctx.cardControllerId || ctx.targetPlayerId || "";
+      if (actingPlayerId && actingPlayerId !== siPlayerId) {
+        return { valid: false, error: "Waiting for opponent's Special Initiative!" };
+      }
       const card = ctx.effectiveCard || ctx.card;
       const isEnhancement = CombatClassifier.isGoodEnhancement(card) || CombatClassifier.isEvilEnhancement(card);
       const isDom = CombatClassifier.isDominant(card);
-      if (isDom) return { valid: true };
-      if (!isEnhancement || ctx.toZone !== ZONES.BATTLEFIELD) {
+      if (isDom || !isEnhancement || ctx.toZone !== ZONES.BATTLEFIELD) {
         return { valid: false, error: "Only Enhancements in Special Initiative!" };
       }
     }

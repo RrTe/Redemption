@@ -8,8 +8,7 @@ const { addAvailableAction } = require("../services/cardService");
 const { DrawPhaseStepService } = require("../services/DrawPhaseStepService");
 const { EffectChronicleService } = require("../services/EffectChronicleService");
 const { ChronicleRollbackService } = require("../services/ChronicleRollbackService");
-const { AbilityLookup } = require("../ast/AbilityLookup");
-const { EffectLabelFormatter } = require("../ast/EffectLabelFormatter");
+const { LostSoulDrawService } = require("../services/LostSoulDrawService");
 const logger = require("../utils/logger");
 
 class SubmitDrawSequenceCommand extends BaseCommand {
@@ -50,7 +49,11 @@ class SubmitDrawSequenceCommand extends BaseCommand {
       activeSequenceCardIds: Array.from(this.state.activeSequenceCardIds || []),
       _drawSequencePlan: Array.isArray(this.room._drawSequencePlan) ? [...this.room._drawSequencePlan] : null,
       _drawSequenceIndex: this.room._drawSequenceIndex || 0,
+      _drawStepLostSoulIds: this.room._drawStepLostSoulIds instanceof Set
+        ? Array.from(this.room._drawStepLostSoulIds)
+        : null,
       clearedActions: [],
+      activatedSoulIds: [],
       revealedStarCards: [],
     };
 
@@ -107,7 +110,9 @@ class SubmitDrawSequenceCommand extends BaseCommand {
         });
       } else if (!isStarStep) {
         const landOfBondage = player[ZONES.LAND_OF_BONDAGE] || player.landOfBondage || [];
+        const batchSoulIds = this.room._drawStepLostSoulIds instanceof Set ? this.room._drawStepLostSoulIds : null;
         landOfBondage.forEach(card => {
+          if (batchSoulIds && !batchSoulIds.has(card.id)) return;
           if (card.availableActions && card.availableActions.length > 0) {
             const removed = [];
             for (let i = card.availableActions.length - 1; i >= 0; i--) {
@@ -119,6 +124,10 @@ class SubmitDrawSequenceCommand extends BaseCommand {
             }
             if (removed.length > 0) {
               this.preDrawSequence.clearedActions.push({ cardId: card.id, actions: removed });
+              if (!card._lostSoulActivated) {
+                card._lostSoulActivated = true;
+                this.preDrawSequence.activatedSoulIds.push(card.id);
+              }
             }
           }
         });
@@ -169,81 +178,7 @@ class SubmitDrawSequenceCommand extends BaseCommand {
    * @private
    */
   _buildSequenceQueueDescriptors(cards, actionType, isStarStep) {
-    const queueDescriptors = [];
-    const timestamp = Date.now();
-
-    for (let cIdx = 0; cIdx < cards.length; cIdx++) {
-      const card = cards[cIdx];
-      const hasLogic = Boolean(card.templateId && AbilityLookup.hasLogic(card.templateId));
-      if (hasLogic) {
-        const abilities = AbilityLookup.resolveAbilities(card.templateId, {
-          actionType,
-          inGameType: card.inGameType,
-          inGameAlignment: card.inGameAlignment,
-          isStarCard: card.IsStarCard,
-          card,
-        });
-        if (abilities.length > 0) {
-          const seenChoiceGroups = new Set();
-          for (let aIdx = 0; aIdx < abilities.length; aIdx++) {
-            const ab = abilities[aIdx];
-            if (ab.choice_group) {
-              if (seenChoiceGroups.has(ab.choice_group)) continue;
-              seenChoiceGroups.add(ab.choice_group);
-
-              const groupAbilities = abilities.filter((a) => a.choice_group === ab.choice_group);
-              if (groupAbilities.length > 1) {
-                queueDescriptors.push({
-                  card,
-                  abilityId: "",
-                  effectStepIndex: -1,
-                  effectLabel: EffectLabelFormatter.formatChoiceGroupLabel(groupAbilities, card),
-                  isOptional: groupAbilities.some((a) => Boolean(a.is_optional)),
-                  choiceGroup: ab.choice_group,
-                });
-                continue;
-              }
-            }
-
-            const sorted = AbilityLookup.getOrderedAbilitySteps(ab);
-            if (sorted.length > 0) {
-              const groupId = `grp_${timestamp}_${cIdx}_${aIdx}_${card.id}`;
-              for (let sIdx = 0; sIdx < sorted.length; sIdx++) {
-                queueDescriptors.push({
-                  card,
-                  abilityId: ab.ability_id || "",
-                  effectStepIndex: sIdx,
-                  effectLabel: EffectLabelFormatter.formatSingleEffectLabel(sorted[sIdx], card),
-                  isOptional: isStarStep
-                    ? false
-                    : (sIdx === 0
-                        ? Boolean(ab.is_optional || sorted[sIdx]?.is_optional)
-                        : Boolean(sorted[sIdx]?.is_optional)),
-                  abilityGroupId: groupId,
-                });
-              }
-            } else {
-              queueDescriptors.push({
-                card,
-                abilityId: ab.ability_id || "",
-                effectStepIndex: -1,
-                effectLabel: EffectLabelFormatter.formatTabletopFallbackLabel(card, actionType),
-              });
-            }
-          }
-          continue;
-        }
-      }
-
-      queueDescriptors.push({
-        card,
-        abilityId: "",
-        effectStepIndex: -1,
-        effectLabel: EffectLabelFormatter.formatTabletopFallbackLabel(card, actionType),
-      });
-    }
-
-    return queueDescriptors;
+    return LostSoulDrawService.buildQueueDescriptors(cards, actionType, isStarStep);
   }
 
   /**
@@ -270,6 +205,9 @@ class SubmitDrawSequenceCommand extends BaseCommand {
       ? [...this.preDrawSequence._drawSequencePlan]
       : null;
     this.room._drawSequenceIndex = this.preDrawSequence._drawSequenceIndex;
+    this.room._drawStepLostSoulIds = Array.isArray(this.preDrawSequence._drawStepLostSoulIds)
+      ? new Set(this.preDrawSequence._drawStepLostSoulIds)
+      : null;
     this.state.drawStep = this.preDrawSequence.drawStep;
     this.state.priorityPlayerId = this.preDrawSequence.priorityPlayerId;
 
@@ -285,6 +223,13 @@ class SubmitDrawSequenceCommand extends BaseCommand {
       if (card) {
         card.isFaceUp = rev.prevFaceUp;
         card.isFaceDown = rev.prevFaceDown;
+      }
+    }
+
+    for (const cardId of this.preDrawSequence.activatedSoulIds || []) {
+      const card = this.room.cardLookup?.get(cardId);
+      if (card) {
+        card._lostSoulActivated = false;
       }
     }
 

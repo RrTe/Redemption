@@ -4,6 +4,15 @@ import { CardDetailOverlay } from "../overlays/CardDetailOverlay";
 import { ViewportManager } from "./ViewportManager";
 import { CARD_PREVIEW_CONFIG } from "../config/visualConfig.js";
 
+const MODAL_DIALOG_SCENES = [
+  "ConfirmationDialogScene",
+  "SelectionDialogScene",
+  "QuantitySelectionDialogScene",
+  "ErrorDialogScene",
+  "SettingsDialogScene",
+  "WaitingDialogScene",
+] as const;
+
 /**
  * Manages the enlarged card preview and detail overlay shown on hover or touch.
  */
@@ -12,9 +21,40 @@ export class PreviewManager {
   private showTimer: number | null = null;
   private isPreviewActive: boolean = false;
   private currentCard: CardUI | null = null;
+  private handleModalDialogOpened = (): void => {
+    if (this.scene?.scene?.key === "CardGame") {
+      this.hide();
+    }
+  };
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
+    this.scene.game?.events?.on("ui:modalDialogOpened", this.handleModalDialogOpened, this);
+    const cleanup = () => {
+      this.scene.game?.events?.off("ui:modalDialogOpened", this.handleModalDialogOpened, this);
+      this.hide();
+    };
+    this.scene.events?.once("shutdown", cleanup);
+    this.scene.events?.once("destroy", cleanup);
+  }
+
+  /**
+   * Returns true if any modal dialog scene is currently active or paused.
+   */
+  public static isModalDialogActive(scene: Phaser.Scene): boolean {
+    const mgr = scene?.scene;
+    if (!mgr) return false;
+    return MODAL_DIALOG_SCENES.some((key) => {
+      try {
+        return mgr.isActive(key) || mgr.isPaused(key);
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  private isBackgroundSuppressed(): boolean {
+    return this.scene?.scene?.key === "CardGame" && PreviewManager.isModalDialogActive(this.scene);
   }
 
   /**
@@ -41,6 +81,10 @@ export class PreviewManager {
    * @param isInstant If true, preview is rendered without delay
    */
   public show(card: CardUI, currentSessionId: string, isInstant: boolean = false): void {
+    if (this.isBackgroundSuppressed()) {
+      this.hide();
+      return;
+    }
     if (this.currentCard === card && (this.showTimer !== null || this.isPreviewActive)) {
       return;
     }
@@ -52,6 +96,10 @@ export class PreviewManager {
     this.currentCard = card;
 
     const render = () => {
+      if (this.isBackgroundSuppressed()) {
+        this.hide();
+        return;
+      }
       if (!card.scene || card.isBeingDragged || !this.scene.scene.isActive()) return;
       if (this.currentCard !== card) return;
 
@@ -109,6 +157,10 @@ export class PreviewManager {
    * @param sourceY Source Y anchor position
    */
   public showFromData(cardData: any, sourceRightX: number, sourceY: number): void {
+    if (this.isBackgroundSuppressed()) {
+      this.hide();
+      return;
+    }
     this.currentCard = null;
     if (this.showTimer) {
       clearTimeout(this.showTimer);
@@ -116,6 +168,10 @@ export class PreviewManager {
     }
 
     const render = () => {
+      if (this.isBackgroundSuppressed()) {
+        this.hide();
+        return;
+      }
       if (!this.scene.scene.isActive()) return;
       const isTouch = ViewportManager.isTouchPrimary() || this.scene.scale.height < 600;
       const imageSrc = this.resolveTextureSrc(cardData);

@@ -17,6 +17,7 @@ class PassInitiativeCommand extends BaseCommand {
     super(room, client);
     this._mode = "";
     this._prevOverride = "";
+    this._prevConsecutivePasses = 0;
     this._prevPhaseHoldPlayerId = "";
     this._prevHeldPhaseTransition = null;
     this.chronicleTx = null;
@@ -137,20 +138,19 @@ class PassInitiativeCommand extends BaseCommand {
         return;
       }
 
+      this._clearStalePhaseHoldIfOwned();
       this.state.battle.blockDeclined = true;
-      this._mode = "block_pass";
-      this.canUndo = true;
-
-      if (typeof this.room.broadcastGameLog === "function") {
-        this.room.broadcastGameLog(`${player.name} declines to block.`);
-      }
       logger.info(
-        `[PassInitiativeCommand] Defender '${this.client.sessionId}' declined to block unblocked rescue attempt.`
+        `[PassInitiativeCommand] Defender '${this.client.sessionId}' declined to block unblocked rescue attempt; initiating Battle Resolution.`
+      );
+      this._triggerBattleResolution(
+        "block_pass_resolve",
+        `${player.name} declines to block — initiating Battle Resolution.`
       );
       return;
     }
 
-    // 3. Passing Normal Initiative: transfers initiative to the opponent
+    // 3. Passing Normal Initiative
     if (this.state.battle.initiativePlayerId !== this.client.sessionId) {
       logger.warn(
         `[PassInitiativeCommand] Client '${this.client.sessionId}' attempted to pass normal initiative without holding it.`
@@ -170,7 +170,37 @@ class PassInitiativeCommand extends BaseCommand {
     if (!opponentId) return;
 
     this._clearStalePhaseHoldIfOwned();
+
+    // Rule B (REG 4106-4107): A losing player cannot pass initiative to the winning player;
+    // declining to play an Enhancement while losing immediately initiates Battle Resolution.
+    if (this.state.battle.stateReason === BATTLE_STATE_REASON.LOSING_NUMBERS) {
+      logger.info(
+        `[PassInitiativeCommand] Losing player '${this.client.sessionId}' passed initiative; initiating Battle Resolution.`
+      );
+      this._triggerBattleResolution(
+        "losing_pass_resolve",
+        `${player.name} passes initiative while losing — initiating Battle Resolution.`
+      );
+      return;
+    }
+
+    // Rule A (REG 4312-4314): During Stalemate / Mutual Destruction, 3 consecutive passes initiate Battle Resolution.
     this._prevOverride = this.state.battle.initiativeOverridePlayerId || "";
+    this._prevConsecutivePasses = Number(this.state.battle.consecutivePasses || 0);
+    const nextPasses = this._prevConsecutivePasses + 1;
+    this.state.battle.consecutivePasses = nextPasses;
+
+    if (nextPasses >= 3) {
+      logger.info(
+        `[PassInitiativeCommand] Player '${this.client.sessionId}' made consecutive pass ${nextPasses}/3; initiating Battle Resolution.`
+      );
+      this._triggerBattleResolution(
+        "consecutive_pass_resolve",
+        `${player.name} passes initiative (${nextPasses}/3) — initiating Battle Resolution.`
+      );
+      return;
+    }
+
     this.state.battle.initiativeOverridePlayerId = opponentId;
     BattleService.recalculate(this.room);
     this._mode = "normal_pass";
@@ -179,11 +209,11 @@ class PassInitiativeCommand extends BaseCommand {
     const opponent = this.state.players.get(opponentId);
     if (typeof this.room.broadcastGameLog === "function") {
       this.room.broadcastGameLog(
-        `${player.name} passes initiative to ${opponent?.name || "opponent"}.`
+        `${player.name} passes initiative to ${opponent?.name || "opponent"} (${nextPasses}/3).`
       );
     }
     logger.info(
-      `[PassInitiativeCommand] Player '${this.client.sessionId}' passed initiative to '${opponentId}'.`
+      `[PassInitiativeCommand] Player '${this.client.sessionId}' passed initiative to '${opponentId}' (${nextPasses}/3).`
     );
   }
 
@@ -224,11 +254,34 @@ class PassInitiativeCommand extends BaseCommand {
 
     if (this._mode === "normal_pass" && this.state.battle) {
       this.state.battle.initiativeOverridePlayerId = this._prevOverride;
+      this.state.battle.consecutivePasses = this._prevConsecutivePasses;
       this._restoreStalePhaseHoldIfCleared();
       BattleService.recalculate(this.room);
       if (typeof this.room.broadcastGameLog === "function") {
         this.room.broadcastGameLog(`[UNDO] ${player.name} reverted battle initiative pass.`);
       }
+    }
+  }
+
+  /**
+   * Triggers immediate Battle Resolution via PhaseTransitionService for the active player.
+   *
+   * @private
+   * @param {string} mode Command mode identifier for audit/undo tracking.
+   * @param {string} logMessage Game log line describing the resolution trigger.
+   */
+  _triggerBattleResolution(mode, logMessage) {
+    const activePlayer = this.state.players.get(this.state.activePlayer);
+    this._mode = mode;
+    this.canUndo = false;
+    if (this.room) {
+      this.room.pendingPhaseTransition = null;
+    }
+    if (typeof this.room.broadcastGameLog === "function" && logMessage) {
+      this.room.broadcastGameLog(logMessage);
+    }
+    if (activePlayer) {
+      PhaseTransitionService.executePhaseAdvance(this.room, this.state, activePlayer);
     }
   }
 

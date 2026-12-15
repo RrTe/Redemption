@@ -3,7 +3,7 @@ const { ChronicleItem } = require("../state/EffectChronicleState");
 const { CHRONICLE_STATUS } = require("../../../shared/effectChronicleConstants");
 const { AST_DEPENDENCIES } = require("../../../shared/astConstants");
 const { ActionType } = require("../../../shared/actions");
-const { DRAW_STEPS } = require("../../../shared/phases");
+const { DRAW_STEPS, PHASES } = require("../../../shared/phases");
 const { ChronicleHistoryService } = require("./ChronicleHistoryService");
 const { ChronicleRollbackService } = require("./ChronicleRollbackService");
 const { InterruptFrameService } = require("./InterruptFrameService");
@@ -209,6 +209,13 @@ class EffectChronicleService {
         : CHRONICLE_STATUS.COMPLETED;
     const resultSummary = this.buildResultSummary(astResult, historyStatus, item);
     const historyRec = ChronicleHistoryService.recordHistory(chronicle, item, historyStatus, resultSummary);
+    if (
+      historyStatus === CHRONICLE_STATUS.COMPLETED &&
+      room.state?.currentPhase === PHASES.BATTLE &&
+      room.state?.battle
+    ) {
+      room.state.battle.consecutivePasses = 0;
+    }
     chronicle.items.splice(index, 1);
     this._reindexOrders(chronicle);
 

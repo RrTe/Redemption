@@ -16,6 +16,7 @@ const { BattleCharacterClassifier } = require("../../services/BattleCharacterCla
 const { BattleService } = require("../../services/BattleService");
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
 const { PhasePlayTracker } = require("../../services/PhasePlayTracker");
+const { SearchTracker } = require("../../services/SearchTracker");
 const { formatCardLink } = require("../../utils/gameLogFormatter");
 const logger = require("../../utils/logger");
 
@@ -61,6 +62,14 @@ class PlayHandler {
       context
     );
 
+    const searchSeq = SearchTracker.isImplicitSearchTarget(targetDef, effect)
+      ? SearchTracker.recordSearch(room, player.sessionId, {
+          sourceCardId: item?.cardId,
+          action: AST_ACTIONS.PLAY,
+          searchedZones: targetDef.scope || [],
+        })
+      : 0;
+
     if (targets.length === 0) {
       logger.info("[PlayHandler] No legal playable targets found.");
       return {
@@ -73,6 +82,7 @@ class PlayHandler {
           movedCards: [],
           playedCards: [],
           deckOrderSnapshots: [],
+          ...(searchSeq ? { searchSeqs: [searchSeq] } : {}),
         },
         logEntry: `${player.name} finds no eligible card to play.`,
       };
@@ -180,8 +190,8 @@ class PlayHandler {
         battlePlayedCards.push({ card: actualCard, fromZone });
       } else if (CombatRules.isDominant(actualCard)) {
         dominantPlayedCards.push({ card: actualCard, fromZone, toZone: finalZone });
-      } else if (finalZone === ZONES.TERRITORY) {
-        territoryPlayedCards.push({ card: actualCard, fromZone });
+      } else if (finalZone === ZONES.TERRITORY || finalZone === ZONES.SET_ASIDE) {
+        territoryPlayedCards.push({ card: actualCard, fromZone, toZone: finalZone });
       }
 
       movedCards.push({
@@ -230,6 +240,7 @@ class PlayHandler {
     };
     if (battleEntryIds.length > 0) snapshot.battleEntryIds = battleEntryIds;
     if (phasePlaySeqs.length > 0) snapshot.phasePlaySeqs = phasePlaySeqs;
+    if (searchSeq) snapshot.searchSeqs = [searchSeq];
 
     return {
       success: true,
@@ -263,12 +274,20 @@ class PlayHandler {
     }
     if (territoryPlayedCards.length > 0) {
       const { TerritoryPlayTriggerService } = require("../../services/TerritoryPlayTriggerService");
-      TerritoryPlayTriggerService.emitTerritoryPlayTriggers(
-        room,
-        player,
-        territoryPlayedCards.map((t) => t.card),
-        { triggerSourceCard: sourceCard }
-      );
+      const terrCards = territoryPlayedCards.filter((t) => t.toZone !== ZONES.SET_ASIDE).map((t) => t.card);
+      const setAsideCards = territoryPlayedCards.filter((t) => t.toZone === ZONES.SET_ASIDE).map((t) => t.card);
+      if (terrCards.length > 0) {
+        TerritoryPlayTriggerService.emitTerritoryPlayTriggers(room, player, terrCards, {
+          triggerSourceCard: sourceCard,
+          toZone: ZONES.TERRITORY,
+        });
+      }
+      if (setAsideCards.length > 0) {
+        TerritoryPlayTriggerService.emitTerritoryPlayTriggers(room, player, setAsideCards, {
+          triggerSourceCard: sourceCard,
+          toZone: ZONES.SET_ASIDE,
+        });
+      }
     }
   }
 

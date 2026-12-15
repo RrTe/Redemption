@@ -36,6 +36,8 @@ export const AST_ACTIONS = /** @type {const} */ ({
   RESERVE: "reserve",
   SET_ASIDE: "set-aside",
   EXCHANGE: "exchange",
+  CONVERT: "convert",
+  ACTIVATE_ARTIFACT: "activate an artifact",
   DEACTIVATE: "deactivate",
   BEGIN_A_NEW_PHASE: "begin a new phase",
 });

@@ -12,7 +12,7 @@ const { EffectChronicleService } = require("../src/services/EffectChronicleServi
 const { BattleCharacterClassifier } = require("../src/services/BattleCharacterClassifier");
 const { ZONES } = require("../../shared/zones");
 const { PHASES } = require("../../shared/phases");
-const { AST_MESSAGES } = require("../../shared/astConstants");
+const { AST_ACTIONS, AST_ACTIVATION_MODES, AST_MESSAGES, AST_SCOPES, AST_SELECTION_MODES, AST_TRIGGER_EVENTS, AST_ZONE_OWNERS } = require("../../shared/astConstants");
 const { CHRONICLE_STATUS } = require("../../shared/effectChronicleConstants");
 const { ActionType } = require("../../shared/actions");
 
@@ -776,6 +776,219 @@ describe("Special Initiative (Transition Scaffolding)", () => {
     // Effect Chronicle queue must be completely cleared!
     expect(state.effectChronicle.items.length).toBe(0);
     expect(state.effectChronicle.isResolving).toBe(false);
+  });
+
+  test("12. Slice 5: Special Initiative fires BEFORE mandatory instead, and executing instead resolves SI completely", () => {
+    const data = AbilityLookup._loadData();
+    data["hero_disc_si_repl"] = {
+      card_id: "hero_disc_si_repl",
+      card_name: "Hero Discarder SI",
+      sides: {
+        top: {
+          abilities: [{
+            ability_id: "ab_hero_disc_si",
+            activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+            is_optional: false,
+            effects: [{
+              action: AST_ACTIONS.DISCARD,
+              target: { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, zone_owner: AST_ZONE_OWNERS.OPPONENT, scope: AST_SCOPES.BATTLE, target_type: "character", count: { fixed_value: 1 } },
+            }],
+          }],
+        },
+      },
+    };
+    data["ec_instead_withdraw"] = {
+      card_id: "ec_instead_withdraw",
+      card_name: "EC Withdraw Instead",
+      sides: {
+        top: {
+          abilities: [{
+            ability_id: "ab_ec_instead_wd",
+            activation_mode: AST_ACTIVATION_MODES.TRIGGERED,
+            is_optional: false,
+            trigger_event: AST_TRIGGER_EVENTS.WOULD_BE_DISCARDED,
+            modifiers: [{ modifier_type: "instead" }],
+            effects: [{ action: AST_ACTIONS.WITHDRAW, target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_SELF, target_type: "evil_character" } }],
+          }],
+        },
+      },
+    };
+
+    try {
+      const hero = createCard("c_hero_si_12", "hero_disc_si_repl", "Hero Discarder SI", ZONES.BATTLEFIELD, "p1", {
+        Type: "Hero", Alignment: "Good", IsCharacter: true, Brigade: "Red",
+      });
+      const ec = createCard("c_ec_si_12", "ec_instead_withdraw", "EC Withdraw Instead", ZONES.BATTLEFIELD, "p2", {
+        Type: "Evil Character", Alignment: "Evil", IsCharacter: true, Brigade: "Black",
+      });
+
+      EffectChronicleService.enqueueCards(room, [hero], "p1", ActionType.RESCUE_ATTEMPT, {
+        abilityId: "ab_hero_disc_si", autoExecute: true, autoExecuteSupported: true,
+      });
+      const item = state.effectChronicle.items[0];
+      new SelectTargetCommand(room, client1).execute({ itemId: item.id, abilityId: "ab_hero_disc_si", selectedCardIds: [ec.id] });
+
+      // REG L4648-4649: Special Initiative happens BEFORE instead! Neither discard nor withdraw has run yet.
+      expect(state.battle.specialInitiativePlayerId).toBe("p2");
+      expect(item.pendingSpecialInitiative).toBeTruthy();
+      expect(ec.zone).toBe(ZONES.BATTLEFIELD);
+
+      // Defending player passes SI -> instead withdraws ec to territory instead of discarding, and SI is resolved!
+      const passCmd = new PassInitiativeCommand(room, client2);
+      passCmd.execute();
+
+      expect(room.cardLookup.get(ec.id).zone).toBe(ZONES.TERRITORY);
+      expect(player2[ZONES.DISCARD].length).toBe(0);
+      expect(state.battle.specialInitiativePlayerId).toBe("");
+      expect(room._pendingSpecialInitiativeItem).toBeNull();
+      expect(state.effectChronicle.items.length).toBe(0);
+
+      // Undo restores ec back to battlefield and re-opens Special Initiative
+      passCmd.undo();
+      expect(room.cardLookup.get(ec.id).zone).toBe(ZONES.BATTLEFIELD);
+      expect(state.battle.specialInitiativePlayerId).toBe("p2");
+      expect(state.effectChronicle.items[0].pendingSpecialInitiative).toBeTruthy();
+    } finally {
+      delete data["hero_disc_si_repl"];
+      delete data["ec_instead_withdraw"];
+    }
+  });
+
+  test("13. Slice 5: Optional instead after Special Initiative resolves SI when accepted, or falls back to original discard when declined", () => {
+    const data = AbilityLookup._loadData();
+    data["hero_disc_si_opt"] = {
+      card_id: "hero_disc_si_opt",
+      card_name: "Hero Discarder Opt",
+      sides: {
+        top: {
+          abilities: [{
+            ability_id: "ab_hero_disc_opt",
+            activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+            is_optional: false,
+            effects: [{
+              action: AST_ACTIONS.DISCARD,
+              target: { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, zone_owner: AST_ZONE_OWNERS.OPPONENT, scope: AST_SCOPES.BATTLE, target_type: "character", count: { fixed_value: 1 } },
+            }],
+          }],
+        },
+      },
+    };
+    data["ec_instead_opt"] = {
+      card_id: "ec_instead_opt",
+      card_name: "EC Opt Withdraw",
+      sides: {
+        top: {
+          abilities: [{
+            ability_id: "ab_ec_instead_opt",
+            activation_mode: AST_ACTIVATION_MODES.TRIGGERED,
+            is_optional: true,
+            trigger_event: AST_TRIGGER_EVENTS.WOULD_BE_DISCARDED,
+            modifiers: [{ modifier_type: "instead" }],
+            effects: [{ action: AST_ACTIONS.WITHDRAW, target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_SELF, target_type: "evil_character" } }],
+          }],
+        },
+      },
+    };
+
+    try {
+      const hero = createCard("c_hero_si_13", "hero_disc_si_opt", "Hero Discarder Opt", ZONES.BATTLEFIELD, "p1", {
+        Type: "Hero", Alignment: "Good", IsCharacter: true, Brigade: "Red",
+      });
+      const ec = createCard("c_ec_si_13", "ec_instead_opt", "EC Opt Withdraw", ZONES.BATTLEFIELD, "p2", {
+        Type: "Evil Character", Alignment: "Evil", IsCharacter: true, Brigade: "Black",
+      });
+
+      EffectChronicleService.enqueueCards(room, [hero], "p1", ActionType.RESCUE_ATTEMPT, {
+        abilityId: "ab_hero_disc_opt", autoExecute: true, autoExecuteSupported: true,
+      });
+      const item = state.effectChronicle.items[0];
+      new SelectTargetCommand(room, client1).execute({ itemId: item.id, abilityId: "ab_hero_disc_opt", selectedCardIds: [ec.id] });
+      expect(state.battle.specialInitiativePlayerId).toBe("p2");
+
+      // Pass SI -> pauses on p2's optional replacement prompt
+      new PassInitiativeCommand(room, client2).execute();
+      expect(state.battle.specialInitiativePlayerId).toBe("");
+      expect(state.effectChronicle.items.length).toBe(1);
+      expect(item._pendingReplacement).toBeTruthy();
+
+      // Accept -> withdraws ec and clears Chronicle, then Undo -> re-opens replacement prompt, then Decline -> executes original discard!
+      const acceptCmd = new RespondOptionalAbilityCommand(room, client2);
+      acceptCmd.execute({ itemId: item.id, accepted: true });
+      expect(room.cardLookup.get(ec.id).zone).toBe(ZONES.TERRITORY);
+      expect(state.battle.specialInitiativePlayerId).toBe("");
+      expect(state.effectChronicle.items.length).toBe(0);
+
+      acceptCmd.undo();
+      expect(room.cardLookup.get(ec.id).zone).toBe(ZONES.BATTLEFIELD);
+      expect(state.effectChronicle.items.length).toBe(1);
+
+      new RespondOptionalAbilityCommand(room, client2).execute({ itemId: item.id, accepted: false });
+      expect(room.cardLookup.get(ec.id).zone).toBe(ZONES.DISCARD);
+      expect(player2[ZONES.DISCARD].some((c) => c.id === ec.id)).toBe(true);
+      expect(state.effectChronicle.items.length).toBe(0);
+    } finally {
+      delete data["hero_disc_si_opt"];
+      delete data["ec_instead_opt"];
+    }
+  });
+
+  test("14. Strict Special Initiative action lock blocks Dominants, Territory plays, and opponent moves", () => {
+    const hero = createCard("c_hero_si_lock", "t_hero_lock", "Hero Lock", ZONES.BATTLEFIELD, "p1", {
+      Type: "Hero", Alignment: "Good", IsCharacter: true, Brigade: "Red",
+    });
+    const ec = createCard("c_ec_si_lock", "t_ec_lock", "Blocker Lock", ZONES.BATTLEFIELD, "p2", {
+      Type: "Evil Character", Alignment: "Evil", IsCharacter: true, Brigade: "Black",
+    });
+    const domInHand = createCard("c_dom_si_lock", "t_dom_lock", "Christian Martyr", ZONES.HAND, "p2", {
+      Type: "Dominant", Alignment: "Evil", IsCharacter: false,
+    });
+    const charInHand = createCard("c_char_si_lock", "t_char_lock", "Territory EC", ZONES.HAND, "p2", {
+      Type: "Evil Character", Alignment: "Evil", IsCharacter: true, Brigade: "Black",
+    });
+    const oppEnh = createCard("c_opp_enh_si_lock", "t_opp_enh", "Attacker Enh", ZONES.HAND, "p1", {
+      Type: "Good Enhancement", Alignment: "Good", IsCharacter: false, Brigade: "Red",
+    });
+
+    state.battle.specialInitiativePlayerId = "p2";
+
+    // 1. Dominant dragged to Battlefield (would previously redirect to Territory and bypass SI) is blocked
+    new MoveCardCommand(room, client2).execute({
+      from: ZONES.HAND,
+      to: ZONES.BATTLEFIELD,
+      cardId: domInHand.id,
+    });
+    expect(domInHand.zone).toBe(ZONES.HAND);
+    expect(state.battle.specialInitiativePlayerId).toBe("p2");
+
+    // 2. Dominant dragged directly to Territory is blocked
+    new MoveCardCommand(room, client2).execute({
+      from: ZONES.HAND,
+      to: ZONES.TERRITORY,
+      cardId: domInHand.id,
+    });
+    expect(domInHand.zone).toBe(ZONES.HAND);
+
+    // 3. Character played to Territory during SI is blocked
+    new MoveCardCommand(room, client2).execute({
+      from: ZONES.HAND,
+      to: ZONES.TERRITORY,
+      cardId: charInHand.id,
+    });
+    expect(charInHand.zone).toBe(ZONES.HAND);
+
+    // 4. Non-SI player (p1) cannot play any card while p2 holds Special Initiative
+    new MoveCardCommand(room, client1).execute({
+      from: ZONES.HAND,
+      to: ZONES.BATTLEFIELD,
+      cardId: oppEnh.id,
+    });
+    expect(oppEnh.zone).toBe(ZONES.HAND);
+    expect(client1.send).toHaveBeenCalledWith(
+      "cardMoveFailed",
+      expect.objectContaining({ cardId: oppEnh.id })
+    );
+    expect(hero.zone).toBe(ZONES.BATTLEFIELD);
+    expect(ec.zone).toBe(ZONES.BATTLEFIELD);
   });
 });
 

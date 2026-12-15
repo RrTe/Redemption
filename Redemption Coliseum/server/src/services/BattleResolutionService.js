@@ -433,6 +433,23 @@ class BattleResolutionService {
       if (!owner) continue;
 
       const isDefeatedChar = resolution.defeatedCharacterIds.has(card.id);
+      if (isDefeatedChar) {
+        const { AST_TRIGGER_EVENTS } = require("../../../shared/astConstants");
+        const { ReplacementEffectService } = require("./ReplacementEffectService");
+        const replRes = ReplacementEffectService.interceptTargets(
+          room,
+          owner,
+          [{ card, owner }],
+          () => [AST_TRIGGER_EVENTS.WOULD_BE_DEFEATED, AST_TRIGGER_EVENTS.WOULD_BE_DISCARDED],
+          { item: null, sourceCard: null, originalAction: AST_ACTIONS.DISCARD, options: { nonInteractiveOnly: true } }
+        );
+        if (replRes.remainingTargets.length === 0) {
+          if (replRes.logEntries.length > 0 && typeof room.broadcastGameLog === "function") {
+            replRes.logEntries.forEach((msg) => room.broadcastGameLog(msg));
+          }
+          continue;
+        }
+      }
       const isSurvivingChar = resolution.survivingCharacterIds.has(card.id);
       const isEnh =
         CombatClassifier.isGoodEnhancement(card) || CombatClassifier.isEvilEnhancement(card);
@@ -513,6 +530,7 @@ class BattleResolutionService {
       abilityId: pending.abilityId,
       itemId: pending.itemId,
       sourceCardId: pending.sourceCardId || undefined,
+      action: "rescue",
       promptText: pending.promptText,
       targetType: "card",
       targetZone: ZONES.LAND_OF_BONDAGE,

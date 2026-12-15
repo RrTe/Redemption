@@ -173,6 +173,8 @@ export class AbilityPromptManager {
       if (this.isAbilityDialogOpen || this.scene.scene.isActive("ConfirmationDialogScene")) {
         this.scene.scene.stop("ConfirmationDialogScene");
       }
+      CardDetailOverlay.hide();
+      this.scene.game.events.emit("ui:modalDialogOpened");
       this.isAbilityDialogOpen = true;
       this.scene.scene.launch("ConfirmationDialogScene", dialogData);
     } else {

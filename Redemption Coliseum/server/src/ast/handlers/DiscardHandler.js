@@ -19,6 +19,7 @@ const { BattleCharacterClassifier } = require("../../services/BattleCharacterCla
 const { SpecialInitiativeService } = require("../../services/SpecialInitiativeService");
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
 const { BattleService } = require("../../services/BattleService");
+const { SearchTracker } = require("../../services/SearchTracker");
 const logger = require("../../utils/logger");
 
 /**
@@ -45,7 +46,7 @@ class DiscardHandler {
     }
 
     const targetDef = effect?.target || {};
-    const sourceCard = item?.cardId ? room.cardLookup?.get(item.cardId) : null;
+    const sourceCard = context.sourceCard || (item?.cardId ? room.cardLookup?.get(item.cardId) : null);
     const initialCountInfo = parseTargetCount(targetDef, effect?.count, {
       room,
       player,
@@ -68,6 +69,13 @@ class DiscardHandler {
     );
 
     if (targets.length === 0) {
+      const searchSeq = SearchTracker.isImplicitSearchTarget(targetDef, effect)
+        ? SearchTracker.recordSearch(room, player.sessionId, {
+            sourceCardId: item?.cardId,
+            action: AST_ACTIONS.DISCARD,
+            searchedZones: targetDef.scope || [],
+          })
+        : 0;
       logger.info("[DiscardHandler] No eligible targets found for discard.");
       return {
         success: true,
@@ -77,6 +85,7 @@ class DiscardHandler {
           playerId: player.sessionId,
           cardId: item?.cardId || "",
           discardedCards: [],
+          ...(searchSeq ? { searchSeqs: [searchSeq] } : {}),
         },
         logEntry: `${player.name} finds no eligible targets to discard.`,
       };
@@ -95,17 +104,51 @@ class DiscardHandler {
       return siResult;
     }
 
+    const { AST_TRIGGER_EVENTS } = require("../../../../shared/astConstants");
+    const { ProtectionService } = require("../../../../shared/rules/ProtectionService");
+    const { ReplacementEffectService } = require("../../services/ReplacementEffectService");
+    const replRes = ReplacementEffectService.interceptTargets(
+      room,
+      player,
+      targets,
+      ({ card, owner }) => {
+        const events = [AST_TRIGGER_EVENTS.WOULD_BE_DISCARDED];
+        const isOpponentOwned = (card.controllerId || owner?.sessionId) !== player.sessionId;
+        if (isOpponentOwned || (sourceCard && ProtectionService.isHarmful(card, sourceCard))) {
+          events.push(AST_TRIGGER_EVENTS.WOULD_BE_HARMED);
+        }
+        if (card.zone === ZONES.BATTLEFIELD) {
+          events.push(AST_TRIGGER_EVENTS.WOULD_BE_REMOVED_FROM_BATTLE);
+        }
+        return events;
+      },
+      { item, sourceCard, originalAction: AST_ACTIONS.DISCARD, options }
+    );
+    if (replRes.awaitingConfirmation) {
+      return { success: true, handled: true, awaitingConfirmation: true };
+    }
+    const effectiveTargets = replRes.remainingTargets;
+    const searchSeq = SearchTracker.isImplicitSearchTarget(targetDef, effect)
+      ? SearchTracker.recordSearch(room, player.sessionId, {
+          sourceCardId: item?.cardId,
+          action: AST_ACTIONS.DISCARD,
+          searchedZones: targetDef.scope || [],
+        })
+      : 0;
+
     // Broadcast action telegraph to both players for deterministic/resolved targets
-    const explicitPileId =
-      options.targetPileId ||
-      (targets[0]?.card?.zone === ZONES.DECK ? `${targets[0].owner.sessionId}:${ZONES.DECK}` : undefined);
-    ActionTelegraphService.send(room, {
-      sourceCardId: item?.cardId,
-      targetCardIds: targets.map((t) => t.card.id),
-      targetPileId: explicitPileId,
-      action: AST_ACTIONS.DISCARD,
-      durationMs: 500,
-    });
+    if (effectiveTargets.length > 0) {
+      const explicitPileId =
+        options.targetPileId ||
+        (effectiveTargets[0]?.card?.zone === ZONES.DECK ? `${effectiveTargets[0].owner.sessionId}:${ZONES.DECK}` : undefined);
+      ActionTelegraphService.send(room, {
+        sourceCardId: item?.cardId,
+        targetCardIds: effectiveTargets.map((t) => t.card.id),
+        targetPileId: explicitPileId,
+        action: AST_ACTIONS.DISCARD,
+        durationMs: 500,
+      });
+    }
 
     if (options.specialInitiativeDeclined && room.state?.battle) {
       room.state.battle.specialInitiativePlayerId = "";
@@ -114,11 +157,11 @@ class DiscardHandler {
     const discardedSnapshots = [];
     const attachmentChanges = [];
     const setAsideChanges = [];
-    const logEntries = [];
+    const logEntries = [...replRes.logEntries];
     const processedIds = new Set();
 
     // Execute discard moves for each resolved target
-    for (const { card, owner } of targets) {
+    for (const { card, owner } of effectiveTargets) {
       if (!card || processedIds.has(card.id)) continue;
       const fromZone = card.zone;
       const previousControllerId = card.controllerId || owner?.sessionId;
@@ -180,11 +223,10 @@ class DiscardHandler {
       }
     }
 
-    if (discardedSnapshots.some((s) => s.fromZone === ZONES.BATTLEFIELD)) {
+    if (replRes.battlefieldAffected || discardedSnapshots.some((s) => s.fromZone === ZONES.BATTLEFIELD)) {
       BattleService.recalculate(room);
     }
 
-    const { AST_TRIGGER_EVENTS } = require("../../../../shared/astConstants");
     const { TriggeredEffectService } = require("../../services/TriggeredEffectService");
     for (const snap of discardedSnapshots) {
       const targetCard = room.cardLookup?.get(snap.cardId);
@@ -215,6 +257,8 @@ class DiscardHandler {
     };
     if (attachmentChanges.length > 0) snapshot.attachmentChanges = attachmentChanges;
     if (setAsideChanges.length > 0) snapshot.setAsideChanges = setAsideChanges;
+    if (replRes.replacementSnapshots.length > 0) snapshot.replacementSnapshots = replRes.replacementSnapshots;
+    if (searchSeq) snapshot.searchSeqs = [searchSeq];
 
     return {
       success: true,
@@ -246,6 +290,12 @@ class DiscardHandler {
       const [targetOwnerId, targetZone] = options.targetPileId.split(":");
       const targetPlayer = room.state.players.get(targetOwnerId);
       const zoneName = targetZone || ZONES.DECK;
+      if (targetPlayer && sourceCard) {
+        const { ProtectionService } = require("../../../../shared/rules/ProtectionService");
+        if (ProtectionService.isZoneProtected(room, targetPlayer, zoneName, sourceCard, AST_ACTIONS.DISCARD, { room, actingPlayer, sourceCard, actorCard })) {
+          return [];
+        }
+      }
       const pile = targetPlayer?.[zoneName];
       if (targetPlayer && pile && pile.length > 0) {
         const takeCount = Math.min(Math.max(1, count || 1), pile.length);

@@ -5,6 +5,7 @@
 - Keep one focused task per chat and keep changes surgical.
 - Never load huge JSON data files (`shared/cards_logic.json`, `shared/carddata.json`, `shared/cards_extended*.json`) into context with file reads. Query specific entries or stats via `npm --prefix server run audit:ast` or targeted `node -e` commands.
 - Never run `git commit` or `git push` without explicit user approval.
+- **Concise Status Updates**: Keep intermediate progress updates during execution to 1 short sentence max (no multi-paragraph thinking aloud between tool calls); save detailed explanations for the final summary.
 
 ## Architecture & Separation of Concerns
 - **Authoritative Server (`server/src/`)**: All game state, rule checks, phase/chronicle progression, targeting validation, and card mutations live server-side (`rooms/`, `commands/`, `services/`, `ast/`, `state/`). Never trust client input for rule enforcement.
@@ -20,6 +21,7 @@
 ## AST Engine & Game Rules Guardrails
 - Register AST action identifiers in `shared/astConstants.js` (`AST_ACTIONS`) and handlers in `server/src/ast/AstEffectRunner.js` (`_handlers`).
 - Treat `shared/cards_logic.json` as upstream card data unless explicitly asked to patch an entry; never invent undocumented AST fields.
+- **Upstream AST Bug Inbox**: Whenever you encounter a confirmed AST data defect in `shared/cards_logic.json` during an audit, test, or bugfix, do NOT patch `cards_logic.json` locally. Instead, append a concise entry (`- [ ] <Card ID> | <Card Name> | Raw Text | Observed AST Defect | Expected Generic Pattern`) to `../ast_bug_inbox.md` and briefly inform the user.
 - Never add card-specific ID checks or code workarounds in engine/handler code to compensate for upstream card data errors.
 - Reuse shared evaluators instead of re-implementing rule logic:
   - `shared/cardHierarchy.js` (`resolveActiveSideIndex`, `matchesCardType`, `matchesTargetType`)
@@ -27,15 +29,16 @@
   - `server/src/ast/ConditionEvaluator.js`, `TargetSelectionService.js`, `TargetCountResolver.js`
 - Consult official rules via targeted searches (`Select-String` / `node -e` or bounded `read_file` slices — never read entire rulebook files): `docs/REG_PDF_11.1.0.txt` (effect glossary, Ability Activation Order, Modifiers, targeting/timing), `docs/ORDIR_PDF_7.1.0.txt` (taxonomy/attributes), and `docs/5th_Edition_Rulebook.txt`. Respect Special Initiative interruption windows, hand-size overflow, Lost Soul diversion, dual-side/dual-aligned card side resolution, and Chronicle Undo rollback (`ResolveChronicleCommand.js`).
 - Do **not** add new Phaser VFX (`client/src/ui/effects/`) or sound cues (`SoundManager.ts`) unless explicitly requested.
+- **Check Git History Before Refactoring Existing Mechanics**: Before modifying existing card-play, phase, or trigger flows, inspect recent `git log -p` on the affected files so existing behavior (e.g., Fortress/Site `on_put_in_play` triggers, artifact activation fallbacks) is preserved and covered by regression tests.
 
 ## Verification & Quality Gates
-- **Unified verification command**: Run `node scripts/verify.js` from `Redemption Coliseum/` after edits (`--server` for Jest only during iteration, `--client` for client `tsc --noEmit` + Vite `build` only; full `node scripts/verify.js` after shared changes or before wrapping up).
+- **Strict Scope-Bound Verification (Quota-Saving)**:
+  - **Only affected unit tests**: Run ONLY the single affected Jest test file(s) (`npm --prefix server test -- tests/<feature>.test.js`). NEVER run the entire server test suite (`--no-coverage` without file path) or `node scripts/verify.js` unless explicitly requested by the user.
+  - **Client builds only when client files change**: Only run `npm --prefix client exec -- tsc -p client/tsconfig.json --noEmit` and `npm --prefix client run build` if files inside `client/` or `shared/` were modified. For pure `server/` changes, skip all client checks completely.
+- **Keep Existing Tests 100% Green**: Never leave failing tests behind as "pre-existing". If your changes break an existing test expectation, update that specific test file so it passes.
 - Organize Jest tests by rule/mechanic class inside the matching module test file (`server/tests/<feature>.test.js`) instead of per-card or catch-all bugfix files (e.g., `playtestBugfixes.test.js`); keep at most one real card sample per mechanic class.
 - Never claim checks passed without running them after the final edit. Report exact commands run and exact counts/failures observed.
 - Do not leave unused imports, commented-out blocks, or dead helpers behind.
-- **Keep Existing Tests 100% Green**: Never leave failing tests behind as "pre-existing". Whenever code or upstream `shared/cards_logic.json` updates break an existing test expectation, update the affected test to match the new valid behavior/AST format in the same session.
-- **Targeted Test Iteration**: During development, run ONLY the single affected Jest test file (e.g., `npm --prefix server test -- tests/<feature>.test.js`). Run `node scripts/verify.js` strictly **once** at the very end after all edits are complete.
-
 
 ## Workflow & Planning Boundary (Auto-Triage Before Editing)
 On every task start, briefly inspect scope and decide before modifying code:

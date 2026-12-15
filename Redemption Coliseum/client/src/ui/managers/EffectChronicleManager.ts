@@ -15,8 +15,13 @@ import type { ActionTelegraphMessage } from "../../../../shared/messages";
 import { TargetingArrowEffect } from "../effects/TargetingArrowEffect";
 import {
   TARGETING_ARROW_CONFIG,
-  resolveCardAlignment,
+  resolveSemanticArrowAlignment,
 } from "../config/targetingConfig";
+import {
+  createLiveArrowSource,
+  findStateCardById,
+  resolvePositionedSourceCard,
+} from "./TargetingArrowHelper";
 import { log } from "../../utils/logger";
 
 /**
@@ -139,12 +144,16 @@ export class EffectChronicleManager {
       return;
     }
 
-    const sourceCard = this.cardRenderer?.getCardUI(msg.sourceCardId);
-    const alignment = sourceCard ? resolveCardAlignment(sourceCard) : "NEUTRAL";
-    const sourcePos = sourceCard || {
-      x: this.currentLayout?.opponentHand.centerX ?? this.scene.scale.width / 2,
-      y: this.currentLayout?.opponentHand.centerY ?? this.scene.scale.height / 2,
-    };
+    const sourceCard = resolvePositionedSourceCard(msg.sourceCardId, this.room, this.cardRenderer);
+    const stateCard = findStateCardById(this.room, msg.sourceCardId);
+    const alignment = resolveSemanticArrowAlignment(msg.action, sourceCard || stateCard);
+    const sourcePos = sourceCard || createLiveArrowSource(
+      msg.sourceCardId,
+      this.room,
+      this.scene,
+      this.cardRenderer,
+      this.currentLayout,
+    );
 
     const resolvePilePosition = (pileId: string): { x: number; y: number } | undefined => {
       if (!this.currentLayout) return undefined;

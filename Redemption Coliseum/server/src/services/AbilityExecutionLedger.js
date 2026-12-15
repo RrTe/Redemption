@@ -50,6 +50,9 @@ class AbilityExecutionLedger {
   static ensureStore(roomOrState) {
     const state = this._getState(roomOrState);
     if (!state) return null;
+    if (roomOrState?.state && !state._roomRef) {
+      state._roomRef = roomOrState;
+    }
     if (!state._abilityExecutionLedger) {
       state._abilityExecutionLedger = {
         seq: 0,

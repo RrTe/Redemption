@@ -37,6 +37,7 @@ const RESERVE_REMOVAL_ACTIONS = [
   AST_ACTIONS.PLACE,
   AST_ACTIONS.SEARCH,
   AST_ACTIONS.PLAY,
+  AST_ACTIONS.ACTIVATE_ARTIFACT,
   AST_ACTIONS.BAND,
   AST_ACTIONS.ADD_TO_BATTLE,
   AST_ACTIONS.SHUFFLE,
@@ -161,6 +162,8 @@ class TargetSelectionService {
     }
 
     const action = context.actionType || context.action || targetDef.action;
+    const skipProtection = Boolean(context.skipProtection || this._hasRegardlessModifier(context));
+    const filterBaseContext = skipProtection ? { ...context, skipProtection: true } : context;
     const hasExplicitBranchScope = hasAnyOf && targetDef.any_of.some((b) => Array.isArray(b.scope) ? b.scope.length > 0 : Boolean(b.scope));
     const hasExplicitScope = Boolean(
       (Array.isArray(targetDef.scope) && targetDef.scope.length > 0) ||
@@ -260,7 +263,7 @@ class TargetSelectionService {
         const pileLabel = isSelf ? `My ${pileLabelSuffix}` : `${p.name}'s ${pileLabelSuffix}`;
 
         // Check if the pile is protected from sourceCard
-        if (context.sourceCard && ProtectionService.isZoneProtected(room, p, pileZone, context.sourceCard, action, context)) {
+        if (!skipProtection && context.sourceCard && ProtectionService.isZoneProtected(room, p, pileZone, context.sourceCard, action, context)) {
           continue;
         }
 
@@ -301,7 +304,9 @@ class TargetSelectionService {
     const isBattleEntryTransfer = isBand || isAddToBattle || isPresent || isChooseOpponent;
     const effectiveScope = isBattleEntryTransfer && !hasExplicitScope
       ? [AST_SCOPES.HAND, AST_SCOPES.TERRITORY]
-      : (hasExplicitScope ? scope : undefined);
+      : (action === AST_ACTIONS.ACTIVATE_ARTIFACT && !hasExplicitScope
+        ? [AST_SCOPES.ARTIFACT_PILE, AST_SCOPES.HAND]
+        : (hasExplicitScope ? scope : undefined));
 
     let effectivePlayersToScan = playersToScan;
     let selectedZoneOverride = null;
@@ -351,6 +356,7 @@ class TargetSelectionService {
           const cardsInPile = p[pileZone] || [];
           if (cardsInPile.length === 0) continue;
           if (
+            !skipProtection &&
             context.sourceCard &&
             ProtectionService.isZoneProtected(room, p, pileZone, context.sourceCard, action, context)
           ) {
@@ -447,7 +453,7 @@ class TargetSelectionService {
         }
 
         if (
-          SEARCHABLE_PILE_ZONES.includes(zName) &&
+          !skipProtection &&
           context.sourceCard &&
           ProtectionService.isZoneProtected(room, p, zName, context.sourceCard, action, context)
         ) {
@@ -595,7 +601,7 @@ class TargetSelectionService {
             }
           }
           const filterContext = {
-            ...context,
+            ...filterBaseContext,
             room,
             actingPlayer,
             candidateZone: zName,
@@ -1007,7 +1013,22 @@ class TargetSelectionService {
     const actions = [];
     let hasAnyAbility = false;
 
-    if (logic?.sides) {
+    if (context?.triggerSourceAbility && typeof context.triggerSourceAbility === "object") {
+      hasAnyAbility = true;
+      for (const eff of context.triggerSourceAbility.effects || []) {
+        const act = String(eff?.action || "").toLowerCase().trim();
+        if (!act) continue;
+        actions.push(act);
+        if (act === AST_ACTIONS.MODIFY_STATS) {
+          const s = eff.strength_mod;
+          const t = eff.toughness_mod;
+          const isPos = (typeof s === "number" && s > 0) || (typeof t === "number" && t > 0) || (s?.dynamic?.multiplier > 0) || (t?.dynamic?.multiplier > 0);
+          const isNeg = (typeof s === "number" && s < 0) || (typeof t === "number" && t < 0) || (s?.dynamic?.multiplier < 0) || (t?.dynamic?.multiplier < 0);
+          if (isPos) actions.push("increase");
+          if (isNeg) actions.push("decrease");
+        }
+      }
+    } else if (logic?.sides) {
       const isInPlay = card.zone === ZONES.BATTLEFIELD || card.zone === ZONES.TERRITORY;
       const abilities = isInPlay
         ? AbilityLookup.resolveAbilities(templateId, {
@@ -1211,8 +1232,31 @@ class TargetSelectionService {
     return true;
   }
 
+  static _hasRegardlessModifier(context = {}) {
+    if (
+      Array.isArray(context.ability?.modifiers) &&
+      context.ability.modifiers.some((m) => m?.modifier_type === "regardless")
+    ) {
+      return true;
+    }
+    const sourceCard = context.sourceCard || context.card;
+    if (sourceCard?.templateId) {
+      const { AbilityLookup } = require("./AbilityLookup");
+      return AbilityLookup.isSideProtectedFrom(sourceCard.templateId, "regardless", {
+        room: context.room,
+        card: sourceCard,
+        abilityId: context.ability?.ability_id,
+      });
+    }
+    return false;
+  }
+
   static matchesFilter(card, targetDef = {}, context = {}) {
     if (!card) return false;
+    const effectiveSkipProtection = Boolean(context.skipProtection || this._hasRegardlessModifier(context));
+    const effectiveContext = effectiveSkipProtection && !context.skipProtection
+      ? { ...context, skipProtection: true }
+      : context;
 
     if (
       targetDef.selection_mode === AST_SELECTION_MODES.AUTOMATIC_SELF &&
@@ -1236,7 +1280,10 @@ class TargetSelectionService {
     }
 
     if (targetDef.exclude && typeof targetDef.exclude === "object") {
-      if (this.matchesFilter(card, targetDef.exclude, { ...context, skipProtection: true, candidateZone: undefined, candidateOwnerId: undefined })) {
+      if (
+        this._matchesBranchLocation(card, targetDef.exclude, targetDef.exclude, effectiveContext) &&
+        this.matchesFilter(card, targetDef.exclude, { ...effectiveContext, skipProtection: true, candidateZone: undefined, candidateOwnerId: undefined })
+      ) {
         return false;
       }
     }
@@ -1244,28 +1291,20 @@ class TargetSelectionService {
     if (Array.isArray(targetDef.any_of) && targetDef.any_of.length > 0) {
       const matchedAny = targetDef.any_of.some((rawBranch) => {
         const mergedBranch = SelectorComposer.mergeBranch(targetDef, rawBranch);
-        if (!this._matchesBranchLocation(card, rawBranch, mergedBranch, context)) {
+        if (!this._matchesBranchLocation(card, rawBranch, mergedBranch, effectiveContext)) {
           return false;
         }
-        return this.matchesFilter(card, mergedBranch, { ...context, skipProtection: true });
+        return this.matchesFilter(card, mergedBranch, { ...effectiveContext, skipProtection: true });
       });
       if (!matchedAny) return false;
 
-      if (!context.skipProtection && context.sourceCard) {
-        if (ProtectionService.isProtected(card, context.sourceCard, context.actionType || targetDef.action, {
-          room: context.room,
-          actorCard: context.actorCard,
-          strengthDelta: context.strengthDelta,
-          toughnessDelta: context.toughnessDelta,
-          statDirection: context.statDirection,
-        })) {
-          return false;
-        }
+      if (this._isCardOrZoneProtected(card, targetDef, effectiveContext)) {
+        return false;
       }
       return true;
     }
 
-    return this._matchesSingleSelector(card, targetDef, context);
+    return this._matchesSingleSelector(card, targetDef, effectiveContext);
   }
 
   /** @private */
@@ -1287,16 +1326,8 @@ class TargetSelectionService {
         if (!this._matchesStructuredConstraints(card, targetDef, context)) {
           return false;
         }
-        if (!context.skipProtection && context.sourceCard) {
-          if (ProtectionService.isProtected(card, context.sourceCard, context.actionType || targetDef.action, {
-            room: context.room,
-            actorCard: context.actorCard,
-            strengthDelta: context.strengthDelta,
-            toughnessDelta: context.toughnessDelta,
-            statDirection: context.statDirection,
-          })) {
-            return false;
-          }
+        if (this._isCardOrZoneProtected(card, targetDef, context)) {
+          return false;
         }
         return true;
       }
@@ -1489,20 +1520,42 @@ class TargetSelectionService {
       return false;
     }
 
-    // 10. Protection check: protected or immune cards cannot be targeted by harm
-    if (!context.skipProtection && context.sourceCard) {
-      if (ProtectionService.isProtected(card, context.sourceCard, context.actionType || targetDef.action, {
+    // 10. Protection check: protected or immune cards/zones cannot be targeted
+    if (this._isCardOrZoneProtected(card, targetDef, context)) {
+      return false;
+    }
+
+    return true;
+  }
+
+  /**
+   * Evaluates both card-level protection (`isProtected`) and zone-level protection (`isZoneProtected`).
+   *
+   * @private
+   */
+  static _isCardOrZoneProtected(card, targetDef = {}, context = {}) {
+    if (context.skipProtection || !context.sourceCard) return false;
+    const actionType = context.actionType || targetDef.action;
+    if (
+      ProtectionService.isProtected(card, context.sourceCard, actionType, {
         room: context.room,
         actorCard: context.actorCard,
         strengthDelta: context.strengthDelta,
         toughnessDelta: context.toughnessDelta,
         statDirection: context.statDirection,
-      })) {
-        return false;
+      })
+    ) {
+      return true;
+    }
+    const zone = context.candidateZone || card.zone;
+    const ownerId = context.candidateOwnerId || card.controllerId || card.ownerId;
+    const owner = context.room?.state?.players?.get?.(ownerId);
+    if (context.room && owner && zone) {
+      if (ProtectionService.isZoneProtected(context.room, owner, zone, context.sourceCard, actionType, context)) {
+        return true;
       }
     }
-
-    return true;
+    return false;
   }
 
   /**
@@ -1644,6 +1697,7 @@ class TargetSelectionService {
         AST_ACTIONS.PLACE,
         AST_ACTIONS.SEARCH,
         AST_ACTIONS.PLAY,
+        AST_ACTIONS.ACTIVATE_ARTIFACT,
         AST_ACTIONS.BAND,
         AST_ACTIONS.ADD_TO_BATTLE,
         AST_ACTIONS.SHUFFLE,
@@ -1783,6 +1837,9 @@ class TargetSelectionService {
       (Array.isArray(scope) && scope.length > 0) ||
       (typeof scope === "string" && scope.trim())
     );
+    if (!hasExplicitScope && action === AST_ACTIONS.ACTIVATE_ARTIFACT) {
+      return [ZONES.ARTIFACT, ZONES.HAND];
+    }
     const zones = new Set(this._resolveTargetZones(scope));
     const normScopes = this._normalizeScopes(scope);
 

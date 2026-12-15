@@ -2,6 +2,7 @@
 const { moveCard, getZoneCollection } = require("../../services/cardService");
 const { MoveCardSnapshotHelper } = require("../../commands/MoveCardSnapshotHelper");
 const { ZONES } = require("../../../../shared/zones");
+const { PHASES } = require("../../../../shared/phases");
 const { CARD_TYPES, ALIGNMENTS } = require("../../../../shared/card-constants");
 const { AST_ACTIONS, AST_MESSAGES } = require("../../../../shared/astConstants");
 const { TargetSelectionService } = require("../TargetSelectionService");
@@ -44,6 +45,23 @@ class BandHandler {
         (c) => c.controllerId === player.sessionId && (BattleCharacterClassifier.isHero(c) || BattleCharacterClassifier.isEvilCharacter(c))
       ) || leaderCard;
     }
+
+    // REG Band rule: Band only moves characters into an active battle with a battle leader present.
+    if (!this._canBandInActiveBattle(room, leaderCard, effectiveLeader)) {
+      logger.info("[BandHandler] Banding blocked: no active battle or source character is not in battle.");
+      return {
+        success: true,
+        snapshot: {
+          action: AST_ACTIONS.BAND,
+          timestamp: Date.now(),
+          playerId: player.sessionId,
+          cardId: item?.cardId || "",
+          bandedCards: [],
+        },
+        logEntry: `${player.name} cannot band outside an active battle.`,
+      };
+    }
+
     const targetDef = effect?.target || {};
 
     // 1. Resolve eligible target candidates
@@ -58,6 +76,7 @@ class BandHandler {
           abilityId: item.abilityId || "band",
           itemId: item.id,
           sourceCardId: leaderCard?.id || item?.cardId,
+          action: AST_ACTIONS.BAND,
           promptText: targetDef.prompt_text || "Select character(s) to band into battle",
           targetType: "card",
           eligibleCardIds: eligible.eligibleCardIds,
@@ -282,6 +301,19 @@ class BandHandler {
     };
   }
 
+  /** @private */
+  static _canBandInActiveBattle(room, leaderCard, effectiveLeader) {
+    const isBattlePhase = room.state?.currentPhase === PHASES.BATTLE;
+    const hasBattlefield = Boolean(room.state?.battlefield && room.state.battlefield.length > 0);
+    const sourceIsCharacter = Boolean(
+      leaderCard && (BattleCharacterClassifier.isHero(leaderCard) || BattleCharacterClassifier.isEvilCharacter(leaderCard))
+    );
+    const leaderInBattle = sourceIsCharacter
+      ? leaderCard.zone === ZONES.BATTLEFIELD
+      : Boolean(effectiveLeader && effectiveLeader.zone === ZONES.BATTLEFIELD);
+    return isBattlePhase && hasBattlefield && leaderInBattle;
+  }
+
   /**
    * Resolves eligible character targets for banding by delegating to TargetSelectionService
    * so explicit target `scope` and `zone_owner` constraints are honored (REG lines 454, 957).
@@ -303,8 +335,12 @@ class BandHandler {
       actorCard,
       actionType: AST_ACTIONS.BAND,
     });
+    const nonBattlefieldIds = (eligible.eligibleCardIds || []).filter((id) => {
+      const candidate = room.cardLookup?.get(id);
+      return candidate ? candidate.zone !== ZONES.BATTLEFIELD : true;
+    });
     return {
-      eligibleCardIds: eligible.eligibleCardIds || [],
+      eligibleCardIds: nonBattlefieldIds,
       minTargets: eligible.minTargets ?? 0,
       maxTargets: eligible.maxTargets ?? 1,
       requiresSelection: Boolean(eligible.requiresSelection),

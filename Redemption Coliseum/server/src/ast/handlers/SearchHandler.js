@@ -22,6 +22,7 @@ const { AttachedCardService } = require("../AttachedCardService");
 const { BattleCharacterClassifier } = require("../../services/BattleCharacterClassifier");
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
 const { BattleService } = require("../../services/BattleService");
+const { SearchTracker } = require("../../services/SearchTracker");
 const { formatCardLink } = require("../../utils/gameLogFormatter");
 const logger = require("../../utils/logger");
 
@@ -83,6 +84,13 @@ class SearchHandler {
 
     if (isFailSearch) {
       const shuffleLogs = this._shuffleSearchedDecks(player, searchedDeckOwners);
+      const searchSeq = (searchedPiles.length > 0 || SearchTracker.isImplicitSearchTarget(targetDef, effect))
+        ? SearchTracker.recordSearch(room, player.sessionId, {
+            sourceCardId: item?.cardId,
+            action: AST_ACTIONS.SEARCH,
+            searchedZones: searchedPiles,
+          })
+        : 0;
       if (searchedPiles.length > 0) {
         const { TriggeredEffectService } = require("../../services/TriggeredEffectService");
         TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_SEARCH, {
@@ -106,6 +114,7 @@ class SearchHandler {
           failedSearch: true,
           movedCards: [],
           deckOrderSnapshots,
+          ...(searchSeq ? { searchSeqs: [searchSeq] } : {}),
         },
         logEntry: [`${player.name} searches and chooses not to find a card.`, ...shuffleLogs].join(" "),
       };
@@ -286,6 +295,14 @@ class SearchHandler {
       logEntries.unshift(`${player.name} searches and finds no matching card.`);
     }
 
+    const searchSeq = (searchedPiles.length > 0 || SearchTracker.isImplicitSearchTarget(targetDef, effect))
+      ? SearchTracker.recordSearch(room, player.sessionId, {
+          sourceCardId: item?.cardId,
+          action: AST_ACTIONS.SEARCH,
+          searchedZones: searchedPiles,
+        })
+      : 0;
+
     const snapshot = {
       action: AST_ACTIONS.SEARCH,
       timestamp: Date.now(),
@@ -300,6 +317,7 @@ class SearchHandler {
       movedCards,
       deckOrderSnapshots,
     };
+    if (searchSeq) snapshot.searchSeqs = [searchSeq];
     if (attachmentChanges.length > 0) snapshot.attachmentChanges = attachmentChanges;
     if (setAsideChanges.length > 0) snapshot.setAsideChanges = setAsideChanges;
     if (battleEntryIds.length > 0) snapshot.battleEntryIds = battleEntryIds;

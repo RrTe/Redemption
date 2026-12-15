@@ -325,4 +325,372 @@ describe("Draw Phase Sequence & Priority State Machine", () => {
       expect(client1.send).not.toHaveBeenCalledWith("REQUEST_OPTIONAL_ABILITY", expect.anything());
     });
   });
+
+  describe("Lost Soul Single-Activation & Draw-Step Batch Tracking", () => {
+    test("Lost Soul drawn via DrawHandler during Battle does not re-activate in next Draw Phase", () => {
+      const { DrawHandler } = require("../src/ast/handlers/DrawHandler");
+      const { PhaseTransitionService } = require("../src/services/PhaseTransitionService");
+      const { PHASES } = require("../../shared/phases");
+
+      state.currentPhase = PHASES.BATTLE;
+
+      const lsCard = new Card();
+      lsCard.id = "ls_battle_draw";
+      lsCard.Name = "Lost Soul (Battle Drawn)";
+      lsCard.Type = "Lost Soul";
+      lsCard.SpecialAbility = "Draw 1";
+      lsCard.controllerId = "p1";
+      lsCard.originalOwnerId = "p1";
+      lsCard.zone = ZONES.DECK;
+      player1[ZONES.DECK].push(lsCard);
+      room.cardLookup.set(lsCard.id, lsCard);
+
+      const filler = new Card();
+      filler.id = "hero_filler";
+      filler.Name = "Hero Filler";
+      filler.Type = "Hero";
+      filler.controllerId = "p1";
+      filler.originalOwnerId = "p1";
+      filler.zone = ZONES.DECK;
+      player1[ZONES.DECK].push(filler);
+      room.cardLookup.set(filler.id, filler);
+
+      const drawRes = DrawHandler.execute({
+        room,
+        player: player1,
+        effect: { action: "draw", count: 1 },
+        item: { cardId: "src_1" },
+      });
+
+      expect(drawRes.success).toBe(true);
+      expect(drawRes.snapshot.divertedCardIds).toContain("ls_battle_draw");
+      const diverted = room.cardLookup.get("ls_battle_draw");
+      expect(diverted.zone).toBe(ZONES.LAND_OF_BONDAGE);
+      expect(diverted._lostSoulActivated).toBe(true);
+      expect(diverted.availableActions.length).toBe(0);
+
+      // Next turn Draw Phase: must auto-skip ACTIVE_SOULS because Lost Soul was already activated
+      state.currentPhase = PHASES.DRAW;
+      DrawPhaseStepService.startTurnDrawSequence(room, { drawnLostSoulIds: [] });
+      expect(state.drawStep).toBe(DRAW_STEPS.NONE);
+      expect(DrawPhaseStepService.getEligibleCards(room, DRAW_STEPS.ACTIVE_SOULS, player1)).toHaveLength(0);
+
+      // Even if a stale action existed on land_of_bondage, PhaseTransitionService clears it properly
+      const staleAction = new CardAction();
+      staleAction.id = "stale_ls_action";
+      staleAction.type = ActionType.ACTIVATE_ABILITY;
+      diverted.availableActions.push(staleAction);
+      room.phaseService = { advancePhase: jest.fn(() => ({ movedCards: [], divertedCards: [] })) };
+      PhaseTransitionService.completePhaseAdvance(room, state, player1);
+      expect(diverted.availableActions.length).toBe(0);
+    });
+
+    test("DrawPhaseStepService only activates Lost Souls drawn in the current Draw-Step batch", () => {
+      const priorSoul = createLostSoul("ls_prior", "p1");
+      const batchSoul = createLostSoul("ls_batch", "p1");
+      player1[ZONES.LAND_OF_BONDAGE].push(priorSoul, batchSoul);
+
+      DrawPhaseStepService.startTurnDrawSequence(room, { drawnLostSoulIds: ["ls_batch"] });
+      expect(state.drawStep).toBe(DRAW_STEPS.ACTIVE_SOULS);
+
+      const eligible = DrawPhaseStepService.getEligibleCards(room, DRAW_STEPS.ACTIVE_SOULS, player1);
+      expect(eligible.map((c) => c.id)).toEqual(["ls_batch"]);
+    });
+
+    test("Mid-turn single Lost Soul draw enqueues activation immediately and resets _lostSoulActivated when returned to deck or hand", () => {
+      const { DrawHandler } = require("../src/ast/handlers/DrawHandler");
+      const { moveCard } = require("../src/services/cardService");
+      const { PHASES } = require("../../shared/phases");
+      const { AbilityResolver } = require("../src/ast/AbilityResolver");
+
+      state.currentPhase = PHASES.BATTLE;
+      room.abilityResolver = new AbilityResolver(room);
+
+      const lsCard = new Card();
+      lsCard.id = "ls_mid_single";
+      lsCard.Name = "Lost Soul \"Dull\" [Test]";
+      lsCard.Type = "Lost Soul";
+      lsCard.SpecialAbility = "Draw 1";
+      lsCard.controllerId = "p1";
+      lsCard.originalOwnerId = "p1";
+      lsCard.zone = ZONES.DECK;
+      player1[ZONES.DECK].push(lsCard);
+      room.cardLookup.set(lsCard.id, lsCard);
+
+      const filler = new Card();
+      filler.id = "hero_filler_mid";
+      filler.Name = "Hero Filler";
+      filler.Type = "Hero";
+      filler.controllerId = "p1";
+      filler.originalOwnerId = "p1";
+      filler.zone = ZONES.DECK;
+      player1[ZONES.DECK].push(filler);
+      room.cardLookup.set(filler.id, filler);
+
+      const drawRes = DrawHandler.execute({
+        room,
+        player: player1,
+        effect: { action: "draw", count: 1 },
+        item: { cardId: "src_mid" },
+      });
+
+      expect(drawRes.success).toBe(true);
+      expect(drawRes.snapshot.activatedLostSoulIds).toContain("ls_mid_single");
+      const diverted = room.cardLookup.get("ls_mid_single");
+      expect(diverted._lostSoulActivated).toBe(true);
+      expect(state.effectChronicle.items.some((i) => i.cardId === "ls_mid_single")).toBe(true);
+
+      // Returning Lost Soul to deck resets _lostSoulActivated so re-drawing activates again
+      moveCard(player1, state, room.cardLookup, ZONES.LAND_OF_BONDAGE, ZONES.DECK, "ls_mid_single", 1);
+      const returnedToDeck = room.cardLookup.get("ls_mid_single");
+      expect(returnedToDeck.zone).toBe(ZONES.DECK);
+      expect(returnedToDeck._lostSoulActivated).toBe(false);
+
+      // Re-drawing from deck activates it again
+      const filler2 = new Card();
+      filler2.id = "hero_filler_mid_2";
+      filler2.Name = "Hero Filler 2";
+      filler2.Type = "Hero";
+      filler2.controllerId = "p1";
+      filler2.originalOwnerId = "p1";
+      filler2.zone = ZONES.DECK;
+      player1[ZONES.DECK].push(filler2);
+      room.cardLookup.set(filler2.id, filler2);
+
+      const redrawRes = DrawHandler.execute({
+        room,
+        player: player1,
+        effect: { action: "draw", count: 1 },
+        item: { cardId: "src_mid_2" },
+      });
+      expect(redrawRes.snapshot.activatedLostSoulIds).toContain("ls_mid_single");
+      expect(room.cardLookup.get("ls_mid_single")._lostSoulActivated).toBe(true);
+
+      // Returning Lost Soul to hand (e.g. via Undo/restore) resets _lostSoulActivated as well
+      moveCard(player1, state, room.cardLookup, ZONES.LAND_OF_BONDAGE, ZONES.HAND, "ls_mid_single", 1, {}, "", "", { isUndo: true });
+      const inHand = room.cardLookup.get("ls_mid_single");
+      expect(inHand.zone).toBe(ZONES.HAND);
+      expect(inHand._lostSoulActivated).toBe(false);
+    });
+
+    test("Mid-turn 2+ Lost Souls drawn simultaneously start player-ordered sequence without emitting AFTER_DRAW_PHASE", () => {
+      const { DrawHandler } = require("../src/ast/handlers/DrawHandler");
+      const { PHASES } = require("../../shared/phases");
+      const { TriggeredEffectService } = require("../src/services/TriggeredEffectService");
+
+      const emitSpy = jest.spyOn(TriggeredEffectService, "emitEvent");
+      state.currentPhase = PHASES.BATTLE;
+
+      const ls1 = new Card();
+      ls1.id = "ls_multi_1";
+      ls1.Name = "Lost Soul 1";
+      ls1.Type = "Lost Soul";
+      ls1.SpecialAbility = "Draw 1";
+      ls1.controllerId = "p1";
+      ls1.originalOwnerId = "p1";
+      ls1.zone = ZONES.DECK;
+
+      const ls2 = new Card();
+      ls2.id = "ls_multi_2";
+      ls2.Name = "Lost Soul 2";
+      ls2.Type = "Lost Soul";
+      ls2.SpecialAbility = "Draw 1";
+      ls2.controllerId = "p1";
+      ls2.originalOwnerId = "p1";
+      ls2.zone = ZONES.DECK;
+
+      const filler = new Card();
+      filler.id = "hero_filler_multi";
+      filler.Name = "Hero Filler";
+      filler.Type = "Hero";
+      filler.controllerId = "p1";
+      filler.originalOwnerId = "p1";
+      filler.zone = ZONES.DECK;
+
+      player1[ZONES.DECK].push(ls1, ls2, filler);
+      room.cardLookup.set(ls1.id, ls1);
+      room.cardLookup.set(ls2.id, ls2);
+      room.cardLookup.set(filler.id, filler);
+
+      const drawRes = DrawHandler.execute({
+        room,
+        player: player1,
+        effect: { action: "draw", count: 1 },
+        item: { cardId: "src_multi" },
+      });
+
+      expect(drawRes.success).toBe(true);
+      expect(state.drawStep).toBe(DRAW_STEPS.ACTIVE_SOULS);
+      expect(state.priorityPlayerId).toBe("p1");
+      expect(DrawPhaseStepService.getEligibleCards(room, DRAW_STEPS.ACTIVE_SOULS, player1).map((c) => c.id)).toEqual([
+        "ls_multi_1",
+        "ls_multi_2",
+      ]);
+
+      // Player submits chosen order: ls_multi_2 first, then ls_multi_1
+      const cmd = new SubmitDrawSequenceCommand(room, client1);
+      cmd.execute({ step: DRAW_STEPS.ACTIVE_SOULS, orderedCardIds: ["ls_multi_2", "ls_multi_1"] });
+      expect(state.effectChronicle.items.map((i) => i.cardId)).toEqual(["ls_multi_2", "ls_multi_1"]);
+
+      const resolveCmd = new ResolveChronicleCommand(room, client1);
+      resolveCmd.execute({ action: CHRONICLE_ACTIONS.EXECUTE });
+      resolveCmd.execute({ action: CHRONICLE_ACTIONS.EXECUTE });
+
+      expect(state.drawStep).toBe(DRAW_STEPS.NONE);
+      expect(room.cardLookup.get("ls_multi_1")._lostSoulActivated).toBe(true);
+      expect(room.cardLookup.get("ls_multi_2")._lostSoulActivated).toBe(true);
+      expect(emitSpy).not.toHaveBeenCalledWith(room, "after_draw_phase", expect.anything());
+      emitSpy.mockRestore();
+    });
+
+    test("Chained Lost Souls drawn during ACTIVE_SOULS are offered in a follow-up ordering round before Draw Phase ends", () => {
+      const { DrawHandler } = require("../src/ast/handlers/DrawHandler");
+      const { PHASES } = require("../../shared/phases");
+      const { TriggeredEffectService } = require("../src/services/TriggeredEffectService");
+
+      const emitSpy = jest.spyOn(TriggeredEffectService, "emitEvent");
+      state.currentPhase = PHASES.DRAW;
+
+      const initialLs = createLostSoul("ls_initial", "p1");
+      player1[ZONES.LAND_OF_BONDAGE].push(initialLs);
+
+      const chainedLs1 = new Card();
+      chainedLs1.id = "ls_chained_1";
+      chainedLs1.Name = "Chained Lost Soul 1";
+      chainedLs1.Type = "Lost Soul";
+      chainedLs1.SpecialAbility = "Draw 1";
+      chainedLs1.controllerId = "p1";
+      chainedLs1.originalOwnerId = "p1";
+      chainedLs1.zone = ZONES.DECK;
+
+      const chainedLs2 = new Card();
+      chainedLs2.id = "ls_chained_2";
+      chainedLs2.Name = "Chained Lost Soul 2";
+      chainedLs2.Type = "Lost Soul";
+      chainedLs2.SpecialAbility = "Draw 1";
+      chainedLs2.controllerId = "p1";
+      chainedLs2.originalOwnerId = "p1";
+      chainedLs2.zone = ZONES.DECK;
+
+      const filler = new Card();
+      filler.id = "hero_filler_chain";
+      filler.Name = "Hero Filler";
+      filler.Type = "Hero";
+      filler.controllerId = "p1";
+      filler.originalOwnerId = "p1";
+      filler.zone = ZONES.DECK;
+
+      player1[ZONES.DECK].push(chainedLs1, chainedLs2, filler);
+      room.cardLookup.set(chainedLs1.id, chainedLs1);
+      room.cardLookup.set(chainedLs2.id, chainedLs2);
+      room.cardLookup.set(filler.id, filler);
+
+      DrawPhaseStepService.startTurnDrawSequence(room, { drawnLostSoulIds: ["ls_initial"] });
+      expect(state.drawStep).toBe(DRAW_STEPS.ACTIVE_SOULS);
+
+      // Submit initial Lost Soul
+      const cmd1 = new SubmitDrawSequenceCommand(room, client1);
+      cmd1.execute({ step: DRAW_STEPS.ACTIVE_SOULS, orderedCardIds: ["ls_initial"] });
+
+      // Simulate ls_initial drawing cards while resolving (before its Chronicle item settles)
+      const drawRes = DrawHandler.execute({
+        room,
+        player: player1,
+        effect: { action: "draw", count: 1 },
+        item: { cardId: "ls_initial" },
+      });
+      expect(drawRes.success).toBe(true);
+      expect(drawRes.snapshot.divertedCardIds).toEqual(expect.arrayContaining(["ls_chained_1", "ls_chained_2"]));
+
+      // Chained Lost Souls must remain unactivated and wait for their own ordering round
+      expect(room.cardLookup.get("ls_chained_1")._lostSoulActivated).toBe(false);
+      expect(room.cardLookup.get("ls_chained_2")._lostSoulActivated).toBe(false);
+
+      // Resolve ls_initial
+      const resolveCmd = new ResolveChronicleCommand(room, client1);
+      resolveCmd.execute({ action: CHRONICLE_ACTIONS.EXECUTE });
+
+      // Must NOT complete Draw Phase yet; must offer chained Lost Souls in ACTIVE_SOULS
+      expect(state.drawStep).toBe(DRAW_STEPS.ACTIVE_SOULS);
+      expect(state.priorityPlayerId).toBe("p1");
+      expect(emitSpy).not.toHaveBeenCalledWith(room, "after_draw_phase", expect.anything());
+      expect(DrawPhaseStepService.getEligibleCards(room, DRAW_STEPS.ACTIVE_SOULS, player1).map((c) => c.id)).toEqual([
+        "ls_chained_1",
+        "ls_chained_2",
+      ]);
+
+      // Player orders and resolves chained Lost Souls
+      const cmd2 = new SubmitDrawSequenceCommand(room, client1);
+      cmd2.execute({ step: DRAW_STEPS.ACTIVE_SOULS, orderedCardIds: ["ls_chained_2", "ls_chained_1"] });
+      resolveCmd.execute({ action: CHRONICLE_ACTIONS.EXECUTE });
+      resolveCmd.execute({ action: CHRONICLE_ACTIONS.EXECUTE });
+
+      expect(state.drawStep).toBe(DRAW_STEPS.NONE);
+      expect(room.cardLookup.get("ls_chained_1")._lostSoulActivated).toBe(true);
+      expect(room.cardLookup.get("ls_chained_2")._lostSoulActivated).toBe(true);
+      expect(emitSpy).toHaveBeenCalledWith(room, "after_draw_phase", { controllerFilter: "p1" });
+      emitSpy.mockRestore();
+    });
+
+    test("Chained Lost Soul drawn during mid-turn Lost Soul sequence is queued for another selection round", () => {
+      const { DrawHandler } = require("../src/ast/handlers/DrawHandler");
+      const { PHASES } = require("../../shared/phases");
+      state.currentPhase = PHASES.BATTLE;
+
+      const ls1 = createLostSoul("ls_mt_1", "p1");
+      const ls2 = createLostSoul("ls_mt_2", "p1");
+      player1[ZONES.LAND_OF_BONDAGE].push(ls1, ls2);
+
+      const lsChain = new Card();
+      lsChain.id = "ls_mt_chain";
+      lsChain.Name = "Chained Mid-Turn Soul";
+      lsChain.Type = "Lost Soul";
+      lsChain.SpecialAbility = "Draw 1";
+      lsChain.controllerId = "p1";
+      lsChain.originalOwnerId = "p1";
+      lsChain.zone = ZONES.DECK;
+
+      const filler = new Card();
+      filler.id = "hero_mt_filler";
+      filler.Name = "Filler";
+      filler.Type = "Hero";
+      filler.controllerId = "p1";
+      filler.originalOwnerId = "p1";
+      filler.zone = ZONES.DECK;
+
+      player1[ZONES.DECK].push(lsChain, filler);
+      room.cardLookup.set(lsChain.id, lsChain);
+      room.cardLookup.set(filler.id, filler);
+
+      DrawPhaseStepService.startMidTurnLostSoulSequence(room, "p1", ["ls_mt_1", "ls_mt_2"]);
+      const cmd1 = new SubmitDrawSequenceCommand(room, client1);
+      cmd1.execute({ step: DRAW_STEPS.ACTIVE_SOULS, orderedCardIds: ["ls_mt_1", "ls_mt_2"] });
+
+      // While ls_mt_1 resolves, it draws lsChain
+      DrawHandler.execute({
+        room,
+        player: player1,
+        effect: { action: "draw", count: 1 },
+        item: { cardId: "ls_mt_1" },
+      });
+      expect(room.cardLookup.get("ls_mt_chain")._lostSoulActivated).toBe(false);
+
+      const resolveCmd = new ResolveChronicleCommand(room, client1);
+      resolveCmd.execute({ action: CHRONICLE_ACTIONS.EXECUTE });
+      resolveCmd.execute({ action: CHRONICLE_ACTIONS.EXECUTE });
+
+      // Now ls_mt_chain must be presented for selection
+      expect(state.drawStep).toBe(DRAW_STEPS.ACTIVE_SOULS);
+      expect(DrawPhaseStepService.getEligibleCards(room, DRAW_STEPS.ACTIVE_SOULS, player1).map((c) => c.id)).toEqual([
+        "ls_mt_chain",
+      ]);
+
+      const cmd2 = new SubmitDrawSequenceCommand(room, client1);
+      cmd2.execute({ step: DRAW_STEPS.ACTIVE_SOULS, orderedCardIds: ["ls_mt_chain"] });
+      resolveCmd.execute({ action: CHRONICLE_ACTIONS.EXECUTE });
+
+      expect(state.drawStep).toBe(DRAW_STEPS.NONE);
+      expect(room.cardLookup.get("ls_mt_chain")._lostSoulActivated).toBe(true);
+    });
+  });
 });

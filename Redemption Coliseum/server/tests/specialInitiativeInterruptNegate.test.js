@@ -295,8 +295,8 @@ describe("Slice 6 — Special Initiative Play Validation & Interrupt/Negate Inte
     // 2. Tabletop fallback (no AST logic) remains legal
     expect(SpecialInitiativeRuleHelper.validateEnhancementPlay(room, p2, tabletopEnh).valid).toBe(true);
 
-    // 3. Dominant remains legal
-    expect(SpecialInitiativeRuleHelper.validateEnhancementPlay(room, p2, evilDom).valid).toBe(true);
+    // 3. Dominant is strictly blocked during Special Initiative (Rulebook p. 10 / REG)
+    expect(SpecialInitiativeRuleHelper.validateEnhancementPlay(room, p2, evilDom).valid).toBe(false);
 
     // 4. Matching AST Negate Enhancement is valid
     const validCheck = SpecialInitiativeRuleHelper.validateEnhancementPlay(room, p2, negateEnh);

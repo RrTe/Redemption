@@ -316,6 +316,83 @@ describe("Phase 3: Battle System Primitives & Combat Rules (REG v11.0.0)", () =>
       expect(state.battlefield.some((c) => c.id === animalInHand.id)).toBe(true);
     });
 
+    test("Blocks banding when not in Battle Phase, battlefield is empty, or source character is only in Territory", () => {
+      const territoryLeader = createCard({
+        id: "hero_terr",
+        Name: "Territory Leader",
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+        controllerId: "p1",
+        originalOwnerId: "p1",
+        zone: ZONES.TERRITORY,
+      });
+      const handHero = createCard({
+        id: "hero_hand",
+        Name: "Hand Hero",
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+        controllerId: "p1",
+        originalOwnerId: "p1",
+        zone: ZONES.HAND,
+      });
+      room.cardLookup.set(territoryLeader.id, territoryLeader);
+      room.cardLookup.set(handHero.id, handHero);
+      p1[ZONES.TERRITORY].push(territoryLeader);
+      p1[ZONES.HAND].push(handHero);
+
+      // Case 1: Empty battlefield in Battle Phase
+      const emptyBfRes = BandHandler.execute({
+        room,
+        player: p1,
+        effect: { action: AST_ACTIONS.BAND, target: { target_type: "hero" } },
+        item: { cardId: territoryLeader.id },
+        options: { targetCardIds: [handHero.id] },
+      });
+      expect(emptyBfRes.success).toBe(true);
+      expect(emptyBfRes.snapshot.bandedCards).toEqual([]);
+      expect(handHero.zone).toBe(ZONES.HAND);
+
+      // Case 2: Source character is in Territory while another character is in Battle
+      const otherBattleHero = createCard({
+        id: "hero_other_bf",
+        Name: "Other Battle Hero",
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+        controllerId: "p1",
+        originalOwnerId: "p1",
+        zone: ZONES.BATTLEFIELD,
+      });
+      room.cardLookup.set(otherBattleHero.id, otherBattleHero);
+      state.battlefield.push(otherBattleHero);
+
+      const terrSourceRes = BandHandler.execute({
+        room,
+        player: p1,
+        effect: { action: AST_ACTIONS.BAND, target: { target_type: "hero" } },
+        item: { cardId: territoryLeader.id },
+        options: { targetCardIds: [handHero.id] },
+      });
+      expect(terrSourceRes.success).toBe(true);
+      expect(terrSourceRes.snapshot.bandedCards).toEqual([]);
+      expect(handHero.zone).toBe(ZONES.HAND);
+
+      // Case 3: Outside Battle Phase (e.g. Prep)
+      state.currentPhase = PHASES.PREP;
+      const prepRes = BandHandler.execute({
+        room,
+        player: p1,
+        effect: { action: AST_ACTIONS.BAND, target: { target_type: "hero" } },
+        item: { cardId: otherBattleHero.id },
+        options: { targetCardIds: [handHero.id] },
+      });
+      expect(prepRes.success).toBe(true);
+      expect(prepRes.snapshot.bandedCards).toEqual([]);
+      expect(handHero.zone).toBe(ZONES.HAND);
+    });
+
     test("Banded character triggers battle entrance special ability into EffectChronicle", () => {
       const leader = createCard({
         id: "leader1",

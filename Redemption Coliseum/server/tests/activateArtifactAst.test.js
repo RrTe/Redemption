@@ -1,0 +1,316 @@
+// server/tests/activateArtifactAst.test.js
+const { RoomState } = require("../src/state/RoomState");
+const { PlayerState } = require("../src/state/PlayerState");
+const { Card } = require("../src/state/Card");
+const { AstEffectRunner } = require("../src/ast/AstEffectRunner");
+const { AbilityLookup } = require("../src/ast/AbilityLookup");
+const { EffectMutationReverser } = require("../src/ast/EffectMutationReverser");
+const { TargetSelectionService } = require("../src/ast/TargetSelectionService");
+const { CardRepository } = require("../../shared/CardRepository");
+const { cardDatabase } = require("../src/data/cardDatabase");
+const { AST_ACTIONS } = require("../../shared/astConstants");
+const { PHASES } = require("../../shared/phases");
+const { ZONES } = require("../../shared/zones");
+
+describe("AST Activate Artifact Handler (REG v11.1.0 lines 914-940)", () => {
+  let room;
+  let state;
+  let p1;
+  let p2;
+
+  beforeAll(() => {
+    if (!CardRepository.isInitialized) {
+      CardRepository.initialize(cardDatabase);
+    }
+  });
+
+  const createCard = (props) => {
+    const card = new Card();
+    Object.assign(card, props);
+    room.cardLookup.set(card.id, card);
+    const owner = state.players.get(card.controllerId || card.ownerId);
+    if (card.zone === ZONES.BATTLEFIELD) {
+      state.battlefield.push(card);
+    } else if (owner && owner[card.zone]) {
+      owner[card.zone].push(card);
+    }
+    return card;
+  };
+
+  beforeEach(() => {
+    state = new RoomState();
+    p1 = Object.assign(new PlayerState(), { sessionId: "p1", name: "Player 1" });
+    p2 = Object.assign(new PlayerState(), { sessionId: "p2", name: "Player 2" });
+    state.players.set("p1", p1);
+    state.players.set("p2", p2);
+    state.activePlayer = "p1";
+    state.currentPhase = PHASES.BATTLE;
+    state.round = 2;
+
+    room = {
+      state,
+      clients: [
+        { sessionId: "p1", send: jest.fn() },
+        { sessionId: "p2", send: jest.fn() },
+      ],
+      cardLookup: new Map(),
+      broadcast: jest.fn(),
+      broadcastGameLog: jest.fn(),
+      chatHistory: [],
+    };
+  });
+
+  test("Forces Arise (-613531979) offers OT Idols from deck/reserve, activates selected Idol face-up, shuffles deck, and deactivates prior active Artifact", () => {
+    const forcesArise = createCard({
+      id: "fa_1",
+      templateId: "-613531979",
+      Name: "Forces Arise",
+      Type: "EE",
+      Alignment: "Evil",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.BATTLEFIELD,
+    });
+
+    const activeOldArt = createCard({
+      id: "art_old",
+      Name: "Golden Altar",
+      Type: "Artifact",
+      Alignment: "Neutral",
+      Testament: "OT",
+      isFaceUp: true,
+      isFaceDown: false,
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.ARTIFACT,
+    });
+
+    const idolInDeck = createCard({
+      id: "idol_deck",
+      Name: "Idol of Peor",
+      Type: "Artifact",
+      Alignment: "Evil",
+      Identifier: "Idol",
+      Testament: "OT",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.DECK,
+    });
+    const fillerDeck1 = createCard({
+      id: "deck_fill_1",
+      Name: "Filler 1",
+      Type: "Hero",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.DECK,
+    });
+    const idolInReserve = createCard({
+      id: "idol_res",
+      Name: "Golden Calf",
+      Type: "Artifact",
+      Alignment: "Evil",
+      Identifier: "Idol",
+      Testament: "OT",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.RESERVE,
+    });
+    createCard({
+      id: "non_idol_deck",
+      Name: "Ark of the Covenant",
+      Type: "Artifact",
+      Alignment: "Good",
+      Identifier: "Tabernacle Artifact",
+      Testament: "OT",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.DECK,
+    });
+
+    const ability = AbilityLookup.getCardLogic("-613531979").sides.top.abilities[0];
+    expect(AstEffectRunner.isActionSupported(AST_ACTIONS.ACTIVATE_ARTIFACT)).toBe(true);
+
+    // 1. Prompt step 1: two-step pile selection offers Deck and Reserve
+    const pilePromptRes = AstEffectRunner.runAbility(ability, {
+      room,
+      player: p1,
+      card: forcesArise,
+      item: { id: "item_1", cardId: forcesArise.id, controllerId: "p1" },
+    });
+    expect(pilePromptRes.handled).toBe(true);
+    expect(pilePromptRes.awaitingTargetSelection).toBe(true);
+    expect(pilePromptRes.eligible.targetType).toBe("pile");
+    expect(pilePromptRes.eligible.eligiblePiles.map((p) => p.id)).toEqual(
+      expect.arrayContaining(["p1:deck", "p1:reserve"])
+    );
+
+    // 1b. Prompt step 2: after selecting deck, offers OT Idols in deck
+    const cardPromptRes = AstEffectRunner.runAbility(ability, {
+      room,
+      player: p1,
+      card: forcesArise,
+      item: { id: "item_1", cardId: forcesArise.id, controllerId: "p1" },
+      options: { selectedPileId: "p1:deck" },
+    });
+    expect(cardPromptRes.handled).toBe(true);
+    expect(cardPromptRes.awaitingTargetSelection).toBe(true);
+    expect(cardPromptRes.eligible.eligibleCardIds).toEqual([idolInDeck.id]);
+    expect(cardPromptRes.eligible.eligibleCardIds).not.toContain("non_idol_deck");
+    expect(cardPromptRes.eligible.eligibleCardIds).not.toContain(activeOldArt.id);
+
+    // 2. Execution step: choose idolInDeck
+    const preDeckOrder = Array.from(p1.deck).map((c) => c.id);
+    const execRes = AstEffectRunner.runAbility(ability, {
+      room,
+      player: p1,
+      card: forcesArise,
+      item: { id: "item_1", cardId: forcesArise.id, controllerId: "p1" },
+      options: { targetCardIds: [idolInDeck.id] },
+    });
+    expect(execRes.handled).toBe(true);
+    expect(execRes.snapshots).toHaveLength(1);
+
+    const movedIdol = room.cardLookup.get(idolInDeck.id);
+    expect(movedIdol.zone).toBe(ZONES.ARTIFACT);
+    expect(movedIdol.isFaceUp).toBe(true);
+    expect(movedIdol.isFaceDown).toBe(false);
+    expect(Array.from(p1.artifact).map((c) => c.id)).toContain(idolInDeck.id);
+    expect(Array.from(p1.deck).map((c) => c.id)).not.toContain(idolInDeck.id);
+
+    // Previous active Artifact was deactivated (REG 927-929)
+    expect(activeOldArt.isFaceUp).toBe(false);
+    expect(activeOldArt.isFaceDown).toBe(true);
+
+    // 3. Chronicle Undo restores idol back to deck order and re-activates previous Artifact
+    EffectMutationReverser.revertSnapshot(room, execRes.snapshots[0], p1);
+    expect(Array.from(p1.deck).map((c) => c.id)).toEqual(preDeckOrder);
+    expect(room.cardLookup.get(idolInDeck.id).zone).toBe(ZONES.DECK);
+    expect(activeOldArt.isFaceUp).toBe(true);
+    expect(activeOldArt.isFaceDown).toBe(false);
+    expect(fillerDeck1.zone).toBe(ZONES.DECK);
+  });
+
+  test("Activates inactive Artifact in Artifact Pile, excludes already-active Artifacts, and handles 0 eligible targets gracefully", () => {
+    const inactiveArt = createCard({
+      id: "art_inactive",
+      Name: "Brass Serpent",
+      Type: "Artifact",
+      Alignment: "Good",
+      Testament: "OT",
+      isFaceUp: false,
+      isFaceDown: true,
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.ARTIFACT,
+    });
+    const activeArt = createCard({
+      id: "art_active",
+      Name: "Golden Censer",
+      Type: "Artifact",
+      Alignment: "Good",
+      Testament: "OT",
+      isFaceUp: true,
+      isFaceDown: false,
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.ARTIFACT,
+    });
+
+    const eligible = TargetSelectionService.resolveEligibleTargets(
+      room,
+      p1,
+      { selection_mode: "manual_controller", zone_owner: "controller", target_type: "artifact", count: { fixed_value: 1 } },
+      { room, actionType: AST_ACTIONS.ACTIVATE_ARTIFACT }
+    );
+    expect(eligible.eligibleCardIds).toEqual([inactiveArt.id]);
+    expect(eligible.eligibleCardIds).not.toContain(activeArt.id);
+
+    const execRes = AstEffectRunner.runSingleEffect(
+      {
+        action: AST_ACTIONS.ACTIVATE_ARTIFACT,
+        target: { selection_mode: "manual_controller", zone_owner: "controller", target_type: "artifact", count: { fixed_value: 1 } },
+      },
+      {
+        room,
+        player: p1,
+        item: { id: "item_2", cardId: "src_any", controllerId: "p1" },
+        options: { targetCardIds: [inactiveArt.id] },
+      }
+    );
+    expect(execRes.handled).toBe(true);
+    expect(inactiveArt.zone).toBe(ZONES.ARTIFACT);
+    expect(inactiveArt.isFaceUp).toBe(true);
+    expect(inactiveArt.isFaceDown).toBe(false);
+    expect(activeArt.isFaceUp).toBe(false);
+    expect(activeArt.isFaceDown).toBe(true);
+
+    // 0 eligible targets graceful no-op
+    const noTargetRes = AstEffectRunner.runSingleEffect(
+      {
+        action: AST_ACTIONS.ACTIVATE_ARTIFACT,
+        target: {
+          selection_mode: "manual_controller",
+          zone_owner: "controller",
+          scope: ["deck"],
+          target_type: "artifact",
+          identifiers: ["Idol"],
+          count: { fixed_value: 1 },
+        },
+      },
+      {
+        room,
+        player: p1,
+        item: { id: "item_3", cardId: "src_any", controllerId: "p1" },
+      }
+    );
+    expect(noTargetRes.handled).toBe(true);
+    expect(noTargetRes.snapshot.movedCards).toEqual([]);
+  });
+
+  test("Antiochus' Army (-343063810) pattern (scope: ['deck'], without destination) activates Idol via the same ActivateArtifactHandler", () => {
+    const antiochus = createCard({
+      id: "ant_1",
+      templateId: "-343063810",
+      Name: "Antiochus' Army",
+      Type: "Evil Character",
+      Alignment: "Evil",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.BATTLEFIELD,
+    });
+    const idolInDeck = createCard({
+      id: "idol_ant",
+      Name: "Idol of Peor",
+      Type: "Artifact",
+      Alignment: "Evil",
+      Identifier: "Idol",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.DECK,
+    });
+
+    const ability = AbilityLookup.getCardLogic("-343063810").sides.top.abilities[0];
+    const promptRes = AstEffectRunner.runAbility(ability, {
+      room,
+      player: p1,
+      card: antiochus,
+      item: { id: "item_ant", cardId: antiochus.id, controllerId: "p1" },
+    });
+    expect(promptRes.handled).toBe(true);
+    expect(promptRes.awaitingTargetSelection).toBe(true);
+    expect(promptRes.eligible.eligibleCardIds).toEqual([idolInDeck.id]);
+
+    const execRes = AstEffectRunner.runAbility(ability, {
+      room,
+      player: p1,
+      card: antiochus,
+      item: { id: "item_ant", cardId: antiochus.id, controllerId: "p1" },
+      options: { targetCardIds: [idolInDeck.id] },
+    });
+    expect(execRes.handled).toBe(true);
+    const activated = room.cardLookup.get(idolInDeck.id);
+    expect(activated.zone).toBe(ZONES.ARTIFACT);
+    expect(activated.isFaceUp).toBe(true);
+    expect(activated.isFaceDown).toBe(false);
+  });
+});

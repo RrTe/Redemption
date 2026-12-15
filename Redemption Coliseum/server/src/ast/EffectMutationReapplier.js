@@ -123,6 +123,32 @@ class EffectMutationReapplier {
       if (immRes.battlefieldAffected) battlefieldAffected = true;
     }
 
+    if (Array.isArray(snapshot.convertChanges) && snapshot.convertChanges.length > 0) {
+      const reappliedConverts = [];
+      for (const chg of snapshot.convertChanges) {
+        const card = chg?.cardId ? room.cardLookup?.get(chg.cardId) : null;
+        if (!card || (restoreAsMuchAsPossible && !BOARD_SURFACE_ZONES.has(card.zone))) continue;
+        const prevInGameAlignment = card.inGameAlignment || "";
+        const prevInGameType = card.inGameType || "";
+        const prevIsFlipped = Boolean(card.isFlipped);
+        const nextState = chg._reapplyState || chg;
+        card.inGameAlignment = nextState.nextInGameAlignment ?? nextState.inGameAlignment ?? "";
+        card.inGameType = nextState.nextInGameType ?? nextState.inGameType ?? "";
+        card.isFlipped = Boolean(nextState.nextIsFlipped ?? nextState.isFlipped);
+        reappliedConverts.push({
+          ...chg,
+          prevInGameAlignment,
+          prevInGameType,
+          prevIsFlipped,
+        });
+        if (card.zone === ZONES.BATTLEFIELD) battlefieldAffected = true;
+        appliedAny = true;
+      }
+      if (reappliedConverts.length > 0) {
+        reapplied.convertChanges = reappliedConverts;
+      }
+    }
+
     // 4. Replay set-aside flags and counters
     if (Array.isArray(snapshot.setAsideChanges) && snapshot.setAsideChanges.length > 0) {
       const saRes = this._reapplySetAsideChanges(room, snapshot.setAsideChanges, { restoreAsMuchAsPossible });

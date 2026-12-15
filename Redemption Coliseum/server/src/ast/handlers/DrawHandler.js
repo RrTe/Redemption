@@ -5,6 +5,7 @@ const { ZONES } = require("../../../../shared/zones");
 const { AST_ACTIONS, AST_TRIGGER_EVENTS, AST_ZONE_OWNERS } = require("../../../../shared/astConstants");
 const { parseTargetCount } = require("../TargetCountResolver");
 const { TargetSelectionService } = require("../TargetSelectionService");
+const { LostSoulDrawService } = require("../../services/LostSoulDrawService");
 const logger = require("../../utils/logger");
 
 /**
@@ -42,7 +43,11 @@ class DrawHandler {
       };
     }
 
-    const sourceCard = item?.cardId ? room.cardLookup?.get(item.cardId) : null;
+    const sourceCard = context.card || (item?.cardId ? room.cardLookup?.get(item.cardId) : null) || null;
+    const sourceAbility = context.ability || null;
+    const sourceControllerId = sourceCard
+      ? (sourceCard.controllerId || item?.controllerId || player?.sessionId || "")
+      : "";
     const zoneOwner = effect?.target?.zone_owner || AST_ZONE_OWNERS.CONTROLLER;
     let targetPlayers = [player];
     if (zoneOwner === AST_ZONE_OWNERS.OPPONENT || zoneOwner === AST_ZONE_OWNERS.BOTH) {
@@ -63,6 +68,7 @@ class DrawHandler {
     const movedCardsList = [];
     const movedCardIds = [];
     const divertedCardIds = [];
+    const activatedLostSoulIds = [];
     const drawnCards = [];
     const logEntries = [];
 
@@ -97,6 +103,11 @@ class DrawHandler {
 
       const movedCards = result?.movedCards || [];
       const divertedCards = result?.divertedCards || [];
+
+      if (divertedCards.length > 0) {
+        const activationRes = LostSoulDrawService.activateDrawnLostSouls(room, targetPlayer, divertedCards);
+        activatedLostSoulIds.push(...activationRes.activatedIds);
+      }
 
       if (destination === ZONES.HAND && movedCards.length > 0 && room?.clients) {
         const client = room.clients.find((c) => c.sessionId === targetPlayer.sessionId);
@@ -134,7 +145,13 @@ class DrawHandler {
 
     if (drawnCards.length > 0) {
       const { TriggeredEffectService } = require("../../services/TriggeredEffectService");
-      const trigCtx = { subjectCards: drawnCards, triggerSourceCard: sourceCard || null, extraSourceCards: drawnCards };
+      const trigCtx = {
+        subjectCards: drawnCards,
+        triggerSourceCard: sourceCard,
+        triggerSourceAbility: sourceAbility,
+        triggerSourceControllerId: sourceControllerId,
+        excludeCardIds: activatedLostSoulIds,
+      };
       TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_DRAW, trigCtx);
       TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_DRAWN, trigCtx);
     }
@@ -147,6 +164,7 @@ class DrawHandler {
       movedCards: movedCardsList,
       movedCardIds,
       divertedCardIds,
+      activatedLostSoulIds,
       fromZone: ZONES.DECK,
       toZone: destination,
       count: movedCardIds.length,

@@ -566,4 +566,433 @@ describe("Slice 5 — Ongoing NegateSuppressionService & Lifecycle Re-Evaluation
     expect(NegateSuppressionService.getActiveSuppressions(room)).toHaveLength(0);
     expect(getStr(ec)).toBe(7);
   });
+
+  test("While condition on permanent ongoing negate (Seth, the Appointed) deactivates immediately when condition ceases and suppresses choice/optional dialog with toast", () => {
+    const { AbilityResolver } = require("../src/ast/AbilityResolver");
+    const { AbilityLookup } = require("../src/ast/AbilityLookup");
+    const { AST_MESSAGES } = require("../../shared/astConstants");
+    const { SERVER_MESSAGES } = require("../../shared/protocolConstants");
+    const { ActionType } = require("../../shared/actions");
+
+    const { room, p1, p2, placeCard } = makeRoom();
+    const client1 = { sessionId: "p1", send: jest.fn() };
+    const client2 = { sessionId: "p2", send: jest.fn() };
+    room.clients.push(client1, client2);
+    room.abilityResolver = new AbilityResolver(room);
+
+    const seth = placeCard(
+      makeCard({
+        id: "seth_1",
+        templateId: "682473451",
+        Name: "Seth, the Appointed [RR2]",
+        Type: "Hero",
+        Alignment: "Good",
+        Identifier: "Antediluvian",
+        Strength: 5,
+        Toughness: 5,
+        controllerId: "p1",
+      }),
+      ZONES.TERRITORY
+    );
+    const secondAntediluvian = placeCard(
+      makeCard({
+        id: "enoch_1",
+        Name: "Enoch",
+        Type: "Hero",
+        Alignment: "Good",
+        Identifier: "Antediluvian",
+        Strength: 4,
+        Toughness: 4,
+        controllerId: "p1",
+      }),
+      ZONES.TERRITORY
+    );
+    const alexanders = placeCard(
+      makeCard({
+        id: "alex_1",
+        templateId: "302809553",
+        Name: "Alexander's Destroyers",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Identifier: "Greek",
+        Strength: 6,
+        Toughness: 6,
+        controllerId: "p2",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    // Add an extra Greek in hand so Alexander's choice options would otherwise be viable
+    placeCard(
+      makeCard({
+        id: "greek_hand",
+        Name: "Greek Ally",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Identifier: "Greek",
+        controllerId: "p2",
+      }),
+      ZONES.HAND
+    );
+    placeCard(
+      makeCard({
+        id: "p2_deck_1",
+        Name: "Deck Card",
+        Type: "Hero",
+        controllerId: "p2",
+      }),
+      ZONES.DECK
+    );
+
+    const sethAb = AbilityLookup.resolveAbilities("682473451", { card: seth }).find(
+      (a) => a.ability_id === "seth_negate_enhancements_characters"
+    );
+    expect(sethAb).toBeDefined();
+
+    // Register Seth's permanent ongoing negate with While condition (>= 1 other Good Antediluvian)
+    const sethRun = AstEffectRunner.runAbility(sethAb, {
+      room,
+      player: p1,
+      card: seth,
+      item: { id: "it_seth", cardId: seth.id },
+    });
+    expect(sethRun.handled).toBe(true);
+
+    // 1. With second Antediluvian in play: Alexander's Destroyers abilities are suppressed
+    //    AND resolving Alexander's choice_group must NOT open REQUEST_OPTIONAL_ABILITY, emitting GAME_TOAST instead.
+    const resolveWhileNegated = room.abilityResolver.resolve({
+      id: "it_alex_1",
+      cardId: alexanders.id,
+      templateId: "302809553",
+      controllerId: p2.sessionId,
+      actionType: ActionType.BLOCK_RESCUE,
+      _choiceGroup: "alexander_destroyers_choice",
+      title: alexanders.Name,
+    });
+    expect(resolveWhileNegated.negatedByOngoing).toBe(true);
+    expect(client2.send).not.toHaveBeenCalledWith(AST_MESSAGES.REQUEST_OPTIONAL_ABILITY, expect.anything());
+    expect(client2.send).toHaveBeenCalledWith(
+      SERVER_MESSAGES.GAME_TOAST,
+      expect.objectContaining({
+        type: "warning",
+        message: expect.stringContaining("negated"),
+      })
+    );
+
+    // Also verify single optional ability suppression emits toast without prompt
+    const singleOptionalCard = placeCard(
+      makeCard({
+        id: "opt_ec_1",
+        Name: "Optional EC",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        controllerId: "p2",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    client2.send.mockClear();
+    const singleOptAb = {
+      ability_id: "single_opt_draw",
+      activation_mode: "immediate",
+      is_optional: true,
+      effects: [{ step: 1, action: AST_ACTIONS.DRAW, target: { scope: ["deck"] }, count: { fixed_value: 1 } }],
+    };
+    const prevHasLogic = AbilityLookup.hasLogic;
+    const prevResolve = AbilityLookup.resolveAbilities;
+    AbilityLookup.hasLogic = (tid) => (tid === "tpl_single_opt" ? true : prevHasLogic.call(AbilityLookup, tid));
+    AbilityLookup.resolveAbilities = (tid, ctx) =>
+      tid === "tpl_single_opt" ? [singleOptAb] : prevResolve.call(AbilityLookup, tid, ctx);
+    try {
+      singleOptionalCard.templateId = "tpl_single_opt";
+      const singleRes = room.abilityResolver.resolve({
+        id: "it_single_opt",
+        cardId: singleOptionalCard.id,
+        templateId: "tpl_single_opt",
+        controllerId: p2.sessionId,
+        actionType: ActionType.ACTIVATE_ABILITY,
+        title: singleOptionalCard.Name,
+      });
+      expect(singleRes.negatedByOngoing).toBe(true);
+      expect(client2.send).not.toHaveBeenCalledWith(AST_MESSAGES.REQUEST_OPTIONAL_ABILITY, expect.anything());
+      expect(client2.send).toHaveBeenCalledWith(
+        SERVER_MESSAGES.GAME_TOAST,
+        expect.objectContaining({ type: "warning" })
+      );
+    } finally {
+      AbilityLookup.hasLogic = prevHasLogic;
+      AbilityLookup.resolveAbilities = prevResolve;
+    }
+
+    // 2. Remove the second Antediluvian before blocking -> Seth's While condition is NO LONGER met!
+    moveCard(p1, room.state, room.cardLookup, ZONES.TERRITORY, ZONES.DISCARD, secondAntediluvian.id, 1);
+
+    const alexAbilities = AbilityLookup.resolveAbilities("302809553", { card: alexanders });
+    const alexBandAb = alexAbilities.find((a) => a.ability_id === "alexander_destroyers_band");
+    expect(NegateSuppressionService.isAbilitySuppressed(room, alexanders, alexBandAb)).toBe(false);
+
+    // Resolving Alexander's Destroyers now opens the choice dialog normally
+    client2.send.mockClear();
+    const resolveAfterRemoved = room.abilityResolver.resolve({
+      id: "it_alex_2",
+      cardId: alexanders.id,
+      templateId: "302809553",
+      controllerId: p2.sessionId,
+      actionType: ActionType.BLOCK_RESCUE,
+      _choiceGroup: "alexander_destroyers_choice",
+      title: alexanders.Name,
+    });
+    expect(resolveAfterRemoved.awaitingConfirmation).toBe(true);
+    expect(client2.send).toHaveBeenCalledWith(AST_MESSAGES.REQUEST_OPTIONAL_ABILITY, expect.anything());
+  });
+
+  test("Ongoing modify_stats with While condition suspends automatically when condition becomes unmet", () => {
+    const { room, p1, placeCard } = makeRoom();
+    const warrior = placeCard(
+      makeCard({ id: "w_1", Name: "Warrior", Strength: 5, Toughness: 5, controllerId: "p1" }),
+      ZONES.BATTLEFIELD
+    );
+    const ally = placeCard(
+      makeCard({ id: "ally_1", Name: "Priest Ally", Identifier: "Priest", controllerId: "p1" }),
+      ZONES.TERRITORY
+    );
+
+    const conditionalBuffAb = {
+      ability_id: "buff_while_priest",
+      conditions: [
+        {
+          condition_type: "zone_check",
+          selector: {
+            selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+            zone_owner: "controller",
+            scope: ["in_play"],
+            identifiers: ["Priest"],
+          },
+          operator: ">=",
+          value: 1,
+        },
+      ],
+      effects: [
+        {
+          step: 1,
+          action: AST_ACTIONS.MODIFY_STATS,
+          effect_type: AST_EFFECT_TYPES.ONGOING,
+          duration: SUPPRESSION_DURATIONS.PERMANENT,
+          strength_mod: 3,
+          toughness_mod: 3,
+          target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_SELF },
+        },
+      ],
+    };
+
+    const run = AstEffectRunner.runAbility(conditionalBuffAb, {
+      room,
+      player: p1,
+      card: warrior,
+      item: { id: "it_w_buff", cardId: warrior.id },
+    });
+    AbilityExecutionLedger.recordExecution(room, {
+      chronicleItemId: "it_w_buff",
+      cardId: warrior.id,
+      abilityId: conditionalBuffAb.ability_id,
+      ability: conditionalBuffAb,
+      controllerId: p1.sessionId,
+      snapshots: run.snapshots,
+    });
+    expect(getStr(warrior)).toBe(8);
+
+    // Removing the Priest ally causes reevaluateSuppressions (triggered by moveCard) to suspend the ongoing buff
+    moveCard(p1, room.state, room.cardLookup, ZONES.TERRITORY, ZONES.DISCARD, ally.id, 1);
+    expect(getStr(warrior)).toBe(5);
+  });
+
+  test("targeted manual_controller ongoing negate with 0 valid targets in scope does not register a blanket suppression", () => {
+    const { room, state, p1, p2, placeCard } = makeRoom();
+    const hero = placeCard(
+      makeCard({
+        id: "coth_1",
+        Name: "Captain of the Host [II]",
+        Type: "Hero",
+        Alignment: "Good",
+        controllerId: "p1",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    // Opponent only has an Evil Character in hand (not in_play / set_aside)
+    const handEvil = placeCard(
+      makeCard({
+        id: "ec_hand_1",
+        Name: "Hand Evil",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        controllerId: "p2",
+      }),
+      ZONES.HAND
+    );
+
+    const targetedNegateEffect = {
+      step: 1,
+      action: AST_ACTIONS.NEGATE,
+      effect_type: AST_EFFECT_TYPES.ONGOING,
+      duration: SUPPRESSION_DURATIONS.PERMANENT,
+      target: {
+        selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+        zone_owner: "opponent",
+        scope: ["in_play", "set_aside"],
+        target_type: "card",
+        alignment: "evil",
+        count: { fixed_value: 1 },
+      },
+    };
+    const targetedNegateAb = {
+      ability_id: "targeted_negate_evil",
+      effects: [targetedNegateEffect],
+    };
+
+    const res = NegateHandler.execute({
+      room,
+      player: p1,
+      card: hero,
+      ability: targetedNegateAb,
+      effect: targetedNegateEffect,
+      item: { id: "it_coth", cardId: hero.id },
+    });
+
+    expect(res.success).toBe(true);
+    expect(res.awaitingTargetSelection).toBeUndefined();
+    expect(res.snapshot?.negateRecord?.createdSuppressionId).toBeNull();
+    expect(res.logEntry).not.toContain("establishes an ongoing negate");
+    expect(NegateSuppressionService.getActiveSuppressions(room)).toHaveLength(0);
+
+    // Moving the hand card into battle as blocker later must NOT be suppressed
+    state.battle.initiativePlayerId = p2.sessionId;
+    state.battle.blockOccurred = false;
+    moveCard(p2, state, room.cardLookup, ZONES.HAND, ZONES.BATTLEFIELD, handEvil.id, 1);
+    expect(handEvil.zone).toBe(ZONES.BATTLEFIELD);
+    const laterAb = makeOngoingBuffAbility(2, 2, { ability_id: "later_ec_ab" });
+    expect(NegateSuppressionService.isAbilitySuppressed(room, handEvil, laterAb)).toBe(false);
+  });
+
+  test("pre-existing ongoing negate does not suppress abilities or cards with cannot_be_prevented / is_preventable: false (REG v11.1.0)", () => {
+    const { room, p1, p2, placeCard } = makeRoom();
+    const hero = placeCard(
+      makeCard({
+        id: "h_sup",
+        Name: "Ongoing Negate Hero",
+        Type: "Hero",
+        Alignment: "Good",
+        controllerId: "p1",
+      }),
+      ZONES.BATTLEFIELD
+    );
+
+    // Establish a blanket ongoing negate targeting opponent Evil Characters BEFORE targets are played
+    NegateSuppressionService.registerSuppression(room, {
+      sourceCard: hero,
+      controllerId: p1.sessionId,
+      sourcePlayedAtSeq: 1,
+      effect: makeOngoingNegateEffect({
+        duration: SUPPRESSION_DURATIONS.PERMANENT,
+        target: {
+          selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+          zone_owner: "opponent",
+          scope: ["in_play"],
+          target_type: "evil_character",
+          alignment: "evil",
+        },
+      }),
+    });
+
+    const normalEc = placeCard(
+      makeCard({ id: "ec_norm", Name: "Normal EC", Type: "Evil Character", Alignment: "Evil", controllerId: "p2" }),
+      ZONES.BATTLEFIELD
+    );
+    const normalAb = {
+      ability_id: "normal_ec_ab",
+      is_preventable: true,
+      effects: [{ step: 1, action: AST_ACTIONS.DRAW, target: { scope: ["deck"] }, count: { fixed_value: 1 } }],
+    };
+    expect(NegateSuppressionService.isAbilitySuppressed(room, normalEc, normalAb, { playedAtSeq: 5 })).toBe(true);
+
+    // 1. Ability-level is_preventable: false
+    const unpreventableAb = {
+      ability_id: "unpreventable_ec_ab",
+      is_preventable: false,
+      effects: [{ step: 1, action: AST_ACTIONS.EXCHANGE, target: { scope: ["deck"] }, count: { fixed_value: 1 } }],
+    };
+    expect(NegateSuppressionService.isAbilitySuppressed(room, normalEc, unpreventableAb, { playedAtSeq: 5 })).toBe(false);
+
+    // 2. Card/side-level cannot_be_prevented modifier (applies_to: "this_side") even if ability flag is omitted
+    const sideCbpCard = placeCard(
+      makeCard({
+        id: "ec_cbp_side",
+        Name: "Side CBP EC",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        controllerId: "p2",
+        modifiers: [{ modifier_type: "cannot_be_prevented", applies_to: "this_side" }],
+      }),
+      ZONES.BATTLEFIELD
+    );
+    const plainAbOnCbpCard = {
+      ability_id: "plain_ab_on_cbp",
+      effects: [{ step: 1, action: AST_ACTIONS.EXCHANGE, target: { scope: ["deck"] }, count: { fixed_value: 1 } }],
+    };
+    expect(NegateSuppressionService.isAbilitySuppressed(room, sideCbpCard, plainAbOnCbpCard, { playedAtSeq: 5 })).toBe(false);
+
+    // 3. Real card template sample: The Deceiver (RoJ) (201612962)
+    const { AbilityLookup } = require("../src/ast/AbilityLookup");
+    const deceiver = placeCard(
+      makeCard({
+        id: "ec_deceiver",
+        templateId: "201612962",
+        Name: "The Deceiver (RoJ)",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        controllerId: "p2",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    const deceiverAb = AbilityLookup.resolveAbilities("201612962", { card: deceiver })[0];
+    expect(deceiverAb).toBeDefined();
+    expect(NegateSuppressionService.isAbilitySuppressed(room, deceiver, deceiverAb, { playedAtSeq: 5 })).toBe(false);
+
+    // 4. REG Cannot be Prevented -> Special Conditions: an instant negate activated AFTER the card is played CAN affect it
+    const activeBuffAb = makeOngoingBuffAbility(3, 3, {
+      ability_id: "cbp_buff",
+      modifiers: [{ modifier_type: "cannot_be_prevented" }],
+    });
+    const run = AstEffectRunner.runAbility(activeBuffAb, {
+      room,
+      player: p2,
+      card: normalEc,
+      item: { id: "it_cbp_buff", cardId: normalEc.id },
+      options: { skipSuppressionCheck: true },
+    });
+    AbilityExecutionLedger.recordExecution(room, {
+      chronicleItemId: "it_cbp_buff",
+      cardId: normalEc.id,
+      abilityId: activeBuffAb.ability_id,
+      ability: activeBuffAb,
+      controllerId: p2.sessionId,
+      playedAtSeq: 5,
+      snapshots: run.snapshots,
+    });
+    expect(getStr(normalEc)).toBe(8);
+
+    const instantNeg = NegateHandler.execute({
+      room,
+      player: p1,
+      card: hero,
+      ability: { ability_id: "later_instant_neg", effects: [] },
+      effect: {
+        step: 1,
+        action: AST_ACTIONS.NEGATE,
+        effect_type: AST_EFFECT_TYPES.INSTANT,
+        target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, zone_owner: "opponent", scope: ["in_play"] },
+      },
+      sourcePlayedAtSeq: 10,
+      item: { id: "it_later_neg", cardId: hero.id },
+    });
+    expect(instantNeg.success).toBe(true);
+    expect(getStr(normalEc)).toBe(5);
+  });
 });

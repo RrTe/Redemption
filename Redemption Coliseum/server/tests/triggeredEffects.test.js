@@ -20,6 +20,7 @@ const { MoveCardCommand } = require("../src/commands/MoveCardCommand");
 const { AbilityExecutionLedger, EXECUTION_STATUS } = require("../src/services/AbilityExecutionLedger");
 const { RespondOptionalAbilityCommand } = require("../src/commands/RespondOptionalAbilityCommand");
 const { SelectTargetCommand } = require("../src/commands/SelectTargetCommand");
+const { NegateSuppressionService } = require("../src/services/NegateSuppressionService");
 const { AST_ACTIONS, AST_ACTIVATION_MODES, AST_TRIGGER_EVENTS, AST_SELECTION_MODES, AST_SCOPES, AST_ZONE_OWNERS } = require("../../shared/astConstants");
 const { CARD_TYPES, ALIGNMENTS } = require("../../shared/card-constants");
 const { PHASES } = require("../../shared/phases");
@@ -303,6 +304,7 @@ describe("Triggered Effects — Slice 1 (Dispatcher, Queue, Priority, Rollback) 
   test("Slice 3: Phase entry triggers & after_draw_phase fire for active player only", () => {
     room.phaseService = phaseService;
     state.activePlayer = "p2";
+    room.phaseService = phaseService;
     state.currentPhase = PHASES.DISCARD;
     seedDeck(p1, "p1_extra", 8);
 
@@ -363,6 +365,7 @@ describe("Triggered Effects — Slice 1 (Dispatcher, Queue, Priority, Rollback) 
   test("Slice 3: end_of_turn holds phase advance until optional trigger resolves", () => {
     room.phaseService = phaseService;
     state.activePlayer = "p1";
+    room.phaseService = phaseService;
     state.currentPhase = PHASES.DISCARD;
     registerTemplate("tpl_eot", CARD_TYPES.ARTIFACT, [makeDrawAbility("eot1", AST_TRIGGER_EVENTS.END_OF_TURN, { isOptional: true })]);
     makeCard({ id: "art_eot", Name: "EOT Art", templateId: "tpl_eot", controllerId: "p1", zone: ZONES.TERRITORY });
@@ -410,6 +413,68 @@ describe("Triggered Effects — Slice 1 (Dispatcher, Queue, Priority, Rollback) 
     expect(p1.hand.length).toBe(3); // artHand remains + 2 triggers
   });
 
+  test("Slice 4 Regression: Characters, Enhancements, and Rainbow Sites do NOT activate immediate/play triggers in Territory; Fortresses, Non-Rainbow Sites, Territory-Class, Set-Aside Enh, and on_put_in_territory DO", () => {
+    const makeImmediateDraw = (id) => ({
+      ability_id: id,
+      is_star: false,
+      activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+      is_optional: false,
+      conditions: [],
+      costs: [],
+      effects: [{ action: AST_ACTIONS.DRAW, count: 1, target: { target_type: "deck", scope: AST_SCOPES.DECK, zone_owner: AST_ZONE_OWNERS.CONTROLLER } }],
+    });
+
+    registerTemplate("tpl_reg_hero", CARD_TYPES.HERO, [
+      makeImmediateDraw("rh_imm"),
+      makeDrawAbility("rh_onplay", AST_TRIGGER_EVENTS.ON_PLAY),
+      makeDrawAbility("rh_pip", AST_TRIGGER_EVENTS.ON_PUT_IN_PLAY),
+      makeDrawAbility("rh_played", AST_TRIGGER_EVENTS.ON_PLAYED),
+    ]);
+    registerTemplate("tpl_reg_ec", CARD_TYPES.EC, [makeImmediateDraw("rec_imm"), makeDrawAbility("rec_pip", AST_TRIGGER_EVENTS.ON_PUT_IN_PLAY)]);
+    registerTemplate("tpl_reg_enh", CARD_TYPES.GE, [makeImmediateDraw("ren_imm"), makeDrawAbility("ren_onplay", AST_TRIGGER_EVENTS.ON_PLAY)]);
+    registerTemplate("tpl_reg_rainbow_site", CARD_TYPES.SITE, [makeImmediateDraw("rrs_imm"), makeDrawAbility("rrs_pip", AST_TRIGGER_EVENTS.ON_PUT_IN_PLAY)]);
+    registerTemplate("tpl_reg_fortress", CARD_TYPES.FORTRESS, [makeImmediateDraw("rft_imm"), makeDrawAbility("rft_pip", AST_TRIGGER_EVENTS.ON_PUT_IN_PLAY)]);
+    registerTemplate("tpl_reg_site", CARD_TYPES.SITE, [makeDrawAbility("rst_onplay", AST_TRIGGER_EVENTS.ON_PLAY)]);
+    registerTemplate("tpl_reg_terr_hero", CARD_TYPES.HERO, [makeImmediateDraw("rth_imm")]);
+    registerTemplate("tpl_reg_sa_enh", CARD_TYPES.GE, [makeImmediateDraw("rsae_imm")]);
+    registerTemplate("tpl_reg_hero_terr_trig", CARD_TYPES.HERO, [makeDrawAbility("rht_terr", AST_TRIGGER_EVENTS.ON_PUT_IN_TERRITORY)]);
+
+    // 1. Normal Hero, EC, Enhancement, Rainbow Site in Territory -> 0 draws
+    const regHero = makeCard({ id: "reg_h", Name: "Normal Hero", Type: CARD_TYPES.HERO, templateId: "tpl_reg_hero", controllerId: "p1", zone: ZONES.HAND });
+    const regEc = makeCard({ id: "reg_ec", Name: "Normal EC", Type: CARD_TYPES.EC, Alignment: ALIGNMENTS.EVIL, templateId: "tpl_reg_ec", controllerId: "p1", zone: ZONES.HAND });
+    const regEnh = makeCard({ id: "reg_enh", Name: "Normal Enh", Type: CARD_TYPES.GE, templateId: "tpl_reg_enh", controllerId: "p1", zone: ZONES.HAND });
+    const rainbowSite = makeCard({ id: "reg_rsite", Name: "Rainbow Site", Type: CARD_TYPES.SITE, Brigade: "Rainbow", templateId: "tpl_reg_rainbow_site", controllerId: "p1", zone: ZONES.HAND });
+
+    new MoveCardCommand(room, c1).execute({ from: ZONES.HAND, to: ZONES.TERRITORY, cardId: regHero.id });
+    new MoveCardCommand(room, c1).execute({ from: ZONES.HAND, to: ZONES.TERRITORY, cardId: regEc.id });
+    new MoveCardCommand(room, c1).execute({ from: ZONES.HAND, to: ZONES.TERRITORY, cardId: regEnh.id });
+    new MoveCardCommand(room, c1).execute({ from: ZONES.HAND, to: ZONES.TERRITORY, cardId: rainbowSite.id });
+    expect(p1.hand.length).toBe(0);
+
+    // 2. Fortress & Non-Rainbow Site in Territory -> activate
+    const fortress = makeCard({ id: "reg_fort", Name: "Stronghold", Type: CARD_TYPES.FORTRESS, templateId: "tpl_reg_fortress", controllerId: "p1", zone: ZONES.HAND });
+    new MoveCardCommand(room, c1).execute({ from: ZONES.HAND, to: ZONES.TERRITORY, cardId: fortress.id });
+    expect(p1.hand.length).toBe(2); // immediate + on_put_in_play
+
+    const goldSite = makeCard({ id: "reg_gsite", Name: "Gold Site", Type: CARD_TYPES.SITE, Brigade: "Gold", templateId: "tpl_reg_site", controllerId: "p1", zone: ZONES.HAND });
+    new MoveCardCommand(room, c1).execute({ from: ZONES.HAND, to: ZONES.TERRITORY, cardId: goldSite.id });
+    expect(p1.hand.length).toBe(3); // on_play
+
+    // 3. Territory-Class Hero in Territory & Set-Aside Enhancement in Set-Aside -> activate immediate
+    const terrHero = makeCard({ id: "reg_th", Name: "Terr Hero", Type: CARD_TYPES.HERO, Class: "Territory", templateId: "tpl_reg_terr_hero", controllerId: "p1", zone: ZONES.HAND });
+    new MoveCardCommand(room, c1).execute({ from: ZONES.HAND, to: ZONES.TERRITORY, cardId: terrHero.id });
+    expect(p1.hand.length).toBe(4);
+
+    const saEnh = makeCard({ id: "reg_sae", Name: "SetAside Enh", Type: CARD_TYPES.GE, templateId: "tpl_reg_sa_enh", controllerId: "p1", zone: ZONES.HAND });
+    new MoveCardCommand(room, c1).execute({ from: ZONES.HAND, to: ZONES.SET_ASIDE, cardId: saEnh.id });
+    expect(p1.hand.length).toBe(5);
+
+    // 4. Explicit on_put_in_territory on a normal Hero -> activates
+    const terrTrigHero = makeCard({ id: "reg_hth", Name: "Terr Trig Hero", Type: CARD_TYPES.HERO, templateId: "tpl_reg_hero_terr_trig", controllerId: "p1", zone: ZONES.HAND });
+    new MoveCardCommand(room, c1).execute({ from: ZONES.HAND, to: ZONES.TERRITORY, cardId: terrTrigHero.id });
+    expect(p1.hand.length).toBe(6);
+  });
+
   test("Slice 4: Action watchers (Draw, Discard, Search, Capture & Site entry)", () => {
     const buffSelf = (id, ev, subj = null) => makeDrawAbility(id, ev, {
       triggerSubject: subj,
@@ -454,5 +519,483 @@ describe("Triggered Effects — Slice 1 (Dispatcher, Queue, Priority, Rollback) 
     expect(capturedHero.zone).toBe(ZONES.LAND_OF_BONDAGE);
     expect(capturedHero.controllerId).toBe("p1"); // REG L1152: control transfers to capturer
     expect(p1.hand.length).toBe(6); // +1 on_captured +1 on_enters_site
+  });
+
+  test("Slice 5: would_be_discarded + instead replaces discard immediately without entering pending queue (self, watcher, partial mass)", () => {
+    registerTemplate("tpl_s5_self_wd", CARD_TYPES.HERO, [{
+      ability_id: "ab_s5_self_wd",
+      activation_mode: AST_ACTIVATION_MODES.TRIGGERED,
+      is_optional: false,
+      trigger_event: AST_TRIGGER_EVENTS.WOULD_BE_DISCARDED,
+      modifiers: [{ modifier_type: "instead" }],
+      effects: [{ action: AST_ACTIONS.WITHDRAW, target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_SELF, target_type: "hero" } }],
+    }]);
+    registerTemplate("tpl_s5_blue_watch", CARD_TYPES.ARTIFACT, [{
+      ability_id: "ab_s5_blue_watch",
+      activation_mode: AST_ACTIVATION_MODES.TRIGGERED,
+      is_optional: false,
+      trigger_event: AST_TRIGGER_EVENTS.WOULD_BE_DISCARDED,
+      trigger_subject: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, zone_owner: AST_ZONE_OWNERS.CONTROLLER, target_type: "hero", brigades: ["blue"], scope: [AST_SCOPES.BATTLE] },
+      modifiers: [{ modifier_type: "instead" }],
+      effects: [{ action: AST_ACTIONS.WITHDRAW, target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, target_type: "hero" } }],
+    }]);
+
+    // 1. Self-replacement in battle: withdrawn to territory instead of discarded, nothing queued in _pendingTriggeredEffects
+    const selfHero = makeCard({ id: "h_s5_self", Name: "Tabitha Clone", Type: CARD_TYPES.HERO, Brigade: "Purple", templateId: "tpl_s5_self_wd", controllerId: "p1", zone: ZONES.BATTLEFIELD });
+    const discRes = AstEffectRunner.runSingleEffect(
+      { action: AST_ACTIONS.DISCARD, target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, target_type: "hero", scope: AST_SCOPES.BATTLE, zone_owner: AST_ZONE_OWNERS.CONTROLLER } },
+      { room, player: p1, item: { cardId: selfHero.id }, options: { targetCardIds: [selfHero.id] } }
+    );
+    expect(discRes.handled).toBe(true);
+    expect(selfHero.zone).toBe(ZONES.TERRITORY);
+    expect(p1.discard.length).toBe(0);
+    expect(room._pendingTriggeredEffects || []).toHaveLength(0);
+
+    // 2. Partial mass-discard replacement (REG L771-774): Blue Hero withdrawn, Red Hero discarded
+    makeCard({ id: "a_s5_blue", Name: "Blue Watcher", Type: CARD_TYPES.ARTIFACT, templateId: "tpl_s5_blue_watch", controllerId: "p1", zone: ZONES.TERRITORY });
+    const blueHero = makeCard({ id: "h_s5_blue", Name: "Blue Hero", Type: CARD_TYPES.HERO, Brigade: "Blue", controllerId: "p1", zone: ZONES.BATTLEFIELD });
+    const redHero = makeCard({ id: "h_s5_red", Name: "Red Hero", Type: CARD_TYPES.HERO, Brigade: "Red", controllerId: "p1", zone: ZONES.BATTLEFIELD });
+    AstEffectRunner.runSingleEffect(
+      { action: AST_ACTIONS.DISCARD, target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, target_type: "hero", scope: AST_SCOPES.BATTLE, zone_owner: AST_ZONE_OWNERS.CONTROLLER } },
+      { room, player: p1, item: { cardId: redHero.id }, options: { targetCardIds: [blueHero.id, redHero.id] } }
+    );
+    expect(blueHero.zone).toBe(ZONES.TERRITORY);
+    expect(redHero.zone).toBe(ZONES.DISCARD);
+  });
+
+  test("Slice 5: would_be_banished, would_be_harmed, and would_be_defeated + instead replace before execution", () => {
+    registerTemplate("tpl_s5_banish", CARD_TYPES.HERO, [{
+      ability_id: "ab_s5_banish",
+      activation_mode: AST_ACTIVATION_MODES.TRIGGERED,
+      is_optional: false,
+      trigger_event: AST_TRIGGER_EVENTS.WOULD_BE_BANISHED,
+      modifiers: [{ modifier_type: "instead" }],
+      effects: [{ action: AST_ACTIONS.UNDERDECK, target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_SELF, target_type: "hero" } }],
+    }]);
+    registerTemplate("tpl_s5_harm", CARD_TYPES.HERO, [{
+      ability_id: "ab_s5_harm",
+      activation_mode: AST_ACTIVATION_MODES.TRIGGERED,
+      is_optional: false,
+      trigger_event: AST_TRIGGER_EVENTS.WOULD_BE_HARMED,
+      modifiers: [{ modifier_type: "instead" }],
+      effects: [{ action: AST_ACTIONS.TOPDECK, target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_SELF, target_type: "hero" } }],
+    }]);
+    registerTemplate("tpl_s5_defeat", CARD_TYPES.HERO, [{
+      ability_id: "ab_s5_defeat",
+      activation_mode: AST_ACTIVATION_MODES.TRIGGERED,
+      is_optional: false,
+      trigger_event: AST_TRIGGER_EVENTS.WOULD_BE_DEFEATED,
+      modifiers: [{ modifier_type: "instead" }],
+      effects: [{ action: AST_ACTIONS.RESERVE, target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_SELF, target_type: "hero" } }],
+    }]);
+
+    const hBan = makeCard({ id: "h_s5_ban", Name: "Banish Hero", Type: CARD_TYPES.HERO, templateId: "tpl_s5_banish", controllerId: "p1", zone: ZONES.TERRITORY });
+    AstEffectRunner.runSingleEffect(
+      { action: AST_ACTIONS.BANISH, target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, target_type: "hero", scope: AST_SCOPES.TERRITORY, zone_owner: AST_ZONE_OWNERS.OPPONENT } },
+      { room, player: p2, item: { cardId: "src_ban" }, options: { targetCardIds: [hBan.id] } }
+    );
+    expect(hBan.zone).toBe(ZONES.DECK);
+    expect(p1.deck[p1.deck.length - 1].id).toBe(hBan.id);
+
+    const hHarm = makeCard({ id: "h_s5_harm", Name: "Harm Hero", Type: CARD_TYPES.HERO, Strength: "5", Toughness: "5", templateId: "tpl_s5_harm", controllerId: "p1", zone: ZONES.TERRITORY });
+    AstEffectRunner.runSingleEffect(
+      { action: AST_ACTIONS.MODIFY_STATS, strength_mod: -2, toughness_mod: -2, target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, target_type: "hero", scope: AST_SCOPES.TERRITORY, zone_owner: AST_ZONE_OWNERS.OPPONENT } },
+      { room, player: p2, item: { cardId: "src_harm" }, options: { targetCardIds: [hHarm.id] } }
+    );
+    expect(hHarm.zone).toBe(ZONES.DECK);
+    expect(p1.deck[0].id).toBe(hHarm.id);
+    expect(hHarm.counters.get("toughness_mod") || 0).toBe(0);
+
+    const hDef = makeCard({ id: "h_s5_def", Name: "Defeat Hero", Type: CARD_TYPES.HERO, Strength: "3", Toughness: "3", templateId: "tpl_s5_defeat", controllerId: "p1", zone: ZONES.TERRITORY });
+    AstEffectRunner.runSingleEffect(
+      { action: AST_ACTIONS.MODIFY_STATS, strength_mod: -3, toughness_mod: -3, target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, target_type: "hero", scope: AST_SCOPES.TERRITORY, zone_owner: AST_ZONE_OWNERS.OPPONENT } },
+      { room, player: p2, item: { cardId: "src_def" }, options: { targetCardIds: [hDef.id] } }
+    );
+    expect(hDef.zone).toBe(ZONES.RESERVE);
+  });
+
+  test("Slice 5: fallback to original effect when instead is blocked by protection, suppressed, or declined, plus Chronicle Undo", () => {
+    registerTemplate("tpl_s5_prot_watch", CARD_TYPES.ARTIFACT, [{
+      ability_id: "ab_s5_prot_watch",
+      activation_mode: AST_ACTIVATION_MODES.TRIGGERED,
+      is_optional: false,
+      trigger_event: AST_TRIGGER_EVENTS.WOULD_BE_DISCARDED,
+      trigger_subject: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, zone_owner: AST_ZONE_OWNERS.CONTROLLER, target_type: "hero", scope: [AST_SCOPES.BATTLE] },
+      modifiers: [{ modifier_type: "instead" }],
+      effects: [{ action: AST_ACTIONS.WITHDRAW, target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, target_type: "hero" } }],
+    }]);
+    registerTemplate("tpl_s5_opt_self", CARD_TYPES.HERO, [{
+      ability_id: "ab_s5_opt_self",
+      activation_mode: AST_ACTIVATION_MODES.TRIGGERED,
+      is_optional: true,
+      trigger_event: AST_TRIGGER_EVENTS.WOULD_BE_DISCARDED,
+      modifiers: [{ modifier_type: "instead" }],
+      effects: [{ action: AST_ACTIONS.WITHDRAW, target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_SELF, target_type: "hero" } }],
+    }]);
+    registerTemplate("tpl_s5_p2_disc", CARD_TYPES.EVIL_CHARACTER, [{
+      ability_id: "ab_s5_p2_disc",
+      activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+      is_optional: false,
+      effects: [{ action: AST_ACTIONS.DISCARD, target: { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, zone_owner: AST_ZONE_OWNERS.OPPONENT, scope: AST_SCOPES.BATTLE, target_type: "hero", count: { fixed_value: 1 } } }],
+    }]);
+
+    // (1) Protected from withdraw -> fallback to original discard (REG L775-780)
+    const watcher = makeCard({ id: "a_s5_pw", Name: "Prot Watch", Type: CARD_TYPES.ARTIFACT, templateId: "tpl_s5_prot_watch", controllerId: "p1", zone: ZONES.TERRITORY });
+    const protHero = makeCard({
+      id: "h_s5_pw", Name: "No Withdraw Hero", Type: CARD_TYPES.HERO, controllerId: "p1", zone: ZONES.BATTLEFIELD,
+      isProtected: true, _protection: { actions: [AST_ACTIONS.WITHDRAW] },
+    });
+    AstEffectRunner.runSingleEffect(
+      { action: AST_ACTIONS.DISCARD, target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, target_type: "hero", scope: AST_SCOPES.BATTLE, zone_owner: AST_ZONE_OWNERS.CONTROLLER } },
+      { room, player: p1, item: { cardId: protHero.id }, options: { targetCardIds: [protHero.id] } }
+    );
+    expect(protHero.zone).toBe(ZONES.DISCARD);
+
+    // (2) Suppressed by ongoing negate -> fallback to original discard (REG L781)
+    const unsupHero = makeCard({ id: "h_s5_sup", Name: "Saved Hero", Type: CARD_TYPES.HERO, controllerId: "p1", zone: ZONES.BATTLEFIELD });
+    NegateSuppressionService.registerSuppression(room, {
+      sourceCardId: "neg_src",
+      controllerId: "p2",
+      targetCardIds: [watcher.id],
+      effect: {
+        action: AST_ACTIONS.NEGATE,
+        duration: "permanent",
+        target: { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, scope: [AST_SCOPES.TERRITORY] },
+      },
+    });
+    AstEffectRunner.runSingleEffect(
+      { action: AST_ACTIONS.DISCARD, target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, target_type: "hero", scope: AST_SCOPES.BATTLE, zone_owner: AST_ZONE_OWNERS.CONTROLLER } },
+      { room, player: p1, item: { cardId: unsupHero.id }, options: { targetCardIds: [unsupHero.id] } }
+    );
+    expect(room.cardLookup.get(unsupHero.id).zone).toBe(ZONES.DISCARD);
+    NegateSuppressionService.onPhaseEnd(room);
+    watcher.zone = ZONES.DISCARD;
+    p1.territory.splice(p1.territory.indexOf(watcher), 1);
+
+    // (3) Optional instead via Chronicle: accept + undo, then decline -> falls back to original discard
+    const optHero = makeCard({ id: "h_s5_opt", Name: "Opt Hero", Type: CARD_TYPES.HERO, templateId: "tpl_s5_opt_self", controllerId: "p1", zone: ZONES.BATTLEFIELD });
+    makeCard({ id: "h_s5_extra", Name: "Extra Ally", Type: CARD_TYPES.HERO, controllerId: "p1", zone: ZONES.BATTLEFIELD });
+    const ecDisc = makeCard({ id: "ec_s5_disc", Name: "EC Discarder", Type: CARD_TYPES.EVIL_CHARACTER, Alignment: ALIGNMENTS.EVIL, templateId: "tpl_s5_p2_disc", controllerId: "p2", zone: ZONES.BATTLEFIELD });
+
+    EffectChronicleService.enqueueCards(room, [ecDisc], "p2", "BLOCK_RESCUE", { abilityId: "ab_s5_p2_disc", autoExecute: true, autoExecuteSupported: true });
+    const itemId = state.effectChronicle.items[0].id;
+    new SelectTargetCommand(room, c2).execute({ itemId, abilityId: "ab_s5_p2_disc", selectedCardIds: [optHero.id] });
+
+    // Paused for p1's optional replacement confirmation
+    expect(state.effectChronicle.items.length).toBe(1);
+    expect(state.effectChronicle.priorityPlayerId).toBe("p1");
+    expect(room.cardLookup.get(optHero.id).zone).toBe(ZONES.BATTLEFIELD);
+
+    // Accept optional replacement -> withdraws optHero instead of discarding
+    const respAccept = new RespondOptionalAbilityCommand(room, c1);
+    respAccept.execute({ itemId, accepted: true });
+    expect(room.cardLookup.get(optHero.id).zone).toBe(ZONES.TERRITORY);
+    expect(p1.discard.length).toBe(2); // protHero + unsupHero only
+    expect(state.effectChronicle.items.length).toBe(0);
+
+    // Undo replacement -> optHero back in battlefield, replacement prompt re-opened
+    respAccept.undo();
+    expect(room.cardLookup.get(optHero.id).zone).toBe(ZONES.BATTLEFIELD);
+    expect(state.effectChronicle.items.length).toBe(1);
+    expect(state.effectChronicle.items[0]._pendingReplacement).toBeDefined();
+
+    // Decline optional replacement -> original discard runs
+    new RespondOptionalAbilityCommand(room, c1).execute({ itemId, accepted: false });
+    expect(room.cardLookup.get(optHero.id).zone).toBe(ZONES.DISCARD);
+    expect(state.effectChronicle.items.length).toBe(0);
+  });
+
+  test("Regression: Battle-entry via MoveCardCommand/BattleTriggerService does not crash on _handlers, and Fortress on_put_in_play triggers in Territory", () => {
+    registerTemplate("tpl_reg_battle_hero", CARD_TYPES.HERO, [{
+      id: "ab_reg_battle_draw",
+      activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+      is_optional: false,
+      effects: [{ action: AST_ACTIONS.DRAW, amount: 1 }],
+    }]);
+    registerTemplate("tpl_reg_fortress_pip", CARD_TYPES.FORTRESS, [{
+      id: "ab_reg_fortress_pip",
+      activation_mode: AST_ACTIVATION_MODES.TRIGGERED,
+      trigger_event: AST_TRIGGER_EVENTS.ON_PUT_IN_PLAY,
+      is_optional: false,
+      effects: [{ action: AST_ACTIONS.DRAW, amount: 1 }],
+    }]);
+
+    makeCard({ id: "d1", Name: "Deck1", Type: CARD_TYPES.HERO, controllerId: "p1", zone: ZONES.DECK });
+    makeCard({ id: "d2", Name: "Deck2", Type: CARD_TYPES.HERO, controllerId: "p1", zone: ZONES.DECK });
+
+    const hero = makeCard({
+      id: "h_reg_battle",
+      Name: "Battle Entry Hero",
+      Type: CARD_TYPES.HERO,
+      templateId: "tpl_reg_battle_hero",
+      controllerId: "p1",
+      zone: ZONES.TERRITORY,
+    });
+    const fortress = makeCard({
+      id: "f_reg_pip",
+      Name: "Musicians' Chambers",
+      Type: CARD_TYPES.FORTRESS,
+      templateId: "tpl_reg_fortress_pip",
+      controllerId: "p1",
+      zone: ZONES.HAND,
+    });
+
+    // (a) Battle entry via MoveCardCommand -> BattleTriggerService.onCardEnteredBattlefield
+    state.phase = "BATTLE";
+    expect(() =>
+      new MoveCardCommand(room, c1).execute({
+        cardId: hero.id,
+        from: ZONES.TERRITORY,
+        to: ZONES.BATTLEFIELD,
+      })
+    ).not.toThrow();
+    expect(hero.zone).toBe(ZONES.BATTLEFIELD);
+
+    // (b) Fortress with on_put_in_play played into Territory
+    const handBeforeFortress = p1.hand.length;
+    state.phase = "PREPARATION";
+    new MoveCardCommand(room, c1).execute({
+      cardId: fortress.id,
+      from: ZONES.HAND,
+      to: ZONES.TERRITORY,
+    });
+    expect(fortress.zone).toBe(ZONES.TERRITORY);
+    expect(p1.hand.length).toBe(handBeforeFortress); // -1 played + 1 drawn from on_put_in_play
+  });
+
+  test("Causal on_draw trigger_source: triggers on opponent special ability, ignores own draw, excluded source, and Draw Phase draws", () => {
+    room.phaseService = phaseService;
+    seedDeck(p1, "ts_p1", 8);
+    seedDeck(p2, "ts_p2", 8);
+
+    // P1 controls a Priest-of-Zeus-style watcher: triggers when opponent draws via non-Artifact in-play special ability
+    registerTemplate("tpl_causal_draw_watcher", CARD_TYPES.EC, [
+      makeDrawAbility("ab_causal_watch", AST_TRIGGER_EVENTS.ON_DRAW, {
+        triggerSubject: {
+          selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+          zone_owner: AST_ZONE_OWNERS.OPPONENT,
+          scope: [AST_SCOPES.DECK],
+          target_type: "card",
+        },
+        triggerSource: {
+          selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+          zone_owner: AST_ZONE_OWNERS.OPPONENT,
+          scope: [AST_SCOPES.IN_PLAY],
+          targets_abilities: true,
+          ability_target_actions: [AST_ACTIONS.DRAW],
+          exclude: { target_type: "artifact" },
+        },
+      }),
+    ]);
+
+    // P1 also controls an any_of trigger_source watcher (matches Hero in_play OR Enhancement in hand)
+    registerTemplate("tpl_anyof_draw_watcher", CARD_TYPES.ARTIFACT, [
+      makeDrawAbility("ab_anyof_watch", AST_TRIGGER_EVENTS.ON_DRAW, {
+        triggerSource: {
+          selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+          zone_owner: AST_ZONE_OWNERS.OPPONENT,
+          scope: [AST_SCOPES.IN_PLAY, AST_SCOPES.HAND],
+          targets_abilities: true,
+          any_of: [
+            { scope: [AST_SCOPES.IN_PLAY], target_type: "hero" },
+            { scope: [AST_SCOPES.HAND], target_type: "enhancement" },
+          ],
+        },
+      }),
+    ]);
+
+    const drawAbilityDef = (id) => ({
+      ability_id: id,
+      activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+      is_optional: false,
+      effects: [{ action: AST_ACTIONS.DRAW, count: 1, target: { scope: AST_SCOPES.DECK, zone_owner: AST_ZONE_OWNERS.CONTROLLER } }],
+    });
+
+    registerTemplate("tpl_p1_hero_draw", CARD_TYPES.HERO, [drawAbilityDef("ab_p1_draw")]);
+    registerTemplate("tpl_p2_art_draw", CARD_TYPES.ARTIFACT, [drawAbilityDef("ab_p2_art_draw")]);
+    registerTemplate("tpl_p2_hero_draw", CARD_TYPES.HERO, [drawAbilityDef("ab_p2_hero_draw")]);
+
+    makeCard({ id: "w_causal", Name: "Causal Watcher", Type: CARD_TYPES.EC, Alignment: ALIGNMENTS.EVIL, templateId: "tpl_causal_draw_watcher", controllerId: "p1", zone: ZONES.TERRITORY });
+    makeCard({ id: "w_anyof", Name: "AnyOf Watcher", Type: CARD_TYPES.ARTIFACT, templateId: "tpl_anyof_draw_watcher", controllerId: "p1", zone: ZONES.TERRITORY });
+    const p1Hero = makeCard({ id: "src_p1_hero", Name: "P1 Drawer", Type: CARD_TYPES.HERO, templateId: "tpl_p1_hero_draw", controllerId: "p1", zone: ZONES.TERRITORY });
+    const p2Art = makeCard({ id: "src_p2_art", Name: "P2 Artifact Drawer", Type: CARD_TYPES.ARTIFACT, templateId: "tpl_p2_art_draw", controllerId: "p2", zone: ZONES.TERRITORY });
+    const p2Hero = makeCard({ id: "src_p2_hero", Name: "P2 Hero Drawer", Type: CARD_TYPES.HERO, templateId: "tpl_p2_hero_draw", controllerId: "p2", zone: ZONES.TERRITORY });
+
+    // 1. Regular Draw-Phase draw (p1 -> p2's Draw Phase): triggerSourceCard is null -> neither watcher triggers
+    state.activePlayer = "p1";
+    room.phaseService = phaseService;
+    state.currentPhase = PHASES.DISCARD;
+    PhaseTransitionService.completePhaseAdvance(room, state, p1);
+    expect(state.activePlayer).toBe("p2");
+    expect(state.currentPhase).toBe(PHASES.DRAW);
+    expect(p2.hand.length).toBe(3); // 3 from Draw Phase
+    expect(p1.hand.length).toBe(0); // watchers did NOT trigger
+
+    // 2. Own draw special ability (p1's Hero draws): zone_owner: "opponent" -> watchers do NOT trigger
+    AstEffectRunner.runAbility(drawAbilityDef("ab_p1_draw"), { room, player: p1, card: p1Hero, item: { cardId: p1Hero.id, controllerId: "p1" } });
+    expect(p1.hand.length).toBe(1); // only the 1 card drawn by p1Hero
+
+    // 3. Opponent Artifact draw ability: excluded by `exclude: { target_type: "artifact" }` and not Hero/Enhancement
+    AstEffectRunner.runAbility(drawAbilityDef("ab_p2_art_draw"), { room, player: p2, card: p2Art, item: { cardId: p2Art.id, controllerId: "p2" } });
+    expect(p2.hand.length).toBe(4);
+    expect(p1.hand.length).toBe(1); // still 1
+
+    // 4. Opponent Hero special ability draw: satisfies both watchers -> p1 draws 2 (1 per watcher)
+    AstEffectRunner.runAbility(drawAbilityDef("ab_p2_hero_draw"), { room, player: p2, card: p2Hero, item: { cardId: p2Hero.id, controllerId: "p2" } });
+    expect(p2.hand.length).toBe(5);
+    expect(p1.hand.length).toBe(3); // +1 from w_causal, +1 from w_anyof
+  });
+
+  test("Static ongoing protection activates on territory entry and cleans up when leaving play or negated", () => {
+    const { ProtectionService } = require("../../shared/rules/ProtectionService");
+    const { TargetSelectionService } = require("../src/ast/TargetSelectionService");
+    const { NegateHandler } = require("../src/ast/handlers/NegateHandler");
+
+    state.currentPhase = PHASES.PREPARATION;
+    const storehouse = makeCard({
+      id: "sh_promo",
+      templateId: "-1318222643",
+      Name: "Storehouse (Promo)",
+      Type: CARD_TYPES.FORTRESS,
+      Alignment: ALIGNMENTS.GOOD,
+      controllerId: "p1",
+      zone: ZONES.HAND,
+    });
+    const p1Evil = makeCard({
+      id: "p1_evil_card",
+      Name: "Evil Card",
+      Type: CARD_TYPES.EC,
+      Alignment: ALIGNMENTS.EVIL,
+      controllerId: "p1",
+      zone: ZONES.HAND,
+    });
+    const jobsFaith = makeCard({
+      id: "jf_opp",
+      templateId: "-2001332253",
+      Name: "Job's Faith (Roots)",
+      Type: CARD_TYPES.GE,
+      Alignment: ALIGNMENTS.GOOD,
+      controllerId: "p2",
+      zone: ZONES.BATTLEFIELD,
+    });
+
+    // 1. Playing Storehouse (Promo) into Territory activates its static protection
+    new MoveCardCommand(room, c1).execute({ from: ZONES.HAND, to: ZONES.TERRITORY, cardId: storehouse.id });
+    const activeStorehouse = room.cardLookup.get(storehouse.id);
+    expect(activeStorehouse.zone).toBe(ZONES.TERRITORY);
+    expect(activeStorehouse._zoneProtection).toBeTruthy();
+    expect(ProtectionService.isZoneProtected(room, p1, ZONES.HAND, jobsFaith, AST_ACTIONS.DISCARD)).toBe(true);
+
+    const jfDiscardTarget = AbilityLookup.resolveAbilities("-2001332253")[1].effects[0].target;
+    const blockedEligible = TargetSelectionService.resolveEligibleTargets(room, p2, jfDiscardTarget, {
+      room,
+      sourceCard: jobsFaith,
+      actionType: AST_ACTIONS.DISCARD,
+    });
+    expect(blockedEligible.eligibleCardIds).toEqual([]);
+
+    // 2. Moving Storehouse out of Territory to Discard cleans up static protection
+    new MoveCardCommand(room, c1).execute({ from: ZONES.TERRITORY, to: ZONES.DISCARD, cardId: activeStorehouse.id });
+    expect(ProtectionService.isZoneProtected(room, p1, ZONES.HAND, jobsFaith, AST_ACTIONS.DISCARD)).toBe(false);
+
+    const openEligible = TargetSelectionService.resolveEligibleTargets(room, p2, jfDiscardTarget, {
+      room,
+      sourceCard: jobsFaith,
+      actionType: AST_ACTIONS.DISCARD,
+    });
+    expect(openEligible.eligibleCardIds).toEqual([p1Evil.id]);
+
+    // 3. Re-entering Territory re-activates static protection, and NegateHandler cleanly removes it
+    new MoveCardCommand(room, c1).execute({ from: ZONES.DISCARD, to: ZONES.TERRITORY, cardId: activeStorehouse.id });
+    expect(ProtectionService.isZoneProtected(room, p1, ZONES.HAND, jobsFaith, AST_ACTIONS.DISCARD)).toBe(true);
+
+    const negSource = makeCard({ id: "neg_src", Name: "Negate Source", Type: CARD_TYPES.EC, Alignment: ALIGNMENTS.EVIL, controllerId: "p2", zone: ZONES.BATTLEFIELD });
+    NegateHandler.execute({
+      room,
+      player: p2,
+      item: { cardId: negSource.id },
+      effect: {
+        action: AST_ACTIONS.NEGATE,
+        target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, target_card_ids: [activeStorehouse.id], scope: [AST_SCOPES.IN_PLAY], zone_owner: AST_ZONE_OWNERS.OPPONENT },
+      },
+      options: { targetCardIds: [activeStorehouse.id] },
+    });
+    expect(ProtectionService.isZoneProtected(room, p1, ZONES.HAND, jobsFaith, AST_ACTIONS.DISCARD)).toBe(false);
+  });
+
+  test("Regression: Artifacts and cards in non-play zones (hand, deck, reserve, discard, banish) never activate triggers, static, or entry abilities", () => {
+    const { StaticAbilityService } = require("../src/services/StaticAbilityService");
+    const { TerritoryPlayTriggerService } = require("../src/services/TerritoryPlayTriggerService");
+    const { DrawHandler } = require("../src/ast/handlers/DrawHandler");
+
+    registerTemplate("tpl_art_hand_draw", CARD_TYPES.ARTIFACT, [
+      makeDrawAbility("ahd_on_draw", AST_TRIGGER_EVENTS.ON_DRAW),
+      makeDrawAbility("ahd_draw_phase", AST_TRIGGER_EVENTS.DRAW_PHASE),
+      {
+        ability_id: "ahd_static",
+        activation_mode: AST_ACTIVATION_MODES.STATIC,
+        effects: [{ action: AST_ACTIONS.DRAW, count: 1 }],
+      },
+      {
+        ability_id: "ahd_imm",
+        activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+        effects: [{ action: AST_ACTIONS.DRAW, count: 1 }],
+      },
+    ]);
+
+    const artDeck = makeCard({
+      id: "art_in_deck",
+      Name: "Drawn Artifact",
+      Type: CARD_TYPES.ARTIFACT,
+      templateId: "tpl_art_hand_draw",
+      controllerId: "p1",
+      zone: ZONES.DECK,
+    });
+    p1.deck.splice(p1.deck.indexOf(artDeck), 1);
+    p1.deck.unshift(artDeck);
+
+    // 1. Drawing the Artifact into hand via DrawHandler must NOT trigger its on_draw ability
+    DrawHandler.execute({
+      room,
+      player: p1,
+      item: { cardId: "src" },
+      effect: { action: AST_ACTIONS.DRAW, count: 1, target: { zone_owner: AST_ZONE_OWNERS.CONTROLLER } },
+    });
+    expect(room.cardLookup.get(artDeck.id).zone).toBe(ZONES.HAND);
+    expect(p1.hand.length).toBe(1);
+    expect(state.effectChronicle.items.length).toBe(0);
+
+    // 2. PhaseTransitionService Draw Phase draw into hand must NOT trigger draw_phase/on_draw on hand cards
+    const artPhase = makeCard({
+      id: "art_phase_draw",
+      Name: "Phase Drawn Artifact",
+      Type: CARD_TYPES.ARTIFACT,
+      templateId: "tpl_art_hand_draw",
+      controllerId: "p1",
+      zone: ZONES.DECK,
+    });
+    p1.deck.splice(p1.deck.indexOf(artPhase), 1);
+    p1.deck.unshift(artPhase);
+    room.phaseService = phaseService;
+    state.currentPhase = PHASES.DISCARD;
+    state.activePlayer = "p2";
+    PhaseTransitionService.completePhaseAdvance(room, state, p2);
+    expect(state.currentPhase).toBe(PHASES.DRAW);
+    expect(state.effectChronicle.items.length).toBe(0);
+
+    // 3. StaticAbilityService & TerritoryPlayTriggerService ignore non-play zones
+    for (const nonPlayZone of [ZONES.HAND, ZONES.DECK, ZONES.RESERVE, ZONES.DISCARD, ZONES.BANISH]) {
+      const zCard = makeCard({
+        id: `art_${nonPlayZone}`,
+        Name: `Art ${nonPlayZone}`,
+        Type: CARD_TYPES.ARTIFACT,
+        templateId: "tpl_art_hand_draw",
+        controllerId: "p1",
+        zone: nonPlayZone,
+      });
+      expect(StaticAbilityService.collectStaticEntries(room, p1, [zCard])).toEqual([]);
+      const res = TerritoryPlayTriggerService.emitTerritoryPlayTriggers(room, p1, [zCard], { toZone: nonPlayZone });
+      expect(res.queued).toBe(0);
+    }
   });
 });

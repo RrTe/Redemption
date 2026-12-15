@@ -1,4 +1,5 @@
 const { PHASES } = require("../../../shared/phases");
+const { ALL_ZONES, ZONES } = require("../../../shared/zones");
 const { ActionType } = require("../../../shared/actions");
 const { CardAction } = require("../../../shared/actionSchema");
 const MatchService = require("./MatchService");
@@ -6,6 +7,7 @@ const { DrawPhaseStepService } = require("./DrawPhaseStepService");
 const { EffectChronicleService } = require("./EffectChronicleService");
 const { BattleService } = require("./BattleService");
 const { PhasePlayTracker } = require("./PhasePlayTracker");
+const { SearchTracker } = require("./SearchTracker");
 const { AbilityActivationTracker } = require("../../../shared/rules/AbilityActivationTracker");
 const { BattleEntryTracker } = require("../../../shared/rules/BattleEntryTracker");
 const logger = require("../utils/logger");
@@ -71,12 +73,9 @@ class PhaseTransitionService {
     let result = null;
     try {
       // Clear all transient card actions across all player zones before phase switch
-      const allZones = [
-        "hand", "deck", "discard", "reserve",
-        "landOfRedemption", "landOfBondage", "territory", "setAside", "banish",
-      ];
+      const playerZones = ALL_ZONES.filter((z) => z !== ZONES.BATTLEFIELD);
       state.players.forEach((p) => {
-        allZones.forEach((zone) => {
+        playerZones.forEach((zone) => {
           if (p[zone]) {
             p[zone].forEach((card) => {
               if (card.availableActions && card.availableActions.length > 0) {
@@ -104,6 +103,7 @@ class PhaseTransitionService {
         (state.currentPhase === PHASES.DRAW && prevPhase !== PHASES.DRAW);
       if (isNewTurn) {
         room._turnPlayedEnhancements = {};
+        SearchTracker.resetTurn(room);
         AbilityActivationTracker.resetTurn(state);
         BattleEntryTracker.resetTurn(state, room.cardLookup);
         const { NegateSuppressionService } = require("./NegateSuppressionService");
@@ -116,6 +116,7 @@ class PhaseTransitionService {
       }
       if (state.currentPhase !== prevPhase || state.activePlayer !== prevActivePlayer) {
         PhasePlayTracker.resetPhase(room);
+        SearchTracker.resetPhase(room);
         state.phaseHoldPlayerId = "";
         room._heldPhaseTransition = null;
       }
@@ -184,9 +185,16 @@ class PhaseTransitionService {
       const ctx = { controllerFilter: activeId };
       if (state.currentPhase === PHASES.DRAW && movedCards.length > 0) {
         ctx.subjectCards = movedCards;
-        ctx.extraSourceCards = movedCards;
       }
       TriggeredEffectService.emitEvent(room, phaseEvent, ctx);
+      if (state.currentPhase === PHASES.DRAW && movedCards.length > 0) {
+        TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_DRAW, {
+          subjectCards: movedCards,
+          triggerSourceCard: null,
+          triggerSourceAbility: null,
+          triggerSourceControllerId: "",
+        });
+      }
     }
   }
 
@@ -236,7 +244,10 @@ class PhaseTransitionService {
     if (state.currentPhase === PHASES.DRAW) {
       const isArena = Boolean(state.isArenaMode ?? state.isSandboxMode);
       if (!isArena) {
-        DrawPhaseStepService.startTurnDrawSequence(room);
+        const drawnLostSoulIds = Array.isArray(result?.divertedCards)
+          ? result.divertedCards.map((c) => c?.id).filter(Boolean)
+          : [];
+        DrawPhaseStepService.startTurnDrawSequence(room, { drawnLostSoulIds });
       } else {
         logger.info(
           `[PhaseTransitionService] Arena mode active: bypassing DrawPhaseStepService turn sequence.`

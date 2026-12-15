@@ -177,17 +177,24 @@ class SpecialInitiativeRuleHelper {
     if (!room || !player || !card) return { valid: true };
     const isArena = Boolean(room.state?.isArenaMode ?? room.state?.isSandboxMode);
     if (isArena) return { valid: true };
-    if (room.state?.battle?.specialInitiativePlayerId !== player.sessionId) {
+    const siPlayerId = room.state?.battle?.specialInitiativePlayerId || "";
+    if (!siPlayerId) {
       return { valid: true };
+    }
+    if (siPlayerId !== player.sessionId) {
+      return {
+        valid: false,
+        error: "Waiting for opponent's Special Initiative!",
+      };
     }
 
-    // Dominants may always be played during Special Initiative
-    if (CombatClassifier.isDominant(card)) {
-      return { valid: true };
-    }
+    // Rulebook p. 10 / REG: During Special Initiative, only an Enhancement may be played (no Dominants or Characters).
     const isEnhancement = CombatClassifier.isGoodEnhancement(card) || CombatClassifier.isEvilEnhancement(card);
-    if (!isEnhancement) {
-      return { valid: true }; // Standard CombatRules.specialInitiativeRule handles non-Enhancements
+    if (CombatClassifier.isDominant(card) || !isEnhancement) {
+      return {
+        valid: false,
+        error: "Only Enhancements in Special Initiative!",
+      };
     }
 
     const siItem = this.findPendingSiItem(room);

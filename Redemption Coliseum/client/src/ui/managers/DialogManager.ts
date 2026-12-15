@@ -83,6 +83,7 @@ export class DialogManager {
       message.possibleActions && message.possibleActions.length > 0;
 
     CardDetailOverlay.hide();
+    this.scene.game.events.emit("ui:modalDialogOpened");
     this.scene.scene.pause("CardGame");
     this.scene.scene.launch("SelectionDialogScene", {
       title: isInteractive ? "Select Cards" : "View Cards",
@@ -180,6 +181,7 @@ export class DialogManager {
     }
 
     CardDetailOverlay.hide();
+    this.scene.game.events.emit("ui:modalDialogOpened");
     this.scene.scene.pause("CardGame");
     this.scene.scene.launch("SelectionDialogScene", {
       title: "Opponent's Revealed Cards",
@@ -207,6 +209,7 @@ export class DialogManager {
     }
 
     CardDetailOverlay.hide();
+    this.scene.game.events.emit("ui:modalDialogOpened");
     this.scene.scene.launch("ErrorDialogScene", {
       message: message,
       onOk: () => {
@@ -232,6 +235,7 @@ export class DialogManager {
     }
 
     CardDetailOverlay.hide();
+    this.scene.game.events.emit("ui:modalDialogOpened");
     this.scene.scene.pause("CardGame");
     this.scene.scene.launch("SelectionDialogScene", {
       title: `${playerName}'s Star Cards`,

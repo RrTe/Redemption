@@ -4,6 +4,7 @@ const { PHASES } = require("../../../shared/phases");
 const { AST_ZONE_OWNERS } = require("../../../shared/astConstants");
 const { TargetSelectionService } = require("./TargetSelectionService");
 const { AdvantageEvaluator } = require("./AdvantageEvaluator");
+const { SearchTracker } = require("../services/SearchTracker");
 const logger = require("../utils/logger");
 
 const PRIVATE_CONDITION_ZONES = new Set([
@@ -152,6 +153,21 @@ class ConditionEvaluator {
             }
             return this._compareNumbers(matchCount, operator, targetValue);
           };
+
+          const reqActions = Array.isArray(selector.ability_target_actions)
+            ? selector.ability_target_actions.map((a) => String(a || "").toLowerCase().trim()).filter(Boolean)
+            : [];
+          if (selector.targets_abilities === true && reqActions.includes("search")) {
+            return this._evaluateSearchHistoryCondition(room, actingPlayer, context, {
+              selector,
+              operator,
+              value,
+              timeframe: condition.timeframe,
+              scopes,
+              checkCount,
+              targetValue,
+            });
+          }
 
           const privateEval = this._evaluatePrivateZoneSelector(
             room,
@@ -559,12 +575,70 @@ class ConditionEvaluator {
           : { valid: false, reason: `Calendar month check failed (current=${currentMonthName}, required ${operator || "=="} ${rawVal})` };
       }
 
+      case "searched_this_turn":
+      case "searched_this_phase":
+      case "searched_this_battle":
+      case "search_history": {
+        const { actingPlayer } = this._resolvePlayers(room, card, context);
+        const selector = condition.selector || { zone_owner: condition.zone_owner || AST_ZONE_OWNERS.OPPONENT };
+        const targetValue = typeof condition.value === "number" ? condition.value : 1;
+        const isPhaseScoped =
+          condition_type === "searched_this_phase" ||
+          condition_type === "searched_this_battle" ||
+          ["phase", "battle"].includes(String(condition.timeframe || "").toLowerCase().trim());
+        const checkCount = (cnt) => {
+          if (!operator || operator === "==") {
+            if (condition.value === 0 || condition.value === false) return cnt === 0;
+            return cnt >= targetValue;
+          }
+          return this._compareNumbers(cnt, operator, targetValue);
+        };
+        return this._evaluateSearchHistoryCondition(room, actingPlayer, context, {
+          selector,
+          operator,
+          value: condition.value,
+          timeframe: isPhaseScoped ? "phase" : "turn",
+          scopes: [],
+          checkCount,
+          targetValue,
+        });
+      }
+
       default:
         logger.debug(
           `[ConditionEvaluator] Unhandled condition type '${condition_type}', passing conditionally.`
         );
         return { valid: true };
     }
+  }
+
+  /** @private */
+  static _evaluateSearchHistoryCondition(room, actingPlayer, context, opts) {
+    const { selector = {}, operator, timeframe, scopes = [], checkCount, targetValue } = opts;
+    const tf = String(timeframe || "").toLowerCase().trim();
+    const isPhaseScoped =
+      tf === "phase" || tf === "battle" || (scopes.length === 1 && scopes[0] === "battle");
+    const targetPlayers = TargetSelectionService._getPlayersToScan(
+      room,
+      actingPlayer,
+      selector.zone_owner || AST_ZONE_OWNERS.OPPONENT,
+      context
+    );
+    const totalSearches = targetPlayers.reduce(
+      (sum, p) =>
+        sum +
+        (isPhaseScoped
+          ? SearchTracker.getPhaseSearchCount(room, p.sessionId)
+          : SearchTracker.getTurnSearchCount(room, p.sessionId)),
+      0
+    );
+    if (!checkCount(totalSearches)) {
+      return {
+        valid: false,
+        reason: `Search history check failed (${isPhaseScoped ? "phase" : "turn"} count=${totalSearches}, required ${operator || "=="} ${targetValue})`,
+      };
+    }
+    return { valid: true };
   }
 
   /**
@@ -721,7 +795,7 @@ class ConditionEvaluator {
       }
       return total;
     }
-    return Array.isArray(player?.hand) ? player.hand.length : 0;
+    return typeof player?.hand?.length === "number" ? player.hand.length : 0;
   }
 
   /**
@@ -742,7 +816,7 @@ class ConditionEvaluator {
     }
     if (operator === "<") {
       if (value === undefined || value === 0) {
-        return owner === "controller" ? controllerCount < opponentCount : opponentCount < controllerCount;
+        return owner === "opponent" ? opponentCount < controllerCount : controllerCount < opponentCount;
       }
       return diff < Number(value);
     }

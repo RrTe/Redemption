@@ -60,7 +60,7 @@ class ModifyNumbersHandler {
       actorCard: context.actorCard,
     });
 
-    if (options.specialInitiativeDeclined) {
+    if ((options.specialInitiativeDeclined && !options.preStatModifySi) || options.zeroToughnessDiscardOnly) {
       if (room.state?.battle) {
         room.state.battle.specialInitiativePlayerId = "";
       }
@@ -77,14 +77,42 @@ class ModifyNumbersHandler {
         return false;
       });
 
-      ActionTelegraphService.send(room, {
-        sourceCardId: item?.cardId,
-        targetCardIds: defeatedTargets.map((t) => t.card.id),
-        action: AST_ACTIONS.DISCARD,
-        durationMs: 500,
-      });
+      const { AST_TRIGGER_EVENTS } = require("../../../../shared/astConstants");
+      const { ReplacementEffectService } = require("../../services/ReplacementEffectService");
+      const replRes = ReplacementEffectService.interceptTargets(
+        room,
+        player,
+        defeatedTargets,
+        () => [
+          AST_TRIGGER_EVENTS.WOULD_BE_DEFEATED,
+          AST_TRIGGER_EVENTS.WOULD_BE_DISCARDED,
+          AST_TRIGGER_EVENTS.WOULD_BE_REMOVED_FROM_BATTLE,
+        ],
+        {
+          item,
+          sourceCard,
+          originalAction: AST_ACTIONS.DISCARD,
+          options,
+          extraResumeOptions: { zeroToughnessDiscardOnly: true },
+        }
+      );
+      if (replRes.awaitingConfirmation) {
+        return { success: true, handled: true, awaitingConfirmation: true };
+      }
+      const remainingDefeated = replRes.remainingTargets;
+      if (replRes.logEntries.length > 0) logEntries.push(...replRes.logEntries);
+      if (replRes.battlefieldAffected) battlefieldAffected = true;
 
-      for (const { card, owner } of defeatedTargets) {
+      if (remainingDefeated.length > 0) {
+        ActionTelegraphService.send(room, {
+          sourceCardId: item?.cardId,
+          targetCardIds: remainingDefeated.map((t) => t.card.id),
+          action: AST_ACTIONS.DISCARD,
+          durationMs: 500,
+        });
+      }
+
+      for (const { card, owner } of remainingDefeated) {
         const snapEntries = this._discardDefeatedCard(room, card, owner, attachmentChanges);
         discardedSnapshots.push(...snapEntries);
         logEntries.push(`${formatCardLink(card)} was defeated due to zero toughness and discarded.`);
@@ -95,7 +123,7 @@ class ModifyNumbersHandler {
         BattleService.recalculate(room);
       }
 
-      this._emitZeroToughnessTriggers(room, defeatedTargets.map((t) => ({ card: t.card, wasInBattle: true })), sourceCard);
+      this._emitZeroToughnessTriggers(room, remainingDefeated.map((t) => ({ card: t.card, wasInBattle: true })), sourceCard);
 
       const declinedSnap = {
         action: AST_ACTIONS.MODIFY_STATS,
@@ -106,6 +134,7 @@ class ModifyNumbersHandler {
         discardedCards: discardedSnapshots,
       };
       if (attachmentChanges.length > 0) declinedSnap.attachmentChanges = attachmentChanges;
+      if (replRes.replacementSnapshots.length > 0) declinedSnap.replacementSnapshots = replRes.replacementSnapshots;
 
       return {
         success: true,
@@ -132,8 +161,10 @@ class ModifyNumbersHandler {
     const modifications = [];
     const appliedTargets = [];
     const logEntries = [];
+    const allReplacementSnapshots = [];
     let battlefieldAffected = false;
 
+    const plannedTargets = [];
     for (const { card, owner } of targets) {
       const currentStats = BattleCalculator.getCardStats(card);
       const evalCtx = {
@@ -163,6 +194,63 @@ class ModifyNumbersHandler {
         continue;
       }
 
+      const isHarmful =
+        (sDelta < 0 || tDelta < 0) &&
+        ((card.controllerId || owner?.sessionId) !== player.sessionId ||
+          (sourceCard && ProtectionService.isHarmful(card, sourceCard)));
+      const isLethalBattle =
+        card.zone === ZONES.BATTLEFIELD &&
+        BattleCalculator.isCharacter(card) &&
+        (currentStats.toughness + tDelta) <= 0;
+      plannedTargets.push({ card, owner, sDelta, tDelta, isHarmful, isLethalBattle });
+    }
+
+    const { AST_TRIGGER_EVENTS } = require("../../../../shared/astConstants");
+    const { ReplacementEffectService } = require("../../services/ReplacementEffectService");
+
+    // REG L4648-4649: If a lethal stat drop has a would_be_harmed replacement, SI runs before instead
+    const lethalHarm = plannedTargets.filter((p) => p.isHarmful && p.isLethalBattle);
+    if (
+      !options.specialInitiativeDeclined &&
+      !options.skipSpecialInitiative &&
+      lethalHarm.length > 0 &&
+      ReplacementEffectService.hasMatchingReplacement(
+        room,
+        player,
+        lethalHarm,
+        () => [AST_TRIGGER_EVENTS.WOULD_BE_HARMED],
+        { item, sourceCard, originalAction: AST_ACTIONS.MODIFY_STATS, options }
+      )
+    ) {
+      const siPreRes = SpecialInitiativeService.checkAndTrigger(
+        room,
+        player,
+        lethalHarm,
+        item,
+        { ...options, preStatModifySi: true },
+        "defeated due to zero toughness"
+      );
+      if (siPreRes) return siPreRes;
+    }
+
+    const harmfulPlanned = plannedTargets.filter((p) => p.isHarmful);
+    const harmRepl = ReplacementEffectService.interceptTargets(
+      room,
+      player,
+      harmfulPlanned,
+      () => [AST_TRIGGER_EVENTS.WOULD_BE_HARMED],
+      { item, sourceCard, originalAction: AST_ACTIONS.MODIFY_STATS, options }
+    );
+    if (harmRepl.awaitingConfirmation) {
+      return { success: true, handled: true, awaitingConfirmation: true };
+    }
+    const replacedHarmIds = new Set(harmRepl.replacedTargets.map((t) => t.card?.id).filter(Boolean));
+    if (harmRepl.replacementSnapshots.length > 0) allReplacementSnapshots.push(...harmRepl.replacementSnapshots);
+    if (harmRepl.logEntries.length > 0) logEntries.push(...harmRepl.logEntries);
+    if (harmRepl.battlefieldAffected) battlefieldAffected = true;
+
+    for (const { card, owner, sDelta, tDelta } of plannedTargets) {
+      if (replacedHarmIds.has(card.id)) continue;
       appliedTargets.push({ card, owner });
 
       const hadStrengthMod = typeof card.counters?.has === "function"
@@ -223,6 +311,7 @@ class ModifyNumbersHandler {
 
     // REG line 1815: Check characters whose toughness drops to 0 or less
     const defeatedCombatants = [];
+    const defeatedNonBattle = [];
     const defeatedDiscards = [];
     const nonBattleZeroToughness = [];
     const attachmentChanges = [];
@@ -233,13 +322,40 @@ class ModifyNumbersHandler {
           if (card.zone === ZONES.BATTLEFIELD) {
             defeatedCombatants.push({ card, owner });
           } else {
-            // Discard immediately if outside battlefield (e.g. territory)
-            const snapEntries = this._discardDefeatedCard(room, card, owner, attachmentChanges);
-            defeatedDiscards.push(...snapEntries);
-            nonBattleZeroToughness.push({ card, wasInBattle: false });
-            logEntries.push(`${formatCardLink(card)} was defeated due to zero toughness and discarded.`);
+            defeatedNonBattle.push({ card, owner });
           }
         }
+      }
+    }
+
+    if (defeatedNonBattle.length > 0) {
+      const nbRepl = ReplacementEffectService.interceptTargets(
+        room,
+        player,
+        defeatedNonBattle,
+        () => [AST_TRIGGER_EVENTS.WOULD_BE_DEFEATED, AST_TRIGGER_EVENTS.WOULD_BE_DISCARDED],
+        {
+          item,
+          sourceCard,
+          originalAction: AST_ACTIONS.DISCARD,
+          options,
+          extraResumeOptions: { zeroToughnessDiscardOnly: true },
+        }
+      );
+      if (nbRepl.awaitingConfirmation) {
+        this._recordPartialModifySnapshot(room, player, item, modifications, defeatedDiscards, attachmentChanges, allReplacementSnapshots);
+        if (battlefieldAffected) BattleService.recalculate(room);
+        return { success: true, handled: true, awaitingConfirmation: true };
+      }
+      if (nbRepl.replacementSnapshots.length > 0) allReplacementSnapshots.push(...nbRepl.replacementSnapshots);
+      if (nbRepl.logEntries.length > 0) logEntries.push(...nbRepl.logEntries);
+      if (nbRepl.battlefieldAffected) battlefieldAffected = true;
+
+      for (const { card, owner } of nbRepl.remainingTargets) {
+        const snapEntries = this._discardDefeatedCard(room, card, owner, attachmentChanges);
+        defeatedDiscards.push(...snapEntries);
+        nonBattleZeroToughness.push({ card, wasInBattle: false });
+        logEntries.push(`${formatCardLink(card)} was defeated due to zero toughness and discarded.`);
       }
     }
 
@@ -255,28 +371,41 @@ class ModifyNumbersHandler {
         "defeated due to zero toughness"
       );
       if (siResult) {
-        if (room._undoTxStack?.length > 0) {
-          const { ChronicleRollbackService } = require("../../services/ChronicleRollbackService");
-          const partialSnap = {
-            action: AST_ACTIONS.MODIFY_STATS,
-            timestamp: Date.now(),
-            playerId: player.sessionId,
-            cardId: item?.cardId || "",
-            modifications,
-            movedCards: defeatedDiscards,
-            discardedCards: defeatedDiscards,
-          };
-          if (attachmentChanges.length > 0) partialSnap.attachmentChanges = attachmentChanges;
-          ChronicleRollbackService.recordPartialSnapshot(room, partialSnap);
-        }
+        this._recordPartialModifySnapshot(room, player, item, modifications, defeatedDiscards, attachmentChanges, allReplacementSnapshots);
         if (battlefieldAffected) {
           BattleService.recalculate(room);
         }
         return siResult;
       }
 
-      // If Special Initiative did not trigger (not last characters or not opponent), discard now:
-      for (const { card, owner } of defeatedCombatants) {
+      const bRepl = ReplacementEffectService.interceptTargets(
+        room,
+        player,
+        defeatedCombatants,
+        () => [
+          AST_TRIGGER_EVENTS.WOULD_BE_DEFEATED,
+          AST_TRIGGER_EVENTS.WOULD_BE_DISCARDED,
+          AST_TRIGGER_EVENTS.WOULD_BE_REMOVED_FROM_BATTLE,
+        ],
+        {
+          item,
+          sourceCard,
+          originalAction: AST_ACTIONS.DISCARD,
+          options,
+          extraResumeOptions: { zeroToughnessDiscardOnly: true },
+        }
+      );
+      if (bRepl.awaitingConfirmation) {
+        this._recordPartialModifySnapshot(room, player, item, modifications, defeatedDiscards, attachmentChanges, allReplacementSnapshots);
+        if (battlefieldAffected) BattleService.recalculate(room);
+        return { success: true, handled: true, awaitingConfirmation: true };
+      }
+      if (bRepl.replacementSnapshots.length > 0) allReplacementSnapshots.push(...bRepl.replacementSnapshots);
+      if (bRepl.logEntries.length > 0) logEntries.push(...bRepl.logEntries);
+      if (bRepl.battlefieldAffected) battlefieldAffected = true;
+
+      // Discard any remaining un-replaced combatants:
+      for (const { card, owner } of bRepl.remainingTargets) {
         logger.info(`[ModifyNumbersHandler] ${card.Name} reduced to <= 0 toughness. Discarding.`);
         const snapEntries = this._discardDefeatedCard(room, card, owner, attachmentChanges);
         defeatedDiscards.push(...snapEntries);
@@ -307,12 +436,31 @@ class ModifyNumbersHandler {
       discardedCards: defeatedDiscards,
     };
     if (attachmentChanges.length > 0) snapshot.attachmentChanges = attachmentChanges;
+    if (allReplacementSnapshots.length > 0) snapshot.replacementSnapshots = allReplacementSnapshots;
 
     return {
       success: true,
       snapshot,
       logEntry: logEntries.join(" "),
     };
+  }
+
+  /** @private */
+  static _recordPartialModifySnapshot(room, player, item, modifications, defeatedDiscards, attachmentChanges, replacementSnapshots) {
+    if (!(room._undoTxStack?.length > 0)) return;
+    const { ChronicleRollbackService } = require("../../services/ChronicleRollbackService");
+    const partialSnap = {
+      action: AST_ACTIONS.MODIFY_STATS,
+      timestamp: Date.now(),
+      playerId: player.sessionId,
+      cardId: item?.cardId || "",
+      modifications,
+      movedCards: defeatedDiscards,
+      discardedCards: defeatedDiscards,
+    };
+    if (attachmentChanges.length > 0) partialSnap.attachmentChanges = attachmentChanges;
+    if (replacementSnapshots.length > 0) partialSnap.replacementSnapshots = replacementSnapshots;
+    ChronicleRollbackService.recordPartialSnapshot(room, partialSnap);
   }
 
   /** @private */

@@ -4,6 +4,7 @@ const { AST_ACTIONS, AST_MESSAGES, AST_SCOPES, AST_SELECTION_MODES } = require("
 const { TargetSelectionService } = require("../TargetSelectionService");
 const { parseTargetCount } = require("../TargetCountResolver");
 const { SpecialTargetingRules } = require("../SpecialTargetingRules");
+const { ConditionEvaluator } = require("../ConditionEvaluator");
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
 const { BattleService } = require("../../services/BattleService");
 const { formatCardLink } = require("../../utils/gameLogFormatter");
@@ -26,7 +27,7 @@ class ImmunityHandler {
    * @returns {{ success: boolean, snapshot: object, logEntry?: string, error?: string }}
    */
   static execute(context) {
-    const { room, player, effect, item, options = {} } = context;
+    const { room, player, effect, item, ability = null, options = {} } = context;
 
     if (!room || !player) {
       return { success: false, snapshot: null, error: "Missing context" };
@@ -34,14 +35,23 @@ class ImmunityHandler {
 
     const sourceCard = item?.cardId ? room.cardLookup?.get(item.cardId) : null;
     const targetDef = effect?.target || {};
-    const protectionDef = this._buildProtectionDef(effect);
-
-    // 1. Resolve targets
-    const targets = this._resolveTargets(room, player, targetDef, sourceCard, options);
+    const protectionDef = this._buildProtectionDef(effect, { room, player, sourceCard, ability });
 
     // Handle zone/pile protection on source card if scopes cover piles or discrete zones
+    const PILE_OR_ZONE_SCOPES = ["deck", "hand", "reserve_pile", "discard_pile", "banish_pile"];
     const scopes = Array.isArray(targetDef.scope) ? targetDef.scope : (targetDef.scope ? [targetDef.scope] : []);
-    const hasPileOrZoneScope = scopes.some((s) => ["deck", "hand", "reserve_pile", "discard_pile", "banish_pile"].includes(s));
+    const hasPileOrZoneScope = scopes.some((s) => PILE_OR_ZONE_SCOPES.includes(s));
+    const isPureZoneProtection =
+      hasPileOrZoneScope &&
+      targetDef.selection_mode !== AST_SELECTION_MODES.AUTOMATIC_SELF &&
+      scopes.every((s) => PILE_OR_ZONE_SCOPES.includes(s)) &&
+      (!targetDef.target_type || targetDef.target_type === "card") &&
+      !targetDef.alignment &&
+      (!Array.isArray(targetDef.brigades) || targetDef.brigades.length === 0);
+
+    // 1. Resolve targets (skip individual card mutation for pure whole-zone protection like "Protect hand, deck and Reserve")
+    const targets = isPureZoneProtection ? [] : this._resolveTargets(room, player, targetDef, sourceCard, options);
+
     let zoneProtectionChange = null;
     if (sourceCard && hasPileOrZoneScope) {
       zoneProtectionChange = {
@@ -140,7 +150,7 @@ class ImmunityHandler {
    * @param {object} effect AST effect.
    * @returns {object} Structured protection definition.
    */
-  static _buildProtectionDef(effect) {
+  static _buildProtectionDef(effect, context = {}) {
     const filter = effect?.protection_filter || {};
     const rawProtectedFrom = effect?.protected_from || {};
     const targetDef = effect?.target || {};
@@ -195,7 +205,15 @@ class ImmunityHandler {
       cardSources.some((cs) => cs.zone_owner === "opponent")
     );
 
-    return {
+    const duration = effect?.duration || "permanent";
+    const whileConditions =
+      effect?.while_condition ||
+      effect?.conditions ||
+      (Array.isArray(context?.ability?.conditions) && context.ability.conditions.length > 0
+        ? context.ability.conditions
+        : null);
+
+    const def = {
       all_cards: Boolean(filter.all_cards),
       all_abilities: Boolean(filter.all_abilities),
       brigades,
@@ -208,8 +226,29 @@ class ImmunityHandler {
       opponent,
       qualifiers: filter.qualifiers || [],
       scope: targetDef.scope,
-      duration: effect?.duration || "permanent",
+      duration,
     };
+
+    if (whileConditions && context?.room) {
+      const boundRoom = context.room;
+      const sourceCardId = context.sourceCard?.id || "";
+      const controllerId = context.player?.sessionId || context.sourceCard?.controllerId || "";
+      def.whileConditions = whileConditions;
+      def.isConditionMet = (liveRoom) => {
+        const r = liveRoom || boundRoom;
+        const liveSource = sourceCardId ? r?.cardLookup?.get?.(sourceCardId) : context.sourceCard;
+        if ((duration === "permanent" || duration === "while_condition") && liveSource) {
+          if (liveSource.zone !== ZONES.BATTLEFIELD && liveSource.zone !== ZONES.TERRITORY) {
+            return false;
+          }
+        }
+        const livePlayer = (controllerId && r?.state?.players?.get?.(controllerId)) || context.player;
+        if (!livePlayer) return false;
+        return Boolean(ConditionEvaluator.evaluate(whileConditions, { room: r, player: livePlayer, card: liveSource }).valid);
+      };
+    }
+
+    return def;
   }
 
   /**

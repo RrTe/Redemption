@@ -327,6 +327,8 @@ class EffectLabelFormatter {
       }
       case AST_ACTIONS.PLAY:
         return `Play ${phrase}${pileSuffix}`;
+      case AST_ACTIONS.ACTIVATE_ARTIFACT:
+        return `Activate ${phrase}${pileSuffix}`;
       case AST_ACTIONS.WITHDRAW:
         return `Withdraw ${phrase}`;
       case AST_ACTIONS.CAPTURE:

@@ -194,4 +194,94 @@ describe("Effect Chronicle Service & Command Tests", () => {
     expect(state.priorityPlayerId).toBe("p2");
   });
 
+  test("playing Reserved for Famine via MoveCardCommand records Chronicle history when condition is unmet or met", () => {
+    const { MoveCardCommand } = require("../src/commands/MoveCardCommand");
+    const { AbilityResolver } = require("../src/ast/AbilityResolver");
+    const { ZONES } = require("../../shared/zones");
+    const { CHRONICLE_STATUS } = require("../../shared/effectChronicleConstants");
+
+    state.currentPhase = PHASES.BATTLE;
+    state.activePlayer = "p1";
+    state.battle.initiativePlayerId = "p1";
+    state.battle.rescueAttemptOccurred = true;
+    state.battle.blockOccurred = true;
+    room.abilityResolver = new AbilityResolver(room);
+    client1.send = jest.fn();
+    client2.send = jest.fn();
+
+    const makeBattleCard = (id, props, zone, owner) => {
+      const c = Object.assign(new Card(), {
+        id,
+        zone,
+        ownerId: owner.sessionId,
+        originalOwnerId: owner.sessionId,
+        controllerId: owner.sessionId,
+        ...props,
+      });
+      room.cardLookup.set(id, c);
+      if (zone === ZONES.BATTLEFIELD) state.battlefield.push(c);
+      else owner[zone].push(c);
+      return c;
+    };
+
+    // Case 1: Non-Son-of-Jacob Hero -> condition unmet -> still recorded in Chronicle history
+    const nonSonHero = makeBattleCard("h_job", {
+      Name: "Job", Type: "Hero", Alignment: "Good", Brigade: "Blue", IsCharacter: true, Identifier: "Patriarch",
+    }, ZONES.BATTLEFIELD, player1);
+    const ec1 = makeBattleCard("ec_block1", {
+      Name: "Blocker", Type: "Evil Character", Alignment: "Evil", Brigade: "Black", IsCharacter: true,
+    }, ZONES.BATTLEFIELD, player2);
+    const rffUnmet = makeBattleCard("rff_1", {
+      templateId: "350915671",
+      Name: "Reserved for Famine",
+      Type: "GE",
+      Alignment: "Good",
+      Brigade: "Blue",
+      IsEnhancement: true,
+      SpecialAbility: "If used by a son of Jacob, interrupt the battle. Reserve all Evil Characters in battle.",
+    }, ZONES.HAND, player1);
+
+    const cmd1 = new MoveCardCommand(room, client1);
+    cmd1.execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: rffUnmet.id, coords: { targetPlayerId: "p1" } });
+
+    expect(state.effectChronicle.history.length).toBeGreaterThanOrEqual(1);
+    const skippedEntry = state.effectChronicle.history.find((h) => h.cardId === rffUnmet.id);
+    expect(skippedEntry).toBeDefined();
+    expect(skippedEntry.title).toBe("Reserved for Famine");
+    expect(skippedEntry.status).toBe(CHRONICLE_STATUS.PASSED);
+    expect(skippedEntry.resultSummary).toContain("condition unmet");
+
+    // Case 2: Son of Jacob Hero -> condition met -> executes through EffectChronicleService & records in history
+    state.battlefield.splice(0, state.battlefield.length);
+    state.effectChronicle.history.splice(0, state.effectChronicle.history.length);
+    state.battle.initiativePlayerId = "p1";
+
+    makeBattleCard("h_joseph", {
+      Name: "Joseph", Type: "Hero", Alignment: "Good", Brigade: "Blue", IsCharacter: true, Identifier: "Son of Jacob",
+    }, ZONES.BATTLEFIELD, player1);
+    makeBattleCard("ec_block2", {
+      Name: "Blocker 2", Type: "Evil Character", Alignment: "Evil", Brigade: "Black", IsCharacter: true,
+    }, ZONES.BATTLEFIELD, player2);
+    const rffMet = makeBattleCard("rff_2", {
+      templateId: "350915671",
+      Name: "Reserved for Famine",
+      Type: "GE",
+      Alignment: "Good",
+      Brigade: "Blue",
+      IsEnhancement: true,
+      SpecialAbility: "If used by a son of Jacob, interrupt the battle. Reserve all Evil Characters in battle.",
+    }, ZONES.HAND, player1);
+
+    const cmd2 = new MoveCardCommand(room, client1);
+    cmd2.execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: rffMet.id, coords: { targetPlayerId: "p1" } });
+
+    const allChronicleEntries = [
+      ...Array.from(state.effectChronicle.history),
+      ...Array.from(state.effectChronicle.items),
+    ];
+    expect(allChronicleEntries.some((e) => e.cardId === rffMet.id && e.title === "Reserved for Famine")).toBe(true);
+    expect(nonSonHero.id).toBe("h_job");
+    expect(ec1.id).toBe("ec_block1");
+  });
+
 });

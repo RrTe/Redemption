@@ -307,11 +307,16 @@ class CardVisibilityService {
     const firstCard = pileCards[0];
     const displayZone = firstCard?.zone || "hand";
     const zoneLabel = displayZone.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
-    const ownerId = firstCard?.controllerId || "";
-    const ownerPrefix =
-      ownerId && player?.sessionId && ownerId === player.sessionId
-        ? "Your"
-        : `${room?.state?.players?.get?.(ownerId)?.name || "Opponent"}'s`;
+    const distinctOwners = Array.from(new Set(pileCards.map((c) => c.controllerId).filter(Boolean)));
+    const ownerId = distinctOwners.length === 1 ? distinctOwners[0] : "";
+    let ownerPrefix;
+    if (distinctOwners.length > 1) {
+      ownerPrefix = "Both Players'";
+    } else if (ownerId && player?.sessionId && ownerId === player.sessionId) {
+      ownerPrefix = "Your";
+    } else {
+      ownerPrefix = `${room?.state?.players?.get?.(ownerId)?.name || "Opponent"}'s`;
+    }
     const modeLabel = isReveal ? "Revealed" : "Look";
     const cardTitle = card?.Name || item?.title || "Card";
 

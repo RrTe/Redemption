@@ -73,6 +73,7 @@ class MoveCardCommand extends BaseCommand {
           lastBattleCardPlayerId: this.state.lastBattleCardPlayerId || "",
           initiativeOverridePlayerId: this.state.battle.initiativeOverridePlayerId || "",
           specialInitiativePlayerId: this.state.battle.specialInitiativePlayerId || "",
+          consecutivePasses: Number(this.state.battle.consecutivePasses || 0),
         }
         : null;
       this.preBattleEntryMeta = BattleEntryTracker.snapshotBattleMeta(this.state);
@@ -97,6 +98,42 @@ class MoveCardCommand extends BaseCommand {
         }
       }
 
+      // Strict Special Initiative action lock (Rulebook p. 10 / REG L4622-4633):
+      // Enforce BEFORE Dominant-to-Territory redirection so Dominants, Territory plays,
+      // and non-SI player moves cannot bypass the SI lock.
+      const activeSiPlayerId = this.state.battle?.specialInitiativePlayerId || "";
+      if (!isArena && activeSiPlayerId) {
+        const siPlayCard = targetCardId ? this.room.cardLookup.get(targetCardId) : null;
+        let siError = "";
+        if (player.sessionId !== activeSiPlayerId) {
+          siError = "Waiting for opponent's Special Initiative!";
+        } else if (message.to !== ZONES.BATTLEFIELD || !siPlayCard) {
+          siError = "Only Enhancements in Special Initiative!";
+        } else {
+          const siValidation = SpecialInitiativeRuleHelper.validateEnhancementPlay(this.room, player, siPlayCard);
+          if (!siValidation.valid) {
+            siError = siValidation.error || "Only Enhancements in Special Initiative!";
+          }
+        }
+        if (siError) {
+          this.client.send("gameToast", {
+            message: siError,
+            type: "warning",
+          });
+          if (targetCardId) {
+            this.client.send("cardMoveFailed", {
+              cardId: targetCardId,
+              from: message.from,
+              to: message.to,
+              error: siError,
+            });
+          }
+          this.canUndo = false;
+          this.preMoveSnapshot = null;
+          return;
+        }
+      }
+
       if (message.to === ZONES.BATTLEFIELD) {
         const movedCard = targetCardId ? this.room.cardLookup.get(targetCardId) : null;
         if (movedCard && BattleTriggerService.isDominant(movedCard)) {
@@ -108,32 +145,6 @@ class MoveCardCommand extends BaseCommand {
         targetCardId && message.from !== message.to
           ? AttachedCardService.collectAttachedCards(this.room, targetCardId)
           : [];
-
-      // REG v11.1.0 Special Initiative (L4622-4633): Validate Enhancement play against paused SI removal
-      if (
-        !isArena &&
-        message.to === ZONES.BATTLEFIELD &&
-        this.state.battle?.specialInitiativePlayerId === player.sessionId &&
-        targetCardId
-      ) {
-        const siPlayCard = this.room.cardLookup.get(targetCardId);
-        const siValidation = SpecialInitiativeRuleHelper.validateEnhancementPlay(this.room, player, siPlayCard);
-        if (!siValidation.valid) {
-          this.client.send("gameToast", {
-            message: siValidation.error,
-            type: "warning",
-          });
-          this.client.send("cardMoveFailed", {
-            cardId: targetCardId,
-            from: message.from,
-            to: message.to,
-            error: siValidation.error,
-          });
-          this.canUndo = false;
-          this.preMoveSnapshot = null;
-          return;
-        }
-      }
 
       const result = moveCard(
         player,
@@ -325,16 +336,24 @@ class MoveCardCommand extends BaseCommand {
             }
           }
 
-          // Territory-play triggers (non-dominant plays into Territory)
+          // Territory-play triggers (non-dominant plays into Territory or Set-Aside)
+          const movedToZone = movedCards[0]?.zone || message.to;
           if (
-            message.to === ZONES.TERRITORY &&
+            (movedToZone === ZONES.TERRITORY || movedToZone === ZONES.SET_ASIDE) &&
             ![ZONES.TERRITORY, ZONES.BATTLEFIELD, ZONES.SET_ASIDE].includes(message.from) &&
             movedCards.length > 0
           ) {
             const { TerritoryPlayTriggerService } = require("../services/TerritoryPlayTriggerService");
             TerritoryPlayTriggerService.emitTerritoryPlayTriggers(this.room, player, movedCards, {
               excludeCardIds: dominantPlayedIds,
+              toZone: movedToZone,
             });
+          } else if (movedToZone === ZONES.ARTIFACT && movedCards.length > 0) {
+            const activeArtifacts = movedCards.filter((c) => c && !c.isFaceDown && c.isFaceUp !== false);
+            if (activeArtifacts.length > 0) {
+              const { StaticAbilityService } = require("../services/StaticAbilityService");
+              StaticAbilityService.activateForCards(this.room, player, activeArtifacts);
+            }
           }
 
           // If an SI play enqueued nothing while other Chronicle items remain, advance Chronicle so it never stalls
@@ -479,6 +498,7 @@ class MoveCardCommand extends BaseCommand {
         this.state.lastBattleCardPlayerId = this.preBattleFlags.lastBattleCardPlayerId;
         this.state.battle.initiativeOverridePlayerId = this.preBattleFlags.initiativeOverridePlayerId;
         this.state.battle.specialInitiativePlayerId = this.preBattleFlags.specialInitiativePlayerId;
+        this.state.battle.consecutivePasses = Number(this.preBattleFlags.consecutivePasses || 0);
         if (!this.state.battle.specialInitiativePlayerId) {
           this.room._pendingSpecialInitiativeItem = null;
         }

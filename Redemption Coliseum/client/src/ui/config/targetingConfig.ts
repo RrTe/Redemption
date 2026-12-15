@@ -107,3 +107,69 @@ export function resolveCardAlignment(card: any): TargetingAlignment {
   }
   return "NEUTRAL";
 }
+
+const BENEFICIAL_ARROW_ACTIONS = new Set([
+  "band",
+  "add_to_battle",
+  "rescue",
+  "protect",
+  "heal",
+  "buff",
+  "play",
+  "draw",
+  "gain",
+  "site access",
+  "site_access",
+  "immunity",
+]);
+
+const OFFENSIVE_ARROW_ACTIONS = new Set([
+  "discard",
+  "banish",
+  "capture",
+  "negate",
+  "interrupt",
+  "prevent",
+  "withdraw",
+  "underdeck",
+  "topdeck",
+  "bounce",
+  "set-aside",
+  "set_aside",
+  "reserve",
+  "convert",
+  "paralyze",
+]);
+
+/**
+ * Resolves semantic arrow color alignment from the AST action (preferring Gold for
+ * supportive/band/rescue actions and Crimson for destructive/control actions) and
+ * falling back to card alignment when action is neutral or unknown.
+ *
+ * @param action Optional AST action or ability identifier.
+ * @param card Optional source CardUI or card state.
+ * @returns Resolved arrow palette alignment.
+ */
+export function resolveSemanticArrowAlignment(action?: string, card?: any): TargetingAlignment {
+  const act = String(action || "").toLowerCase().trim();
+  if (act) {
+    if (
+      BENEFICIAL_ARROW_ACTIONS.has(act) ||
+      act.startsWith("band") ||
+      act.includes("_band_") ||
+      act.startsWith("rescue") ||
+      act.startsWith("protect")
+    ) {
+      return "GOOD";
+    }
+    if (
+      OFFENSIVE_ARROW_ACTIONS.has(act) ||
+      act.startsWith("discard") ||
+      act.startsWith("negate") ||
+      act.startsWith("banish")
+    ) {
+      return "EVIL";
+    }
+  }
+  return card ? resolveCardAlignment(card) : "NEUTRAL";
+}

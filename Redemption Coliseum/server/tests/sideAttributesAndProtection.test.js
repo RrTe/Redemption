@@ -411,5 +411,159 @@ describe("Side Attributes (IsGeneric, IsHuman, Classes) & Conditional Protection
       // Now 8 + 2 + 2 = 12 >= 12 (Ramses defeated) and 12 >= 12 (Heroes defeated) -> mutual destruction
       expect(twoHeroEval.stateReason).toBe(BATTLE_STATE_REASON.MUTUAL_DESTRUCTION);
     });
+
+    test("Ongoing ImmunityHandler protection with While condition deactivates immediately when condition is unmet", () => {
+      const { ImmunityHandler } = require("../src/ast/handlers/ImmunityHandler");
+      const { AST_EFFECT_TYPES, AST_SELECTION_MODES } = require("../../shared/astConstants");
+
+      const protectedHero = {
+        id: "h_prot_while",
+        Name: "Guarded Hero",
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+        zone: ZONES.BATTLEFIELD,
+        controllerId: "p1",
+        ownerId: "p1",
+      };
+      const guardian = {
+        id: "h_guard",
+        Name: "Priest Guardian",
+        Type: "Hero",
+        Alignment: "Good",
+        Identifier: "Priest",
+        IsCharacter: true,
+        zone: ZONES.TERRITORY,
+        controllerId: "p1",
+        ownerId: "p1",
+      };
+      const oppEvil = {
+        id: "ec_harm",
+        Name: "Evil Attacker",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+        zone: ZONES.BATTLEFIELD,
+        controllerId: "p2",
+        ownerId: "p2",
+      };
+
+      const p1 = { sessionId: "p1", name: "P1", territory: [guardian], hand: [], deck: [], discard: [], reserve: [], banish: [], setAside: [], landOfBondage: [], landOfRedemption: [] };
+      const p2 = { sessionId: "p2", name: "P2", territory: [], hand: [], deck: [], discard: [], reserve: [], banish: [], setAside: [], landOfBondage: [], landOfRedemption: [] };
+      const room = buildRoom({ battlefield: [protectedHero, oppEvil] });
+      room.state.players = new Map([["p1", p1], ["p2", p2]]);
+      room.cardLookup = new Map([
+        [protectedHero.id, protectedHero],
+        [guardian.id, guardian],
+        [oppEvil.id, oppEvil],
+      ]);
+
+      const protAbility = {
+        ability_id: "prot_while_priest",
+        conditions: [
+          {
+            condition_type: "zone_check",
+            selector: {
+              selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+              zone_owner: "controller",
+              scope: ["in_play"],
+              identifiers: ["Priest"],
+            },
+            operator: ">=",
+            value: 1,
+          },
+        ],
+        effects: [
+          {
+            step: 1,
+            action: AST_ACTIONS.PROTECT,
+            effect_type: AST_EFFECT_TYPES.ONGOING,
+            duration: "permanent",
+            protection_filter: { all_cards: true },
+            target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_SELF },
+          },
+        ],
+      };
+
+      const res = ImmunityHandler.execute({
+        room,
+        player: p1,
+        ability: protAbility,
+        effect: protAbility.effects[0],
+        item: { id: "it_prot_while", cardId: protectedHero.id },
+      });
+      expect(res.success).toBe(true);
+      expect(ProtectionService.isProtected(protectedHero, oppEvil, AST_ACTIONS.DISCARD, { room })).toBe(true);
+
+      // Remove guardian from play -> While condition fails -> protection ceases immediately
+      p1.territory = [];
+      guardian.zone = ZONES.DISCARD;
+      p1.discard.push(guardian);
+      expect(ProtectionService.isProtected(protectedHero, oppEvil, AST_ACTIONS.DISCARD, { room })).toBe(false);
+    });
+
+    test("ProtectionService.isZoneProtected, TargetSelectionService, and DiscardHandler (manual_opponent) respect card_sources without actions restriction", () => {
+      const { DiscardHandler } = require("../src/ast/handlers/DiscardHandler");
+
+      const storehouse = CardFactory.createCard(CardRepository.getById("-1318222643"), "p1", "c_storehouse", ZONES.TERRITORY);
+      const p1EvilInHand = {
+        id: "ec_hand_1",
+        Name: "Evil In Hand",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+        zone: ZONES.HAND,
+        controllerId: "p1",
+        ownerId: "p1",
+      };
+      const jobsFaith = CardFactory.createCard(CardRepository.getById("-2001332253"), "p2", "c_jobs_faith", ZONES.BATTLEFIELD);
+
+      const p1 = { sessionId: "p1", name: "P1", territory: [storehouse], hand: [p1EvilInHand], deck: [], discard: [], reserve: [], banish: [], setAside: [], landOfBondage: [], landOfRedemption: [] };
+      const p2 = { sessionId: "p2", name: "P2", territory: [], hand: [], deck: [], discard: [], reserve: [], banish: [], setAside: [], landOfBondage: [], landOfRedemption: [] };
+      const room = buildRoom({ p1Territory: [storehouse], p1Hand: [p1EvilInHand], battlefield: [jobsFaith] });
+      room.state.players = new Map([["p1", p1], ["p2", p2]]);
+      room.cardLookup = new Map([
+        [storehouse.id, storehouse],
+        [p1EvilInHand.id, p1EvilInHand],
+        [jobsFaith.id, jobsFaith],
+      ]);
+
+      const storehouseProtectEffect = cardsLogic["-1318222643"].sides.top.abilities[0].effects[0];
+      const protRes = ImmunityHandler.execute({
+        room,
+        player: p1,
+        ability: cardsLogic["-1318222643"].sides.top.abilities[0],
+        effect: storehouseProtectEffect,
+        item: { id: "it_sh", cardId: storehouse.id },
+      });
+      expect(protRes.success).toBe(true);
+      expect(storehouse._zoneProtection).toBeTruthy();
+      expect(storehouse.isProtected).toBe(false);
+
+      // card_sources without actions[] (from_harm: false) blocks all opponent actions on protected zones
+      expect(ProtectionService.isZoneProtected(room, p1, ZONES.HAND, jobsFaith, AST_ACTIONS.DISCARD)).toBe(true);
+      expect(ProtectionService.isZoneProtected(room, p1, ZONES.DECK, jobsFaith, AST_ACTIONS.SEARCH)).toBe(true);
+      expect(ProtectionService.isZoneProtected(room, p1, ZONES.RESERVE, jobsFaith, AST_ACTIONS.LOOK)).toBe(true);
+
+      // Job's Faith manual_opponent discard against P1's protected hand yields 0 eligible targets
+      const jobsFaithDiscardEffect = cardsLogic["-2001332253"].sides.top.abilities[1].effects[0];
+      const eligible = TargetSelectionService.resolveEligibleTargets(room, p2, jobsFaithDiscardEffect.target, {
+        room,
+        sourceCard: jobsFaith,
+        actionType: AST_ACTIONS.DISCARD,
+      });
+      expect(eligible.eligibleCardIds).toEqual([]);
+
+      const discardRes = DiscardHandler.execute({
+        room,
+        player: p2,
+        effect: jobsFaithDiscardEffect,
+        item: { id: "it_jf", cardId: jobsFaith.id },
+        options: { targetCardIds: [p1EvilInHand.id] },
+      });
+      expect(discardRes.success).toBe(true);
+      expect(discardRes.snapshot.discardedCards).toEqual([]);
+      expect(p1.hand).toHaveLength(1);
+    });
   });
 });

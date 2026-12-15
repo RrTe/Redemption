@@ -37,9 +37,13 @@ class MatchService {
 
     logger.info(`[MatchService] Starting player (random): ${startingClientId}`);
 
-    // Draw hands for all players
+    // Draw hands for all players and collect Lost Souls diverted during initial draw
+    const initialDivertedLostSoulIds = [];
     room.state.players.forEach((player, sessionId) => {
-      this._drawStartingHand(room, player, sessionId);
+      const divertedIds = this._drawStartingHand(room, player, sessionId);
+      if (Array.isArray(divertedIds) && divertedIds.length > 0) {
+        initialDivertedLostSoulIds.push(...divertedIds);
+      }
     });
 
     // Set initial turn, round, starting player, and phase
@@ -58,7 +62,9 @@ class MatchService {
 
     // ✨ Coordinated Draw Phase sequence for game start (Turn 1)
     if (!isArena) {
-      DrawPhaseStepService.startInitialSequence(room);
+      DrawPhaseStepService.startInitialSequence(room, {
+        drawnLostSoulIds: initialDivertedLostSoulIds,
+      });
     } else {
       logger.info(
         `[MatchService] Arena mode active: bypassing automated DrawPhaseStepService sequence.`
@@ -174,11 +180,15 @@ class MatchService {
         // Correct log for initial game setup
         room.broadcastGameLog(`${player.name} draws their starting hand.`);
       }
+      return Array.isArray(result?.divertedCards)
+        ? result.divertedCards.map((c) => c?.id).filter(Boolean)
+        : [];
     } catch (err) {
       logger.error(
         `[MatchService] Error drawing hand for player ${sessionId}:`,
         err,
       );
+      return [];
     }
   }
 

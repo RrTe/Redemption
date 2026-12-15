@@ -20,6 +20,7 @@ const MODIFIER_BLOCK_REASONS = Object.freeze({
   DOMINANT_CBN: "DOMINANT_CBN",
   CANNOT_BE_NEGATED: "CANNOT_BE_NEGATED",
   CANNOT_BE_INTERRUPTED: "CANNOT_BE_INTERRUPTED",
+  CANNOT_BE_PREVENTED: "CANNOT_BE_PREVENTED",
   CARD_OR_ABILITY_PROTECTED: "CARD_OR_ABILITY_PROTECTED",
 });
 
@@ -262,6 +263,28 @@ class AbilityModifierService {
           affected: false,
           targetable: true,
           reason: MODIFIER_BLOCK_REASONS.CANNOT_BE_INTERRUPTED,
+        };
+      }
+    }
+
+    // 4. Explicit Cannot be Prevented (blocks prevent & negate activated BEFORE the card was played, REG L714-716)
+    const isPreventOrNegate =
+      actionType === AST_ACTIONS.NEGATE || actionType === "prevent";
+    if (
+      isPreventOrNegate &&
+      this.hasModifier(targetCard, targetAbility, ABILITY_MODIFIER_TYPES.CANNOT_BE_PREVENTED, modOpts)
+    ) {
+      const hasTiming =
+        typeof sourcePlayedAtSeq === "number" &&
+        typeof targetPlayedAtSeq === "number" &&
+        Number.isFinite(sourcePlayedAtSeq) &&
+        Number.isFinite(targetPlayedAtSeq);
+      const activatedBeforeTarget = hasTiming && sourcePlayedAtSeq < targetPlayedAtSeq;
+      if (activatedBeforeTarget) {
+        return {
+          affected: false,
+          targetable: true,
+          reason: MODIFIER_BLOCK_REASONS.CANNOT_BE_PREVENTED,
         };
       }
     }

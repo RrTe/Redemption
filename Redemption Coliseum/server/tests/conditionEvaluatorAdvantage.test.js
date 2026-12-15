@@ -339,5 +339,60 @@ describe("ConditionEvaluator: Advantage, Turn, and Cost Conditions", () => {
         }).valid
       ).toBe(true);
     });
+
+    test("hand_advantage '< 0' (Ptolemy -2004106585), bare '<' (-1668906150), _compareNumbers '==', and 'regardless' protection bypass", () => {
+      const { TargetSelectionService } = require("../src/ast/TargetSelectionService");
+      const { AST_ACTIONS } = require("../../shared/astConstants");
+
+      // 1. Ptolemy (-2004106585) ptolemy_discard: automatic_self in battle + hand_advantage < 0
+      const ptolemyAbility = AbilityLookup.getCardLogic("-2004106585").sides.top.abilities[0];
+      const ptolemy = createCard("ptolemy_1", "Ptolemy, Ruler of Egypt", ZONES.TERRITORY, "p1", {
+        templateId: "-2004106585",
+        Type: "Evil Character",
+        Alignment: "Evil",
+      });
+      createCard("p1_h1", "P1 Hand 1", ZONES.HAND, "p1");
+      createCard("p2_h1", "P2 Hand 1", ZONES.HAND, "p2");
+      createCard("p2_h2", "P2 Hand 2", ZONES.HAND, "p2");
+
+      // In territory (not battle) -> zone_check fails
+      expect(ConditionEvaluator.evaluate(ptolemyAbility.conditions, { room, player: p1, card: ptolemy }).valid).toBe(false);
+
+      // Move Ptolemy to battle with opponent hand advantage (1 vs 2) -> valid
+      p1.territory.splice(p1.territory.indexOf(ptolemy), 1);
+      ptolemy.zone = ZONES.BATTLEFIELD;
+      state.battlefield.push(ptolemy);
+      expect(ConditionEvaluator.evaluate(ptolemyAbility.conditions, { room, player: p1, card: ptolemy }).valid).toBe(true);
+
+      // Tied hands (2 vs 2) -> fails
+      createCard("p1_h2", "P1 Hand 2", ZONES.HAND, "p1");
+      expect(ConditionEvaluator.evaluate(ptolemyAbility.conditions, { room, player: p1, card: ptolemy }).valid).toBe(false);
+
+      // 2. Self-Righteous Prayer (-1668906150) bare hand_advantage '<' without value
+      const srpCond = [{ condition_type: "hand_advantage", operator: "<" }];
+      expect(ConditionEvaluator.evaluate(srpCond, { room, player: p1 }).valid).toBe(false);
+      createCard("p2_h3", "P2 Hand 3", ZONES.HAND, "p2");
+      expect(ConditionEvaluator.evaluate(srpCond, { room, player: p1 }).valid).toBe(true);
+
+      // 3. _compareNumbers('==') must not crash with stray search-history code
+      expect(ConditionEvaluator._compareNumbers(2, "==", 2)).toBe(true);
+      expect(ConditionEvaluator._compareNumbers(1, "==", 2)).toBe(false);
+
+      // 4. 'regardless' modifier on ptolemy_discard bypasses target protection
+      const protectedHero = createCard("prot_hero", "Protected Hero", ZONES.TERRITORY, "p2", {
+        Type: "Hero",
+        Alignment: "Good",
+        isProtected: true,
+        _protection: { protectedFrom: ["all"], active: true },
+      });
+      const discardEffect = ptolemyAbility.effects[0];
+      const eligible = TargetSelectionService.resolveEligibleTargets(room, p1, discardEffect.target, {
+        room,
+        sourceCard: ptolemy,
+        ability: ptolemyAbility,
+        actionType: AST_ACTIONS.DISCARD,
+      });
+      expect(eligible.eligibleCardIds).toContain(protectedHero.id);
+    });
   });
 });

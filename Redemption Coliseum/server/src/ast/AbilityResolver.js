@@ -21,6 +21,7 @@ const {
   AST_OPTIONAL_ACTORS,
 } = require("../../../shared/astConstants");
 const { ActionType } = require("../../../shared/actions");
+const { SERVER_MESSAGES } = require("../../../shared/protocolConstants");
 const { ZONES } = require("../../../shared/zones");
 const { formatCardLink } = require("../utils/gameLogFormatter");
 const logger = require("../utils/logger");
@@ -133,7 +134,20 @@ class AbilityResolver {
           );
 
           if (isChoiceGroup && !options.chosenAbilityId && (!item.abilityId || isParentAbilityId)) {
-            const { evaluatedChoices, allowDecline } = this._evaluateChoiceOptions(choiceAbilities, player, card);
+            const { NegateSuppressionService } = require("../services/NegateSuppressionService");
+            const suppressionsById = new Map();
+            if (!options.skipSuppressionCheck) {
+              for (const ca of choiceAbilities) {
+                const sup = NegateSuppressionService.findBlockingSuppression(this.room, card, ca);
+                if (sup) suppressionsById.set(ca.ability_id, sup);
+              }
+              if (suppressionsById.size === choiceAbilities.length) {
+                const firstSup = suppressionsById.get(choiceAbilities[0]?.ability_id) || null;
+                return this._handleSuppressedByOngoingNegate(player, card, item, firstSup);
+              }
+            }
+
+            const { evaluatedChoices, allowDecline } = this._evaluateChoiceOptions(choiceAbilities, player, card, suppressionsById);
 
             if (evaluatedChoices.every((c) => c.disabled)) {
               const allLimitBlocked = evaluatedChoices.every((c) => c.limitReached);
@@ -214,14 +228,11 @@ class AbilityResolver {
           }
 
           const { NegateSuppressionService } = require("../services/NegateSuppressionService");
-          if (!options.skipSuppressionCheck && NegateSuppressionService.isAbilitySuppressed(this.room, card, targetAbility)) {
-            return {
-              handled: true,
-              negatedByOngoing: true,
-              reason: "SUPPRESSED_BY_ONGOING_NEGATE",
-              snapshots: [],
-              logEntries: [`${player.name}'s ${formatCardLink(card)} ability is negated by an active ongoing negate.`],
-            };
+          if (!options.skipSuppressionCheck) {
+            const blockingSup = NegateSuppressionService.findBlockingSuppression(this.room, card, targetAbility);
+            if (blockingSup) {
+              return this._handleSuppressedByOngoingNegate(player, card, item, blockingSup);
+            }
           }
 
           firstEffect = targetAbility.costs?.[0] || targetAbility.effects?.[0];
@@ -253,6 +264,8 @@ class AbilityResolver {
       (typeof item._currentStepIndex === "number" && item._currentStepIndex > 0) ||
       Boolean(
         item._pendingStepOptional ||
+        item._pendingReplacement ||
+        options.resumingFromReplacement ||
         options.targetCardIds ||
         options.targetPileId ||
         options.specialInitiativeDeclined ||
@@ -525,6 +538,7 @@ class AbilityResolver {
             room: this.room,
             sourceCard: card,
             actorCard: options.actorCard,
+            ability: targetAbility,
             actionType: currentEffect.action,
             effect: currentEffect,
             isOptional: Boolean(
@@ -622,6 +636,14 @@ class AbilityResolver {
           handled: true,
           awaitingTargetSelection: true,
           eligible: stepResult.eligible,
+        };
+      }
+
+      if (stepResult?.awaitingConfirmation) {
+        this._flushAccumulatedLogs(item);
+        return {
+          handled: true,
+          awaitingConfirmation: true,
         };
       }
 
@@ -849,6 +871,15 @@ class AbilityResolver {
       return { reprompted: true, kind: "target" };
     }
 
+    if (item._pendingReplacement) {
+      const { ReplacementEffectService } = require("../services/ReplacementEffectService");
+      if (chronicle && item._pendingReplacement.controllerId) {
+        chronicle.priorityPlayerId = item._pendingReplacement.controllerId;
+      }
+      ReplacementEffectService.sendPendingReplacementPrompt(this.room, item);
+      return { reprompted: true, kind: "replacement" };
+    }
+
     if (item.pendingSpecialInitiative) {
       const psi = item.pendingSpecialInitiative;
       if (chronicle && psi.targetOwnerId) {
@@ -1017,6 +1048,7 @@ class AbilityResolver {
           {
             room: this.room,
             sourceCard: card,
+            ability: targetAbility,
             actionType: activeEffect.action,
             effect: activeEffect,
             isOptional: Boolean(
@@ -1126,7 +1158,7 @@ class AbilityResolver {
         this.room,
         player,
         previewEffect.target,
-        { room: this.room, sourceCard: card, actionType: previewEffect.action }
+        { room: this.room, sourceCard: card, ability: targetAbility, actionType: previewEffect.action }
       );
       if (eligiblePreview.eligibleCardIds?.length > 0) {
         const actingClient = this.room.clients?.find((c) => c.sessionId === player.sessionId);
@@ -1478,6 +1510,7 @@ class AbilityResolver {
         abilityId: targetAbility.ability_id || item.abilityId || "",
         itemId: item.id,
         sourceCardId: card?.id || item?.cardId,
+        action: currentEffect?.action || "",
         promptText: promptToSend,
         targetType: eligible.targetType,
         targetZone: eligible.targetZone,
@@ -1536,6 +1569,7 @@ class AbilityResolver {
       {
         room: this.room,
         sourceCard: card,
+        ability: targetAbility,
         actionType: nextEffect.action,
         effect: nextEffect,
         isOptional: Boolean(targetAbility?.is_optional || item?.isOptional),
@@ -1544,6 +1578,9 @@ class AbilityResolver {
         accumulatedSnapshots: item?._accumulatedSnapshots,
       }
     );
+    if (nextEligible?.selectingPlayerId && nextEligible.selectingPlayerId !== player?.sessionId) {
+      return false;
+    }
     return Boolean(nextEligible?.requiresSelection && (nextEligible.eligibleCardIds?.length || 0) > 0);
   }
 
@@ -1659,6 +1696,30 @@ class AbilityResolver {
     };
   }
 
+  /** @private */
+  _handleSuppressedByOngoingNegate(player, card, item, suppression = null) {
+    const cardTitle = card?.Name || item?.title || "Card";
+    const logTarget = card ? formatCardLink(card) : cardTitle;
+    const sourceCard = suppression?.sourceCardId ? this.room?.cardLookup?.get?.(suppression.sourceCardId) : null;
+    const toastMessage = sourceCard?.Name
+      ? `${cardTitle}: Ability is negated by ${sourceCard.Name}.`
+      : `${cardTitle}: Ability is negated.`;
+    const client = this.room?.clients?.find((c) => c.sessionId === player.sessionId);
+    if (client && typeof client.send === "function") {
+      client.send(SERVER_MESSAGES.GAME_TOAST, {
+        message: toastMessage,
+        type: "warning",
+      });
+    }
+    return {
+      handled: true,
+      negatedByOngoing: true,
+      reason: "SUPPRESSED_BY_ONGOING_NEGATE",
+      snapshots: [],
+      logEntries: [`${player.name}'s ${logTarget} ability is negated by an active ongoing negate.`],
+    };
+  }
+
   /**
    * Evaluates and formats choice_group options including label disambiguation,
    * viability suffixes, and mandatory vs. optional decline policy.
@@ -1667,14 +1728,19 @@ class AbilityResolver {
    * @param {Array<object>} choiceAbilities Abilities sharing a choice_group.
    * @param {object} player Acting player.
    * @param {object} card Source card instance.
+   * @param {Map<string, object>|null} [suppressionsById=null] Active ongoing negate suppressions per abilityId.
    * @returns {{ evaluatedChoices: Array<object>, allowDecline: boolean }}
    */
-  _evaluateChoiceOptions(choiceAbilities, player, card) {
+  _evaluateChoiceOptions(choiceAbilities, player, card, suppressionsById = null) {
     const rawEntries = choiceAbilities.map((a) => {
       const rawBaseLabel = this._formatAbilityChoiceLabel(a, card);
+      const suppressed = Boolean(suppressionsById?.has(a.ability_id));
+      const viability = suppressed
+        ? { viable: false, negatedByOngoing: true }
+        : this._evaluateAbilityViability(a, player, card);
       return {
         ability: a,
-        viability: this._evaluateAbilityViability(a, player, card),
+        viability,
         rawBaseLabel,
         baseLabel: rawBaseLabel,
       };
@@ -1719,7 +1785,8 @@ class AbilityResolver {
       const isDisabled = !viability.viable;
       let suffix = "";
       if (isDisabled) {
-        if (viability.limitReached) suffix = " (Limit reached)";
+        if (viability.negatedByOngoing) suffix = " (Negated)";
+        else if (viability.limitReached) suffix = " (Limit reached)";
         else if (viability.conditionUnmet) suffix = " (Condition not met)";
         else if (viability.blockedByRound1Reserve) suffix = " (Round 1)";
         else suffix = " (No valid targets)";
@@ -2055,7 +2122,7 @@ class AbilityResolver {
         this.room,
         player,
         step.target,
-        { room: this.room, sourceCard: card, actionType: step.action }
+        { room: this.room, sourceCard: card, ability, actionType: step.action }
       );
       const hasUnsupTargets = Boolean(
         (unsupportedEligible.eligibleCardIds && unsupportedEligible.eligibleCardIds.length > 0) ||
@@ -2099,6 +2166,7 @@ class AbilityResolver {
       const selfValid = SpecialTargetingRules.matchesSelfTarget(card, step.target, {
         room: this.room,
         sourceCard: card,
+        ability,
         actionType: step.action,
       });
       return {
@@ -2132,6 +2200,7 @@ class AbilityResolver {
       {
         room: this.room,
         sourceCard: card,
+        ability,
         actionType: step.action,
         effect: step,
         isOptional: Boolean(ability.is_optional),

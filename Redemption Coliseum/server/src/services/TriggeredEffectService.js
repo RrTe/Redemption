@@ -29,6 +29,21 @@ const SINGLE_USE_BATTLE_EVENTS = new Set([
 ]);
 
 const ACTIVE_WATCHER_ZONES = [ZONES.TERRITORY, ZONES.LAND_OF_BONDAGE, ZONES.SET_ASIDE];
+const NON_PLAY_ZONES = new Set([
+  ZONES.HAND,
+  ZONES.DECK,
+  ZONES.RESERVE,
+  ZONES.DISCARD,
+  ZONES.BANISH,
+]);
+// Events where a card that just left play/battle may still resolve its own exit trigger
+const LEAVE_PLAY_SELF_EVENTS = new Set([
+  AST_TRIGGER_EVENTS.ON_REMOVED_FROM_BATTLE,
+  AST_TRIGGER_EVENTS.ON_LEAVES_BATTLE,
+  AST_TRIGGER_EVENTS.ON_LEAVES_PLAY,
+  AST_TRIGGER_EVENTS.ON_DEFEATED,
+  AST_TRIGGER_EVENTS.ON_ZERO_TOUGHNESS,
+]);
 const EMPTY_RESULT = Object.freeze({ queued: 0, flushed: 0, deferred: false });
 
 /**
@@ -52,11 +67,11 @@ class TriggeredEffectService {
     if (!room?.state || isArena || room._isReactivatingEffects > 0 || !eventName) return EMPTY_RESULT;
 
     const normalizedEvent = String(eventName).trim().toLowerCase();
-    if (!normalizedEvent || normalizedEvent.startsWith("would_be_")) return EMPTY_RESULT;
+    if (!normalizedEvent || normalizedEvent.startsWith("would_")) return EMPTY_RESULT;
 
     const subjectCards = (Array.isArray(context.subjectCards) ? context.subjectCards : [context.subjectCard])
       .filter((c) => Boolean(c && c.id));
-    const candidateCards = this._collectCandidateCards(room, context, subjectCards);
+    const candidateCards = this._collectCandidateCards(room, context, subjectCards, normalizedEvent);
     if (candidateCards.length === 0) return EMPTY_RESULT;
 
     const descriptors = [];
@@ -135,13 +150,28 @@ class TriggeredEffectService {
   }
 
   /** @private */
-  static _collectCandidateCards(room, context, subjectCards) {
+  static _canCardTriggerInCurrentZone(card, normalizedEvent) {
+    if (!card) return false;
+    if (!NON_PLAY_ZONES.has(card.zone)) return true;
+    if (normalizedEvent === AST_TRIGGER_EVENTS.ON_DRAWN && card.zone === ZONES.HAND) return true;
+    if (normalizedEvent === AST_TRIGGER_EVENTS.ON_DISCARDED && card.zone === ZONES.DISCARD) return true;
+    return (
+      LEAVE_PLAY_SELF_EVENTS.has(normalizedEvent) &&
+      (card.zone === ZONES.DISCARD || card.zone === ZONES.BANISH)
+    );
+  }
+
+  /** @private */
+  static _collectCandidateCards(room, context, subjectCards, normalizedEvent = "") {
     const excludeIds = new Set(context.excludeCardIds || []);
     const seen = new Set();
     const cards = [];
-    const addCard = (card) => {
+    const addCard = (card, allowLeavePlaySelf = false) => {
       if (!card || !card.id || card.isFaceDown || seen.has(card.id) || excludeIds.has(card.id)) return;
       if (!card.templateId || !AbilityLookup.hasLogic(card.templateId)) return;
+      if (NON_PLAY_ZONES.has(card.zone)) {
+        if (!allowLeavePlaySelf || !this._canCardTriggerInCurrentZone(card, normalizedEvent)) return;
+      }
       seen.add(card.id);
       cards.push(card);
     };
@@ -152,8 +182,8 @@ class TriggeredEffectService {
         for (const card of player?.[zoneName] || []) addCard(card);
       }
     }
-    for (const card of context.extraSourceCards || []) addCard(card);
-    for (const card of subjectCards) addCard(card);
+    for (const card of context.extraSourceCards || []) addCard(card, true);
+    for (const card of subjectCards) addCard(card, true);
     return cards;
   }
 
@@ -213,6 +243,7 @@ class TriggeredEffectService {
   /** @private */
   static _matchesTriggerAbility(room, card, cardOwner, controllerId, ability, normalizedEvent, subjectCards, context, sideModifiers) {
     if (!ability || String(ability.activation_mode || "").toLowerCase() !== AST_ACTIVATION_MODES.TRIGGERED) return false;
+    if (!this._canCardTriggerInCurrentZone(card, normalizedEvent)) return false;
     if (AbilityLookup.isStarAbility(ability, { isStarCard: Boolean(card.IsStarCard) })) return false;
     if (AbilityLookup.isPassiveModifierAbility(ability)) return false;
     const hasInstead = Array.isArray(ability.modifiers) && ability.modifiers.some((m) =>
@@ -230,10 +261,21 @@ class TriggeredEffectService {
       return false;
     }
 
-    const triggerSourceCard = context.triggerSourceCard || null;
+    const triggerSourceCard = context.triggerSourceCard || context.sourceCard || null;
+    const triggerSourceAbility = context.triggerSourceAbility || context.sourceAbility || null;
+    const triggerSourceControllerId = context.triggerSourceControllerId || context.sourceControllerId || "";
+    const participantContext = {
+      room,
+      player: cardOwner,
+      card,
+      triggerSourceCard,
+      triggerSourceAbility,
+      triggerSourceControllerId,
+      requireTriggerSource: true,
+    };
     const participantMatched = subjectCards.length > 0
-      ? subjectCards.some((sc) => BattleTriggerService.matchesTriggerParticipants(ability, { room, player: cardOwner, card, subjectCard: sc, triggerSourceCard }))
-      : BattleTriggerService.matchesTriggerParticipants(ability, { room, player: cardOwner, card, subjectCard: null, triggerSourceCard });
+      ? subjectCards.some((sc) => BattleTriggerService.matchesTriggerParticipants(ability, { ...participantContext, subjectCard: sc }))
+      : BattleTriggerService.matchesTriggerParticipants(ability, { ...participantContext, subjectCard: null });
     if (!participantMatched) return false;
 
     if (!AbilityActivationTracker.canActivate(room, { playerId: controllerId, card, ability, sideModifiers }).allowed) return false;
@@ -254,6 +296,7 @@ class TriggeredEffectService {
     const card = desc?.card ? (room.cardLookup?.get(desc.card.id) || desc.card) : null;
     const owner = desc?.controllerId ? room.state?.players?.get(desc.controllerId) : null;
     if (!card || !owner || !desc.ability || NegateSuppressionService.isAbilitySuppressed(room, card, desc.ability)) return false;
+    if (!this._canCardTriggerInCurrentZone(card, desc.eventName)) return false;
     const sideModifiers = AbilityLookup.getSideLimitModifiers(card.templateId, {
       inGameType: card.inGameType, inGameAlignment: card.inGameAlignment, card,
     });

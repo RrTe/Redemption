@@ -6,6 +6,7 @@ import { type Zone } from "../../../shared/zones";
 import { CardUI } from "../ui/CardUI";
 import { SoundManager } from "../managers/SoundManager";
 import { PreviewManager } from "../ui/managers/PreviewManager";
+import { CardDetailOverlay } from "../ui/overlays/CardDetailOverlay";
 import { SelectionDialogPaginationManager } from "../ui/managers/SelectionDialogPaginationManager";
 import { SelectionDialogUIManager } from "../ui/managers/SelectionDialogUIManager";
 import { SelectionDialogTransitionHandler } from "../ui/handlers/SelectionDialogTransitionHandler";
@@ -76,6 +77,8 @@ export class SelectionDialogScene extends Phaser.Scene {
   }
 
   init(data: SelectionDialogData) {
+    CardDetailOverlay.hide();
+    this.game?.events?.emit("ui:modalDialogOpened");
     if (!this.cache.json.exists("filterConfig")) {
       this.cache.json.add("filterConfig", filterConfigData);
     }

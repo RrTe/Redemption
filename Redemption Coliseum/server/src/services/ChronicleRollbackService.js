@@ -40,6 +40,7 @@ class ChronicleRollbackService {
           lastBattleCardPlayerId: room.state?.lastBattleCardPlayerId || "",
           initiativeOverridePlayerId: battle.initiativeOverridePlayerId || "",
           specialInitiativePlayerId: battle.specialInitiativePlayerId || "",
+          consecutivePasses: Number(battle.consecutivePasses || 0),
         }
       : null;
 
@@ -147,6 +148,20 @@ class ChronicleRollbackService {
       isConfirmed: Boolean(item.isConfirmed),
       isDeclared: Boolean(item.isDeclared),
       pendingSpecialInitiative: psi,
+      _pendingReplacement: item._pendingReplacement
+        ? {
+            ...item._pendingReplacement,
+            resumeOptions: item._pendingReplacement.resumeOptions
+              ? { ...item._pendingReplacement.resumeOptions }
+              : {},
+          }
+        : null,
+      _acceptedReplacementKeys: Array.isArray(item._acceptedReplacementKeys)
+        ? [...item._acceptedReplacementKeys]
+        : null,
+      _declinedReplacementKeys: Array.isArray(item._declinedReplacementKeys)
+        ? [...item._declinedReplacementKeys]
+        : null,
     };
   }
 
@@ -188,6 +203,20 @@ class ChronicleRollbackService {
     if (data.isDeclared) item.isDeclared = true;
     if (data.pendingSpecialInitiative) {
       item.pendingSpecialInitiative = { ...data.pendingSpecialInitiative };
+    }
+    if (data._pendingReplacement) {
+      item._pendingReplacement = {
+        ...data._pendingReplacement,
+        resumeOptions: data._pendingReplacement.resumeOptions
+          ? { ...data._pendingReplacement.resumeOptions }
+          : {},
+      };
+    }
+    if (Array.isArray(data._acceptedReplacementKeys)) {
+      item._acceptedReplacementKeys = [...data._acceptedReplacementKeys];
+    }
+    if (Array.isArray(data._declinedReplacementKeys)) {
+      item._declinedReplacementKeys = [...data._declinedReplacementKeys];
     }
     return item;
   }
@@ -497,6 +526,7 @@ class ChronicleRollbackService {
       room.state.lastBattleCardPlayerId = tx.preBattleState.lastBattleCardPlayerId;
       room.state.battle.initiativeOverridePlayerId = tx.preBattleState.initiativeOverridePlayerId;
       room.state.battle.specialInitiativePlayerId = tx.preBattleState.specialInitiativePlayerId;
+      room.state.battle.consecutivePasses = Number(tx.preBattleState.consecutivePasses || 0);
       if (!room.state.battle.specialInitiativePlayerId) {
         room._pendingSpecialInitiativeItem = null;
       }

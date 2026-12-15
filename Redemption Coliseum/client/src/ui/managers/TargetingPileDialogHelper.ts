@@ -3,6 +3,7 @@ import type Phaser from "phaser";
 import { ZONES } from "../../../../shared/zones";
 import type { RequestTargetSelectionMessage } from "../../../../shared/messages";
 import type { TypedRoom } from "../gameUI";
+import { CardDetailOverlay } from "../overlays/CardDetailOverlay";
 
 const ELIGIBLE_SORT_THRESHOLD = 18;
 const FALLBACK_PILE_ZONES = [
@@ -184,6 +185,8 @@ export function launchPileSelectionDialog(
     scene.scene.stop("SelectionDialogScene");
   }
 
+  CardDetailOverlay.hide();
+  scene.game.events.emit("ui:modalDialogOpened");
   options.onOpen();
   scene.scene.pause("CardGame");
   scene.scene.launch("SelectionDialogScene", {

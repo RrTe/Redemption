@@ -289,6 +289,31 @@ class EffectMutationReverser {
       extraDetails.push(`reverted protection on ${formatCardLink(card)}`);
     }
 
+    // 3b. Reverse convert alignment/type/flip changes
+    const convertChanges = Array.isArray(snapshot.convertChanges) ? snapshot.convertChanges : [];
+    for (let i = convertChanges.length - 1; i >= 0; i--) {
+      const chg = convertChanges[i];
+      const card = chg?.cardId ? room.cardLookup?.get(chg.cardId) : null;
+      if (!card) continue;
+
+      if (!chg._reapplyState) {
+        chg._reapplyState = {
+          inGameAlignment: card.inGameAlignment || "",
+          inGameType: card.inGameType || "",
+          isFlipped: Boolean(card.isFlipped),
+        };
+      }
+
+      card.inGameAlignment = chg.prevInGameAlignment || "";
+      card.inGameType = chg.prevInGameType || "";
+      card.isFlipped = Boolean(chg.prevIsFlipped);
+
+      if (card.zone === ZONES.BATTLEFIELD) {
+        battlefieldAffected = true;
+      }
+      extraDetails.push(`reverted conversion on ${formatCardLink(card)}`);
+    }
+
     // 3b. Reverse logical set-aside flags and counters
     const setAsideChanges = Array.isArray(snapshot.setAsideChanges) ? snapshot.setAsideChanges : [];
     for (let i = setAsideChanges.length - 1; i >= 0; i--) {
@@ -328,6 +353,21 @@ class EffectMutationReverser {
         chg._reapplyAttachedTo = card.attachedTo ?? null;
       }
       card.attachedTo = chg.prevAttachedTo ?? null;
+    }
+
+    // 3d. Reverse deactivated Artifacts that were displaced when activating a new Artifact (REG 927-929)
+    const deactivatedArtifacts = Array.isArray(snapshot.deactivatedArtifacts) ? snapshot.deactivatedArtifacts : [];
+    for (let i = deactivatedArtifacts.length - 1; i >= 0; i--) {
+      const entry = deactivatedArtifacts[i];
+      const card = entry?.cardId ? room.cardLookup?.get(entry.cardId) : null;
+      if (!card) continue;
+      if (entry._reapplyIsFaceUp === undefined) {
+        entry._reapplyIsFaceUp = Boolean(card.isFaceUp);
+        entry._reapplyIsFaceDown = Boolean(card.isFaceDown);
+      }
+      card.isFaceUp = Boolean(entry.prevIsFaceUp);
+      card.isFaceDown = Boolean(entry.prevIsFaceDown);
+      extraDetails.push(`re-activated ${formatCardLink(card)}`);
     }
 
     // 4. Deterministically restore pre-shuffle deck order snapshots (after movements returned cards)
@@ -378,6 +418,23 @@ class EffectMutationReverser {
       const { PhasePlayTracker } = require("../services/PhasePlayTracker");
       for (const seq of phasePlaySeqs) {
         PhasePlayTracker.removeBySequence(room, seq);
+      }
+    }
+
+    const searchSeqs = Array.isArray(snapshot.searchSeqs) ? snapshot.searchSeqs : [];
+    if (searchSeqs.length > 0) {
+      const { SearchTracker } = require("../services/SearchTracker");
+      for (const seq of searchSeqs) {
+        SearchTracker.removeBySequence(room, seq);
+      }
+    }
+
+    if (Array.isArray(snapshot.activatedLostSoulIds)) {
+      for (const lsId of snapshot.activatedLostSoulIds) {
+        const lsCard = lsId ? room.cardLookup?.get(lsId) : null;
+        if (lsCard) {
+          lsCard._lostSoulActivated = false;
+        }
       }
     }
 
@@ -491,6 +548,22 @@ class EffectMutationReverser {
       const { CardVisibilityService } = require("../services/CardVisibilityService");
       CardVisibilityService.revertSession(room, snapshot.visibilityChange);
       extraDetails.push("reverted card visibility");
+    }
+
+    if (
+      options.isUndo !== false &&
+      Array.isArray(snapshot.replacementSnapshots) &&
+      snapshot.replacementSnapshots.length > 0
+    ) {
+      for (let i = snapshot.replacementSnapshots.length - 1; i >= 0; i--) {
+        const subRes = this.revertSnapshot(room, snapshot.replacementSnapshots[i], actingPlayer, {
+          ...options,
+          actionFilter: null,
+        });
+        reversedMovements.push(...subRes.reversedMovements);
+        extraDetails.push(...subRes.extraDetails);
+        if (subRes.battlefieldAffected) battlefieldAffected = true;
+      }
     }
 
     return {

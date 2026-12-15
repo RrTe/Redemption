@@ -432,5 +432,138 @@ describe("AST Zone Transfer Handlers (REG v11.0.0)", () => {
       expect(p1.deck.some((c) => c.id === "hero_chained")).toBe(true);
       expect(p1.territory.length).toBe(0);
     });
+
+    test("REG verification: underdeck from hidden hand with specific filter (e.g. target_type: 'dominant') logs real card link", () => {
+      const dom = createCard({
+        id: "dom_opp_1",
+        templateId: "dom_tpl_1",
+        Name: "Son of God",
+        Type: "Dominant",
+        Alignment: "Good",
+        controllerId: "p2",
+        originalOwnerId: "p2",
+        zone: ZONES.HAND,
+      });
+      p2.hand.push(dom);
+      room.cardLookup.set(dom.id, dom);
+
+      const ability = {
+        ability_id: "look_and_underdeck_dominant",
+        effects: [
+          {
+            step: 1,
+            action: AST_ACTIONS.UNDERDECK,
+            target: {
+              selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+              zone_owner: "opponent",
+              scope: [AST_SCOPES.HAND],
+              target_type: "dominant",
+              count: { fixed_value: 1 },
+            },
+            destination: "deck",
+            destination_position: "bottom",
+          },
+        ],
+      };
+
+      const result = AstEffectRunner.runAbility(ability, {
+        room,
+        player: p1,
+        item: { cardId: "tiberius_1" },
+        options: { targetCardIds: [dom.id] },
+      });
+
+      expect(result.handled).toBe(true);
+      expect(p2.deck.some((c) => c.id === dom.id)).toBe(true);
+      expect(result.logEntries.join(" ")).toContain("{{dom_tpl_1|Son of God}}");
+    });
+
+    test("REG verification: underdeck from hidden hand known via opponent look/reveal session logs real card link without filter", () => {
+      const { CardVisibilityService } = require("../src/services/CardVisibilityService");
+      const hiddenCard = createCard({
+        id: "hand_seen_1",
+        templateId: "tpl_seen_1",
+        Name: "Seen Hero",
+        Type: "Hero",
+        controllerId: "p2",
+        originalOwnerId: "p2",
+        zone: ZONES.HAND,
+      });
+      p2.hand.push(hiddenCard);
+      room.cardLookup.set(hiddenCard.id, hiddenCard);
+
+      CardVisibilityService.openSession(room, {
+        mode: "look",
+        viewerId: "p1",
+        cards: [hiddenCard],
+        sourceZone: ZONES.HAND,
+        sourceOwnerId: "p2",
+      });
+
+      const result = AstEffectRunner.runSingleEffect(
+        {
+          step: 1,
+          action: AST_ACTIONS.UNDERDECK,
+          target: {
+            selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+            zone_owner: "opponent",
+            scope: [AST_SCOPES.HAND],
+            target_type: "card",
+            count: { fixed_value: 1 },
+          },
+          destination: "deck",
+          destination_position: "bottom",
+        },
+        {
+          room,
+          player: p1,
+          item: { cardId: "src_1" },
+          options: { targetCardIds: [hiddenCard.id] },
+        }
+      );
+
+      expect(result.handled).toBe(true);
+      expect(result.logEntry).toContain("{{tpl_seen_1|Seen Hero}}");
+    });
+
+    test("Unfiltered underdeck from hidden hand without prior reveal/look remains anonymized in Chronicle", () => {
+      const secretCard = createCard({
+        id: "hand_secret_1",
+        templateId: "tpl_secret_1",
+        Name: "Hidden Hero",
+        Type: "Hero",
+        controllerId: "p1",
+        originalOwnerId: "p1",
+        zone: ZONES.HAND,
+      });
+      p1.hand.push(secretCard);
+      room.cardLookup.set(secretCard.id, secretCard);
+
+      const result = AstEffectRunner.runSingleEffect(
+        {
+          step: 1,
+          action: AST_ACTIONS.UNDERDECK,
+          target: {
+            selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+            zone_owner: "controller",
+            scope: [AST_SCOPES.HAND],
+            target_type: "card",
+            count: { fixed_value: 1 },
+          },
+          destination: "deck",
+          destination_position: "bottom",
+        },
+        {
+          room,
+          player: p1,
+          item: { cardId: "src_1" },
+          options: { targetCardIds: [secretCard.id] },
+        }
+      );
+
+      expect(result.handled).toBe(true);
+      expect(result.logEntry).toContain("moves a card from");
+      expect(result.logEntry).not.toContain("Hidden Hero");
+    });
   });
 });

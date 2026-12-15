@@ -738,4 +738,75 @@ describe("AST Look & Reveal Handlers (REG v11.1.0)", () => {
     expect(AstEffectRunner.isCostSnapshotPaid({ negateRecord: { affectedExecs: [{}] } })).toBe(true);
     expect(AstEffectRunner.isCostSnapshotPaid({ interruptRecord: { frameId: "f1" } })).toBe(true);
   });
+
+  test("Reveal on hands (zone_owner: 'both') displays revealed cards to player even when chained step finds 0 valid targets (REG S. 14)", () => {
+    room.broadcastGameLog = jest.fn();
+    room.abilityResolver = new AbilityResolver(room);
+    const spy = jest.spyOn(AbilityLookup, "hasLogic").mockReturnValue(true);
+    const resolveSpy = jest.spyOn(AbilityLookup, "resolveAbilities").mockReturnValue([
+      {
+        ability_id: "ab_scattered_sheep_like",
+        activation_mode: "triggered",
+        is_optional: false,
+        conditions: [],
+        costs: [],
+        effects: [
+          {
+            step: 1,
+            action: AST_ACTIONS.REVEAL,
+            creates_context_scope: true,
+            target: {
+              selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+              zone_owner: AST_ZONE_OWNERS.BOTH,
+              scope: [AST_SCOPES.HAND],
+            },
+          },
+          {
+            step: 2,
+            action: AST_ACTIONS.UNDERDECK,
+            target: {
+              selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+              zone_owner: AST_ZONE_OWNERS.CONTROLLER,
+              scope: [AST_SCOPES.CONTEXT_SCOPE],
+              count: { fixed_value: 1 },
+            },
+            destination: "deck",
+            destination_position: "bottom",
+          },
+        ],
+      },
+    ]);
+
+    try {
+      const src = createCard({ id: "ss_src", templateId: "tmpl_ss", Name: "Scattered Sheep", Type: "Lost Soul", controllerId: "p1", originalOwnerId: "p1", zone: ZONES.LAND_OF_BONDAGE });
+      const oh1 = createCard({ id: "ss_oh1", Name: "Opp Hero", Type: "Hero", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.HAND });
+      const oh2 = createCard({ id: "ss_oh2", Name: "Opp Enh", Type: "GE", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.HAND });
+      [src, oh1, oh2].forEach((c) => room.cardLookup.set(c.id, c));
+      p1[ZONES.LAND_OF_BONDAGE].push(src);
+      p2.hand.push(oh1, oh2); // p1 hand is intentionally empty -> step 2 has 0 valid targets
+
+      EffectChronicleService.enqueueCards(room, [src], "p1", ActionType.ACTIVATE_ABILITY, {
+        autoExecute: false,
+        abilityId: "ab_scattered_sheep_like",
+      });
+      const item = state.effectChronicle.items[0];
+      const execRes = EffectChronicleService.executeItem(room, room.clients[0], item.id, { accepted: true });
+
+      expect(execRes.awaitingTargetSelection).toBe(true);
+      expect(state.revealedCards.map((c) => c.id)).toEqual(["ss_oh1", "ss_oh2"]);
+      const reqCalls = room.clients[0].send.mock.calls.filter(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+      expect(reqCalls).toHaveLength(1);
+      expect(reqCalls[0][1].pileCards.map((c) => c.id)).toEqual(["ss_oh1", "ss_oh2"]);
+      expect(reqCalls[0][1].minTargets).toBe(0);
+      expect(reqCalls[0][1].maxTargets).toBe(0);
+
+      // Dismissing the reveal dialog completes step 2 cleanly with 0 targets and clears visibility
+      new SelectTargetCommand(room, room.clients[0]).execute({ itemId: item.id, cancelled: false, selectedCardIds: [] });
+      expect(state.revealedCards).toHaveLength(0);
+      expect(state.effectChronicle.items).toHaveLength(0);
+    } finally {
+      spy.mockRestore();
+      resolveSpy.mockRestore();
+    }
+  });
 });

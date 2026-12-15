@@ -21,8 +21,13 @@ import type { TypedRoom } from "../gameUI";
 import { TargetingArrowEffect } from "../effects/TargetingArrowEffect";
 import {
   TARGETING_ARROW_CONFIG,
-  resolveCardAlignment,
+  resolveSemanticArrowAlignment,
 } from "../config/targetingConfig";
+import {
+  createLiveArrowSource,
+  findStateCardById,
+  resolvePositionedSourceCard,
+} from "./TargetingArrowHelper";
 import { log } from "../../utils/logger";
 
 const POINTER_TARGET_ID = "__active_pointer_branch__";
@@ -49,8 +54,17 @@ export class TargetingManager {
   private arrowEffect: TargetingArrowEffect | null = null;
   private elevatedSourceCard: CardUI | null = null;
   private originalSourceDepth: number = 0;
+  private pendingElevateCardId: string | null = null;
   private isPileSelectionOpen = false;
   private onCancelInteraction = (): void => this.cancelFromServer();
+  private onCardsRenderedElevate = (): void => {
+    if (!this.pendingElevateCardId || this.elevatedSourceCard || !this.activeRequest) return;
+    const card = this.cardRenderer.getCardUI(this.pendingElevateCardId);
+    if (card) {
+      this.pendingElevateCardId = null;
+      this.elevateSourceCard(card);
+    }
+  };
 
   constructor(
     scene: Phaser.Scene,
@@ -199,21 +213,30 @@ export class TargetingManager {
       });
     }
 
-    // 1. Resolve source card and elevate depth by +10
+    // 1. Resolve source card, ensure synchronous layout if freshly spawned, and elevate depth
     let sourceCardId = request.sourceCardId;
     if (!sourceCardId && request.itemId && this.room.state?.effectChronicle?.items) {
       const item = this.room.state.effectChronicle.items.find((i) => i.id === request.itemId);
       if (item) sourceCardId = item.cardId;
     }
 
-    const sourceCard = sourceCardId ? this.cardRenderer.getCardUI(sourceCardId) : undefined;
+    const sourceCard = resolvePositionedSourceCard(sourceCardId, this.room, this.cardRenderer);
+    const stateCard = sourceCardId ? findStateCardById(this.room, sourceCardId) : undefined;
     if (sourceCard) {
-      this.elevatedSourceCard = sourceCard;
-      this.originalSourceDepth = sourceCard.depth;
-      sourceCard.setDepth(this.originalSourceDepth + TARGETING_ARROW_CONFIG.DEPTHS.SOURCE_ELEVATION_DELTA);
+      this.elevateSourceCard(sourceCard);
+    } else if (sourceCardId) {
+      this.pendingElevateCardId = sourceCardId;
+      this.scene.events.on("cardsRendered", this.onCardsRenderedElevate);
+    }
 
-      const alignment = resolveCardAlignment(sourceCard);
-      this.arrowEffect = new TargetingArrowEffect(this.scene, sourceCard, alignment);
+    if (sourceCard || sourceCardId) {
+      const alignment = resolveSemanticArrowAlignment(
+        request.action || request.abilityId,
+        sourceCard || stateCard,
+      );
+      const arrowSource = sourceCard
+        || createLiveArrowSource(sourceCardId, this.room, this.scene, this.cardRenderer);
+      this.arrowEffect = new TargetingArrowEffect(this.scene, arrowSource, alignment);
     }
 
     // 2. Activate focus spotlight (live pointer arrow follows pointer & snaps to cards across all target modes)
@@ -515,6 +538,9 @@ export class TargetingManager {
       }
     }
 
+    this.scene.events.off("cardsRendered", this.onCardsRenderedElevate);
+    this.pendingElevateCardId = null;
+
     if (this.elevatedSourceCard) {
       this.elevatedSourceCard.setDepth(this.originalSourceDepth);
       this.elevatedSourceCard = null;
@@ -531,6 +557,14 @@ export class TargetingManager {
     this.selectedCardIds.clear();
     this.selectedPileId = null;
     this.isPileSelectionOpen = false;
+  }
+
+  private elevateSourceCard(sourceCard: CardUI): void {
+    this.elevatedSourceCard = sourceCard;
+    this.originalSourceDepth = sourceCard.depth;
+    sourceCard.setDepth(
+      this.originalSourceDepth + TARGETING_ARROW_CONFIG.DEPTHS.SOURCE_ELEVATION_DELTA,
+    );
   }
 
   public destroy(): void {

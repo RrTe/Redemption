@@ -21,6 +21,7 @@ class BattleState extends Schema {
     this.blockOccurred = false;
     this.blockDeclined = false;
     this.rescueAlreadySucceeded = false;
+    this.consecutivePasses = 0;
   }
 }
 
@@ -37,5 +38,6 @@ type("boolean")(BattleState.prototype, "rescueAttemptOccurred");
 type("boolean")(BattleState.prototype, "blockOccurred");
 type("boolean")(BattleState.prototype, "blockDeclined");
 type("boolean")(BattleState.prototype, "rescueAlreadySucceeded");
+type("number")(BattleState.prototype, "consecutivePasses");
 
 module.exports = { BattleState };

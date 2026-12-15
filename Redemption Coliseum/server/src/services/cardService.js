@@ -340,6 +340,7 @@ function _drawCardsWithLostSoulRule(player, state, count, cardLookup, allowRepla
       card.zone = ZONES.LAND_OF_BONDAGE;
       card.lastMoved = Date.now();
       card.isFaceUp = true;
+      card._lostSoulActivated = false;
       card.counters.clear();
       landOfBondage.push(card);
       divertedCards.push(card);
@@ -592,12 +593,50 @@ function _moveCardById(
   // Colyseus race condition mitigation: clone card before moving into another array
   // (onAdd fires before property sync).
   const movedCard = splicedCard.clone();
+  movedCard._lostSoulActivated = Boolean(splicedCard._lostSoulActivated);
+
+  const inPlayStaticZones = [ZONES.TERRITORY, ZONES.BATTLEFIELD, ZONES.ARTIFACT];
+  const wasInPlayStatic =
+    inPlayStaticZones.includes(effectiveFromZone) &&
+    !splicedCard.isSetAside &&
+    !(effectiveFromZone === ZONES.ARTIFACT && splicedCard.isFaceDown);
+  const staysInPlayStatic =
+    inPlayStaticZones.includes(effectiveTo) &&
+    effectiveTo !== ZONES.SET_ASIDE &&
+    !(effectiveTo === ZONES.ARTIFACT && movedCard.isFaceDown);
+
+  if (!options?.isUndo && wasInPlayStatic && !staysInPlayStatic) {
+    const { StaticAbilityService } = require("./StaticAbilityService");
+    StaticAbilityService.deactivateForCard(state._roomRef || { state, cardLookup }, splicedCard);
+  }
+
+  if (wasInPlayStatic && staysInPlayStatic) {
+    movedCard._protection = splicedCard._protection ? { ...splicedCard._protection } : null;
+    movedCard._zoneProtection = splicedCard._zoneProtection ? { ...splicedCard._zoneProtection } : null;
+  } else if (!options?.snapshot) {
+    movedCard.isImmune = false;
+    movedCard.isProtected = false;
+    movedCard.protectionReason = "";
+    movedCard._protection = null;
+    movedCard._zoneProtection = null;
+  }
+
   movedCard.isSetAside = effectiveTo === ZONES.SET_ASIDE;
   if (effectiveTo !== ZONES.SET_ASIDE) {
     movedCard.setAsideRounds = 0;
   }
   if (effectiveFromZone === ZONES.LAND_OF_BONDAGE && effectiveTo !== ZONES.LAND_OF_BONDAGE) {
     movedCard.isCaptured = false;
+  }
+  if (effectiveTo === ZONES.DECK || effectiveTo === ZONES.HAND) {
+    movedCard._lostSoulActivated = false;
+    if (movedCard.availableActions?.length > 0) {
+      for (let i = movedCard.availableActions.length - 1; i >= 0; i--) {
+        if (movedCard.availableActions[i]?.type === ActionType.ACTIVATE_ABILITY) {
+          movedCard.availableActions.splice(i, 1);
+        }
+      }
+    }
   }
   cardLookup.set(cardId, movedCard); // Update lookup map to new instance
 
@@ -615,7 +654,7 @@ function _moveCardById(
         oldView.remove(splicedCard);
       }
     }
-    if (!options?.isUndo && state?._negateSuppressions?.entries?.length > 0) {
+    if (!options?.isUndo && (state?._negateSuppressions?.entries?.length > 0 || state?._abilityExecutionLedger?.entries?.length > 0)) {
       const { NegateSuppressionService } = require("./NegateSuppressionService");
       NegateSuppressionService.reevaluateSuppressions(state, { cardLookup });
     }
@@ -666,6 +705,7 @@ function _moveCardById(
     to !== ZONES.DECK &&
     !IN_PLAY_DESTINATIONS.includes(to)
   );
+  const shouldRevealHiddenMove = Boolean(options?.revealCardInLog && !options?.isUndo);
 
   // Special logging for Lost Souls being moved to Land of Bondage
   if (isDiverted || (!movedCard.isFaceDown && movedCard && isLostSoul && effectiveTo === ZONES.LAND_OF_BONDAGE)) {
@@ -685,12 +725,12 @@ function _moveCardById(
       toDisplay = position === "bottom" ? `the bottom of ${toDisplay}` : `the top of ${toDisplay}`;
     }
 
-    if (effectiveFromZone === ZONES.HAND && effectiveTo === ZONES.DECK) {
+    if (shouldRevealHiddenMove || shouldRevealDeckRemoval) {
+      logEntry = `${actingPlayer.name} reveals and moves {{${templateId}|${movedCard.Name}}} from ${getZoneDisplayName(effectiveFromZone, isFromOpponent)} to ${toDisplay}.`;
+    } else if (effectiveFromZone === ZONES.HAND && effectiveTo === ZONES.DECK) {
       logEntry = `${actingPlayer.name} moves a card from ${getZoneDisplayName(effectiveFromZone, isFromOpponent)} to ${toDisplay}.`;
     } else if (movedCard.isFaceDown) {
       logEntry = `${actingPlayer.name} moves a face-down card from ${getZoneDisplayName(effectiveFromZone, isFromOpponent)} to ${toDisplay}.`;
-    } else if (shouldRevealDeckRemoval) {
-      logEntry = `${actingPlayer.name} reveals and moves {{${templateId}|${movedCard.Name}}} from ${getZoneDisplayName(effectiveFromZone, isFromOpponent)} to ${toDisplay}.`;
     } else {
       logEntry = `${actingPlayer.name} moves {{${templateId}|${movedCard.Name}}} from ${getZoneDisplayName(effectiveFromZone, isFromOpponent)} to ${toDisplay}.`;
     }
@@ -735,7 +775,7 @@ function _moveCardById(
     }
   }
 
-  if (!options?.isUndo && state?._negateSuppressions?.entries?.length > 0) {
+  if (!options?.isUndo && (state?._negateSuppressions?.entries?.length > 0 || state?._abilityExecutionLedger?.entries?.length > 0)) {
     const { NegateSuppressionService } = require("./NegateSuppressionService");
     NegateSuppressionService.reevaluateSuppressions(state, { cardLookup });
   }
@@ -912,6 +952,7 @@ function restoreCardAtIndex(
   const splicedCard = _removeFromZoneAtIndex(actualFromArr, cardIndex);
 
   const restoredCard = typeof splicedCard.clone === "function" ? splicedCard.clone() : splicedCard;
+  restoredCard._lostSoulActivated = Boolean(splicedCard._lostSoulActivated);
   cardLookup.set(cardId, restoredCard);
 
   restoredCard.zone = targetZone;
@@ -959,6 +1000,9 @@ function restoreCardAtIndex(
 
   if (options.clearLostSoulActions && restoredCard.availableActions?.length > 0) {
     restoredCard.availableActions.splice(0, restoredCard.availableActions.length);
+  }
+  if (targetZone === ZONES.DECK || targetZone === ZONES.HAND || options.clearLostSoulActions) {
+    restoredCard._lostSoulActivated = false;
   }
 
   let insertIdx;

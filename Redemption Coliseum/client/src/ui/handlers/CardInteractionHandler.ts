@@ -2,7 +2,7 @@ import Phaser from "phaser";
 import { CardUI } from "../CardUI.js";
 import { ZONES } from "../../../../shared/zones.js";
 import { type TypedRoom } from "../gameUI.js";
-import { type PreviewManager } from "../managers/PreviewManager.js";
+import { PreviewManager } from "../managers/PreviewManager.js";
 import { type AnimationManager } from "../managers/AnimationManager.js";
 import { type GameNetworkManager } from "../../network/GameNetworkManager.js";
 import { type MenuFactory } from "../factories/MenuFactory.js";
@@ -39,6 +39,16 @@ export class CardInteractionHandler {
     this.menuFactory = menuFactory;
     this.animationManager = animationManager;
     this.previewManager = previewManager;
+    const onModalOpened = () => {
+      if (this.currentHoveredCard) {
+        this.currentHoveredCard.stopGlow();
+        this.currentHoveredCard = null;
+      }
+    };
+    this.scene.game?.events?.on("ui:modalDialogOpened", onModalOpened);
+    this.scene.events?.once("shutdown", () => {
+      this.scene.game?.events?.off("ui:modalDialogOpened", onModalOpened);
+    });
   }
 
   public setupCardInteractivity(card: CardUI) {
@@ -170,7 +180,8 @@ export class CardInteractionHandler {
 
   private isCardHoverBlocked(card: CardUI): boolean {
     return Boolean(
-      card.isBeingDragged ||
+      PreviewManager.isModalDialogActive(this.scene) ||
+        card.isBeingDragged ||
         card.getData(CARD_DRAG_CONFIG.DATA_KEYS.WAITING_FOR_OVERLAY) ||
         card.getData(CARD_DRAG_CONFIG.DATA_KEYS.WAITING_FOR_SERVER_DROP) ||
         card.getData(CARD_DRAG_CONFIG.DATA_KEYS.IS_SNAPPING_BACK),

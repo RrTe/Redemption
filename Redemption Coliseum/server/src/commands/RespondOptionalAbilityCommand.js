@@ -53,7 +53,10 @@ class RespondOptionalAbilityCommand extends BaseCommand {
     let index = itemId ? chronicle.items.findIndex((i) => i.id === itemId) : 0;
     if (index === -1) {
       index = chronicle.items.findIndex(
-        (i) => i._pendingStepOptional?.deciderId === this.client.sessionId || i.controllerId === this.client.sessionId
+        (i) =>
+          i._pendingStepOptional?.deciderId === this.client.sessionId ||
+          i._pendingReplacement?.controllerId === this.client.sessionId ||
+          i.controllerId === this.client.sessionId
       );
       if (index !== -1) {
         logger.warn(
@@ -175,6 +178,73 @@ class RespondOptionalAbilityCommand extends BaseCommand {
           wasInteractiveRoot: true,
           action: SPECIAL_INITIATIVE_KEY,
           targetCardIds: [],
+        });
+
+        InterruptFrameService.onItemsSettled(this.room, [item.id]);
+        EffectChronicleService.advanceChronicle(this.room);
+        this.executedItem = preItemData;
+        this.canUndo = true;
+        return;
+      }
+
+      if (item._pendingReplacement) {
+        const pendingRepl = item._pendingReplacement;
+        item._pendingReplacement = null;
+        ActionTelegraphService.clear(this.room, { sourceCardId: item?.cardId });
+        chronicle.priorityPlayerId = item.controllerId;
+
+        if (accepted) {
+          if (!Array.isArray(item._acceptedReplacementKeys)) item._acceptedReplacementKeys = [];
+          if (!item._acceptedReplacementKeys.includes(pendingRepl.key)) {
+            item._acceptedReplacementKeys.push(pendingRepl.key);
+          }
+        } else {
+          if (!Array.isArray(item._declinedReplacementKeys)) item._declinedReplacementKeys = [];
+          if (!item._declinedReplacementKeys.includes(pendingRepl.key)) {
+            item._declinedReplacementKeys.push(pendingRepl.key);
+          }
+          const watcherCard = this.room.cardLookup?.get(pendingRepl.watcherCardId);
+          this.room.broadcastGameLog(
+            `${player.name} declines replacement ability on ${formatCardLink(watcherCard, "card")}.`
+          );
+        }
+
+        const resumeResult = this.room.abilityResolver.resolve(item, {
+          ...(pendingRepl.resumeOptions || {}),
+          accepted: true,
+          resumingFromReplacement: true,
+          acceptedReplacementKeys: [...(item._acceptedReplacementKeys || [])],
+          declinedReplacementKeys: [...(item._declinedReplacementKeys || [])],
+        });
+
+        if (
+          resumeResult &&
+          (resumeResult.awaitingTargetSelection ||
+            resumeResult.awaitingSpecialInitiative ||
+            resumeResult.awaitingConfirmation)
+        ) {
+          ChronicleRollbackService.recordItemMutation(this.room, { itemData: preItemData });
+          this.executedItem = preItemData;
+          this.canUndo = true;
+          return;
+        }
+
+        if (resumeResult?.logEntries?.length) {
+          resumeResult.logEntries.forEach((msg) => this.room.broadcastGameLog(msg));
+        }
+
+        const resultSummary = EffectChronicleService.buildResultSummary(resumeResult, CHRONICLE_STATUS.COMPLETED, item);
+        const historyRec = ChronicleHistoryService.recordHistory(chronicle, item, CHRONICLE_STATUS.COMPLETED, resultSummary);
+        chronicle.items.splice(index, 1);
+        EffectChronicleService._reindexOrders(chronicle);
+
+        ChronicleRollbackService.recordResolution(this.room, {
+          itemData: preItemData,
+          historyItemId: historyRec?.id || item.id,
+          snapshots: resumeResult?.snapshots || [],
+          wasInteractiveRoot: true,
+          action: resumeResult?.snapshots?.[0]?.action || item.actionType,
+          targetCardIds: EffectChronicleService.extractTargetCardIds(resumeResult?.snapshots),
         });
 
         InterruptFrameService.onItemsSettled(this.room, [item.id]);

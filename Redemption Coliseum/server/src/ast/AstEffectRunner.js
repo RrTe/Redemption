@@ -15,8 +15,10 @@ const { BoardTransferHandler } = require("./handlers/BoardTransferHandler");
 const { ShuffleHandler } = require("./handlers/ShuffleHandler");
 const { SearchHandler } = require("./handlers/SearchHandler");
 const { PlayHandler } = require("./handlers/PlayHandler");
+const { ActivateArtifactHandler } = require("./handlers/ActivateArtifactHandler");
 const { VisibilityHandler } = require("./handlers/VisibilityHandler");
 const { ExchangeHandler } = require("./handlers/ExchangeHandler");
+const { ConvertHandler } = require("./handlers/ConvertHandler");
 const { RescueHandler } = require("./handlers/RescueHandler");
 const { NegateHandler } = require("./handlers/NegateHandler");
 const { InterruptHandler } = require("./handlers/InterruptHandler");
@@ -57,9 +59,11 @@ class AstEffectRunner {
     [AST_ACTIONS.SHUFFLE]: ShuffleHandler,
     [AST_ACTIONS.SEARCH]: SearchHandler,
     [AST_ACTIONS.PLAY]: PlayHandler,
+    [AST_ACTIONS.ACTIVATE_ARTIFACT]: ActivateArtifactHandler,
     [AST_ACTIONS.LOOK]: VisibilityHandler,
     [AST_ACTIONS.REVEAL]: VisibilityHandler,
     [AST_ACTIONS.EXCHANGE]: ExchangeHandler,
+    [AST_ACTIONS.CONVERT]: ConvertHandler,
     [AST_ACTIONS.NEGATE]: NegateHandler,
     [AST_ACTIONS.INTERRUPT]: InterruptHandler,
   };
@@ -89,6 +93,7 @@ class AstEffectRunner {
       (snap.discardedCards?.length || 0) > 0 ||
       (snap.modifications?.length || 0) > 0 ||
       (snap.immunityChanges?.length || 0) > 0 ||
+      (snap.convertChanges?.length || 0) > 0 ||
       (snap.setAsideChanges?.length || 0) > 0 ||
       (snap.revealedCardIds?.length || 0) > 0 ||
       (snap.lookedCardIds?.length || 0) > 0 ||
@@ -152,6 +157,13 @@ class AstEffectRunner {
         handled: true,
         awaitingTargetSelection: true,
         eligible: result.eligible,
+      };
+    }
+
+    if (result?.awaitingConfirmation) {
+      return {
+        handled: true,
+        awaitingConfirmation: true,
       };
     }
 
@@ -268,7 +280,12 @@ class AstEffectRunner {
         accumulatedSnapshots: snapshots,
       });
 
-      if (stepRes.awaitingSpecialInitiative || stepRes.awaitingTargetSelection || !stepRes.handled) {
+      if (
+        stepRes.awaitingSpecialInitiative ||
+        stepRes.awaitingTargetSelection ||
+        stepRes.awaitingConfirmation ||
+        !stepRes.handled
+      ) {
         return stepRes;
       }
 

@@ -13,12 +13,13 @@ const { BattleResolutionService } = require("../src/services/BattleResolutionSer
 const { VictoryService } = require("../src/services/VictoryService");
 const RoomLifecycleService = require("../src/services/RoomLifecycleService");
 const { NextPhaseCommand } = require("../src/commands/NextPhaseCommand");
+const { PassInitiativeCommand } = require("../src/commands/PassInitiativeCommand");
 const { RespondPhaseTransitionCommand } = require("../src/commands/RespondPhaseTransitionCommand");
 const { SelectTargetCommand } = require("../src/commands/SelectTargetCommand");
 const { ChangeRedeemedSoulsCommand } = require("../src/commands/ChangeRedeemedSoulsCommand");
 const { MoveCardCommand } = require("../src/commands/MoveCardCommand");
 const { BattleCalculator } = require("../../shared/BattleCalculator");
-const { BATTLE_RESOLUTION_OUTCOME, BATTLE_RESCUE_SELECTION_ID } = require("../../shared/battleConstants");
+const { BATTLE_RESOLUTION_OUTCOME, BATTLE_RESCUE_SELECTION_ID, BATTLE_STATE_REASON } = require("../../shared/battleConstants");
 const { AST_ACTIONS, AST_MESSAGES } = require("../../shared/astConstants");
 const { CARD_TYPES, STANDARD_WIN_SOULS } = require("../../shared/card-constants");
 const { PHASES } = require("../../shared/phases");
@@ -683,6 +684,209 @@ describe("Battle Resolution, Defender's Choice Lost Soul Selection & Victory Con
         coords: { targetPlayerId: "p1" },
       });
       expect(state.winnerId).toBe("");
+    });
+  });
+
+  describe("Zombie Rescue Attempt Cleanup", () => {
+    it("cleans up Awaiting Blocker rescue state immediately when the only attacking Hero leaves the battlefield", () => {
+      makeLostSoul("ls_zombie", "p2");
+      const hero = makeCard({
+        id: "hero_zombie",
+        Name: "Attacking Hero",
+        Type: CARD_TYPES.HERO,
+        Alignment: "Good",
+        IsCharacter: true,
+        Strength: "12",
+        Toughness: "12",
+        controllerId: "p1",
+        originalOwnerId: "p1",
+        zone: ZONES.TERRITORY,
+      });
+      p1[ZONES.TERRITORY].push(hero);
+
+      // Move Hero into battlefield -> enters Awaiting Blocker (12/12)
+      const enterCmd = new MoveCardCommand(room, c1);
+      enterCmd.execute({
+        from: ZONES.TERRITORY,
+        to: ZONES.BATTLEFIELD,
+        cardId: hero.id,
+      });
+
+      expect(state.battle.stateReason).toBe(BATTLE_STATE_REASON.UNBLOCKED);
+      expect(state.battle.rescuerStrength).toBe(12);
+      expect(state.battle.rescuerToughness).toBe(12);
+      expect(state.battle.rescueAttemptOccurred).toBe(true);
+
+      // Withdraw Hero back to territory before any blocker enters
+      const leaveCmd = new MoveCardCommand(room, c1);
+      leaveCmd.execute({
+        from: ZONES.BATTLEFIELD,
+        to: ZONES.TERRITORY,
+        cardId: hero.id,
+      });
+
+      expect(state.battlefield.length).toBe(0);
+      expect(state.battle.stateReason).toBe(BATTLE_STATE_REASON.NO_BATTLE);
+      expect(state.battle.rescuerStrength).toBe(0);
+      expect(state.battle.rescuerToughness).toBe(0);
+      expect(state.battle.rescueAttemptOccurred).toBe(false);
+
+      // Advancing out of Battle Phase should not trigger a rescue
+      const res = BattleResolutionService.resolveBattleAndAdvance(room, state, p1, jest.fn());
+      expect(res.outcome).toBe(BATTLE_RESOLUTION_OUTCOME.NO_BATTLE);
+      expect(p1.redeemedSouls).toBe(0);
+    });
+
+    it("does not start a rescue attempt in onCardEnteredBattle if the Hero already left the battlefield", () => {
+      const hero = makeCard({
+        id: "hero_gone",
+        Name: "Transient Hero",
+        Type: CARD_TYPES.HERO,
+        Alignment: "Good",
+        IsCharacter: true,
+        Strength: "8",
+        Toughness: "8",
+        controllerId: "p1",
+        originalOwnerId: "p1",
+        zone: ZONES.TERRITORY,
+      });
+      p1[ZONES.TERRITORY].push(hero);
+
+      BattleService.onCardEnteredBattle(room, p1, hero, ZONES.BATTLEFIELD, { fromZone: ZONES.TERRITORY });
+
+      expect(state.battle.rescueAttemptOccurred).toBe(false);
+      expect(state.battle.stateReason).toBe(BATTLE_STATE_REASON.NO_BATTLE);
+      expect(state.battle.rescuerStrength).toBe(0);
+    });
+  });
+
+  describe("Battle Pass & Initiative Rules (REG)", () => {
+    it("Rule A: 3 consecutive passes during Stalemate/Mutual Destruction initiate Battle Resolution", () => {
+      const hero = makeCard({
+        id: "h_stale", Name: "Stalemate Hero", Type: "Hero", Alignment: "Good", Brigade: "Purple",
+        IsCharacter: true, Strength: "4", Toughness: "6", controllerId: "p1", originalOwnerId: "p1", zone: ZONES.BATTLEFIELD,
+      });
+      const ec = makeCard({
+        id: "ec_stale", Name: "Stalemate EC", Type: "Evil Character", Alignment: "Evil", Brigade: "Crimson",
+        IsCharacter: true, Strength: "4", Toughness: "6", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.BATTLEFIELD,
+      });
+      state.battlefield.push(hero, ec);
+      state.lastBattleCardPlayerId = "p1";
+      BattleService.recalculate(room);
+
+      expect(state.battle.stateReason).toBe(BATTLE_STATE_REASON.STALEMATE);
+      expect(state.battle.initiativePlayerId).toBe("p2");
+      expect(state.battle.consecutivePasses).toBe(0);
+
+      // Pass 1: p2 -> p1
+      const pass1 = new PassInitiativeCommand(room, c2);
+      pass1.execute();
+      expect(state.currentPhase).toBe(PHASES.BATTLE);
+      expect(state.battle.consecutivePasses).toBe(1);
+      expect(state.battle.initiativePlayerId).toBe("p1");
+
+      // Pass 2: p1 -> p2
+      const pass2 = new PassInitiativeCommand(room, c1);
+      pass2.execute();
+      expect(state.currentPhase).toBe(PHASES.BATTLE);
+      expect(state.battle.consecutivePasses).toBe(2);
+      expect(state.battle.initiativePlayerId).toBe("p2");
+
+      // Pass 3: p2 -> Battle Resolution (advances to Discard, characters return to territory)
+      const pass3 = new PassInitiativeCommand(room, c2);
+      pass3.execute();
+      expect(state.currentPhase).toBe(PHASES.DISCARD);
+      expect(state.battlefield.length).toBe(0);
+      expect(p1[ZONES.TERRITORY].map((c) => c.id)).toContain("h_stale");
+      expect(p2[ZONES.TERRITORY].map((c) => c.id)).toContain("ec_stale");
+    });
+
+    it("Rule A reset: playing a card in battle resets consecutivePasses to 0", () => {
+      const hero = makeCard({
+        id: "h_reset", Name: "Reset Hero", Type: "Hero", Alignment: "Good", Brigade: "Purple",
+        IsCharacter: true, Strength: "4", Toughness: "8", controllerId: "p1", originalOwnerId: "p1", zone: ZONES.BATTLEFIELD,
+      });
+      const ec = makeCard({
+        id: "ec_reset", Name: "Reset EC", Type: "Evil Character", Alignment: "Evil", Brigade: "Crimson",
+        IsCharacter: true, Strength: "4", Toughness: "8", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.BATTLEFIELD,
+      });
+      const ge = makeCard({
+        id: "ge_reset", Name: "Small Boost", Type: "GE", Alignment: "Good", Brigade: "Purple",
+        IsEnhancement: true, Strength: "1", Toughness: "1", controllerId: "p1", originalOwnerId: "p1", zone: ZONES.HAND,
+      });
+      p1[ZONES.HAND].push(ge);
+      state.battlefield.push(hero, ec);
+      state.lastBattleCardPlayerId = "p1";
+      BattleService.recalculate(room);
+
+      // Two passes -> consecutivePasses = 2
+      new PassInitiativeCommand(room, c2).execute();
+      new PassInitiativeCommand(room, c1).execute();
+      expect(state.battle.consecutivePasses).toBe(2);
+      expect(state.battle.initiativePlayerId).toBe("p2");
+
+      // p2 plays an Enhancement (or p1 plays after pass): simulate card entering battle
+      p1[ZONES.HAND].splice(0, 1);
+      ge.zone = ZONES.BATTLEFIELD;
+      state.battlefield.push(ge);
+      BattleService.onCardEnteredBattle(room, p1, ge, ZONES.BATTLEFIELD, { fromZone: ZONES.HAND });
+
+      expect(state.battle.consecutivePasses).toBe(0);
+      expect(state.battle.stateReason).toBe(BATTLE_STATE_REASON.STALEMATE);
+      expect(state.battle.initiativePlayerId).toBe("p2");
+
+      // Needs 3 fresh passes again
+      new PassInitiativeCommand(room, c2).execute();
+      expect(state.currentPhase).toBe(PHASES.BATTLE);
+      expect(state.battle.consecutivePasses).toBe(1);
+    });
+
+    it("Rule B: losing player passing initiative immediately initiates Battle Resolution instead of transferring initiative", () => {
+      const hero = makeCard({
+        id: "h_win", Name: "Winning Hero", Type: "Hero", Alignment: "Good", Brigade: "Purple",
+        IsCharacter: true, Strength: "8", Toughness: "8", controllerId: "p1", originalOwnerId: "p1", zone: ZONES.BATTLEFIELD,
+      });
+      const ec = makeCard({
+        id: "ec_lose", Name: "Losing EC", Type: "Evil Character", Alignment: "Evil", Brigade: "Crimson",
+        IsCharacter: true, Strength: "4", Toughness: "6", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.BATTLEFIELD,
+      });
+      state.battlefield.push(hero, ec);
+      BattleService.recalculate(room);
+      const ls1 = makeLostSoul("ls_rule_b", "p2");
+
+      expect(state.battle.stateReason).toBe(BATTLE_STATE_REASON.LOSING_NUMBERS);
+      expect(state.battle.initiativePlayerId).toBe("p2");
+
+      const passCmd = new PassInitiativeCommand(room, c2);
+      passCmd.execute();
+
+      expect(state.currentPhase).toBe(PHASES.DISCARD);
+      expect(state.battlefield.length).toBe(0);
+      expect(p2[ZONES.DISCARD].map((c) => c.id)).toContain("ec_lose");
+      expect(p1[ZONES.LAND_OF_REDEMPTION].map((c) => c.id)).toContain(ls1.id);
+      expect(p1.redeemedSouls).toBe(1);
+    });
+
+    it("Rule C: defender passing in Awaiting Blocker (UNBLOCKED) immediately initiates Battle Resolution and attacker rescues", () => {
+      const hero = makeCard({
+        id: "h_unblocked", Name: "Unblocked Hero", Type: "Hero", Alignment: "Good", Brigade: "Purple",
+        IsCharacter: true, Strength: "6", Toughness: "6", controllerId: "p1", originalOwnerId: "p1", zone: ZONES.BATTLEFIELD,
+      });
+      state.battlefield.push(hero);
+      BattleService.recalculate(room);
+      const ls1 = makeLostSoul("ls_rule_c", "p2");
+
+      expect(state.battle.stateReason).toBe(BATTLE_STATE_REASON.UNBLOCKED);
+      expect(state.battle.initiativePlayerId).toBe("");
+
+      const passCmd = new PassInitiativeCommand(room, c2);
+      passCmd.execute();
+
+      expect(state.currentPhase).toBe(PHASES.DISCARD);
+      expect(state.battlefield.length).toBe(0);
+      expect(p1[ZONES.TERRITORY].map((c) => c.id)).toContain("h_unblocked");
+      expect(p1[ZONES.LAND_OF_REDEMPTION].map((c) => c.id)).toContain(ls1.id);
+      expect(p1.redeemedSouls).toBe(1);
     });
   });
 });

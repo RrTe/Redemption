@@ -13,6 +13,11 @@ export interface ArrowTarget {
   dockBump: number; // Scale multiplier on docking
 }
 
+export type ArrowSource =
+  | { x: number; y: number }
+  | Phaser.GameObjects.GameObject
+  | (() => { x: number; y: number } | Phaser.GameObjects.GameObject);
+
 /**
  * Pure Phaser 3 visual effect rendering curved targeting arrows (Bezier curves)
  * with plastic drop shadow, alignment-based color themes, traveling energy stream,
@@ -21,7 +26,7 @@ export interface ArrowTarget {
 export class TargetingArrowEffect {
   private scene: Phaser.Scene;
   private graphics: Phaser.GameObjects.Graphics | null = null;
-  private source: { x: number; y: number } | Phaser.GameObjects.GameObject;
+  private source: ArrowSource;
   private alignment: TargetingAlignment;
   private targets: Map<string, ArrowTarget> = new Map();
   private isDestroyed = false;
@@ -29,7 +34,7 @@ export class TargetingArrowEffect {
 
   constructor(
     scene: Phaser.Scene,
-    source: { x: number; y: number } | Phaser.GameObjects.GameObject,
+    source: ArrowSource,
     alignment: TargetingAlignment = "NEUTRAL"
   ) {
     this.scene = scene;
@@ -104,16 +109,18 @@ export class TargetingArrowEffect {
   }
 
   private getSourcePos(): { x: number; y: number } {
+    const resolved = typeof this.source === "function" ? this.source() : this.source;
     if (
-      "getWorldTransformMatrix" in this.source &&
-      typeof (this.source as any).getWorldTransformMatrix === "function" &&
-      (this.source as any).scene
+      resolved &&
+      "getWorldTransformMatrix" in resolved &&
+      typeof (resolved as any).getWorldTransformMatrix === "function" &&
+      (resolved as any).scene
     ) {
-      const mat = (this.source as any).getWorldTransformMatrix();
+      const mat = (resolved as any).getWorldTransformMatrix();
       return { x: mat.tx, y: mat.ty };
     }
-    const anySource = this.source as any;
-    return { x: anySource.x ?? 0, y: anySource.y ?? 0 };
+    const anySource = resolved as any;
+    return { x: anySource?.x ?? 0, y: anySource?.y ?? 0 };
   }
 
   private getTargetPos(target: ArrowTarget["target"]): { x: number; y: number } {

@@ -1599,5 +1599,296 @@ describe("Paket 1 AST Zone & Board Handlers", () => {
       });
       expect(resRejected.handled).toBe(false);
     });
+
+    test("Exchanging a card from deck into territory flips it face-up and triggers territory-entry abilities (e.g. Return to Curse -> Abomination of Desolation)", () => {
+      const { ActionType } = require("../../shared/actions");
+      const { AST_ACTIVATION_MODES, AST_TRIGGER_EVENTS } = require("../../shared/astConstants");
+      const { TriggeredEffectService } = require("../src/services/TriggeredEffectService");
+
+      const returnToCurse = addToZone(p1, ZONES.TERRITORY, {
+        id: "rtc_1",
+        templateId: "-382119014",
+        Name: "Return to Curse",
+        Type: "Curse",
+        Alignment: "Evil",
+        inGameType: "Curse",
+        inGameAlignment: "Evil",
+      });
+      const greekEc = addToZone(p1, ZONES.TERRITORY, {
+        id: "greek_ec_1",
+        Name: "Greek Soldier",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Identifier: "Greek",
+        IsCharacter: true,
+      });
+      const abomination = addToZone(p1, ZONES.DECK, {
+        id: "abom_1",
+        templateId: "-427472019",
+        Name: "Abomination of Desolation",
+        Type: "Artifact",
+        Identifier: "Idol",
+        ORDIR: ["Idol"],
+        Alignment: "Evil",
+        Testament: "OT",
+        isFaceDown: true,
+        isFaceUp: false,
+      });
+
+      const rtcAbilities = AbilityLookup.resolveAbilities("-382119014", {
+        card: returnToCurse,
+        inGameType: "Curse",
+        inGameAlignment: "Evil",
+      });
+      const exchangeAb = rtcAbilities.find((a) => a.ability_id === "return_to_curse_exchange");
+      expect(exchangeAb).toBeDefined();
+
+      const emitSpy = jest.spyOn(TriggeredEffectService, "emitEvent");
+      const res = AstEffectRunner.runAbility(exchangeAb, {
+        room,
+        player: p1,
+        item: { cardId: returnToCurse.id, actionType: ActionType.ACTIVATE_ABILITY },
+        options: { accepted: true, targetCardIds: [abomination.id] },
+      });
+
+      expect(res.handled).toBe(true);
+      const movedAbom = room.cardLookup.get(abomination.id);
+      expect(movedAbom.zone).toBe(ZONES.TERRITORY);
+      expect(movedAbom.isFaceUp).toBe(true);
+      expect(movedAbom.isFaceDown).toBe(false);
+      expect(p1.deck.some((c) => c.id === returnToCurse.id)).toBe(true);
+
+      // Verify territory entry events (on_play / on_put_in_play / on_put_in_territory) fired for the Artifact
+      expect(emitSpy).toHaveBeenCalledWith(
+        room,
+        AST_TRIGGER_EVENTS.ON_PUT_IN_PLAY,
+        expect.objectContaining({ subjectCards: expect.arrayContaining([expect.objectContaining({ id: abomination.id })]) })
+      );
+      // Immediate ability on Abomination (abomination_place_territory_if_greek) was queued/activated
+      const loggedStr = room.broadcastGameLog.mock.calls.flat().join(" ");
+      const queuedOrExecuted =
+        state.effectChronicle.items.some((i) => i.cardId === abomination.id && i.abilityId === "abomination_place_territory_if_greek") ||
+        state.effectChronicle.history.some((h) => h.cardId === abomination.id && h.abilityId === "abomination_place_territory_if_greek") ||
+        loggedStr.includes("Abomination of Desolation");
+      expect(queuedOrExecuted).toBe(true);
+      emitSpy.mockRestore();
+
+      // Swapping two cards already in territory must NOT re-trigger territory entry
+      const terrArtifactA = addToZone(p1, ZONES.TERRITORY, {
+        id: "terr_art_a",
+        Name: "Territory A",
+        Type: "Artifact",
+      });
+      const terrArtifactB = addToZone(p2, ZONES.TERRITORY, {
+        id: "terr_art_b",
+        Name: "Territory B",
+        Type: "Artifact",
+      });
+      const emitSpy2 = jest.spyOn(TriggeredEffectService, "emitEvent");
+      const terrSwapRes = AstEffectRunner.runSingleEffect(
+        {
+          step: 1,
+          action: AST_ACTIONS.EXCHANGE,
+          target: {
+            selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+            zone_owner: "opponent",
+            scope: [AST_SCOPES.TERRITORY],
+            target_type: "artifact",
+            count: { fixed_value: 1 },
+          },
+          destination: AST_SCOPES.TERRITORY,
+        },
+        {
+          room,
+          player: p1,
+          item: { cardId: terrArtifactA.id },
+          options: { targetCardIds: [terrArtifactB.id] },
+        }
+      );
+      expect(terrSwapRes.handled).toBe(true);
+      expect(emitSpy2).not.toHaveBeenCalledWith(room, AST_TRIGGER_EVENTS.ON_PUT_IN_PLAY, expect.anything());
+      emitSpy2.mockRestore();
+      expect(greekEc.zone).toBe(ZONES.TERRITORY);
+    });
+  });
+
+  describe("CONVERT Action Handler (REG Convert)", () => {
+    it("converts human Evil Character in battle to Hero and returns it to permanent owner's territory (Family Bond pattern)", () => {
+      const hero = addToZone(p1, ZONES.BATTLEFIELD, {
+        id: "hero_fb",
+        Name: "Israelite Hero",
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+        Strength: "5",
+        Toughness: "5",
+      });
+      const humanEc = addToZone(p2, ZONES.BATTLEFIELD, {
+        id: "ec_human",
+        Name: "Human Raider",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+        Identifier: "Human",
+        Strength: "6",
+        Toughness: "6",
+      });
+      const demonEc = addToZone(p2, ZONES.BATTLEFIELD, {
+        id: "ec_demon",
+        Name: "Demon Spirit",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+        Identifier: "Demon",
+        Strength: "4",
+        Toughness: "4",
+      });
+      const sourceGe = addToZone(p1, ZONES.BATTLEFIELD, {
+        id: "ge_fb",
+        Name: "Family Bond",
+        Type: "GE",
+        Alignment: "Good",
+        IsEnhancement: true,
+      });
+
+      const convertRes = AstEffectRunner.runSingleEffect(
+        {
+          step: 2,
+          action: AST_ACTIONS.CONVERT,
+          effect_type: "instant",
+          duration: "instant",
+          target: {
+            selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+            zone_owner: "either",
+            scope: [AST_SCOPES.BATTLE],
+            target_type: "evil_character",
+            alignment: "evil",
+            is_human: true,
+          },
+          destination: "in_play",
+        },
+        {
+          room,
+          player: p1,
+          item: { cardId: sourceGe.id },
+        }
+      );
+
+      expect(convertRes.handled).toBe(true);
+      expect(convertRes.snapshot.convertChanges).toHaveLength(1);
+      const movedHumanEc = room.cardLookup.get(humanEc.id);
+      expect(movedHumanEc.zone).toBe(ZONES.TERRITORY);
+      expect(movedHumanEc.controllerId).toBe("p2");
+      expect(movedHumanEc.inGameAlignment).toBe("Good");
+      expect(movedHumanEc.inGameType).toBe("Hero");
+      // Non-human EC remains in battle to be handled by step 3 (discard)
+      expect(room.cardLookup.get(demonEc.id).zone).toBe(ZONES.BATTLEFIELD);
+      expect(room.cardLookup.get(hero.id).zone).toBe(ZONES.BATTLEFIELD);
+    });
+
+    it("returns success with empty convertChanges when no eligible targets exist", () => {
+      const sourceCard = addToZone(p1, ZONES.TERRITORY, {
+        id: "src_noop",
+        Name: "Source",
+        Type: "Hero",
+        Alignment: "Good",
+      });
+      const res = AstEffectRunner.runSingleEffect(
+        {
+          step: 1,
+          action: AST_ACTIONS.CONVERT,
+          target: {
+            selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+            zone_owner: "opponent",
+            scope: [AST_SCOPES.BATTLE],
+            target_type: "evil_character",
+            is_human: true,
+          },
+        },
+        { room, player: p1, item: { cardId: sourceCard.id } }
+      );
+      expect(res.handled).toBe(true);
+      expect(res.snapshot.convertChanges).toEqual([]);
+    });
+
+    it("converts a character in territory in-place and restores alignment/type on Undo", () => {
+      const oppEc = addToZone(p2, ZONES.TERRITORY, {
+        id: "ec_terr",
+        Name: "Territory Human EC",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+        Identifier: "Human",
+      });
+      const source = addToZone(p1, ZONES.TERRITORY, {
+        id: "src_terr",
+        Name: "Converter",
+        Type: "Hero",
+        Alignment: "Good",
+      });
+
+      const res = AstEffectRunner.runSingleEffect(
+        {
+          step: 1,
+          action: AST_ACTIONS.CONVERT,
+          target: {
+            selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+            zone_owner: "opponent",
+            scope: [AST_SCOPES.TERRITORY],
+            target_type: "evil_character",
+            count: { fixed_value: 1 },
+          },
+          destination: "territory",
+        },
+        {
+          room,
+          player: p1,
+          item: { cardId: source.id },
+          options: { targetCardIds: [oppEc.id] },
+        }
+      );
+
+      expect(res.handled).toBe(true);
+      expect(oppEc.zone).toBe(ZONES.TERRITORY);
+      expect(oppEc.inGameAlignment).toBe("Good");
+      expect(oppEc.inGameType).toBe("Hero");
+
+      EffectMutationReverser.revertSnapshot(room, res.snapshot, p1);
+      expect(oppEc.inGameAlignment).toBe("");
+      expect(oppEc.inGameType).toBe("");
+    });
+
+    it("swaps active identity when converting self to meek on a dual-sided card", () => {
+      const dualHero = addToZone(p1, ZONES.TERRITORY, {
+        id: "dual_mary",
+        Name: "Mary, Holy Virgin",
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+        isFlipped: false,
+        sides: [
+          { Name: "Mary, Holy Virgin", Type: "Hero", Alignment: "Good", IsMeek: false },
+          { Name: "Mary, Meek", Type: "Hero", Alignment: "Good", IsMeek: true },
+        ],
+      });
+
+      const res = AstEffectRunner.runSingleEffect(
+        {
+          step: 1,
+          action: AST_ACTIONS.CONVERT,
+          target: {
+            selection_mode: AST_SELECTION_MODES.AUTOMATIC_SELF,
+            zone_owner: "controller",
+            scope: [AST_SCOPES.IN_PLAY],
+            is_meek: true,
+          },
+        },
+        { room, player: p1, item: { cardId: dualHero.id } }
+      );
+
+      expect(res.handled).toBe(true);
+      expect(dualHero.isFlipped).toBe(true);
+      expect(res.snapshot.convertChanges).toHaveLength(1);
+    });
   });
 });
