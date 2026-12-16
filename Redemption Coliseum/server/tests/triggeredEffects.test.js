@@ -998,4 +998,247 @@ describe("Triggered Effects — Slice 1 (Dispatcher, Queue, Priority, Rollback) 
       expect(res.queued).toBe(0);
     }
   });
+
+  test("Regression: game-rule draws (Draw Phase & Lost Soul replacement) never trigger on_draw, while card-effect draws do once", () => {
+    const { DrawHandler } = require("../src/ast/handlers/DrawHandler");
+    room.phaseService = phaseService;
+
+    // Music-Leader / Abomination-style watcher: triggers on opponent draw without trigger_source
+    registerTemplate("tpl_opp_draw_watcher", CARD_TYPES.HERO, [
+      makeDrawAbility("ab_opp_draw_watch", AST_TRIGGER_EVENTS.ON_DRAW, {
+        triggerSubject: {
+          selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+          zone_owner: AST_ZONE_OWNERS.OPPONENT,
+          scope: [AST_SCOPES.DECK],
+          target_type: "card",
+        },
+      }),
+    ]);
+
+    makeCard({
+      id: "music_leader_watcher",
+      Name: "Music Leader Watcher",
+      Type: CARD_TYPES.HERO,
+      templateId: "tpl_opp_draw_watcher",
+      controllerId: "p1",
+      zone: ZONES.TERRITORY,
+    });
+
+    // Put a Lost Soul on top of p2's deck so Draw Phase also performs a Lost Soul replacement draw
+    const lsPhase = makeCard({
+      id: "ls_phase_top",
+      Name: "Lost Soul Phase",
+      Type: CARD_TYPES.LOST_SOUL,
+      Alignment: ALIGNMENTS.EVIL,
+      isLostSoul: true,
+      controllerId: "p2",
+      zone: ZONES.DECK,
+    });
+    p2.deck.splice(p2.deck.indexOf(lsPhase), 1);
+    p2.deck.unshift(lsPhase);
+
+    // 1. Regular Draw Phase (3 cards + 1 Lost Soul replacement) must NOT trigger on_draw
+    state.activePlayer = "p1";
+    state.currentPhase = PHASES.DISCARD;
+    PhaseTransitionService.completePhaseAdvance(room, state, p1);
+    expect(state.activePlayer).toBe("p2");
+    expect(state.currentPhase).toBe(PHASES.DRAW);
+    expect(p2.hand.length).toBe(3);
+    expect(p1.hand.length).toBe(0);
+
+    // Complete any draw step sequence if active
+    if (DrawPhaseStepService.isSequenceActive(room)) {
+      DrawPhaseStepService._completeSequence(room);
+    }
+
+    // 2. Card-effect draw of 1 card hitting a Lost Soul + 1 game-rule replacement card:
+    // on_draw triggers ONCE for the card-effect draw, NOT twice for the replacement draw.
+    seedDeck(p2, "p2_extra", 4);
+    const lsCardEffect = makeCard({
+      id: "ls_effect_top",
+      Name: "Lost Soul Effect",
+      Type: CARD_TYPES.LOST_SOUL,
+      Alignment: ALIGNMENTS.EVIL,
+      SpecialAbility: "None",
+      isLostSoul: true,
+      controllerId: "p2",
+      zone: ZONES.DECK,
+    });
+    p2.deck.splice(p2.deck.indexOf(lsCardEffect), 1);
+    p2.deck.unshift(lsCardEffect);
+
+    const p2Drawer = makeCard({
+      id: "p2_drawer",
+      Name: "P2 Card Drawer",
+      Type: CARD_TYPES.EC,
+      Alignment: ALIGNMENTS.EVIL,
+      controllerId: "p2",
+      zone: ZONES.TERRITORY,
+    });
+
+    DrawHandler.execute({
+      room,
+      player: p2,
+      card: p2Drawer,
+      item: { cardId: p2Drawer.id, controllerId: "p2" },
+      effect: { action: AST_ACTIONS.DRAW, count: 1, target: { zone_owner: AST_ZONE_OWNERS.CONTROLLER } },
+    });
+
+    // p2 drew 1 Lost Soul (diverted) + 1 replacement card into hand (3 + 1 = 4)
+    expect(p2.hand.length).toBe(4);
+    // p1's watcher triggered exactly once (1 card drawn, not 2)
+    expect(p1.hand.length).toBe(1);
+  });
+
+  test("Regression: conditional follow-up immediate ability evaluates live after earlier band ability on same card", () => {
+    state.currentPhase = PHASES.BATTLE;
+    state.battle.initiativePlayerId = "p1";
+
+    registerTemplate("tpl_banner_like", CARD_TYPES.GE, [
+      {
+        ability_id: "interrupt_battle",
+        activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+        is_optional: false,
+        effects: [
+          {
+            step: 1,
+            action: AST_ACTIONS.INTERRUPT,
+            target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, zone_owner: AST_ZONE_OWNERS.BOTH, scope: [AST_SCOPES.BATTLE] },
+          },
+        ],
+      },
+      {
+        ability_id: "hero_band_to_human",
+        activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+        is_optional: true,
+        effects: [
+          {
+            step: 1,
+            action: AST_ACTIONS.BAND,
+            target: {
+              selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+              zone_owner: AST_ZONE_OWNERS.CONTROLLER,
+              scope: [AST_SCOPES.TERRITORY],
+              target_type: "hero",
+              is_human: true,
+              count: { fixed_value: 1 },
+            },
+          },
+        ],
+      },
+      {
+        ability_id: "conditional_discard_evil",
+        activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+        is_optional: true,
+        conditions: [
+          {
+            condition_type: "zone_check",
+            selector: {
+              selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+              zone_owner: AST_ZONE_OWNERS.CONTROLLER,
+              scope: [AST_SCOPES.BATTLE],
+              target_type: "character",
+              gender: "male",
+              is_human: true,
+            },
+            operator: ">=",
+            value: 1,
+          },
+          {
+            condition_type: "zone_check",
+            selector: {
+              selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+              zone_owner: AST_ZONE_OWNERS.CONTROLLER,
+              scope: [AST_SCOPES.BATTLE],
+              target_type: "character",
+              gender: "female",
+              is_human: true,
+            },
+            operator: ">=",
+            value: 1,
+          },
+        ],
+        effects: [
+          {
+            step: 1,
+            action: AST_ACTIONS.DISCARD,
+            target: {
+              selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+              zone_owner: AST_ZONE_OWNERS.OPPONENT,
+              scope: [AST_SCOPES.IN_PLAY],
+              alignment: "evil",
+              count: { fixed_value: 1 },
+            },
+          },
+        ],
+      },
+    ]);
+
+    makeCard({
+      id: "male_hero_bf",
+      Name: "Gideon",
+      Type: CARD_TYPES.HERO,
+      Alignment: ALIGNMENTS.GOOD,
+      IsCharacter: true,
+      Gender: "Male",
+      IsHuman: true,
+      controllerId: "p1",
+      zone: ZONES.BATTLEFIELD,
+    });
+    const femaleHero = makeCard({
+      id: "female_hero_terr",
+      Name: "Jephthah's Daughter",
+      Type: CARD_TYPES.HERO,
+      Alignment: ALIGNMENTS.GOOD,
+      IsCharacter: true,
+      Gender: "Female",
+      IsHuman: true,
+      controllerId: "p1",
+      zone: ZONES.TERRITORY,
+    });
+    const evilTarget = makeCard({
+      id: "evil_target_p2",
+      Name: "Evil Target",
+      Type: CARD_TYPES.EC,
+      Alignment: ALIGNMENTS.EVIL,
+      IsCharacter: true,
+      controllerId: "p2",
+      zone: ZONES.TERRITORY,
+    });
+    const banner = makeCard({
+      id: "banner_hand",
+      Name: "Banner of Love",
+      Type: CARD_TYPES.GE,
+      Alignment: ALIGNMENTS.GOOD,
+      IsEnhancement: true,
+      templateId: "tpl_banner_like",
+      controllerId: "p1",
+      zone: ZONES.HAND,
+    });
+
+    // Play Banner into battle: interrupt runs immediately, then optional band prompts
+    new MoveCardCommand(room, c1).execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: banner.id });
+    expect(state.effectChronicle.items[0]?.abilityId).toBe("hero_band_to_human");
+
+    // Accept band and select female human hero -> moves to BATTLEFIELD
+    const bandItemId = state.effectChronicle.items[0].id;
+    new RespondOptionalAbilityCommand(room, c1).execute({ itemId: bandItemId, accepted: true });
+    new SelectTargetCommand(room, c1).execute({
+      itemId: bandItemId,
+      abilityId: "hero_band_to_human",
+      selectedCardIds: [femaleHero.id],
+    });
+    expect(room.cardLookup.get(femaleHero.id).zone).toBe(ZONES.BATTLEFIELD);
+
+    // Follow-up conditional_discard_evil must now be active (NOT discarded prematurely)
+    expect(state.effectChronicle.items[0]?.abilityId).toBe("conditional_discard_evil");
+    const discardItemId = state.effectChronicle.items[0].id;
+    new RespondOptionalAbilityCommand(room, c1).execute({ itemId: discardItemId, accepted: true });
+    new SelectTargetCommand(room, c1).execute({
+      itemId: discardItemId,
+      abilityId: "conditional_discard_evil",
+      selectedCardIds: [evilTarget.id],
+    });
+    expect(room.cardLookup.get(evilTarget.id).zone).toBe(ZONES.DISCARD);
+  });
 });

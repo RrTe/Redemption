@@ -126,7 +126,7 @@ class DrawHandler {
           ];
 
       for (const entry of drawOrder) {
-        if (entry.card) drawnCards.push(entry.card);
+        if (entry.card && !entry.isReplacement) drawnCards.push(entry.card);
         movedCardsList.push({
           cardId: entry.card.id,
           name: entry.card.Name,

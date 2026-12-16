@@ -325,8 +325,15 @@ function _drawCardsWithLostSoulRule(player, state, count, cardLookup, allowRepla
   const divertedCards = [];
   const drawOrder = [];
   let drawnCount = 0;
+  let pendingReplacementDraws = 0;
 
-  while (drawnCount < count && deck.length > 0) {
+  while ((drawnCount < count || pendingReplacementDraws > 0) && deck.length > 0) {
+    const isReplacement = pendingReplacementDraws > 0;
+    if (isReplacement) {
+      pendingReplacementDraws--;
+    } else {
+      drawnCount++;
+    }
     const shiftedCard = deck.shift();
     const card = shiftedCard.clone();
 
@@ -344,7 +351,7 @@ function _drawCardsWithLostSoulRule(player, state, count, cardLookup, allowRepla
       card.counters.clear();
       landOfBondage.push(card);
       divertedCards.push(card);
-      drawOrder.push({ card, toZone: ZONES.LAND_OF_BONDAGE, isDiverted: true });
+      drawOrder.push({ card, toZone: ZONES.LAND_OF_BONDAGE, isDiverted: true, isReplacement });
 
       // Add available action for Lost Soul moved to Land of Bondage (skip explicit vanilla Meek cards)
       if (!SideAttributeEvaluator.hasNoExecutableSpecialAbility(card)) {
@@ -371,13 +378,12 @@ function _drawCardsWithLostSoulRule(player, state, count, cardLookup, allowRepla
         }
       }
 
-      if (!allowReplacement) {
-        drawnCount++;
+      if (allowReplacement) {
+        pendingReplacementDraws++;
       }
     } else {
       validCards.push(card);
-      drawOrder.push({ card, toZone: null, isDiverted: false });
-      drawnCount++;
+      drawOrder.push({ card, toZone: null, isDiverted: false, isReplacement });
     }
   }
 
@@ -891,6 +897,7 @@ function _drawCardsFromDeck(
       card: entry.card,
       toZone: entry.isDiverted ? ZONES.LAND_OF_BONDAGE : to,
       isDiverted: entry.isDiverted,
+      isReplacement: Boolean(entry.isReplacement),
     })),
     logEntry: logEntry,
   };

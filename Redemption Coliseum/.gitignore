@@ -36,6 +36,13 @@ Thumbs.db
 
 # Temporäre Dateien
 *.tmp
+*.temp
+*.bak
+*.orig
+*.pid
+*.cache
+tmp/
+temp/
 
 # Lokale Test-Ordner (nicht hochladen)
 TestStuff/

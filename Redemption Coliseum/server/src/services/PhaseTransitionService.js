@@ -187,14 +187,6 @@ class PhaseTransitionService {
         ctx.subjectCards = movedCards;
       }
       TriggeredEffectService.emitEvent(room, phaseEvent, ctx);
-      if (state.currentPhase === PHASES.DRAW && movedCards.length > 0) {
-        TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_DRAW, {
-          subjectCards: movedCards,
-          triggerSourceCard: null,
-          triggerSourceAbility: null,
-          triggerSourceControllerId: "",
-        });
-      }
     }
   }
 

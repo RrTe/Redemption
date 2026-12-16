@@ -237,6 +237,7 @@ class TerritoryPlayTriggerService {
         isStarCard: card.IsStarCard,
         card,
       });
+      let cardHasQueuedImmediate = false;
       for (const ability of abilities) {
         if (ability.activation_mode !== AST_ACTIVATION_MODES.IMMEDIATE) continue;
         if (AbilityLookup.isStarAbility(ability, { isStarCard: Boolean(card.IsStarCard) })) continue;
@@ -244,9 +245,10 @@ class TerritoryPlayTriggerService {
         const key = `${card.id}:${ability.choice_group || ability.ability_id}`;
         if (dedupeKeys.has(key)) continue;
         if (NegateSuppressionService.isAbilitySuppressed(room, card, ability)) continue;
-        if (!ConditionEvaluator.evaluate(ability.conditions, { room, player, card }).valid) continue;
+        if (!cardHasQueuedImmediate && !ConditionEvaluator.evaluate(ability.conditions, { room, player, card }).valid) continue;
         if (!AbilityActivationTracker.canActivate(room, { playerId: player?.sessionId, card, ability }).allowed) continue;
         dedupeKeys.add(key);
+        cardHasQueuedImmediate = true;
         entries.push({
           card,
           abilityId: ability.ability_id,

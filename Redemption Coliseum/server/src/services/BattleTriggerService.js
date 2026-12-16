@@ -228,7 +228,7 @@ class BattleTriggerService {
         );
         const anyConditionAndLimitMet = groupAbilities.some(
           (a) =>
-            ConditionEvaluator.evaluate(a.conditions, { room, player, card }).valid &&
+            (entries.length > 0 || ConditionEvaluator.evaluate(a.conditions, { room, player, card }).valid) &&
             AbilityActivationTracker.canActivate(room, {
               playerId: actingId,
               card,
@@ -275,16 +275,15 @@ class BattleTriggerService {
         continue;
       }
 
-      const evalResult = ConditionEvaluator.evaluate(ability.conditions, {
-        room,
-        player,
-        card,
-      });
-      if (!evalResult.valid) {
-        // Defer was_cost_paid evaluation to execution time if an earlier ability on this card may fulfill the cost
-        const failedCostCheck =
-          evalResult.failedCondition?.condition_type === "was_cost_paid" && entries.length > 0;
-        if (!failedCostCheck) {
+      // Defer condition evaluation to execution time if an earlier ability on this card
+      // is already queued and may change the board/cost state before this ability resolves.
+      if (entries.length === 0) {
+        const evalResult = ConditionEvaluator.evaluate(ability.conditions, {
+          room,
+          player,
+          card,
+        });
+        if (!evalResult.valid) {
           if (Array.isArray(skippedOut)) {
             skippedOut.push({ ability, reason: "CONDITIONS_UNMET" });
           }

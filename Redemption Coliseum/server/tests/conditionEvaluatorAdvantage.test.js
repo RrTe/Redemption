@@ -394,5 +394,43 @@ describe("ConditionEvaluator: Advantage, Turn, and Cost Conditions", () => {
       });
       expect(eligible.eligibleCardIds).toContain(protectedHero.id);
     });
+
+    test("zone_check with scope: ['battle'], target_type: 'character', gender, and is_human (Banner of Love -1767937100)", () => {
+      const bannerAbility = AbilityLookup.getCardLogic("-1767937100").sides.top.abilities[2];
+      const banner = createCard("banner_1", "Banner of Love", ZONES.BATTLEFIELD, "p1", {
+        templateId: "-1767937100",
+        Type: "GE",
+        Alignment: "Good",
+      });
+
+      createCard("male_human", "Gideon", ZONES.BATTLEFIELD, "p1", {
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+        Gender: "Male",
+        IsHuman: true,
+      });
+      expect(ConditionEvaluator.evaluate(bannerAbility.conditions, { room, player: p1, card: banner }).valid).toBe(false);
+
+      // Non-human female character must not satisfy is_human: true
+      createCard("female_angel", "Female Messenger", ZONES.BATTLEFIELD, "p1", {
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+        Gender: "Female",
+        IsHuman: false,
+      });
+      expect(ConditionEvaluator.evaluate(bannerAbility.conditions, { room, player: p1, card: banner }).valid).toBe(false);
+
+      // Female human character in battle satisfies Male + Female Human condition
+      createCard("female_human", "Jephthah's Daughter", ZONES.BATTLEFIELD, "p1", {
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+        Gender: "Female",
+        IsHuman: true,
+      });
+      expect(ConditionEvaluator.evaluate(bannerAbility.conditions, { room, player: p1, card: banner }).valid).toBe(true);
+    });
   });
 });

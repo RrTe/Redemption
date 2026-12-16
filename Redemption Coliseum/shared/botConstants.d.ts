@@ -16,6 +16,9 @@ export declare const BOT_DIFFICULTY_LIST: readonly BotDifficulty[];
 export declare const BOT_DECK_IDS: {
   readonly STARTER: "bot_starter";
   readonly TACTICAL: "bot_tactical";
+  readonly STRESS_COVENANT_CONVERT: "stress_covenant_convert";
+  readonly STRESS_TRIGGER_ARTIFACT: "stress_trigger_artifact";
+  readonly TOURNAMENT_META: "bot_tournament_meta";
 };
 
 export type BotDeckId = (typeof BOT_DECK_IDS)[keyof typeof BOT_DECK_IDS];

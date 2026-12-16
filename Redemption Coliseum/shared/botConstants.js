@@ -30,6 +30,9 @@ export const BOT_DIFFICULTY_LIST = /** @type {const} */ ([
 export const BOT_DECK_IDS = /** @type {const} */ ({
   STARTER: "bot_starter",
   TACTICAL: "bot_tactical",
+  STRESS_COVENANT_CONVERT: "stress_covenant_convert",
+  STRESS_TRIGGER_ARTIFACT: "stress_trigger_artifact",
+  TOURNAMENT_META: "bot_tournament_meta",
 });
 
 /**
@@ -43,6 +46,9 @@ export const DEFAULT_BOT_DECK_ID = BOT_DECK_IDS.STARTER;
 export const BOT_DECK_FILES = /** @type {const} */ ({
   [BOT_DECK_IDS.STARTER]: "bot_starter.json",
   [BOT_DECK_IDS.TACTICAL]: "bot_tactical.json",
+  [BOT_DECK_IDS.STRESS_COVENANT_CONVERT]: "stress_covenant_convert.json",
+  [BOT_DECK_IDS.STRESS_TRIGGER_ARTIFACT]: "stress_trigger_artifact.json",
+  [BOT_DECK_IDS.TOURNAMENT_META]: "bot_tournament_meta.json",
 });
 
 /**
