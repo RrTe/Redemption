@@ -2,6 +2,7 @@
 const { RoomState } = require("../src/state/RoomState");
 const { PlayerState } = require("../src/state/PlayerState");
 const { Card } = require("../src/state/Card");
+const { CardFactory } = require("../src/factories/CardFactory");
 const { CardRepository } = require("../../shared/CardRepository");
 const { cardDatabase } = require("../src/data/cardDatabase");
 const { normalizeCard } = require("../../shared/utils");
@@ -337,6 +338,31 @@ describe("REG v11.1.0 & ORDIR v7.1.0 Structured Selectors, Dynamic Values & Type
       expect(ehRes.handled).toBe(true);
       expect(ehRes.awaitingTargetSelection).toBeFalsy();
       expect(p2.hand.length).toBe(2);
+    });
+
+    test("Heman, the Singer [RR2] counts both itself and protected Chenaniah, Chief Singer (Roots) for count_cards draw (X = 2)", () => {
+      const resolver = new AbilityResolver(room);
+      const hemanData = CardRepository.getById("-1359191282");
+      const chenaniahData = CardRepository.getById("-1318898460");
+      const heman = CardFactory.createCard(hemanData, "p1", "heman_1", ZONES.BATTLEFIELD, "p1");
+      const chenaniah = CardFactory.createCard(chenaniahData, "p1", "chen_1", ZONES.TERRITORY, "p1");
+      chenaniah.isProtected = true;
+      chenaniah._protection = { alignments: ["good"], sourceCardId: "fort_1" };
+      room.cardLookup.set(heman.id, heman);
+      room.cardLookup.set(chenaniah.id, chenaniah);
+      state.battlefield.push(heman);
+      p1.territory.push(chenaniah);
+
+      createCard("dk_h1", "9091", "Deck 1", ZONES.DECK, "p1", { Type: "Hero", Alignment: "Good" });
+      createCard("dk_h2", "9092", "Deck 2", ZONES.DECK, "p1", { Type: "Hero", Alignment: "Good" });
+      createCard("dk_h3", "9093", "Deck 3", ZONES.DECK, "p1", { Type: "Hero", Alignment: "Good" });
+
+      const res = resolver.resolve(
+        { id: "it_heman", cardId: heman.id, controllerId: "p1", title: heman.Name, abilityId: "" },
+        { accepted: true, chosenAbilityId: "heman_draw_x" }
+      );
+      expect(res.handled).toBe(true);
+      expect(p1.hand.length).toBe(2);
     });
   });
 });

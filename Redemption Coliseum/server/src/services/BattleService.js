@@ -369,14 +369,19 @@ class BattleService {
     }
     state.battle.lastCardPlayedPlayerId = state.lastBattleCardPlayerId || "";
 
-    // Clean up aborted rescue attempt if all attackers (and blockers) have left the battlefield
+    // Clean up aborted rescue attempt if all attackers (and blockers) have left the battlefield,
+    // unless an EffectChronicle is actively resolving (e.g. before a subsequent add-to-battle step).
+    const hasActiveChronicle = Boolean(
+      state.effectChronicle?.isResolving || (state.effectChronicle?.items?.length || 0) > 0
+    );
     if (
       state.currentPhase === PHASES.BATTLE &&
       state.battle.rescueAttemptOccurred &&
       result.rescuer.characters.length === 0 &&
       result.blocker.characters.length === 0 &&
       !state.battle.rescueAlreadySucceeded &&
-      !roomOrState?._pendingBattleResolution
+      !roomOrState?._pendingBattleResolution &&
+      !hasActiveChronicle
     ) {
       state.battle.rescueAttemptOccurred = false;
       state.battle.blockOccurred = false;

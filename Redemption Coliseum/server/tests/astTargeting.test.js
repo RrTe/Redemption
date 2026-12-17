@@ -1294,5 +1294,113 @@ describe("AST Interactive Targeting - Phase 2", () => {
       expect(state.battlefield.some((c) => c.id === terrMusician.id)).toBe(true);
       expect(player1.hand.some((c) => c.id === handMusician.id)).toBe(true);
     });
+
+    test("SelectTargetCommand re-prompts client with retryReason and rejectedCardIds on CARD_NOT_ELIGIBLE", () => {
+      const { SelectTargetCommand } = require("../src/commands/SelectTargetCommand");
+      const { RespondOptionalAbilityCommand } = require("../src/commands/RespondOptionalAbilityCommand");
+      const { EffectChronicleService } = require("../src/services/EffectChronicleService");
+      const { ActionType } = require("../../shared/actions");
+      const { AST_MESSAGES } = require("../../shared/astConstants");
+
+      state.currentPhase = PHASES.BATTLE;
+      state.activePlayer = "p1";
+      const p1Sent = [];
+      client1.send = jest.fn((msgType, payload) => p1Sent.push({ msgType, payload }));
+
+      const ethan = createBoardCard("ethan_reprompt", "Ethan", ZONES.BATTLEFIELD, "p1", {
+        templateId: "ethan_reprompt_tid",
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+      });
+      const handMusician = createBoardCard("mus_hand_reprompt", "Musician In Hand", ZONES.HAND, "p1", {
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+        Identifier: "Musician",
+      });
+      const terrMusician = createBoardCard("mus_terr_reprompt", "Musician In Territory", ZONES.TERRITORY, "p1", {
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+        Identifier: "Musician",
+      });
+      const ineligibleCard = createBoardCard("inelig_card", "Non-Musician Hero", ZONES.TERRITORY, "p1", {
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+      });
+
+      AbilityLookup._loadData()["ethan_reprompt_tid"] = {
+        card_id: "ethan_reprompt_tid",
+        card_name: "Ethan",
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "ethan_band_musician",
+                activation_mode: "immediate",
+                is_optional: true,
+                effects: [
+                  {
+                    action: AST_ACTIONS.BAND,
+                    target: {
+                      selection_mode: "manual_controller",
+                      scope: [AST_SCOPES.HAND, AST_SCOPES.TERRITORY],
+                      zone_owner: "self",
+                      target_type: "hero",
+                      identifiers: ["Musician"],
+                      count: { fixed_value: 1 },
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      };
+
+      try {
+        EffectChronicleService.enqueueCards(room, [ethan], "p1", ActionType.RESCUE_ATTEMPT, {
+          abilityId: "ethan_band_musician",
+          autoExecute: true,
+        });
+
+        const optPrompt = p1Sent.find((m) => m.msgType === AST_MESSAGES.REQUEST_OPTIONAL_ABILITY);
+        expect(optPrompt).toBeDefined();
+        new RespondOptionalAbilityCommand(room, client1).execute({
+          itemId: optPrompt.payload.itemId,
+          accepted: true,
+        });
+
+        p1Sent.length = 0;
+
+        // Submit ineligible target -> must re-prompt instead of silently returning
+        new SelectTargetCommand(room, client1).execute({
+          itemId: optPrompt.payload.itemId,
+          abilityId: "ethan_band_musician",
+          selectedCardIds: [ineligibleCard.id],
+        });
+
+        const reprompt = p1Sent.find((m) => m.msgType === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+        expect(reprompt).toBeDefined();
+        expect(reprompt.payload.retryReason).toContain("CARD_NOT_ELIGIBLE");
+        expect(reprompt.payload.rejectedCardIds).toEqual([ineligibleCard.id]);
+        expect(reprompt.payload.eligibleCardIds).toEqual(expect.arrayContaining([handMusician.id, terrMusician.id]));
+        expect(state.effectChronicle.items.length).toBe(1);
+
+        // Follow-up valid target resolves cleanly
+        new SelectTargetCommand(room, client1).execute({
+          itemId: optPrompt.payload.itemId,
+          abilityId: "ethan_band_musician",
+          selectedCardIds: [handMusician.id],
+        });
+
+        expect(state.battlefield.some((c) => c.id === handMusician.id)).toBe(true);
+        expect(state.effectChronicle.items.length).toBe(0);
+      } finally {
+        delete AbilityLookup._loadData()["ethan_reprompt_tid"];
+      }
+    });
   });
 });

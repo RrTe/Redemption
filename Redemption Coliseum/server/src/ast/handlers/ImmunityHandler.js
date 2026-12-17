@@ -181,14 +181,17 @@ class ImmunityHandler {
       }
     }
 
+    const hasProtectionFilter = Boolean(effect?.protection_filter);
     const brigades = [
       ...(Array.isArray(rawProtectedFrom.brigades) ? rawProtectedFrom.brigades : []),
-      ...(Array.isArray(targetDef.identifiers) ? targetDef.identifiers.filter((id) => id.includes("Brigade")) : []),
+      ...(!hasProtectionFilter && Array.isArray(targetDef.identifiers)
+        ? targetDef.identifiers.filter((id) => id.includes("Brigade"))
+        : []),
     ];
 
     const alignments = [
       ...(Array.isArray(rawProtectedFrom.alignments) ? rawProtectedFrom.alignments : []),
-      ...(targetDef.alignment ? [targetDef.alignment] : []),
+      ...(!hasProtectionFilter && targetDef.alignment ? [targetDef.alignment] : []),
     ];
 
     const fromHarm = Boolean(

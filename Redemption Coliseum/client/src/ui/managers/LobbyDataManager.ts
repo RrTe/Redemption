@@ -1,7 +1,9 @@
 import { DeckUtils, type DeckData } from "../../utils/DeckUtils";
 import Phaser from "phaser";
 import {
+  DEFAULT_BOT_DECK_ID,
   DEFAULT_BOT_DIFFICULTY,
+  type BotDeckId,
   type BotDifficulty,
 } from "../../../../shared/botConstants.js";
 
@@ -9,6 +11,7 @@ export class LobbyDataManager {
   private _playerName: string;
   private _selectedDeck: DeckData = { main: [], reserve: [] };
   private _botDifficulty: BotDifficulty = DEFAULT_BOT_DIFFICULTY;
+  private _selectedBotDeckId: BotDeckId = DEFAULT_BOT_DECK_ID;
   private _selectedBotDeck: DeckData | null = null;
   private readonly STORAGE_KEY = "redemption_player_name";
 
@@ -59,6 +62,14 @@ export class LobbyDataManager {
 
   public set botDifficulty(val: BotDifficulty) {
     this._botDifficulty = val;
+  }
+
+  public get selectedBotDeckId(): BotDeckId {
+    return this._selectedBotDeckId;
+  }
+
+  public set selectedBotDeckId(id: BotDeckId) {
+    this._selectedBotDeckId = id;
   }
 
   public get selectedBotDeck(): DeckData | null {

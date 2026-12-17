@@ -205,6 +205,8 @@ class DynamicValueResolver {
       sourceCard: context.sourceCard,
       actionType: "dynamic_count",
       skipDynamicCount: true,
+      // Counting cards/brigades is a game-state query, not targeting/affecting them; protection must not exclude matches.
+      skipProtection: true,
       previousSnapshot: context.previousSnapshot || null,
       stepSnapshots: context.stepSnapshots,
       accumulatedSnapshots: context.accumulatedSnapshots,

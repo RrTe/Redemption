@@ -941,4 +941,61 @@ describe("Slice 6 — Special Initiative Play Validation & Interrupt/Negate Inte
     expect(state.effectChronicle.isResolving).toBe(false);
     expect(InterruptFrameService.hasOpenFrames(room)).toBe(false);
   });
+
+  test("dual-aligned GE/EE Enhancement with shared-side AST negate (e.g. Evade [L]) is accepted in Special Initiative", () => {
+    const { room, state, client2, placeCard, triggerDiscardSi } = makeBattleRoom();
+    const attackerEnh = placeCard(
+      makeCard({
+        id: "ge_src",
+        Name: "Attacking Enhancement",
+        Type: "GE",
+        Alignment: "Good",
+        IsEnhancement: true,
+        IsCharacter: false,
+        controllerId: "p1",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    const ec = placeCard(
+      makeCard({
+        id: "ec_target",
+        Name: "Gray Blocker",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Brigade: "Gray",
+        controllerId: "p2",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    const evade = placeCard(
+      makeCard({
+        id: "enh_evade",
+        templateId: "-198565245",
+        Name: "Evade [L]",
+        Type: "GE/EE",
+        Alignment: "Good/Evil",
+        Brigade: "Clay/White (Black)",
+        IsEnhancement: true,
+        IsCharacter: false,
+        controllerId: "p2",
+      }),
+      ZONES.HAND
+    );
+
+    triggerDiscardSi(attackerEnh, ec, makeDiscardAbility());
+    expect(state.battle.specialInitiativePlayerId).toBe("p2");
+
+    client2.send.mockClear();
+    new MoveCardCommand(room, client2).execute({
+      from: ZONES.HAND,
+      to: ZONES.BATTLEFIELD,
+      cardId: evade.id,
+    });
+
+    const rejectToasts = client2.send.mock.calls.filter(
+      ([msg, payload]) => msg === "gameToast" && payload?.message === "Only Enhancements in Special Initiative!"
+    );
+    expect(rejectToasts).toHaveLength(0);
+    expect(evade.zone).toBe(ZONES.BATTLEFIELD);
+  });
 });

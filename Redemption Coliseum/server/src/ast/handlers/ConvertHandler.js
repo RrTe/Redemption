@@ -20,6 +20,7 @@ const { TriggeredEffectService } = require("../../services/TriggeredEffectServic
 const { ReplacementEffectService } = require("../../services/ReplacementEffectService");
 const { ProtectionService } = require("../../../../shared/rules/ProtectionService");
 const { CardRepository } = require("../../../../shared/CardRepository");
+const { AbilityLookup } = require("../AbilityLookup");
 const { formatCardLink } = require("../../utils/gameLogFormatter");
 const logger = require("../../utils/logger");
 
@@ -99,7 +100,7 @@ class ConvertHandler {
         if (isOpponentOwned || (sourceCard && ProtectionService.isHarmful(card, sourceCard))) {
           events.push(AST_TRIGGER_EVENTS.WOULD_BE_HARMED);
         }
-        if (card.zone === ZONES.BATTLEFIELD) {
+        if (card.zone === ZONES.BATTLEFIELD && !this._isMeekConversionRequest(card, effect, targetDef)) {
           events.push(AST_TRIGGER_EVENTS.WOULD_BE_REMOVED_FROM_BATTLE);
         }
         return events;
@@ -212,7 +213,9 @@ class ConvertHandler {
         }
       } else {
         logEntries.push(
-          `${formatCardLink(card)} is converted to ${conversion.nextInGameAlignment || conversion.nextInGameType}.`
+          conversion.isMeekConversion
+            ? `${formatCardLink(card)} is converted to meek.`
+            : `${formatCardLink(card)} is converted to ${conversion.nextInGameAlignment || conversion.nextInGameType}.`
         );
       }
 
@@ -319,22 +322,27 @@ class ConvertHandler {
     const currentType = String(card.inGameType || card.Type || "").trim();
     const currentFlipped = Boolean(card.isFlipped);
 
-    // Dual-sided meekness / inactive-identity swap (REG 1286-1292)
-    if (targetDef?.is_meek === true) {
-      const dbCard = card.templateId ? CardRepository.getById(card.templateId) : null;
-      const sides = Array.isArray(card.sides) && card.sides.length > 1 ? card.sides : dbCard?.sides;
-      if (Array.isArray(sides) && sides.length > 1) {
-        const nextIdx = currentFlipped ? 0 : 1;
-        const nextSide = sides[nextIdx] || {};
+    // Dual-sided meekness / inactive-identity swap (REG 1286-1292):
+    // Flips to bottom meek side, preserves alignment/type and current zone (e.g. stays in battle).
+    if (this._isMeekConversionRequest(card, effect, targetDef)) {
+      if (currentFlipped) {
         return {
-          changed: true,
-          alignmentChanged:
-            String(nextSide.Alignment || currentAlignment).toLowerCase() !== currentAlignment.toLowerCase(),
-          nextInGameAlignment: nextSide.Alignment || currentAlignment,
-          nextInGameType: nextSide.Type || currentType,
-          nextIsFlipped: !currentFlipped,
+          changed: false,
+          isMeekConversion: true,
+          alignmentChanged: false,
+          nextInGameAlignment: card.inGameAlignment || "",
+          nextInGameType: card.inGameType || "",
+          nextIsFlipped: currentFlipped,
         };
       }
+      return {
+        changed: true,
+        isMeekConversion: true,
+        alignmentChanged: false,
+        nextInGameAlignment: card.inGameAlignment || "",
+        nextInGameType: card.inGameType || "",
+        nextIsFlipped: true,
+      };
     }
 
     // Conversion to Lost Soul (e.g., destination === "land_of_bondage")
@@ -380,6 +388,53 @@ class ConvertHandler {
       nextInGameType: nextType,
       nextIsFlipped: currentFlipped,
     };
+  }
+
+  /**
+   * Inspects dual-sided meek metadata across AST logic, card instance, and repository.
+   *
+   * @private
+   */
+  static _inspectMeekSides(card) {
+    if (!card) return { hasDualSides: false, topIsMeek: false, bottomIsMeek: false };
+    const logicSides = card.templateId ? AbilityLookup.getCardLogic(card.templateId)?.sides : null;
+    if (logicSides && (logicSides.top || logicSides.bottom)) {
+      return {
+        hasDualSides: Boolean(logicSides.top && logicSides.bottom),
+        topIsMeek: Boolean(logicSides.top?.is_meek),
+        bottomIsMeek: Boolean(logicSides.bottom?.is_meek),
+      };
+    }
+
+    const rawSides = card.sides;
+    if (rawSides && !Array.isArray(rawSides) && (rawSides.top || rawSides.bottom)) {
+      return {
+        hasDualSides: Boolean(rawSides.top && rawSides.bottom),
+        topIsMeek: Boolean(rawSides.top?.is_meek ?? rawSides.top?.IsMeek),
+        bottomIsMeek: Boolean(rawSides.bottom?.is_meek ?? rawSides.bottom?.IsMeek),
+      };
+    }
+
+    const dbCard = card.templateId ? CardRepository.getById(card.templateId) : null;
+    const sides = Array.isArray(card.sides) && card.sides.length > 1 ? card.sides : dbCard?.sides;
+    if (Array.isArray(sides) && sides.length > 1) {
+      return {
+        hasDualSides: true,
+        topIsMeek: Boolean(sides[0]?.is_meek ?? sides[0]?.IsMeek),
+        bottomIsMeek: Boolean(sides[1]?.is_meek ?? sides[1]?.IsMeek),
+      };
+    }
+
+    return { hasDualSides: false, topIsMeek: false, bottomIsMeek: false };
+  }
+
+  /** @private */
+  static _isMeekConversionRequest(card, effect, targetDef) {
+    if (effect?.is_meek === true || targetDef?.is_meek === true) return true;
+    const isSelfConvert = targetDef?.selection_mode === AST_SELECTION_MODES.AUTOMATIC_SELF;
+    if (!isSelfConvert || Boolean(card?.isFlipped)) return false;
+    const { topIsMeek, bottomIsMeek } = this._inspectMeekSides(card);
+    return bottomIsMeek && !topIsMeek;
   }
 
   /** @private */

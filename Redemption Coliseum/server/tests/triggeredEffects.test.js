@@ -1241,4 +1241,90 @@ describe("Triggered Effects — Slice 1 (Dispatcher, Queue, Priority, Rollback) 
     });
     expect(room.cardLookup.get(evilTarget.id).zone).toBe(ZONES.DISCARD);
   });
+
+  test("Regression: Normal Hero without Territory class does NOT activate static ability in Territory, only on Battlefield entry", () => {
+    const { StaticAbilityService } = require("../src/services/StaticAbilityService");
+    const { ProtectionService } = require("../../shared/rules/ProtectionService");
+
+    state.currentPhase = PHASES.PREPARATION;
+    registerTemplate("tpl_terr_hero_static", CARD_TYPES.HERO, [
+      {
+        ability_id: "terr_static_protect",
+        is_star: false,
+        activation_mode: AST_ACTIVATION_MODES.STATIC,
+        is_optional: false,
+        conditions: [],
+        costs: [],
+        effects: [
+          {
+            step: 1,
+            action: AST_ACTIONS.PROTECT,
+            effect_type: "ongoing",
+            duration: "while_in_play",
+            target: {
+              selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+              zone_owner: AST_ZONE_OWNERS.CONTROLLER,
+              scope: [AST_SCOPES.IN_PLAY],
+              target_type: "lost_soul",
+            },
+          },
+        ],
+      },
+    ]);
+
+    const ls = makeCard({
+      id: "ls_p1",
+      Name: "Lost Soul",
+      Type: CARD_TYPES.LOST_SOUL,
+      Alignment: ALIGNMENTS.EVIL,
+      isLostSoul: true,
+      controllerId: "p1",
+      zone: ZONES.TERRITORY,
+    });
+    const evilSource = makeCard({
+      id: "ec_p2",
+      Name: "Evil Card",
+      Type: CARD_TYPES.EC,
+      Alignment: ALIGNMENTS.EVIL,
+      IsCharacter: true,
+      controllerId: "p2",
+      zone: ZONES.TERRITORY,
+    });
+    const normalHero = makeCard({
+      id: "hannah_normal",
+      Name: "Hannah",
+      Type: CARD_TYPES.HERO,
+      IsCharacter: true,
+      templateId: "1138085385",
+      controllerId: "p1",
+      zone: ZONES.HAND,
+    });
+
+    // 1. Playing normal Hero into Territory must NOT activate static protection
+    new MoveCardCommand(room, c1).execute({ from: ZONES.HAND, to: ZONES.TERRITORY, cardId: normalHero.id });
+    expect(StaticAbilityService.hasActiveStaticAbility(room, normalHero.id, "protect_lost_souls")).toBe(false);
+    expect(state.effectChronicle.items.length).toBe(0);
+    expect(ProtectionService.isProtected(ls, evilSource, AST_ACTIONS.DISCARD, { room })).toBe(false);
+
+    // 2. Entering Battlefield DOES activate static protection
+    state.currentPhase = PHASES.BATTLE;
+    new MoveCardCommand(room, c1).execute({ from: ZONES.TERRITORY, to: ZONES.BATTLEFIELD, cardId: normalHero.id });
+    expect(StaticAbilityService.hasActiveStaticAbility(room, normalHero.id, "protect_lost_souls")).toBe(true);
+    expect(ProtectionService.isProtected(ls, evilSource, AST_ACTIONS.DISCARD, { room })).toBe(true);
+
+    // 3. Contrast: Territory-class Hero DOES activate static protection upon entering Territory
+    state.currentPhase = PHASES.PREPARATION;
+    const terrHero = makeCard({
+      id: "terr_hero_static",
+      Name: "Territory Protector",
+      Type: CARD_TYPES.HERO,
+      Class: "Territory",
+      IsCharacter: true,
+      templateId: "tpl_terr_hero_static",
+      controllerId: "p1",
+      zone: ZONES.HAND,
+    });
+    new MoveCardCommand(room, c1).execute({ from: ZONES.HAND, to: ZONES.TERRITORY, cardId: terrHero.id });
+    expect(StaticAbilityService.hasActiveStaticAbility(room, terrHero.id, "terr_static_protect")).toBe(true);
+  });
 });

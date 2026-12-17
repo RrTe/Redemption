@@ -692,5 +692,36 @@ describe("Draw Phase Sequence & Priority State Machine", () => {
       expect(state.drawStep).toBe(DRAW_STEPS.NONE);
       expect(room.cardLookup.get("ls_mt_chain")._lostSoulActivated).toBe(true);
     });
+
+    test("autoExecuteSupported fast-track clears CONDITIONS_UNMET items and triggers onComplete instead of leaving zombie items", () => {
+      const { EffectChronicleService } = require("../src/services/EffectChronicleService");
+      const star = new Card();
+      star.id = "s_unmet";
+      star.Name = "Unmet Star Card";
+      star.Type = "Hero";
+      star.IsStarCard = true;
+      star.controllerId = "p1";
+      star.originalOwnerId = "p1";
+      star.zone = ZONES.HAND;
+      player1[ZONES.HAND].push(star);
+      room.cardLookup.set(star.id, star);
+
+      room.abilityResolver = {
+        resolve: jest.fn(() => ({ handled: false, reason: "CONDITIONS_UNMET" })),
+      };
+
+      const onComplete = jest.fn();
+      EffectChronicleService.enqueueCards(room, [star], "p1", ActionType.ACTIVATE_STAR_ABILITY, {
+        autoExecuteSupported: true,
+        isDeclared: true,
+        isConfirmed: true,
+        accepted: true,
+        onComplete,
+      });
+
+      expect(state.effectChronicle.items.length).toBe(0);
+      expect(state.effectChronicle.isResolving).toBe(false);
+      expect(onComplete).toHaveBeenCalledTimes(1);
+    });
   });
 });

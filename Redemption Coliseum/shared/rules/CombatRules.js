@@ -104,11 +104,15 @@ export class CombatRules {
       const isAttacker = ctx.targetPlayerId === ctx.state?.activePlayer;
 
       if (isAttacker) {
-        if (isEvilEnh || isEvilChar) return { valid: false, error: "Evil cards cannot attack!" };
-        if (!isHero && !isGoodEnh) return { valid: false, error: "Invalid card for battle!" };
+        if (!isHero && !isGoodEnh) {
+          if (isEvilEnh || isEvilChar) return { valid: false, error: "Evil cards cannot attack!" };
+          return { valid: false, error: "Invalid card for battle!" };
+        }
       } else {
-        if (isGoodEnh || isHero) return { valid: false, error: "Good cards cannot block!" };
-        if (!isEvilChar && !isEvilEnh) return { valid: false, error: "Invalid card for battle!" };
+        if (!isEvilChar && !isEvilEnh) {
+          if (isGoodEnh || isHero) return { valid: false, error: "Good cards cannot block!" };
+          return { valid: false, error: "Invalid card for battle!" };
+        }
       }
     }
     return { valid: true };
@@ -128,7 +132,18 @@ export class CombatRules {
       const isEvilChar = CombatClassifier.isEvilCharacter(card);
       const isChar = isHero || isEvilChar;
 
-      if (!isAttacker && isEvilChar) {
+      const isAddToBattle = ctx.options?.battleEntryEffect === BATTLE_ENTRY_EFFECTS.ADD_TO_BATTLE;
+      const battleInProgress = Boolean(
+        ctx.state?.battle?.rescueAttemptOccurred ||
+        ctx.state?.battle?.blockOccurred ||
+        (ctx.state?.battlefield || []).length > 0 ||
+        (ctx.state?.effectChronicle?.items || []).length > 0 ||
+        ctx.state?.effectChronicle?.isResolving
+      );
+      const allowEmptySideAddToBattle =
+        isAddToBattle && ctx.state?.currentPhase === PHASES.BATTLE && battleInProgress;
+
+      if (!isAttacker && isEvilChar && !allowEmptySideAddToBattle) {
         const heroesInBattle = (ctx.state?.battlefield || []).filter(
           (c) => c.controllerId === ctx.state?.activePlayer && CombatClassifier.isHero(c)
         );
@@ -143,6 +158,7 @@ export class CombatRules {
         );
         const entryControllerId = ctx.targetPlayerId || ctx.cardControllerId || card?.controllerId;
         if (
+          !allowEmptySideAddToBattle &&
           allCharsInBattle.length === 0 &&
           ctx.state?.activePlayer &&
           entryControllerId !== ctx.state.activePlayer

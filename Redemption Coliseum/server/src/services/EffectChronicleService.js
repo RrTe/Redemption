@@ -174,8 +174,24 @@ class EffectChronicleService {
       };
     }
 
+    const isTerminalUnresolvedAst = Boolean(
+      astResult &&
+      (astResult.reason === "CONDITIONS_UNMET" ||
+        astResult.limitReached ||
+        astResult.reason === "ACTIVATION_LIMIT_REACHED" ||
+        astResult.suppressed ||
+        astResult.reason === "SUPPRESSED" ||
+        astResult.noValidTargets ||
+        astResult.reason === "NO_VALID_TARGETS")
+    );
+
     // Fast-Track guard: in draw sequence without autoExecute, unsupported cards stay as pending visual notes
-    if (options.autoExecuteSupported && !options.autoExecute && (!astResult || !astResult.handled)) {
+    if (
+      options.autoExecuteSupported &&
+      !options.autoExecute &&
+      !isTerminalUnresolvedAst &&
+      (!astResult || !astResult.handled)
+    ) {
       return { item, astResult, index, unhandled: true };
     }
 
@@ -194,6 +210,16 @@ class EffectChronicleService {
       if (astResult.logEntries?.length) {
         astResult.logEntries.forEach(msg => this._log(room, msg));
       }
+    } else if (astResult?.suppressed || astResult?.reason === "SUPPRESSED") {
+      logger.debug(`[EffectChronicleService] Skipping '${item.title}' (${item.abilityId || "default"}): suppressed by ongoing negate.`);
+      if (astResult.logEntries?.length) {
+        astResult.logEntries.forEach(msg => this._log(room, msg));
+      }
+    } else if (astResult?.noValidTargets || astResult?.reason === "NO_VALID_TARGETS") {
+      logger.debug(`[EffectChronicleService] Skipping '${item.title}' (${item.abilityId || "default"}): no valid targets.`);
+      if (astResult.logEntries?.length) {
+        astResult.logEntries.forEach(msg => this._log(room, msg));
+      }
     } else {
       // Graceful Fallback: transparent chronicle log
       this._log(room, `${playerName} executes ${sourceTitle}${abilityText}.`);
@@ -204,7 +230,11 @@ class EffectChronicleService {
       astResult?.stepDeclined ||
       astResult?.reason === "CONDITIONS_UNMET" ||
       astResult?.limitReached ||
-      astResult?.reason === "ACTIVATION_LIMIT_REACHED"
+      astResult?.reason === "ACTIVATION_LIMIT_REACHED" ||
+      astResult?.suppressed ||
+      astResult?.reason === "SUPPRESSED" ||
+      astResult?.noValidTargets ||
+      astResult?.reason === "NO_VALID_TARGETS"
         ? CHRONICLE_STATUS.PASSED
         : CHRONICLE_STATUS.COMPLETED;
     const resultSummary = this.buildResultSummary(astResult, historyStatus, item);

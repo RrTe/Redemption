@@ -654,4 +654,188 @@ describe("Side Attributes (IsGeneric, IsHuman, Classes) & Conditional Protection
       expect(fortressEligible.eligibleCardIds).toEqual([goodTerritoryCard.id]);
     });
   });
+
+  describe("Generic Source/Action Protection & skipProtection Audit", () => {
+    test("Protect from evil cards does not block controller's own Good band or Good Enhancement, while blocking Evil sources", () => {
+      const protectedHero = {
+        id: "hero_prot_evil",
+        Name: "Protected Hero",
+        Type: "Hero",
+        Alignment: "Good",
+        zone: ZONES.TERRITORY,
+        controllerId: "p1",
+        ownerId: "p1",
+        isProtected: true,
+        _protection: {
+          alignments: ["evil"],
+          actions: [],
+          card_sources: [],
+        },
+      };
+      const ownGoodLeader = {
+        id: "hero_leader",
+        Name: "Good Leader",
+        Type: "Hero",
+        Alignment: "Good",
+        zone: ZONES.BATTLEFIELD,
+        controllerId: "p1",
+        ownerId: "p1",
+      };
+      const ownGoodEnh = {
+        id: "ge_own",
+        Name: "Good Banding Enh",
+        Type: "Good Enhancement",
+        Alignment: "Good",
+        zone: ZONES.BATTLEFIELD,
+        controllerId: "p1",
+        ownerId: "p1",
+      };
+      const oppEvilChar = {
+        id: "ec_opp",
+        Name: "Evil Attacker",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        zone: ZONES.BATTLEFIELD,
+        controllerId: "p2",
+        ownerId: "p2",
+      };
+
+      const room = buildRoom({ p1Territory: [protectedHero], battlefield: [ownGoodLeader, ownGoodEnh, oppEvilChar] });
+
+      expect(ProtectionService.isProtected(protectedHero, ownGoodLeader, AST_ACTIONS.BAND, { room })).toBe(false);
+      expect(ProtectionService.isProtected(protectedHero, ownGoodEnh, AST_ACTIONS.BAND, { room, actorCard: ownGoodLeader })).toBe(false);
+      expect(ProtectionService.isProtected(protectedHero, oppEvilChar, AST_ACTIONS.DISCARD, { room })).toBe(true);
+
+      const bandEligible = TargetSelectionService.resolveEligibleTargets(
+        room,
+        room.state.players.get("p1"),
+        { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, zone_owner: "controller", scope: ["territory"], target_type: "hero" },
+        { room, sourceCard: ownGoodLeader, actionType: AST_ACTIONS.BAND }
+      );
+      expect(bandEligible.eligibleCardIds).toEqual([protectedHero.id]);
+    });
+
+    test("Symmetric/unrestricted ban ('Heroes may not band') blocks own band and ImmunityHandler does not leak target alignment", () => {
+      const def = ImmunityHandler._buildProtectionDef({
+        action: AST_ACTIONS.PROTECT,
+        target: { target_type: "hero", alignment: "good", zone_owner: "both" },
+        protection_filter: { actions: [AST_ACTIONS.BAND], card_sources: [], from_harm: false },
+      });
+      expect(def.alignments).toEqual([]);
+      expect(def.actions).toEqual([AST_ACTIONS.BAND]);
+
+      const restrictedHero = {
+        id: "hero_no_band",
+        Name: "Restricted Hero",
+        Type: "Hero",
+        Alignment: "Good",
+        zone: ZONES.TERRITORY,
+        controllerId: "p1",
+        ownerId: "p1",
+        isProtected: true,
+        _protection: def,
+      };
+      const ownGoodLeader = {
+        id: "hero_leader_2",
+        Name: "Good Leader 2",
+        Type: "Hero",
+        Alignment: "Good",
+        zone: ZONES.BATTLEFIELD,
+        controllerId: "p1",
+        ownerId: "p1",
+      };
+      const oppEvilChar = {
+        id: "ec_opp_2",
+        Name: "Evil Card",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        zone: ZONES.BATTLEFIELD,
+        controllerId: "p2",
+        ownerId: "p2",
+      };
+      const room = buildRoom({ p1Territory: [restrictedHero], battlefield: [ownGoodLeader, oppEvilChar] });
+
+      // Symmetric ban blocks controller's own band, but does NOT block unrelated actions like discard
+      expect(ProtectionService.isProtected(restrictedHero, ownGoodLeader, AST_ACTIONS.BAND, { room })).toBe(true);
+      expect(ProtectionService.isProtected(restrictedHero, oppEvilChar, AST_ACTIONS.DISCARD, { room })).toBe(false);
+
+      const bandEligible = TargetSelectionService.resolveEligibleTargets(
+        room,
+        room.state.players.get("p1"),
+        { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, zone_owner: "controller", scope: ["territory"], target_type: "hero" },
+        { room, sourceCard: ownGoodLeader, actionType: AST_ACTIONS.BAND }
+      );
+      expect(bandEligible.eligibleCardIds).toEqual([]);
+    });
+
+    test("ConditionEvaluator (zone_check/count_comparison) and look/reveal see protected cards unless explicitly protected from look/reveal", () => {
+      const immuneHero = {
+        id: "hero_immune_info",
+        Name: "Immune Hero",
+        Type: "Hero",
+        Alignment: "Good",
+        zone: ZONES.HAND,
+        controllerId: "p1",
+        ownerId: "p1",
+        isImmune: true,
+        isProtected: true,
+        _protection: { all_cards: true },
+      };
+      const explicitLookProtectedHero = {
+        id: "hero_no_look",
+        Name: "Hidden Hero",
+        Type: "Hero",
+        Alignment: "Good",
+        zone: ZONES.HAND,
+        controllerId: "p1",
+        ownerId: "p1",
+        isProtected: true,
+        _protection: {
+          actions: [AST_ACTIONS.LOOK, AST_ACTIONS.REVEAL],
+          card_sources: [{ zone_owner: "opponent", target_type: "card" }],
+        },
+      };
+      const oppSource = {
+        id: "opp_src_info",
+        Name: "Evil Spy",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        zone: ZONES.BATTLEFIELD,
+        controllerId: "p2",
+        ownerId: "p2",
+      };
+      const room = buildRoom({ p1Hand: [immuneHero, explicitLookProtectedHero], battlefield: [oppSource] });
+      const p2 = room.state.players.get("p2");
+
+      // ConditionEvaluator zone_check & count_comparison see all protected cards
+      const zoneCond = ConditionEvaluator.evaluate(
+        [{ type: "zone_check", selector: { scope: ["hand"], zone_owner: "opponent", target_type: "hero" }, operator: ">=", value: 2 }],
+        { room, player: p2, card: oppSource }
+      );
+      expect(zoneCond.valid).toBe(true);
+
+      const countCond = ConditionEvaluator.evaluate(
+        [{ type: "count_comparison", selector: { scope: ["hand"], zone_owner: "opponent", target_type: "hero" }, operator: "==", value: 2 }],
+        { room, player: p2, card: oppSource }
+      );
+      expect(countCond.valid).toBe(true);
+
+      // look and reveal see general immuneHero, but respect explicit look/reveal protection on explicitLookProtectedHero
+      const lookEligible = TargetSelectionService.resolveEligibleTargets(
+        room,
+        p2,
+        { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, scope: ["hand"], zone_owner: "opponent", target_type: "hero" },
+        { room, sourceCard: oppSource, actionType: AST_ACTIONS.LOOK }
+      );
+      expect(lookEligible.eligibleCardIds).toEqual([immuneHero.id]);
+
+      const revealEligible = TargetSelectionService.resolveEligibleTargets(
+        room,
+        p2,
+        { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, scope: ["hand"], zone_owner: "opponent", target_type: "hero" },
+        { room, sourceCard: oppSource, actionType: AST_ACTIONS.REVEAL }
+      );
+      expect(revealEligible.eligibleCardIds).toEqual([immuneHero.id]);
+    });
+  });
 });

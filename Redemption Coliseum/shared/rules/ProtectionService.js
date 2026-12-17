@@ -632,6 +632,11 @@ class ProtectionService {
       return "";
     }
 
+    const hasSpecificActions = Array.isArray(prot.actions) && prot.actions.length > 0;
+    if (hasSpecificActions && actionType && !this._matchesActionList(prot.actions, actionType, harm, context)) {
+      return "";
+    }
+
     const targetController = targetRef.controllerId || targetRef.ownerId;
     const sourceController = sourceCard.controllerId || sourceCard.ownerId;
     const isOpponent = Boolean(targetController && sourceController && targetController !== sourceController);
@@ -648,11 +653,6 @@ class ProtectionService {
 
     // 4. Card sources matching (structured TargetSelector[] filter)
     if (Array.isArray(prot.card_sources) && prot.card_sources.length > 0) {
-      if (Array.isArray(prot.actions) && prot.actions.length > 0 && actionType) {
-        if (!this._matchesActionList(prot.actions, actionType, harm, context)) {
-          return "";
-        }
-      }
 
       const exceptionSources = prot.card_sources.filter((cs) => this._isExceptionCardSource(cs));
       const blockingSources = prot.card_sources.filter((cs) => !this._isExceptionCardSource(cs));
@@ -704,56 +704,18 @@ class ProtectionService {
       return "";
     }
 
-    // 5. Action-specific protection (e.g. protect from discard, capture, negate, harm, decrease)
-    const hasSpecificActions = Array.isArray(prot.actions) && prot.actions.length > 0;
-    if (hasSpecificActions) {
-      const actionMatches = this._matchesActionList(prot.actions, actionType, harm, context);
-      if (actionMatches) {
-        if (prot.opponent || prot.from_harm || prot.harm) {
-          if (isOpponent || harm) return "actions";
-        } else {
-          return "actions";
-        }
-      }
-      if (!prot.harm && !prot.from_harm && (!prot.alignments || prot.alignments.length === 0) && (!prot.brigades || prot.brigades.length === 0) && !prot.opponent) {
-        return "";
-      }
-    }
-
-    // 6. Protection from "harm" or "negative effect" (REG line 3889ff)
-    const protectsFromHarm =
-      prot.from_harm === true ||
-      prot.harm === true ||
-      prot.negative_effect === true ||
-      (targetRef.protectionReason || "").toLowerCase().includes("harm");
-    if (protectsFromHarm && harm) {
-      return "harm";
-    }
-
-    // 7. Protection from specific alignments
-    if (Array.isArray(prot.alignments) && prot.alignments.length > 0) {
-      const srcAlign = (sourceCard.inGameAlignment || sourceCard.Alignment || "").toString().toLowerCase();
-      if (prot.alignments.some((a) => srcAlign.includes(String(a).toLowerCase()))) {
-        return "alignments";
-      }
-    }
-
-    // 8. Protection from specific brigades
-    if (Array.isArray(prot.brigades) && prot.brigades.length > 0) {
-      const srcBrigades = CombatClassifier.getBrigades(sourceCard);
-      if (prot.brigades.some((b) => srcBrigades.includes(String(b).toLowerCase()))) {
-        return "brigades";
-      }
-    }
-
-    // 9. Protection from opponent's cards in general
-    if (prot.opponent === true && isOpponent) {
-      return "opponent";
-    }
-
-    // 10. Generic immunity / protection defaults to protecting against opponent's harm (or rescue on neutral Lost Souls)
-    if (!hasSpecificActions && (context.isImmune || context.isProtected) && (harm || (actionType === AST_ACTIONS.RESCUE && isOpponent))) {
-      return "generic";
+    // 5–10. Non-card_sources protection rules (exact conjunction of actions + source qualifiers)
+    const directReason = this._getNonCardSourceProtectionReason(
+      prot,
+      targetRef,
+      sourceCard,
+      actionType,
+      harm,
+      isOpponent,
+      context
+    );
+    if (directReason) {
+      return directReason;
     }
 
     // 11. REG v11.1.0 lines 1799–1801: Inherit character protection for non-card_sources rules
@@ -768,6 +730,67 @@ class ProtectionService {
         }
         return this._getProtectionMatchReason(prot, targetRef, usingChars[0], actionType, inheritedCtx) || "inherited";
       }
+    }
+
+    return "";
+  }
+
+  /**
+   * Evaluates non-`card_sources` protection rules as an exact conjunction of action filters
+   * and source qualifiers (alignments, brigades, opponent, harm), so alignment-restricted
+   * protections never block non-matching alignments while unrestricted action bans block all.
+   *
+   * @private
+   */
+  static _getNonCardSourceProtectionReason(prot, targetRef, sourceCard, actionType, harm, isOpponent, context = {}) {
+    const hasSpecificActions = Array.isArray(prot.actions) && prot.actions.length > 0;
+    const hasAlignments = Array.isArray(prot.alignments) && prot.alignments.length > 0;
+    const hasBrigades = Array.isArray(prot.brigades) && prot.brigades.length > 0;
+    const wantsOpponent = prot.opponent === true;
+    const wantsHarm =
+      prot.from_harm === true ||
+      prot.harm === true ||
+      prot.negative_effect === true ||
+      (targetRef.protectionReason || "").toLowerCase().includes("harm");
+    const hasSourceQualifier = hasAlignments || hasBrigades || wantsOpponent || wantsHarm;
+
+    if (hasSourceQualifier) {
+      if (hasAlignments) {
+        const srcAlign = (sourceCard.inGameAlignment || sourceCard.Alignment || "").toString().toLowerCase();
+        if (!prot.alignments.some((a) => srcAlign.includes(String(a).toLowerCase()))) {
+          return "";
+        }
+      }
+      if (hasBrigades) {
+        const srcBrigades = CombatClassifier.getBrigades(sourceCard);
+        if (!prot.brigades.some((b) => srcBrigades.includes(String(b).toLowerCase()))) {
+          return "";
+        }
+      }
+      if (wantsOpponent && !isOpponent) {
+        return "";
+      }
+      if (wantsHarm && !harm) {
+        return "";
+      }
+
+      if (hasSpecificActions) {
+        return "actions";
+      }
+      if (wantsHarm) return "harm";
+      if (hasAlignments) return "alignments";
+      if (hasBrigades) return "brigades";
+      return "opponent";
+    }
+
+    // Symmetric / unrestricted action-specific protection (e.g. "Heroes may not band")
+    if (hasSpecificActions) {
+      return this._matchesActionList(prot.actions, actionType, harm, context) ? "actions" : "";
+    }
+
+    // Generic immunity / protection defaults to protecting against opponent's harm (or rescue on neutral Lost Souls)
+    if ((context.isImmune || context.isProtected) && (harm || (actionType === AST_ACTIONS.RESCUE && isOpponent))) {
+      return "generic";
     }
 
     return "";
@@ -812,6 +835,15 @@ class ProtectionService {
     const protectorCardId = String(prot.sourceCardId || targetCard.id || "");
     if (typeof prot.isConditionMet === "function" && !prot.isConditionMet(context?.room)) {
       return { protected: false, reason: "", protectorCardId: "" };
+    }
+
+    // Information actions ("look", "reveal") are never blocked by general card-level protection/immunity
+    // unless the protection rule explicitly lists that information action (e.g. "cannot be looked at/revealed").
+    if (actionType === AST_ACTIONS.LOOK || actionType === AST_ACTIONS.REVEAL) {
+      const explicitActions = Array.isArray(prot.actions) ? prot.actions : [];
+      if (!explicitActions.includes(actionType)) {
+        return { protected: false, reason: "", protectorCardId: "" };
+      }
     }
 
     if (!sourceCard) {

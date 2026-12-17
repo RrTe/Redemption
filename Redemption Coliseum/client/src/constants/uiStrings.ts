@@ -42,6 +42,7 @@ export const UI_STRINGS = Object.freeze({
   },
   SINGLE_PLAYER: {
     EXPERIMENTAL_LABEL: "Experimental:",
+    EXPERIMENTAL_TOOLTIP: "Experimental AI Bot — please report unusual card interactions!",
     BTN_LABEL: "Single Player",
     STATUS_CREATING: "Starting Single Player...",
     ERROR_MESSAGE: (message: string) => `Error: ${message}`,
@@ -57,11 +58,20 @@ export const UI_STRINGS = Object.freeze({
       normal: "Normal: Tactical battle lookahead and Special Initiative",
       hard: "Hard: Aggressive 2-ply initiative and control tactics",
     }),
-    BTN_BOT_DECK_DEFAULT: "Bot Deck: Bot Starter",
+    BOT_DECK_LABELS: Object.freeze({
+      bot_tournament_meta: "Bot Tournament Meta",
+      bot_tactical: "Bot Tactical",
+      bot_starter: "Bot Starter",
+      stress_covenant_convert: "Stress: Covenant/Convert",
+      stress_trigger_artifact: "Stress: Trigger/Artifact",
+    }),
+    BOT_DECK_CUSTOM_OPTION: "Custom Deck (.json / Code)...",
+    BTN_BOT_DECK_DEFAULT: "Bot Deck: Bot Tournament Meta",
+    BTN_BOT_DECK_PRESET: (name: string) => `Bot Deck: ${name}`,
     BTN_BOT_DECK_CUSTOM: (name: string, count: number) => `Bot Deck: ${name} (${count})`,
     STATUS_VALIDATING_BOT_DECK: "Checking bot deck compatibility...",
     STATUS_BOT_DECK_LOADED: (name: string) => `Bot deck ready: ${name}`,
-    STATUS_BOT_DECK_RESET: "Bot deck reset to Bot Starter.",
+    STATUS_BOT_DECK_RESET: "Bot deck reset to Bot Tournament Meta.",
     STATUS_BOT_DECK_PARSE_ERROR: (message: string) => `Bot deck failed: ${message}`,
     BOT_DECK_INCOMPATIBLE_TITLE: "Bot Deck Not Compatible",
     BOT_DECK_INCOMPATIBLE_INTRO: (name: string) =>
@@ -91,6 +101,11 @@ export const UI_STRINGS = Object.freeze({
     CONFIRM_DEFAULT_ACCEPT: "Accept",
     CONFIRM_DEFAULT_DECLINE: "Decline",
     ROOM_NO_OPEN_GAMES: "No open games.",
+  },
+  LOBBY: {
+    BTN_PLAYER_DECK_DEFAULT: "Your Deck: Random",
+    BTN_PLAYER_DECK_SELECTED: (name: string, countLabel: string) =>
+      `Your Deck: ${name} ${countLabel}`,
   },
   BATTLE_HUD: {
     ROLE_RESCUER: "RESCUER",

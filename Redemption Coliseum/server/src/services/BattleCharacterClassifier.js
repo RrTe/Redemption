@@ -1,23 +1,12 @@
 // server/src/services/BattleCharacterClassifier.js
 const { ActionType } = require("../../../shared/actions");
 const { AbilityLookup } = require("../ast/AbilityLookup");
-const { CARD_TYPES, ALIGNMENTS } = require("../../../shared/card-constants");
+const { CombatClassifier } = require("../../../shared/rules/CombatClassifier");
 
 /**
  * Helper utility for classifying battle character types and filtering battle entrance abilities.
  */
 class BattleCharacterClassifier {
-  /**
-   * Helper to normalize type or alignment values to lowercase string.
-   *
-   * @param {string|string[]} val Raw field value.
-   * @returns {string} Lowercase string.
-   */
-  static _normalize(val) {
-    if (Array.isArray(val)) return val.join(" ").toLowerCase();
-    return typeof val === "string" ? val.toLowerCase() : "";
-  }
-
   /**
    * Determines if a card is a Dominant.
    *
@@ -25,15 +14,7 @@ class BattleCharacterClassifier {
    * @returns {boolean} True if card is a Dominant.
    */
   static isDominant(card) {
-    if (!card) return false;
-    const inGameType = this._normalize(card.inGameType || card.Type);
-    const identifier = this._normalize(card.Identifier);
-    const cardClass = this._normalize(card.Class);
-    return (
-      inGameType.includes("dominant") ||
-      identifier.includes("dominant") ||
-      cardClass.includes("dominant")
-    );
+    return CombatClassifier.isDominant(card);
   }
 
   /**
@@ -43,17 +24,7 @@ class BattleCharacterClassifier {
    * @returns {boolean} True if card is a Good Enhancement.
    */
   static isGoodEnhancement(card) {
-    if (!card) return false;
-    const inGameType = this._normalize(card.inGameType || card.Type);
-    const inGameAlign = this._normalize(card.inGameAlignment || card.Alignment);
-
-    if (inGameType.includes("good enhancement") || inGameType === CARD_TYPES.GE.toLowerCase()) {
-      return true;
-    }
-    if (inGameAlign === ALIGNMENTS.GOOD.toLowerCase() && (card.IsEnhancement || inGameType.includes("enhancement"))) {
-      return true;
-    }
-    return false;
+    return CombatClassifier.isGoodEnhancement(card);
   }
 
   /**
@@ -63,17 +34,7 @@ class BattleCharacterClassifier {
    * @returns {boolean} True if card is an Evil Enhancement.
    */
   static isEvilEnhancement(card) {
-    if (!card) return false;
-    const inGameType = this._normalize(card.inGameType || card.Type);
-    const inGameAlign = this._normalize(card.inGameAlignment || card.Alignment);
-
-    if (inGameType.includes("evil enhancement") || inGameType === CARD_TYPES.EE.toLowerCase()) {
-      return true;
-    }
-    if (inGameAlign === ALIGNMENTS.EVIL.toLowerCase() && (card.IsEnhancement || inGameType.includes("enhancement"))) {
-      return true;
-    }
-    return false;
+    return CombatClassifier.isEvilEnhancement(card);
   }
 
   /**
@@ -83,17 +44,7 @@ class BattleCharacterClassifier {
    * @returns {boolean} True if character is a Hero.
    */
   static isHero(card) {
-    if (!card) return false;
-    if (this.isGoodEnhancement(card) || this.isEvilEnhancement(card)) return false;
-
-    const inGameType = this._normalize(card.inGameType || card.Type);
-    const inGameAlign = this._normalize(card.inGameAlignment || card.Alignment);
-
-    if (inGameType.includes("hero")) return true;
-    if (inGameAlign === ALIGNMENTS.GOOD.toLowerCase() && (card.IsCharacter || inGameType.includes("character"))) {
-      return true;
-    }
-    return false;
+    return CombatClassifier.isHero(card);
   }
 
   /**
@@ -103,19 +54,7 @@ class BattleCharacterClassifier {
    * @returns {boolean} True if character is an Evil Character.
    */
   static isEvilCharacter(card) {
-    if (!card) return false;
-    if (this.isGoodEnhancement(card) || this.isEvilEnhancement(card)) return false;
-
-    const inGameType = this._normalize(card.inGameType || card.Type);
-    const inGameAlign = this._normalize(card.inGameAlignment || card.Alignment);
-
-    if (inGameType.includes("evil character") || inGameType === CARD_TYPES.EC.toLowerCase() || inGameType === "ec") {
-      return true;
-    }
-    if (inGameAlign === ALIGNMENTS.EVIL.toLowerCase() && (card.IsCharacter || inGameType.includes("character"))) {
-      return true;
-    }
-    return false;
+    return CombatClassifier.isEvilCharacter(card);
   }
 
   /**

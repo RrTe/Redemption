@@ -7,7 +7,11 @@ import { LobbyDataManager } from "../managers/LobbyDataManager";
 import { DeckUtils } from "../../utils/DeckUtils";
 import { log } from "../../utils/logger";
 import { UI_STRINGS } from "../../constants/uiStrings";
-import { type BotDifficulty } from "../../../../shared/botConstants.js";
+import {
+  DEFAULT_BOT_DECK_ID,
+  type BotDeckId,
+  type BotDifficulty,
+} from "../../../../shared/botConstants.js";
 
 /**
  * Handles all user interactions in the LobbyScene.
@@ -68,7 +72,13 @@ export class LobbyInputHandler {
         log("Lobby", `[LobbyInputHandler] Bot difficulty changed: ${difficulty}`);
         this.dataManager.botDifficulty = difficulty;
       },
-      onSelectBotDeck: () => this.handleBotDeckSelection(),
+      onSelectBotDeck: () =>
+        this.uiManager.toggleBotDeckDropdown(
+          this.dataManager.selectedBotDeckId,
+          Boolean(this.dataManager.selectedBotDeck),
+        ),
+      onSelectBotDeckPreset: (deckId: BotDeckId) => this.handleSelectBotDeckPreset(deckId),
+      onSelectCustomBotDeck: () => this.handleBotDeckSelection(),
       onClearBotDeck: () => this.handleClearBotDeck(),
       onSelectDeck: () => this.handleDeckSelection(),
       onLoad: () => this.handleLoadGame(),
@@ -129,6 +139,7 @@ export class LobbyInputHandler {
         playerName: this.dataManager.playerName,
         deck: this.dataManager.selectedDeck,
         botDifficulty: this.dataManager.botDifficulty,
+        botDeckId: this.dataManager.selectedBotDeckId,
         botCustomDeck: this.dataManager.selectedBotDeck,
       });
     } catch (e: any) {
@@ -198,9 +209,18 @@ export class LobbyInputHandler {
     });
   }
 
+  private handleSelectBotDeckPreset(deckId: BotDeckId) {
+    this.dataManager.selectedBotDeck = null;
+    this.dataManager.selectedBotDeckId = deckId;
+    this.uiManager.updateBotDeckButtonText(null, undefined, deckId);
+    const label = UI_STRINGS.SINGLE_PLAYER.BOT_DECK_LABELS[deckId];
+    this.uiManager.statusText.setText(UI_STRINGS.SINGLE_PLAYER.STATUS_BOT_DECK_LOADED(label));
+  }
+
   private handleClearBotDeck() {
     this.dataManager.selectedBotDeck = null;
-    this.uiManager.updateBotDeckButtonText(null);
+    this.dataManager.selectedBotDeckId = DEFAULT_BOT_DECK_ID;
+    this.uiManager.updateBotDeckButtonText(null, undefined, DEFAULT_BOT_DECK_ID);
     this.uiManager.statusText.setText(UI_STRINGS.SINGLE_PLAYER.STATUS_BOT_DECK_RESET);
   }
 

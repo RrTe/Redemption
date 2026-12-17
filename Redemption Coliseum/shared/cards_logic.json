@@ -15985,6 +15985,7 @@
                   "target_type": "hero",
                   "brigades": [],
                   "alignment": "good",
+                  "is_meek": true,
                   "classes": [],
                   "references": [],
                   "identifiers": [],
@@ -34876,6 +34877,7 @@
                   "target_type": "hero",
                   "brigades": [],
                   "alignment": "good",
+                  "is_meek": true,
                   "classes": [],
                   "references": [],
                   "identifiers": [],
@@ -35178,6 +35180,7 @@
                   "target_type": "hero",
                   "brigades": [],
                   "alignment": "good",
+                  "is_meek": true,
                   "classes": [],
                   "references": [],
                   "identifiers": [],
@@ -54001,6 +54004,7 @@
                   "target_type": "hero",
                   "brigades": [],
                   "alignment": "good",
+                  "is_meek": true,
                   "classes": [],
                   "references": [],
                   "identifiers": [],
@@ -54124,6 +54128,7 @@
                   "target_type": "hero",
                   "brigades": [],
                   "alignment": "good",
+                  "is_meek": true,
                   "classes": [],
                   "references": [],
                   "identifiers": [],
@@ -54393,6 +54398,7 @@
                   "target_type": "hero",
                   "brigades": [],
                   "alignment": "good",
+                  "is_meek": true,
                   "classes": [],
                   "references": [],
                   "identifiers": [],
@@ -57198,7 +57204,8 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "controller",
                   "scope": [
-                    "in_play"
+                    "hand",
+                    "territory"
                   ],
                   "target_type": "hero",
                   "brigades": [],
@@ -77203,6 +77210,7 @@
                   "target_type": "hero",
                   "brigades": [],
                   "alignment": "good",
+                  "is_meek": true,
                   "classes": [],
                   "references": [],
                   "identifiers": [],
@@ -78203,18 +78211,11 @@
                     "hand",
                     "territory"
                   ],
-                  "target_type": "hero",
                   "brigades": [],
-                  "alignment": "good",
                   "is_meek": true,
-                  "classes": [
-                    "Warrior"
-                  ],
+                  "classes": [],
                   "references": [],
-                  "identifiers": [
-                    "Musician",
-                    "Priest"
-                  ],
+                  "identifiers": [],
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
@@ -78225,7 +78226,32 @@
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
-                  "any_of": [],
+                  "any_of": [
+                    {
+                      "target_type": "character",
+                      "identifiers": [
+                        "Musician"
+                      ]
+                    },
+                    {
+                      "target_type": "hero",
+                      "alignment": "good",
+                      "classes": [
+                        "Warrior"
+                      ]
+                    },
+                    {
+                      "target_type": "character",
+                      "identifiers": [
+                        "Priest"
+                      ]
+                    },
+                    {
+                      "target_type": "hero",
+                      "alignment": "good",
+                      "is_meek": true
+                    }
+                  ],
                   "count": {
                     "fixed_value": 1
                   }
@@ -84536,179 +84562,6 @@
               }
             ],
             "modifiers": []
-          }
-        ]
-      }
-    }
-  },
-  "-120042779": {
-    "card_id": "-120042779",
-    "card_name": "King Manasseh",
-    "set": "Disciples",
-    "sides": {
-      "top": {
-        "gender": "male",
-        "is_generic": false,
-        "is_human": true,
-        "is_gospel": false,
-        "is_cloud": false,
-        "is_star": false,
-        "is_meek": false,
-        "classes": [
-          "Warrior"
-        ],
-        "modifiers": [],
-        "abilities": [
-          {
-            "ability_id": "choice_band_demon_or_magician",
-            "is_star": false,
-            "activation_mode": "immediate",
-            "is_optional": true,
-            "is_preventable": true,
-            "is_interruptible": true,
-            "is_negatable": true,
-            "conditions": [],
-            "costs": [],
-            "effects": [
-              {
-                "step": 1,
-                "action": "band",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
-                  "selection_mode": "manual_controller",
-                  "zone_owner": "both",
-                  "scope": [
-                    "hand",
-                    "territory"
-                  ],
-                  "target_type": "evil_character",
-                  "brigades": [],
-                  "alignment": "evil",
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [
-                    "Demon",
-                    "Magician"
-                  ],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": 1
-                  }
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              }
-            ],
-            "modifiers": [],
-            "choice_group": "choice_1"
-          },
-          {
-            "ability_id": "choice_discard_2_to_bounce_hero",
-            "is_star": false,
-            "activation_mode": "immediate",
-            "is_optional": true,
-            "is_preventable": true,
-            "is_interruptible": true,
-            "is_negatable": true,
-            "conditions": [],
-            "costs": [
-              {
-                "step": 1,
-                "action": "discard",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
-                  "selection_mode": "manual_controller",
-                  "zone_owner": "controller",
-                  "scope": [
-                    "in_play",
-                    "set_aside"
-                  ],
-                  "target_type": "evil_character",
-                  "brigades": [],
-                  "alignment": "evil",
-                  "is_human": true,
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": 2
-                  }
-                },
-                "destination": "discard_pile",
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              }
-            ],
-            "effects": [
-              {
-                "step": 2,
-                "action": "bounce",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
-                  "selection_mode": "manual_controller",
-                  "zone_owner": "both",
-                  "scope": [
-                    "in_play",
-                    "set_aside"
-                  ],
-                  "target_type": "hero",
-                  "brigades": [],
-                  "alignment": "good",
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": 1
-                  }
-                },
-                "destination": "hand",
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "if_previous_successful"
-              }
-            ],
-            "modifiers": [],
-            "choice_group": "choice_1"
           }
         ]
       }
@@ -126451,16 +126304,11 @@
                     "territory",
                     "in_play"
                   ],
-                  "target_type": "evil_character",
                   "brigades": [],
-                  "alignment": "evil",
                   "is_generic": true,
-                  "is_human": true,
                   "classes": [],
                   "references": [],
-                  "identifiers": [
-                    "Wilderness Character"
-                  ],
+                  "identifiers": [],
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
@@ -126471,7 +126319,23 @@
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
-                  "any_of": [],
+                  "any_of": [
+                    {
+                      "target_type": "character",
+                      "alignment": "evil",
+                      "is_generic": true,
+                      "is_human": true,
+                      "identifiers": [
+                        "Wilderness Character"
+                      ]
+                    },
+                    {
+                      "card_titles": [
+                        "you may take Sabbath Breaker"
+                      ],
+                      "target_card_ids": []
+                    }
+                  ],
                   "count": {
                     "fixed_value": 1
                   }
@@ -132435,6 +132299,7 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "controller",
                   "scope": [
+                    "hand",
                     "territory"
                   ],
                   "target_type": "hero",
@@ -197479,255 +197344,6 @@
       }
     }
   },
-  "-659540700": {
-    "card_id": "-659540700",
-    "card_name": "The Third Creature",
-    "set": "End of Times",
-    "sides": {
-      "top": {
-        "gender": "male",
-        "is_generic": false,
-        "is_human": false,
-        "is_gospel": false,
-        "is_cloud": false,
-        "is_star": false,
-        "is_meek": false,
-        "classes": [],
-        "modifiers": [],
-        "abilities": [
-          {
-            "ability_id": "ab_1_draw",
-            "is_star": false,
-            "activation_mode": "immediate",
-            "is_optional": true,
-            "is_preventable": true,
-            "is_interruptible": true,
-            "is_negatable": true,
-            "conditions": [],
-            "costs": [],
-            "effects": [
-              {
-                "step": 1,
-                "action": "draw",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
-                  "selection_mode": "automatic_next",
-                  "zone_owner": "controller",
-                  "scope": [
-                    "deck"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": 2
-                  }
-                },
-                "destination": "hand",
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              }
-            ],
-            "modifiers": [],
-            "choice_group": "choice_1"
-          },
-          {
-            "ability_id": "ab_2_take",
-            "is_star": false,
-            "activation_mode": "immediate",
-            "is_optional": true,
-            "is_preventable": true,
-            "is_interruptible": true,
-            "is_negatable": true,
-            "conditions": [],
-            "costs": [],
-            "effects": [
-              {
-                "step": 1,
-                "action": "take",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
-                  "selection_mode": "manual_controller",
-                  "zone_owner": "controller",
-                  "scope": [
-                    "reserve_pile"
-                  ],
-                  "target_type": "card",
-                  "brigades": [],
-                  "alignment": "good",
-                  "classes": [],
-                  "references": [
-                    "Revelation"
-                  ],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": 1
-                  }
-                },
-                "destination": "hand",
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              }
-            ],
-            "modifiers": [],
-            "choice_group": "choice_1"
-          },
-          {
-            "ability_id": "ab_3_band",
-            "is_star": false,
-            "activation_mode": "immediate",
-            "is_optional": true,
-            "is_preventable": true,
-            "is_interruptible": true,
-            "is_negatable": true,
-            "conditions": [],
-            "costs": [],
-            "effects": [
-              {
-                "step": 1,
-                "action": "band",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
-                  "selection_mode": "manual_controller",
-                  "zone_owner": "both",
-                  "scope": [
-                    "hand",
-                    "territory"
-                  ],
-                  "target_type": "character",
-                  "brigades": [],
-                  "alignment": "good",
-                  "is_generic": false,
-                  "classes": [],
-                  "references": [
-                    "Revelation"
-                  ],
-                  "identifiers": [
-                    "Angel"
-                  ],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": 1
-                  }
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              }
-            ],
-            "modifiers": [],
-            "choice_group": "choice_2"
-          },
-          {
-            "ability_id": "ab_4_discard",
-            "is_star": false,
-            "activation_mode": "immediate",
-            "is_optional": true,
-            "is_preventable": true,
-            "is_interruptible": true,
-            "is_negatable": true,
-            "conditions": [],
-            "costs": [],
-            "effects": [
-              {
-                "step": 1,
-                "action": "discard",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
-                  "selection_mode": "manual_controller",
-                  "zone_owner": "either",
-                  "scope": [
-                    "in_play",
-                    "set_aside"
-                  ],
-                  "brigades": [],
-                  "alignment": "evil",
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": [
-                    {
-                      "target_type": "evil_character",
-                      "alignment": "evil",
-                      "identifiers": [
-                        "Demon"
-                      ]
-                    },
-                    {
-                      "target_type": "curse",
-                      "alignment": "evil"
-                    }
-                  ],
-                  "count": {
-                    "fixed_value": 1
-                  }
-                },
-                "destination": "discard_pile",
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              }
-            ],
-            "modifiers": [],
-            "choice_group": "choice_2"
-          }
-        ]
-      }
-    }
-  },
   "-777974462": {
     "card_id": "-777974462",
     "card_name": "Tree of Life",
@@ -199074,181 +198690,6 @@
               }
             ],
             "modifiers": []
-          }
-        ]
-      }
-    }
-  },
-  "572635781": {
-    "card_id": "572635781",
-    "card_name": "Aaron, God's Mediator",
-    "set": "Prophecies of Christ",
-    "sides": {
-      "top": {
-        "gender": "male",
-        "is_generic": false,
-        "is_human": true,
-        "is_gospel": false,
-        "is_cloud": false,
-        "is_star": true,
-        "is_meek": false,
-        "classes": [],
-        "modifiers": [],
-        "abilities": [
-          {
-            "ability_id": "hero_band_activation",
-            "is_star": false,
-            "activation_mode": "immediate",
-            "is_optional": true,
-            "is_preventable": true,
-            "is_interruptible": true,
-            "is_negatable": true,
-            "conditions": [],
-            "costs": [],
-            "effects": [
-              {
-                "step": 1,
-                "action": "band",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
-                  "selection_mode": "manual_controller",
-                  "zone_owner": "both",
-                  "scope": [
-                    "hand",
-                    "territory"
-                  ],
-                  "target_type": "character",
-                  "brigades": [],
-                  "is_human": true,
-                  "classes": [],
-                  "references": [
-                    "Exodus"
-                  ],
-                  "identifiers": [
-                    "Tabernacle Priest"
-                  ],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": 1
-                  }
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              }
-            ],
-            "modifiers": [
-              {
-                "modifier_type": "cannot_be_negated",
-                "applies_to": "this_ability"
-              }
-            ]
-          },
-          {
-            "ability_id": "star_look_topdeck",
-            "is_star": true,
-            "activation_mode": "triggered",
-            "is_optional": true,
-            "is_preventable": true,
-            "is_interruptible": true,
-            "is_negatable": true,
-            "trigger_event": "star_phase",
-            "conditions": [],
-            "costs": [],
-            "effects": [
-              {
-                "step": 1,
-                "action": "look",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
-                  "selection_mode": "automatic_last",
-                  "zone_owner": "controller",
-                  "scope": [
-                    "deck"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": 10
-                  }
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              },
-              {
-                "step": 2,
-                "action": "topdeck",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
-                  "selection_mode": "manual_controller",
-                  "zone_owner": "controller",
-                  "scope": [
-                    "deck"
-                  ],
-                  "target_type": "dominant",
-                  "brigades": [],
-                  "classes": [],
-                  "references": [
-                    "Exodus"
-                  ],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": 1
-                  }
-                },
-                "destination": "deck",
-                "destination_position": "top",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              }
-            ],
-            "modifiers": [
-              {
-                "modifier_type": "cannot_be_negated",
-                "applies_to": "this_ability"
-              }
-            ]
           }
         ]
       }
@@ -215544,6 +214985,7 @@
                   "target_type": "hero",
                   "brigades": [],
                   "alignment": "good",
+                  "is_meek": true,
                   "classes": [],
                   "references": [],
                   "identifiers": [],
@@ -243032,15 +242474,10 @@
                     "hand",
                     "territory"
                   ],
-                  "target_type": "evil_character",
                   "brigades": [],
-                  "alignment": "evil",
                   "classes": [],
                   "references": [],
-                  "identifiers": [
-                    "Demon",
-                    "Beast"
-                  ],
+                  "identifiers": [],
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
@@ -243051,7 +242488,21 @@
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
-                  "any_of": [],
+                  "any_of": [
+                    {
+                      "target_type": "evil_character",
+                      "alignment": "evil",
+                      "identifiers": [
+                        "Demon"
+                      ]
+                    },
+                    {
+                      "target_type": "character",
+                      "identifiers": [
+                        "Beast"
+                      ]
+                    }
+                  ],
                   "count": {
                     "fixed_value": 1
                   }
@@ -263641,15 +263092,11 @@
                     "hand",
                     "territory"
                   ],
-                  "target_type": "hero",
+                  "target_type": "character",
                   "brigades": [],
-                  "alignment": "good",
                   "classes": [],
                   "references": [],
-                  "identifiers": [
-                    "Pharisee",
-                    "Sadducee"
-                  ],
+                  "identifiers": [],
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
@@ -263660,7 +263107,20 @@
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
-                  "any_of": []
+                  "any_of": [
+                    {
+                      "target_type": "character",
+                      "identifiers": [
+                        "Pharisee"
+                      ]
+                    },
+                    {
+                      "target_type": "character",
+                      "identifiers": [
+                        "Sadducee"
+                      ]
+                    }
+                  ]
                 },
                 "destination_position": "as_is",
                 "creates_context_scope": false,
@@ -395924,10 +395384,7 @@
                   "brigades": [],
                   "classes": [],
                   "references": [],
-                  "identifiers": [
-                    "Edomite",
-                    "Egyptian"
-                  ],
+                  "identifiers": [],
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
@@ -395938,7 +395395,20 @@
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
-                  "any_of": [],
+                  "any_of": [
+                    {
+                      "target_type": "character",
+                      "identifiers": [
+                        "Edomite"
+                      ]
+                    },
+                    {
+                      "target_type": "character",
+                      "identifiers": [
+                        "Egyptian"
+                      ]
+                    }
+                  ],
                   "count": {
                     "fixed_value": 1
                   }
@@ -407380,10 +406850,7 @@
                   "brigades": [],
                   "classes": [],
                   "references": [],
-                  "identifiers": [
-                    "Pharisee",
-                    "Sadducee"
-                  ],
+                  "identifiers": [],
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
@@ -407394,7 +406861,20 @@
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
-                  "any_of": [],
+                  "any_of": [
+                    {
+                      "target_type": "character",
+                      "identifiers": [
+                        "Pharisee"
+                      ]
+                    },
+                    {
+                      "target_type": "character",
+                      "identifiers": [
+                        "Sadducee"
+                      ]
+                    }
+                  ],
                   "count": {
                     "fixed_value": 1
                   }
@@ -431527,6 +431007,7 @@
                   "target_type": "hero",
                   "brigades": [],
                   "alignment": "good",
+                  "is_meek": true,
                   "classes": [],
                   "references": [],
                   "identifiers": [],
@@ -437466,6 +436947,7 @@
                   "target_type": "hero",
                   "brigades": [],
                   "alignment": "good",
+                  "is_meek": true,
                   "classes": [],
                   "references": [],
                   "identifiers": [],
@@ -437555,6 +437037,7 @@
                   "target_type": "hero",
                   "brigades": [],
                   "alignment": "good",
+                  "is_meek": true,
                   "classes": [],
                   "references": [],
                   "identifiers": [],
@@ -470066,7 +469549,7 @@
         "modifiers": [],
         "abilities": [
           {
-            "ability_id": "look_deck_hand_reserve",
+            "ability_id": "look_deck_hand_reserve_deck",
             "is_star": false,
             "activation_mode": "immediate",
             "is_optional": false,
@@ -470085,8 +469568,102 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "either",
                   "scope": [
-                    "deck",
-                    "hand",
+                    "deck"
+                  ],
+                  "target_type": "card",
+                  "brigades": [],
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": []
+                },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              }
+            ],
+            "modifiers": [],
+            "choice_group": "choice_1"
+          },
+          {
+            "ability_id": "look_deck_hand_reserve_hand",
+            "is_star": false,
+            "activation_mode": "immediate",
+            "is_optional": false,
+            "is_preventable": true,
+            "is_interruptible": true,
+            "is_negatable": true,
+            "conditions": [],
+            "costs": [],
+            "effects": [
+              {
+                "step": 1,
+                "action": "look",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "automatic_all",
+                  "zone_owner": "either",
+                  "scope": [
+                    "hand"
+                  ],
+                  "target_type": "card",
+                  "brigades": [],
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": []
+                },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              }
+            ],
+            "modifiers": [],
+            "choice_group": "choice_1"
+          },
+          {
+            "ability_id": "look_deck_hand_reserve_reserve_pile",
+            "is_star": false,
+            "activation_mode": "immediate",
+            "is_optional": false,
+            "is_preventable": true,
+            "is_interruptible": true,
+            "is_negatable": true,
+            "conditions": [],
+            "costs": [],
+            "effects": [
+              {
+                "step": 1,
+                "action": "look",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "automatic_all",
+                  "zone_owner": "either",
+                  "scope": [
                     "reserve_pile"
                   ],
                   "target_type": "card",
@@ -470112,7 +469689,8 @@
                 "dependency": "always"
               }
             ],
-            "modifiers": []
+            "modifiers": [],
+            "choice_group": "choice_1"
           },
           {
             "ability_id": "negate_evil_characters_lost_souls",
@@ -470480,7 +470058,7 @@
         "modifiers": [],
         "abilities": [
           {
-            "ability_id": "look_deck_hand_reserve",
+            "ability_id": "look_deck_hand_reserve_deck",
             "is_star": false,
             "activation_mode": "immediate",
             "is_optional": false,
@@ -470499,8 +470077,102 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "either",
                   "scope": [
-                    "deck",
-                    "hand",
+                    "deck"
+                  ],
+                  "target_type": "card",
+                  "brigades": [],
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": []
+                },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              }
+            ],
+            "modifiers": [],
+            "choice_group": "choice_1"
+          },
+          {
+            "ability_id": "look_deck_hand_reserve_hand",
+            "is_star": false,
+            "activation_mode": "immediate",
+            "is_optional": false,
+            "is_preventable": true,
+            "is_interruptible": true,
+            "is_negatable": true,
+            "conditions": [],
+            "costs": [],
+            "effects": [
+              {
+                "step": 1,
+                "action": "look",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "automatic_all",
+                  "zone_owner": "either",
+                  "scope": [
+                    "hand"
+                  ],
+                  "target_type": "card",
+                  "brigades": [],
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": []
+                },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              }
+            ],
+            "modifiers": [],
+            "choice_group": "choice_1"
+          },
+          {
+            "ability_id": "look_deck_hand_reserve_reserve_pile",
+            "is_star": false,
+            "activation_mode": "immediate",
+            "is_optional": false,
+            "is_preventable": true,
+            "is_interruptible": true,
+            "is_negatable": true,
+            "conditions": [],
+            "costs": [],
+            "effects": [
+              {
+                "step": 1,
+                "action": "look",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "automatic_all",
+                  "zone_owner": "either",
+                  "scope": [
                     "reserve_pile"
                   ],
                   "target_type": "card",
@@ -470526,7 +470198,8 @@
                 "dependency": "always"
               }
             ],
-            "modifiers": []
+            "modifiers": [],
+            "choice_group": "choice_1"
           },
           {
             "ability_id": "negate_evil_characters_lost_souls",
@@ -500583,7 +500256,7 @@
         "modifiers": [],
         "abilities": [
           {
-            "ability_id": "look_at_opponents_hand_or_reserve",
+            "ability_id": "look_at_opponents_hand_or_reserve_hand",
             "is_star": false,
             "activation_mode": "triggered",
             "is_optional": true,
@@ -500603,7 +500276,55 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "opponent",
                   "scope": [
-                    "hand",
+                    "hand"
+                  ],
+                  "target_type": "card",
+                  "brigades": [],
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": []
+                },
+                "destination_position": "as_is",
+                "creates_context_scope": false,
+                "is_optional": false,
+                "dependency": "always"
+              }
+            ],
+            "modifiers": [],
+            "choice_group": "choice_1"
+          },
+          {
+            "ability_id": "look_at_opponents_hand_or_reserve_reserve_pile",
+            "is_star": false,
+            "activation_mode": "triggered",
+            "is_optional": true,
+            "is_preventable": true,
+            "is_interruptible": true,
+            "is_negatable": true,
+            "trigger_event": "on_put_in_play",
+            "conditions": [],
+            "costs": [],
+            "effects": [
+              {
+                "step": 1,
+                "action": "look",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "automatic_all",
+                  "zone_owner": "opponent",
+                  "scope": [
                     "reserve_pile"
                   ],
                   "target_type": "card",
@@ -500629,7 +500350,8 @@
                 "dependency": "always"
               }
             ],
-            "modifiers": []
+            "modifiers": [],
+            "choice_group": "choice_1"
           }
         ]
       }
@@ -500649,7 +500371,7 @@
         "modifiers": [],
         "abilities": [
           {
-            "ability_id": "look_at_opponents_hand_or_reserve",
+            "ability_id": "look_at_opponents_hand_or_reserve_hand",
             "is_star": false,
             "activation_mode": "triggered",
             "is_optional": true,
@@ -500669,7 +500391,55 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "opponent",
                   "scope": [
-                    "hand",
+                    "hand"
+                  ],
+                  "target_type": "card",
+                  "brigades": [],
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": []
+                },
+                "destination_position": "as_is",
+                "creates_context_scope": false,
+                "is_optional": false,
+                "dependency": "always"
+              }
+            ],
+            "modifiers": [],
+            "choice_group": "choice_1"
+          },
+          {
+            "ability_id": "look_at_opponents_hand_or_reserve_reserve_pile",
+            "is_star": false,
+            "activation_mode": "triggered",
+            "is_optional": true,
+            "is_preventable": true,
+            "is_interruptible": true,
+            "is_negatable": true,
+            "trigger_event": "on_put_in_play",
+            "conditions": [],
+            "costs": [],
+            "effects": [
+              {
+                "step": 1,
+                "action": "look",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "automatic_all",
+                  "zone_owner": "opponent",
+                  "scope": [
                     "reserve_pile"
                   ],
                   "target_type": "card",
@@ -500695,7 +500465,8 @@
                 "dependency": "always"
               }
             ],
-            "modifiers": []
+            "modifiers": [],
+            "choice_group": "choice_1"
           }
         ]
       }
@@ -501841,7 +501612,7 @@
         "modifiers": [],
         "abilities": [
           {
-            "ability_id": "look_at_opponents_hand_or_reserve",
+            "ability_id": "look_at_opponents_hand_or_reserve_hand",
             "is_star": false,
             "activation_mode": "triggered",
             "is_optional": true,
@@ -501861,7 +501632,55 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "opponent",
                   "scope": [
-                    "hand",
+                    "hand"
+                  ],
+                  "target_type": "card",
+                  "brigades": [],
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": []
+                },
+                "destination_position": "as_is",
+                "creates_context_scope": false,
+                "is_optional": false,
+                "dependency": "always"
+              }
+            ],
+            "modifiers": [],
+            "choice_group": "choice_1"
+          },
+          {
+            "ability_id": "look_at_opponents_hand_or_reserve_reserve_pile",
+            "is_star": false,
+            "activation_mode": "triggered",
+            "is_optional": true,
+            "is_preventable": true,
+            "is_interruptible": true,
+            "is_negatable": true,
+            "trigger_event": "on_put_in_play",
+            "conditions": [],
+            "costs": [],
+            "effects": [
+              {
+                "step": 1,
+                "action": "look",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "automatic_all",
+                  "zone_owner": "opponent",
+                  "scope": [
                     "reserve_pile"
                   ],
                   "target_type": "card",
@@ -501887,7 +501706,8 @@
                 "dependency": "always"
               }
             ],
-            "modifiers": []
+            "modifiers": [],
+            "choice_group": "choice_1"
           }
         ]
       }
@@ -501907,7 +501727,7 @@
         "modifiers": [],
         "abilities": [
           {
-            "ability_id": "look_at_opponents_hand_or_reserve",
+            "ability_id": "look_at_opponents_hand_or_reserve_hand",
             "is_star": false,
             "activation_mode": "triggered",
             "is_optional": true,
@@ -501927,7 +501747,55 @@
                   "selection_mode": "automatic_all",
                   "zone_owner": "opponent",
                   "scope": [
-                    "hand",
+                    "hand"
+                  ],
+                  "target_type": "card",
+                  "brigades": [],
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": []
+                },
+                "destination_position": "as_is",
+                "creates_context_scope": false,
+                "is_optional": false,
+                "dependency": "always"
+              }
+            ],
+            "modifiers": [],
+            "choice_group": "choice_1"
+          },
+          {
+            "ability_id": "look_at_opponents_hand_or_reserve_reserve_pile",
+            "is_star": false,
+            "activation_mode": "triggered",
+            "is_optional": true,
+            "is_preventable": true,
+            "is_interruptible": true,
+            "is_negatable": true,
+            "trigger_event": "on_put_in_play",
+            "conditions": [],
+            "costs": [],
+            "effects": [
+              {
+                "step": 1,
+                "action": "look",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "automatic_all",
+                  "zone_owner": "opponent",
+                  "scope": [
                     "reserve_pile"
                   ],
                   "target_type": "card",
@@ -501953,7 +501821,8 @@
                 "dependency": "always"
               }
             ],
-            "modifiers": []
+            "modifiers": [],
+            "choice_group": "choice_1"
           }
         ]
       }
@@ -513979,6 +513848,7 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "controller",
                   "scope": [
+                    "hand",
                     "territory"
                   ],
                   "target_type": "hero",
@@ -609962,6 +609832,7 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "controller",
                   "scope": [
+                    "hand",
                     "territory"
                   ],
                   "target_type": "hero",
@@ -620556,15 +620427,11 @@
                     "territory",
                     "hand"
                   ],
-                  "target_type": "evil_character",
+                  "target_type": "character",
                   "brigades": [],
-                  "alignment": "evil",
                   "classes": [],
                   "references": [],
-                  "identifiers": [
-                    "Pharisee",
-                    "Sadducee"
-                  ],
+                  "identifiers": [],
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
@@ -620575,7 +620442,20 @@
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
-                  "any_of": [],
+                  "any_of": [
+                    {
+                      "target_type": "character",
+                      "identifiers": [
+                        "Pharisee"
+                      ]
+                    },
+                    {
+                      "target_type": "character",
+                      "identifiers": [
+                        "Sadducee"
+                      ]
+                    }
+                  ],
                   "count": {
                     "fixed_value": 1
                   }
@@ -624896,6 +624776,7 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "controller",
                   "scope": [
+                    "hand",
                     "territory"
                   ],
                   "target_type": "character",
@@ -657882,256 +657763,6 @@
       }
     }
   },
-  "-627605698": {
-    "card_id": "-627605698",
-    "card_name": "Supercilious Scribes (GoC)",
-    "set": "Gospel of Christ",
-    "sides": {
-      "top": {
-        "gender": "male",
-        "is_generic": true,
-        "is_human": true,
-        "is_gospel": true,
-        "is_cloud": false,
-        "is_star": false,
-        "is_meek": false,
-        "classes": [],
-        "modifiers": [],
-        "abilities": [
-          {
-            "ability_id": "supercilious_scribes_protect_from_next_good_card",
-            "is_star": false,
-            "activation_mode": "immediate",
-            "is_optional": false,
-            "is_preventable": true,
-            "is_interruptible": true,
-            "is_negatable": true,
-            "conditions": [],
-            "costs": [],
-            "effects": [
-              {
-                "step": 1,
-                "action": "protect",
-                "effect_type": "ongoing",
-                "duration": "until_end_of_battle",
-                "target": {
-                  "selection_mode": "automatic_self",
-                  "zone_owner": "controller",
-                  "scope": [
-                    "in_play",
-                    "battle"
-                  ],
-                  "target_type": "evil_character",
-                  "brigades": [],
-                  "alignment": "evil",
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "protection_filter": {
-                  "from_harm": false,
-                  "actions": [],
-                  "except_actions": [],
-                  "card_sources": [
-                    {
-                      "selection_mode": "automatic_next",
-                      "zone_owner": "opponent",
-                      "scope": [
-                        "battle"
-                      ],
-                      "target_type": "card",
-                      "brigades": [],
-                      "alignment": "good",
-                      "classes": [],
-                      "references": [],
-                      "identifiers": [],
-                      "card_titles": [],
-                      "target_card_ids": [],
-                      "stat_filters": [],
-                      "exclude_self": false,
-                      "state_filters": [],
-                      "relative_filters": [],
-                      "targets_abilities": false,
-                      "ability_target_actions": [],
-                      "exclude_ability_actions": [],
-                      "ability_text_contains": [],
-                      "any_of": []
-                    }
-                  ],
-                  "qualifiers": [
-                    "next"
-                  ]
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              }
-            ],
-            "modifiers": []
-          },
-          {
-            "ability_id": "supercilious_scribes_band_pharisee_sadducee",
-            "is_star": false,
-            "activation_mode": "immediate",
-            "is_optional": true,
-            "is_preventable": true,
-            "is_interruptible": true,
-            "is_negatable": true,
-            "conditions": [],
-            "costs": [],
-            "effects": [
-              {
-                "step": 1,
-                "action": "band",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
-                  "selection_mode": "manual_controller",
-                  "zone_owner": "controller",
-                  "scope": [
-                    "territory",
-                    "in_play"
-                  ],
-                  "target_type": "evil_character",
-                  "brigades": [],
-                  "alignment": "evil",
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [
-                    "Pharisee",
-                    "Sadducee"
-                  ],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": 1
-                  }
-                },
-                "destination": "battle",
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              }
-            ],
-            "modifiers": [],
-            "choice_group": "choice_1"
-          },
-          {
-            "ability_id": "supercilious_scribes_exchange_with_reserve",
-            "is_star": false,
-            "activation_mode": "immediate",
-            "is_optional": true,
-            "is_preventable": true,
-            "is_interruptible": true,
-            "is_negatable": true,
-            "conditions": [],
-            "costs": [],
-            "effects": [
-              {
-                "step": 1,
-                "action": "exchange",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
-                  "selection_mode": "manual_controller",
-                  "zone_owner": "controller",
-                  "scope": [
-                    "hand"
-                  ],
-                  "target_type": "card",
-                  "brigades": [],
-                  "alignment": "good",
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": 1
-                  }
-                },
-                "destination": "reserve_pile",
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              },
-              {
-                "step": 2,
-                "action": "exchange",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
-                  "selection_mode": "manual_controller",
-                  "zone_owner": "controller",
-                  "scope": [
-                    "reserve_pile"
-                  ],
-                  "target_type": "card",
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": [],
-                  "count": {
-                    "fixed_value": 1
-                  }
-                },
-                "destination": "hand",
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "if_previous_successful"
-              }
-            ],
-            "modifiers": [],
-            "choice_group": "choice_1"
-          }
-        ]
-      }
-    }
-  },
   "1503063580": {
     "card_id": "1503063580",
     "card_name": "Susanna",
@@ -688131,15 +687762,10 @@
                     "hand",
                     "territory"
                   ],
-                  "target_type": "evil_character",
                   "brigades": [],
-                  "alignment": "evil",
                   "classes": [],
                   "references": [],
-                  "identifiers": [
-                    "Demon",
-                    "Magician"
-                  ],
+                  "identifiers": [],
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
@@ -688150,7 +687776,21 @@
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
-                  "any_of": [],
+                  "any_of": [
+                    {
+                      "target_type": "evil_character",
+                      "alignment": "evil",
+                      "identifiers": [
+                        "Demon"
+                      ]
+                    },
+                    {
+                      "target_type": "character",
+                      "identifiers": [
+                        "Magician"
+                      ]
+                    }
+                  ],
                   "count": {
                     "fixed_value": 1
                   }
@@ -688309,15 +687949,10 @@
                     "hand",
                     "territory"
                   ],
-                  "target_type": "evil_character",
                   "brigades": [],
-                  "alignment": "evil",
                   "classes": [],
                   "references": [],
-                  "identifiers": [
-                    "Demon",
-                    "Magician"
-                  ],
+                  "identifiers": [],
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
@@ -688328,7 +687963,21 @@
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
-                  "any_of": [],
+                  "any_of": [
+                    {
+                      "target_type": "evil_character",
+                      "alignment": "evil",
+                      "identifiers": [
+                        "Demon"
+                      ]
+                    },
+                    {
+                      "target_type": "character",
+                      "identifiers": [
+                        "Magician"
+                      ]
+                    }
+                  ],
                   "count": {
                     "fixed_value": 1
                   }
@@ -765451,6 +765100,7 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "controller",
                   "scope": [
+                    "hand",
                     "territory"
                   ],
                   "target_type": "evil_character",
@@ -767207,19 +766857,14 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "controller",
                   "scope": [
+                    "hand",
                     "territory"
                   ],
-                  "target_type": "evil_character",
                   "brigades": [],
                   "alignment": "evil",
-                  "is_human": true,
                   "classes": [],
-                  "references": [
-                    "Daniel"
-                  ],
-                  "identifiers": [
-                    "Magician"
-                  ],
+                  "references": [],
+                  "identifiers": [],
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
@@ -767230,7 +766875,23 @@
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
-                  "any_of": [],
+                  "any_of": [
+                    {
+                      "target_type": "character",
+                      "alignment": "evil",
+                      "is_human": true,
+                      "references": [
+                        "Daniel"
+                      ]
+                    },
+                    {
+                      "target_type": "character",
+                      "alignment": "evil",
+                      "identifiers": [
+                        "Magician"
+                      ]
+                    }
+                  ],
                   "count": {
                     "fixed_value": 1
                   }
@@ -769457,19 +769118,14 @@
                   "selection_mode": "manual_controller",
                   "zone_owner": "controller",
                   "scope": [
+                    "hand",
                     "territory"
                   ],
-                  "target_type": "evil_character",
                   "brigades": [],
                   "alignment": "evil",
-                  "is_human": true,
                   "classes": [],
-                  "references": [
-                    "Daniel"
-                  ],
-                  "identifiers": [
-                    "Magician"
-                  ],
+                  "references": [],
+                  "identifiers": [],
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
@@ -769480,7 +769136,23 @@
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
-                  "any_of": [],
+                  "any_of": [
+                    {
+                      "target_type": "character",
+                      "alignment": "evil",
+                      "is_human": true,
+                      "references": [
+                        "Daniel"
+                      ]
+                    },
+                    {
+                      "target_type": "character",
+                      "alignment": "evil",
+                      "identifiers": [
+                        "Magician"
+                      ]
+                    }
+                  ],
                   "count": {
                     "fixed_value": 1
                   }

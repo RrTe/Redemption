@@ -5,9 +5,14 @@ import { log } from "../../utils/logger";
 import { SidebarButton } from "../components/SidebarButton";
 import { LobbyModeToggle } from "../components/LobbyModeToggle";
 import { LobbyDifficultySelector } from "../components/LobbyDifficultySelector";
+import { LobbyBotDeckDropdown } from "../components/LobbyBotDeckDropdown";
 import { TooltipManager } from "./TooltipManager";
 import { UI_STRINGS } from "../../constants/uiStrings";
-import { type BotDifficulty } from "../../../../shared/botConstants.js";
+import {
+  DEFAULT_BOT_DECK_ID,
+  type BotDeckId,
+  type BotDifficulty,
+} from "../../../../shared/botConstants.js";
 
 // "fairydust" bitmap font has asymmetric vertical metrics; shifting by -5px centers it optically.
 const FAIRYDUST_VERTICAL_CENTER_OFFSET = -5;
@@ -29,7 +34,8 @@ export class LobbyUIManager {
   public singlePlayerExperimentalLabel!: Phaser.GameObjects.BitmapText;
   public difficultySelector!: LobbyDifficultySelector;
   public botDeckSelectBtn!: Phaser.GameObjects.Container;
-  public botDeckExperimentalLabel!: Phaser.GameObjects.BitmapText;
+  private singlePlayerGroupBox!: Phaser.GameObjects.Graphics;
+  public botDeckDropdown!: LobbyBotDeckDropdown;
   public deckSelectBtn!: Phaser.GameObjects.Container;
   public loadGameBtn!: Phaser.GameObjects.Container;
   public reconnectBtn!: Phaser.GameObjects.Container;
@@ -185,6 +191,8 @@ export class LobbyUIManager {
     onSinglePlayer: () => void;
     onDifficultyChanged?: (difficulty: BotDifficulty) => void;
     onSelectBotDeck: () => void;
+    onSelectBotDeckPreset: (deckId: BotDeckId) => void;
+    onSelectCustomBotDeck: () => void;
     onClearBotDeck: () => void;
     onSelectDeck: () => void;
     onLoad: () => void;
@@ -208,16 +216,21 @@ export class LobbyUIManager {
       callbacks.onModeChanged,
     );
 
+    this.singlePlayerGroupBox = this.scene.add.graphics();
+
     this.singlePlayerBtn = createBtn(
       UI_STRINGS.SINGLE_PLAYER.BTN_LABEL,
       callbacks.onSinglePlayer,
     );
+    this.bindExperimentalTooltip(this.singlePlayerBtn);
     this.scene.add.existing(this.singlePlayerBtn);
 
     this.singlePlayerExperimentalLabel = this.scene.add
       .bitmapText(0, 0, "fairydust", UI_STRINGS.SINGLE_PLAYER.EXPERIMENTAL_LABEL, 24)
       .setTint(0xffe44d)
-      .setDropShadow(3, 3, 0x000000, 1);
+      .setDropShadow(3, 3, 0x000000, 1)
+      .setInteractive();
+    this.bindExperimentalTooltip(this.singlePlayerExperimentalLabel);
 
     this.difficultySelector = new LobbyDifficultySelector(
       this.scene,
@@ -232,14 +245,6 @@ export class LobbyUIManager {
       300,
       40,
     );
-    this.botDeckExperimentalLabel = this.scene.add
-      .bitmapText(0, 0, "fairydust", UI_STRINGS.SINGLE_PLAYER.EXPERIMENTAL_LABEL, 24)
-      .setTint(0xffe44d)
-      .setDropShadow(3, 3, 0x000000, 1);
-    const botDeckText = this.botDeckSelectBtn.getByName("text") as Phaser.GameObjects.BitmapText;
-    const botDeckShadow = this.botDeckSelectBtn.getByName("text_shadow") as Phaser.GameObjects.BitmapText;
-    botDeckText?.setFontSize(22);
-    botDeckShadow?.setFontSize(22);
     const clearBotDeckBtn = this.scene.add
       .text(170, 0, "✖", {
         fontSize: "22px",
@@ -256,11 +261,21 @@ export class LobbyUIManager {
       callbacks.onClearBotDeck();
     });
     this.botDeckSelectBtn.add(clearBotDeckBtn);
+    this.updateBotDeckButtonText(null, undefined, DEFAULT_BOT_DECK_ID);
     this.scene.add.existing(this.botDeckSelectBtn);
+
+    this.botDeckDropdown = new LobbyBotDeckDropdown(
+      this.scene,
+      {
+        onSelectPreset: callbacks.onSelectBotDeckPreset,
+        onSelectCustom: callbacks.onSelectCustomBotDeck,
+      },
+      this.soundManager,
+    );
 
 
     this.deckSelectBtn = createBtn(
-      "Select Deck (Random)",
+      UI_STRINGS.LOBBY.BTN_PLAYER_DECK_DEFAULT,
       callbacks.onSelectDeck,
     );
     this.scene.add.existing(this.deckSelectBtn);
@@ -379,7 +394,7 @@ export class LobbyUIManager {
       countLabel = `(M:${mainCount} R:${reserveCount})`;
     }
 
-    const newText = `Deck: ${shortName} ${countLabel}`;
+    const newText = UI_STRINGS.LOBBY.BTN_PLAYER_DECK_SELECTED(shortName, countLabel);
     textObj.setText(newText);
 
     // Update eventuell vorhandenen Schatten
@@ -387,34 +402,66 @@ export class LobbyUIManager {
     if (shadowText) shadowText.setText(newText);
   }
 
-  public updateBotDeckButtonText(deckName: string | null, totalCount?: number) {
+  public updateBotDeckButtonText(
+    deckName: string | null,
+    totalCount?: number,
+    presetId: BotDeckId = DEFAULT_BOT_DECK_ID,
+  ) {
     if (!this.botDeckSelectBtn) return;
     const textObj = this.botDeckSelectBtn.getByName("text") as Phaser.GameObjects.BitmapText;
     const shadowText = this.botDeckSelectBtn.getByName("text_shadow") as Phaser.GameObjects.BitmapText;
     const clearBtn = this.botDeckSelectBtn.getByName("clearBotDeckBtn") as Phaser.GameObjects.Text;
 
-    let label: string = UI_STRINGS.SINGLE_PLAYER.BTN_BOT_DECK_DEFAULT;
+    let label: string;
     if (deckName) {
       const shortName = deckName.length > 14 ? `${deckName.substring(0, 11)}...` : deckName;
       label = UI_STRINGS.SINGLE_PLAYER.BTN_BOT_DECK_CUSTOM(shortName, totalCount ?? 0);
+    } else {
+      const presetName = UI_STRINGS.SINGLE_PLAYER.BOT_DECK_LABELS[presetId];
+      const shortPreset = presetName.length > 21 ? `${presetName.substring(0, 18)}...` : presetName;
+      label = UI_STRINGS.SINGLE_PLAYER.BTN_BOT_DECK_PRESET(shortPreset);
     }
 
+    const fontSize = label.length > 24 ? 20 : 22;
+    textObj?.setFontSize(fontSize);
+    shadowText?.setFontSize(fontSize);
     textObj?.setText(label);
     shadowText?.setText(label);
     clearBtn?.setVisible(Boolean(deckName));
   }
 
+  public toggleBotDeckDropdown(activePresetId: BotDeckId, isCustomActive: boolean) {
+    if (!this.botDeckDropdown || !this.botDeckSelectBtn) return;
+    const scale = (this.botDeckSelectBtn.getData("baseScale") as number) || 1;
+    const anchorBottomY = this.botDeckSelectBtn.y + 22 * scale;
+    this.botDeckDropdown.toggle(
+      this.botDeckSelectBtn.x,
+      anchorBottomY,
+      scale,
+      activePresetId,
+      isCustomActive,
+    );
+  }
+
+  public closeBotDeckDropdown() {
+    this.botDeckDropdown?.close();
+  }
+
   public setSinglePlayerVisible(visible: boolean) {
     this.isSinglePlayerVisible = visible;
+    this.singlePlayerGroupBox?.setVisible(visible);
     this.singlePlayerBtn?.setVisible(visible);
     this.singlePlayerExperimentalLabel?.setVisible(visible);
     this.difficultySelector?.setVisible(visible);
     this.botDeckSelectBtn?.setVisible(visible);
-    this.botDeckExperimentalLabel?.setVisible(visible);
+    if (!visible) {
+      this.closeBotDeckDropdown();
+    }
   }
 
   public resize(width: number, height: number) {
     if (!this.titleText || !this.titleText.active) return;
+    this.closeBotDeckDropdown();
     const uiScale = Math.max(0.75, Math.min(1, height / 800));
 
     if (this.titleText) {
@@ -493,13 +540,28 @@ export class LobbyUIManager {
     }
     currentY += 64 * uiScale;
 
+    if (this.loadGameBtn) {
+      this.loadGameBtn.setPosition(leftX, currentY);
+      this.loadGameBtn.setData("baseScale", uiScale);
+      this.loadGameBtn.setScale(uiScale);
+    }
+    currentY += 64 * uiScale;
+
+    if (this.deckSelectBtn) {
+      this.deckSelectBtn.setPosition(leftX, currentY);
+      this.deckSelectBtn.setData("baseScale", uiScale);
+      this.deckSelectBtn.setScale(uiScale);
+    }
+    currentY += this.isSinglePlayerVisible ? 72 * uiScale : 72 * uiScale;
+
     if (this.isSinglePlayerVisible && this.singlePlayerBtn) {
+      const groupTopY = currentY - 32 * uiScale;
       const placeExperimentalBeside = !isTwoColumn && (leftX - (150 + 18) * uiScale) >= 150 * uiScale;
       if (this.singlePlayerExperimentalLabel) {
         if (placeExperimentalBeside) {
           this.singlePlayerExperimentalLabel.setOrigin(1, 0.5);
           this.singlePlayerExperimentalLabel.setPosition(
-            leftX - (150 + 18) * uiScale,
+            leftX - (150 + 22) * uiScale,
             currentY + FAIRYDUST_VERTICAL_CENTER_OFFSET * uiScale,
           );
           this.singlePlayerExperimentalLabel.setScale(uiScale);
@@ -516,54 +578,33 @@ export class LobbyUIManager {
       this.singlePlayerBtn.setScale(uiScale);
 
       const placeDifficultyBeside = !isTwoColumn && width >= 850;
+      const boxRight = placeDifficultyBeside && this.difficultySelector
+        ? leftX + (150 + 18 + this.difficultySelector.totalWidth + 12) * uiScale
+        : leftX + 162 * uiScale;
       if (this.difficultySelector) {
         if (placeDifficultyBeside) {
           const selectorX = leftX + (150 + 18 + this.difficultySelector.totalWidth / 2) * uiScale;
           this.difficultySelector.setPosition(selectorX, currentY, uiScale);
-          currentY += 54 * uiScale;
+          currentY += 50 * uiScale;
         } else {
           this.difficultySelector.setPosition(leftX, currentY + 42 * uiScale, uiScale);
-          currentY += 86 * uiScale;
+          currentY += 82 * uiScale;
         }
       } else {
-        currentY += 58 * uiScale;
+        currentY += 54 * uiScale;
       }
 
       if (this.botDeckSelectBtn) {
-        if (this.botDeckExperimentalLabel) {
-          if (placeExperimentalBeside) {
-            this.botDeckExperimentalLabel.setOrigin(1, 0.5);
-            this.botDeckExperimentalLabel.setPosition(
-              leftX - (150 + 18) * uiScale,
-              currentY + FAIRYDUST_VERTICAL_CENTER_OFFSET * uiScale,
-            );
-            this.botDeckExperimentalLabel.setScale(uiScale);
-          } else {
-            this.botDeckExperimentalLabel.setOrigin(0.5, 0.5);
-            this.botDeckExperimentalLabel.setPosition(leftX, currentY);
-            this.botDeckExperimentalLabel.setScale(uiScale * 0.85);
-            currentY += 26 * uiScale;
-          }
-        }
         this.botDeckSelectBtn.setPosition(leftX, currentY);
         this.botDeckSelectBtn.setData("baseScale", uiScale);
         this.botDeckSelectBtn.setScale(uiScale);
-        currentY += 54 * uiScale;
+        this.drawSinglePlayerGroupBox(leftX - 160 * uiScale, groupTopY, boxRight, currentY + 28 * uiScale, uiScale);
+        currentY += 62 * uiScale;
+      } else {
+        this.drawSinglePlayerGroupBox(leftX - 160 * uiScale, groupTopY, boxRight, currentY - 12 * uiScale, uiScale);
+        currentY += 16 * uiScale;
       }
     }
-
-    if (this.deckSelectBtn) {
-      this.deckSelectBtn.setPosition(leftX, currentY);
-      this.deckSelectBtn.setData("baseScale", uiScale);
-      this.deckSelectBtn.setScale(uiScale);
-    }
-    currentY += 64 * uiScale;
-    if (this.loadGameBtn) {
-      this.loadGameBtn.setPosition(leftX, currentY);
-      this.loadGameBtn.setData("baseScale", uiScale);
-      this.loadGameBtn.setScale(uiScale);
-    }
-    currentY += 72 * uiScale;
 
     // Liste positionieren (in der rechten Spalte)
     // Bei 2-Spalten startet die Liste exakt auf der Höhe des ersten Buttons
@@ -630,6 +671,7 @@ export class LobbyUIManager {
   /** ✨ REFACTOR: Schaltet die Eingaben wieder frei (bei Fehlern) */
   public unlockInput() {
     this.createBtn?.setAlpha(1.0);
+    this.singlePlayerGroupBox?.setAlpha(1.0);
     this.singlePlayerBtn?.setAlpha(1.0);
     this.botDeckSelectBtn?.setAlpha(1.0);
     this.difficultySelector?.setAlpha(1.0);
@@ -641,7 +683,9 @@ export class LobbyUIManager {
 
   /** ✨ NEU: Sperrt die UI visuell (wird beim Start-Versuch gerufen) */
   public lockAllButtons() {
+    this.closeBotDeckDropdown();
     this.createBtn?.setAlpha(0.5);
+    this.singlePlayerGroupBox?.setAlpha(0.5);
     this.singlePlayerBtn?.setAlpha(0.5);
     this.botDeckSelectBtn?.setAlpha(0.5);
     this.difficultySelector?.setAlpha(0.5);
@@ -729,6 +773,37 @@ export class LobbyUIManager {
     return container;
   }
 
+  private drawSinglePlayerGroupBox(
+    boxLeft: number,
+    topY: number,
+    boxRight: number,
+    bottomY: number,
+    uiScale: number,
+  ) {
+    if (!this.singlePlayerGroupBox) return;
+    const boxWidth = Math.max(100, boxRight - boxLeft);
+    const boxHeight = Math.max(40, bottomY - topY);
+    this.singlePlayerGroupBox.clear();
+    this.singlePlayerGroupBox.fillStyle(0x120d08, 0.55);
+    this.singlePlayerGroupBox.fillRoundedRect(boxLeft, topY, boxWidth, boxHeight, 10 * uiScale);
+    this.singlePlayerGroupBox.lineStyle(2, 0x8c6d3f, 0.85);
+    this.singlePlayerGroupBox.strokeRoundedRect(boxLeft, topY, boxWidth, boxHeight, 10 * uiScale);
+  }
+
+  private bindExperimentalTooltip(target: Phaser.GameObjects.GameObject & { getBounds: () => Phaser.Geom.Rectangle }) {
+    target.on("pointerover", () => {
+      const bounds = target.getBounds();
+      TooltipManager.show(
+        bounds.centerX,
+        bounds.top,
+        UI_STRINGS.SINGLE_PLAYER.EXPERIMENTAL_TOOLTIP,
+      );
+    });
+    target.on("pointerout", () => {
+      TooltipManager.hide();
+    });
+  }
+
   public destroy() {
     this.listMaskGraphics?.destroy();
     this.listContainer?.destroy();
@@ -739,9 +814,11 @@ export class LobbyUIManager {
     this.nameLabel?.destroy();
     this.createBtn?.destroy();
     this.modeToggle?.destroy();
+    this.singlePlayerGroupBox?.destroy();
     this.singlePlayerBtn?.destroy();
     this.difficultySelector?.destroy();
     this.botDeckSelectBtn?.destroy();
+    this.botDeckDropdown?.destroy();
     this.deckSelectBtn?.destroy();
     this.loadGameBtn?.destroy();
     this.reconnectBtn?.destroy();

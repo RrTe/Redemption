@@ -7,6 +7,7 @@ const { AbilityLookup } = require("../src/ast/AbilityLookup");
 const { AbilityResolver } = require("../src/ast/AbilityResolver");
 const { TargetSelectionService } = require("../src/ast/TargetSelectionService");
 const { EffectMutationReverser } = require("../src/ast/EffectMutationReverser");
+const { EffectMutationReapplier } = require("../src/ast/EffectMutationReapplier");
 const { EffectLabelFormatter } = require("../src/ast/EffectLabelFormatter");
 const { BattleService } = require("../src/services/BattleService");
 const { BattleTriggerService } = require("../src/services/BattleTriggerService");
@@ -1508,6 +1509,61 @@ describe("Paket 1 AST Zone & Board Handlers", () => {
         })
       ).toBe(false);
     });
+
+    test("adds a character from hand (REG default ['hand', 'territory'] without explicit scope) during PHASES.BATTLE when battlefield sides are temporarily empty, and recalculates battle", () => {
+      state.currentPhase = PHASES.BATTLE;
+      state.activePlayer = p1.sessionId;
+      state.battle.rescueAttemptOccurred = true;
+      state.effectChronicle.isResolving = true;
+
+      const sourceEnh = addToZone(p2, ZONES.BATTLEFIELD, {
+        id: "enh_pv",
+        Name: "Perplexing Vision",
+        Type: "EE",
+        Alignment: "Evil",
+        Brigade: "Pale Green",
+        IsEnhancement: true,
+      });
+      const handEc = addToZone(p2, ZONES.HAND, {
+        id: "ec_hand_mag",
+        Name: "Chaldean Magician",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Brigade: "Pale Green",
+        Strength: "6",
+        Toughness: "5",
+        IsCharacter: true,
+      });
+
+      const res = AstEffectRunner.runSingleEffect(
+        {
+          step: 1,
+          action: AST_ACTIONS.ADD_TO_BATTLE,
+          effect_type: "instant",
+          duration: "instant",
+          target: {
+            selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+            zone_owner: "controller",
+            target_type: "character",
+            alignment: "evil",
+          },
+          destination: "battle",
+        },
+        {
+          room,
+          player: p2,
+          item: { cardId: sourceEnh.id },
+          options: { targetCardIds: [handEc.id] },
+        }
+      );
+
+      expect(res.handled).toBe(true);
+      expect(handEc.zone).toBe(ZONES.BATTLEFIELD);
+      expect(handEc.isBanded).toBe(false);
+      expect(state.battle.blockOccurred).toBe(true);
+      expect(state.battle.blockerStrength).toBe(6);
+      expect(state.battle.blockerToughness).toBe(5);
+    });
   });
 
   describe("ExchangeHandler destination: 'in_play' vs 'territory'", () => {
@@ -1889,6 +1945,58 @@ describe("Paket 1 AST Zone & Board Handlers", () => {
       expect(res.handled).toBe(true);
       expect(dualHero.isFlipped).toBe(true);
       expect(res.snapshot.convertChanges).toHaveLength(1);
+    });
+
+    it("flips dual-sided meek character (1216723836 David) to bottom meek side in battle without changing alignment/type or leaving battle, and supports Undo/Reapply", () => {
+      state.currentPhase = PHASES.BATTLE;
+      state.activePlayer = p1.sessionId;
+      state.battle.rescueAttemptOccurred = true;
+
+      const david = addToZone(p1, ZONES.BATTLEFIELD, {
+        id: "david_loc",
+        templateId: "1216723836",
+        Name: "David, Heart After God (LoC)",
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "White",
+        Strength: "10",
+        Toughness: "3",
+        IsCharacter: true,
+        isFlipped: false,
+      });
+
+      const res = AstEffectRunner.runSingleEffect(
+        {
+          step: 1,
+          action: AST_ACTIONS.CONVERT,
+          effect_type: "instant",
+          duration: "instant",
+          target: {
+            selection_mode: AST_SELECTION_MODES.AUTOMATIC_SELF,
+            zone_owner: "controller",
+            scope: [AST_SCOPES.IN_PLAY, AST_SCOPES.SET_ASIDE],
+            target_type: "hero",
+            alignment: "good",
+          },
+        },
+        { room, player: p1, item: { cardId: david.id } }
+      );
+
+      expect(res.handled).toBe(true);
+      expect(res.snapshot.convertChanges).toHaveLength(1);
+      expect(res.snapshot.movedCards).toEqual([]);
+      expect(david.zone).toBe(ZONES.BATTLEFIELD);
+      expect(david.isFlipped).toBe(true);
+      expect(david.inGameType).toBe("");
+      expect(david.inGameAlignment).toBe("");
+
+      EffectMutationReverser.revertSnapshot(room, res.snapshot, p1);
+      expect(david.isFlipped).toBe(false);
+      expect(david.zone).toBe(ZONES.BATTLEFIELD);
+
+      EffectMutationReapplier.reapplySnapshot(room, res.snapshot, p1);
+      expect(david.isFlipped).toBe(true);
+      expect(david.zone).toBe(ZONES.BATTLEFIELD);
     });
   });
 });

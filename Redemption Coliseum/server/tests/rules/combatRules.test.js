@@ -9,6 +9,7 @@ const {
   BrigadeMatchRule,
   InitiativeRule,
 } = require("../../../shared/rules/CombatRules.js");
+const { CombatClassifier } = require("../../../shared/rules/CombatClassifier.js");
 const { ZONES } = require("../../../shared/zones.js");
 const { PHASES } = require("../../../shared/phases.js");
 const { CARD_TYPES, ALIGNMENTS } = require("../../../shared/card-constants.js");
@@ -35,10 +36,60 @@ describe("CombatRules (Isolated Pure Function Unit Tests)", () => {
     const hero = { Name: "David", Type: CARD_TYPES.HERO };
 
     expect(SpecialInitiativeRule({ card: dominant, toZone: ZONES.BATTLEFIELD, targetPlayerId: p2, state }))
-      .toEqual({ valid: true });
+      .toEqual({ valid: false, error: "Only Enhancements in Special Initiative!" });
     expect(SpecialInitiativeRule({ card: hero, toZone: ZONES.BATTLEFIELD, targetPlayerId: p2, state }))
       .toEqual({ valid: false, error: "Only Enhancements in Special Initiative!" });
     expect(SpecialInitiativeRule({ card: goodEnh, toZone: ZONES.BATTLEFIELD, targetPlayerId: p2, state }))
+      .toEqual({ valid: true });
+
+    const dualEnh = { Name: "Dual GE/EE", Type: "GE/EE", Alignment: "Good/Evil", IsEnhancement: true };
+    const covenant = { Name: "Cov", Type: "Covenant", Alignment: "Neutral/Good", IsEnhancement: true };
+    const curse = { Name: "Curse", Type: "Curse", Alignment: "Neutral/Evil", IsEnhancement: true };
+    const domCurse = { Name: "DomCurse", Type: "Dominant/Artifact/Curse", Alignment: "Neutral/Evil", IsEnhancement: true };
+
+    expect(SpecialInitiativeRule({ card: dualEnh, toZone: ZONES.BATTLEFIELD, targetPlayerId: p2, state }))
+      .toEqual({ valid: true });
+    expect(SpecialInitiativeRule({ card: covenant, toZone: ZONES.BATTLEFIELD, targetPlayerId: p2, state }))
+      .toEqual({ valid: true });
+    expect(SpecialInitiativeRule({ card: curse, toZone: ZONES.BATTLEFIELD, targetPlayerId: p2, state }))
+      .toEqual({ valid: true });
+    expect(SpecialInitiativeRule({ card: domCurse, toZone: ZONES.BATTLEFIELD, targetPlayerId: p2, state }))
+      .toEqual({ valid: false, error: "Only Enhancements in Special Initiative!" });
+  });
+
+  test("CombatClassifier & AlignmentRoleRule classify dual-aligned, Covenant, Curse, and hybrid Enhancement/Character cards generically", () => {
+    const dualEnh = { Type: "GE/EE", Alignment: "Good/Evil", IsEnhancement: true };
+    expect(CombatClassifier.isGoodEnhancement(dualEnh)).toBe(true);
+    expect(CombatClassifier.isEvilEnhancement(dualEnh)).toBe(true);
+    expect(CombatClassifier.isHero(dualEnh)).toBe(false);
+    expect(CombatClassifier.isEvilCharacter(dualEnh)).toBe(false);
+
+    const covenant = { Type: "Covenant", Alignment: "Neutral/Good", IsEnhancement: true };
+    expect(CombatClassifier.isGoodEnhancement(covenant)).toBe(true);
+    expect(CombatClassifier.isEvilEnhancement(covenant)).toBe(false);
+
+    const curse = { Type: "Curse", Alignment: "Neutral/Evil", IsEnhancement: true };
+    expect(CombatClassifier.isGoodEnhancement(curse)).toBe(false);
+    expect(CombatClassifier.isEvilEnhancement(curse)).toBe(true);
+
+    const geEc = { Type: "GE/Evil Character", Alignment: "Good/Evil", IsEnhancement: true, IsCharacter: true };
+    expect(CombatClassifier.isGoodEnhancement(geEc)).toBe(true);
+    expect(CombatClassifier.isEvilEnhancement(geEc)).toBe(false);
+    expect(CombatClassifier.isEvilCharacter(geEc)).toBe(true);
+    expect(CombatClassifier.isHero(geEc)).toBe(false);
+
+    const geHero = { Type: "GE/Hero", Alignment: "Good", IsEnhancement: true, IsCharacter: true };
+    expect(CombatClassifier.isGoodEnhancement(geHero)).toBe(true);
+    expect(CombatClassifier.isHero(geHero)).toBe(true);
+
+    const state = { currentPhase: PHASES.BATTLE, activePlayer: p1 };
+    expect(AlignmentRoleRule({ card: dualEnh, toZone: ZONES.BATTLEFIELD, targetPlayerId: p1, state }))
+      .toEqual({ valid: true });
+    expect(AlignmentRoleRule({ card: dualEnh, toZone: ZONES.BATTLEFIELD, targetPlayerId: p2, state }))
+      .toEqual({ valid: true });
+    expect(AlignmentRoleRule({ card: geEc, toZone: ZONES.BATTLEFIELD, targetPlayerId: p1, state }))
+      .toEqual({ valid: true });
+    expect(AlignmentRoleRule({ card: geEc, toZone: ZONES.BATTLEFIELD, targetPlayerId: p2, state }))
       .toEqual({ valid: true });
   });
 

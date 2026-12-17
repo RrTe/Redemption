@@ -38,7 +38,7 @@ export const BOT_DECK_IDS = /** @type {const} */ ({
 /**
  * Default built-in bot deck identifier.
  */
-export const DEFAULT_BOT_DECK_ID = BOT_DECK_IDS.STARTER;
+export const DEFAULT_BOT_DECK_ID = BOT_DECK_IDS.TOURNAMENT_META;
 
 /**
  * Server-side whitelist mapping from `BOT_DECK_IDS` to filenames under `bot/decks/`.

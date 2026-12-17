@@ -145,10 +145,9 @@ class TerritoryPlayTriggerService {
       actionType: ActionType.PLAY_CARD,
     });
 
-    const staticCandidates = cards.filter(
-      (c) => c && !c.isFaceDown && !excludeSet.has(c.id) && !NON_PLAY_ZONES.has(c.zone)
-    );
-    const staticEntries = StaticAbilityService.collectStaticEntries(room, player, staticCandidates, {
+    // Only cards eligible for immediate territory-entry activation (board permanents or Territory-class)
+    // may activate continuous static abilities upon entering Territory.
+    const staticEntries = StaticAbilityService.collectStaticEntries(room, player, immediateCards, {
       toZone: opts.toZone,
       dedupeKeys,
     });

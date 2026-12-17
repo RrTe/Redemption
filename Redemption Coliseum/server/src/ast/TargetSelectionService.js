@@ -1,5 +1,6 @@
 // server/src/ast/TargetSelectionService.js
 const { ZONES } = require("../../../shared/zones");
+const { PHASES } = require("../../../shared/phases");
 const {
   AST_SELECTION_MODES,
   AST_SCOPES,
@@ -164,7 +165,11 @@ class TargetSelectionService {
     }
 
     const action = context.actionType || context.action || targetDef.action;
-    const skipProtection = Boolean(context.skipProtection || this._hasRegardlessModifier(context));
+    const skipProtection = Boolean(
+      context.skipProtection ||
+      this._hasRegardlessModifier(context) ||
+      action === "condition_check"
+    );
     const filterBaseContext = skipProtection ? { ...context, skipProtection: true } : context;
     const hasExplicitBranchScope = hasAnyOf && targetDef.any_of.some((b) => Array.isArray(b.scope) ? b.scope.length > 0 : Boolean(b.scope));
     const hasExplicitScope = Boolean(
@@ -213,7 +218,7 @@ class TargetSelectionService {
           ownerAllowed &&
           zoneAllowed &&
           this.matchesFilter(sourceCard, targetDef, {
-            ...context,
+            ...filterBaseContext,
             room,
             actingPlayer,
             sourceCard,
@@ -558,7 +563,16 @@ class TargetSelectionService {
                 const bfChars = (room?.state?.battlefield || []).filter(
                   (bc) => BattleCharacterClassifier.isHero(bc) || BattleCharacterClassifier.isEvilCharacter(bc)
                 );
-                if (bfChars.length === 0) {
+                const battleInProgress = Boolean(
+                  room?.state?.battle?.rescueAttemptOccurred ||
+                  room?.state?.battle?.blockOccurred ||
+                  (room?.state?.battlefield || []).length > 0 ||
+                  (room?.state?.effectChronicle?.items || []).length > 0 ||
+                  room?.state?.effectChronicle?.isResolving
+                );
+                const allowEmptySideAddToBattle =
+                  isAddToBattle && room?.state?.currentPhase === PHASES.BATTLE && battleInProgress;
+                if (bfChars.length === 0 && !allowEmptySideAddToBattle) {
                   const entryControllerId =
                     isBand || isAddToBattle
                       ? actingPlayer?.sessionId
@@ -646,7 +660,7 @@ class TargetSelectionService {
         if (ownerId && !allowedPlayerIds.has(ownerId)) continue;
         if (
           this.matchesFilter(card, targetDef, {
-            ...context,
+            ...filterBaseContext,
             room,
             actingPlayer,
             candidateZone: card.zone,
@@ -1259,7 +1273,12 @@ class TargetSelectionService {
 
   static matchesFilter(card, targetDef = {}, context = {}) {
     if (!card) return false;
-    const effectiveSkipProtection = Boolean(context.skipProtection || this._hasRegardlessModifier(context));
+    const action = context.actionType || context.action || targetDef.action;
+    const effectiveSkipProtection = Boolean(
+      context.skipProtection ||
+      this._hasRegardlessModifier(context) ||
+      action === "condition_check"
+    );
     const effectiveContext = effectiveSkipProtection && !context.skipProtection
       ? { ...context, skipProtection: true }
       : context;
@@ -1976,6 +1995,9 @@ class TargetSelectionService {
     );
     if (!hasExplicitScope && action === AST_ACTIONS.ACTIVATE_ARTIFACT) {
       return [ZONES.ARTIFACT, ZONES.HAND];
+    }
+    if (!hasExplicitScope && (action === AST_ACTIONS.ADD_TO_BATTLE || action === AST_ACTIONS.BAND)) {
+      return [ZONES.HAND, ZONES.TERRITORY];
     }
     const zones = new Set(this._resolveTargetZones(scope));
     const normScopes = this._normalizeScopes(scope);

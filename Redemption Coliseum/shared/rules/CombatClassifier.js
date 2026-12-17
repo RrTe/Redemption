@@ -5,6 +5,11 @@
 
 import { CARD_TYPES, ALIGNMENTS } from "../card-constants.js";
 
+const GOOD_ENHANCEMENT_TOKENS = new Set([CARD_TYPES.GE.toLowerCase(), "good enhancement", "covenant"]);
+const EVIL_ENHANCEMENT_TOKENS = new Set([CARD_TYPES.EE.toLowerCase(), "evil enhancement", "curse"]);
+const HERO_TOKENS = new Set([CARD_TYPES.HERO.toLowerCase(), "hero token", "good character"]);
+const EVIL_CHAR_TOKENS = new Set([CARD_TYPES.EC.toLowerCase(), "ec", "evil character token"]);
+
 /**
  * Normalizes type or alignment values to lowercase string.
  * @param {string|string[]} val
@@ -13,6 +18,45 @@ import { CARD_TYPES, ALIGNMENTS } from "../card-constants.js";
 function _normalize(val) {
   if (Array.isArray(val)) return val.join(" ").toLowerCase();
   return typeof val === "string" ? val.toLowerCase() : "";
+}
+
+/**
+ * Splits slash-delimited or array-valued type/alignment fields into normalized tokens.
+ * @param {string|string[]} val
+ * @returns {string[]}
+ */
+function _tokenize(val) {
+  const list = Array.isArray(val) ? val : (typeof val === "string" ? [val] : []);
+  return list
+    .flatMap((entry) => String(entry || "").split("/"))
+    .map((token) => token.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+/**
+ * Evaluates whether a card has an explicit enhancement type or generic alignment-based enhancement match.
+ * @param {object} card
+ * @param {Set<string>} targetTokens
+ * @param {Set<string>} otherSideTokens
+ * @param {string} targetAlignment
+ * @returns {boolean}
+ */
+function _matchesEnhancement(card, targetTokens, otherSideTokens, targetAlignment) {
+  if (!card) return false;
+  const typeTokens = _tokenize(card.inGameType || card.Type);
+  if (typeTokens.some((t) => targetTokens.has(t))) return true;
+  if (
+    typeTokens.some(
+      (t) => otherSideTokens.has(t) || HERO_TOKENS.has(t) || EVIL_CHAR_TOKENS.has(t)
+    )
+  ) {
+    return false;
+  }
+  const alignTokens = _tokenize(card.inGameAlignment || card.Alignment);
+  return (
+    alignTokens.includes(targetAlignment) &&
+    Boolean(card.IsEnhancement || typeTokens.some((t) => t.includes("enhancement")))
+  );
 }
 
 export class CombatClassifier {
@@ -25,35 +69,29 @@ export class CombatClassifier {
   }
 
   static isGoodEnhancement(card) {
-    if (!card) return false;
-    const inGameType = _normalize(card.inGameType || card.Type);
-    const inGameAlign = _normalize(card.inGameAlignment || card.Alignment);
-    if (inGameType.includes("good enhancement") || inGameType === CARD_TYPES.GE.toLowerCase()) return true;
-    return inGameAlign === ALIGNMENTS.GOOD.toLowerCase() && Boolean(card.IsEnhancement || inGameType.includes("enhancement"));
+    return _matchesEnhancement(card, GOOD_ENHANCEMENT_TOKENS, EVIL_ENHANCEMENT_TOKENS, ALIGNMENTS.GOOD.toLowerCase());
   }
 
   static isEvilEnhancement(card) {
-    if (!card) return false;
-    const inGameType = _normalize(card.inGameType || card.Type);
-    const inGameAlign = _normalize(card.inGameAlignment || card.Alignment);
-    if (inGameType.includes("evil enhancement") || inGameType === CARD_TYPES.EE.toLowerCase()) return true;
-    return inGameAlign === ALIGNMENTS.EVIL.toLowerCase() && Boolean(card.IsEnhancement || inGameType.includes("enhancement"));
+    return _matchesEnhancement(card, EVIL_ENHANCEMENT_TOKENS, GOOD_ENHANCEMENT_TOKENS, ALIGNMENTS.EVIL.toLowerCase());
   }
 
   static isHero(card) {
-    if (!card || this.isGoodEnhancement(card) || this.isEvilEnhancement(card)) return false;
-    const inGameType = _normalize(card.inGameType || card.Type);
-    const inGameAlign = _normalize(card.inGameAlignment || card.Alignment);
-    if (inGameType.includes("hero")) return true;
-    return inGameAlign === ALIGNMENTS.GOOD.toLowerCase() && Boolean(card.IsCharacter || inGameType.includes("character"));
+    if (!card) return false;
+    const typeTokens = _tokenize(card.inGameType || card.Type);
+    if (typeTokens.some((t) => HERO_TOKENS.has(t))) return true;
+    if (this.isGoodEnhancement(card) || this.isEvilEnhancement(card)) return false;
+    const alignTokens = _tokenize(card.inGameAlignment || card.Alignment);
+    return alignTokens.includes(ALIGNMENTS.GOOD.toLowerCase()) && Boolean(card.IsCharacter || typeTokens.some((t) => t.includes("character")));
   }
 
   static isEvilCharacter(card) {
-    if (!card || this.isGoodEnhancement(card) || this.isEvilEnhancement(card)) return false;
-    const inGameType = _normalize(card.inGameType || card.Type);
-    const inGameAlign = _normalize(card.inGameAlignment || card.Alignment);
-    if (inGameType.includes("evil character") || inGameType === CARD_TYPES.EC.toLowerCase() || inGameType === "ec") return true;
-    return inGameAlign === ALIGNMENTS.EVIL.toLowerCase() && Boolean(card.IsCharacter || inGameType.includes("character"));
+    if (!card) return false;
+    const typeTokens = _tokenize(card.inGameType || card.Type);
+    if (typeTokens.some((t) => EVIL_CHAR_TOKENS.has(t))) return true;
+    if (this.isGoodEnhancement(card) || this.isEvilEnhancement(card)) return false;
+    const alignTokens = _tokenize(card.inGameAlignment || card.Alignment);
+    return alignTokens.includes(ALIGNMENTS.EVIL.toLowerCase()) && Boolean(card.IsCharacter || typeTokens.some((t) => t.includes("character")));
   }
 
   static getBrigades(card) {

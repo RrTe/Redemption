@@ -8,7 +8,7 @@ const { InterruptFrameService } = require("../services/InterruptFrameService");
 const { ChronicleHistoryService } = require("../services/ChronicleHistoryService");
 const { ChronicleRollbackService } = require("../services/ChronicleRollbackService");
 const { CardVisibilityService } = require("../services/CardVisibilityService");
-const { AST_ACTIONS } = require("../../../shared/astConstants");
+const { AST_ACTIONS, AST_MESSAGES } = require("../../../shared/astConstants");
 const { CHRONICLE_STATUS } = require("../../../shared/effectChronicleConstants");
 const {
   formatCardLink,
@@ -231,6 +231,15 @@ class SelectTargetCommand extends BaseCommand {
 
       if (!validation.valid) {
         logger.warn(`[SelectTargetCommand] Invalid target submitted: ${validation.reason}`);
+        this._repromptInvalidTargetSelection({
+          item,
+          card,
+          targetAbility,
+          targetEffect,
+          eligible,
+          validation,
+          rejectedCardIds: Array.isArray(selectedCardIds) ? selectedCardIds : [],
+        });
         return;
       }
 
@@ -255,6 +264,60 @@ class SelectTargetCommand extends BaseCommand {
     } finally {
       this.chronicleTx = ChronicleRollbackService.endTransaction(this.room, tx);
     }
+  }
+
+  /**
+   * Re-dispatches the authoritative target selection prompt to the submitting client
+   * when an invalid target selection is rejected, preventing client/bot deadlocks.
+   *
+   * @private
+   */
+  _repromptInvalidTargetSelection({
+    item,
+    card,
+    targetAbility,
+    targetEffect,
+    eligible,
+    validation,
+    rejectedCardIds,
+  }) {
+    if (!this.client || typeof this.client.send !== "function" || !eligible) return;
+
+    const isStepOptional = Boolean(targetEffect?.is_optional === true);
+    const allowOptionalCancel = !item?._abilityGroupId || item.effectStepIndex === 0 || isStepOptional;
+    const canCancelSelection = Boolean(
+      eligible.canCancel ||
+      isStepOptional ||
+      ((targetAbility?.is_optional || item?.isOptional) && allowOptionalCancel)
+    );
+    const hasSearchedPiles = Array.isArray(eligible.searchedPiles) && eligible.searchedPiles.length > 0;
+    const hasContextCards = Array.isArray(eligible.contextCardIds) && eligible.contextCardIds.length > 0;
+    let pileCards;
+    if (hasContextCards && eligible.targetType === "card") {
+      pileCards = CardVisibilityService.serializeCardsByIds(this.room, eligible.contextCardIds);
+    } else if ((eligible.isPileTarget || hasSearchedPiles) && eligible.targetType === "card") {
+      pileCards = this.room.abilityResolver?._collectAuthoritativePileCards?.(eligible.searchedPiles);
+    }
+
+    this.client.send(AST_MESSAGES.REQUEST_TARGET_SELECTION, {
+      abilityId: targetAbility?.ability_id || item?.abilityId || "",
+      itemId: item?.id || "",
+      sourceCardId: card?.id || item?.cardId || "",
+      action: targetEffect?.action || "",
+      promptText: item?.description || targetEffect?.prompt || "",
+      targetType: eligible.targetType,
+      targetZone: eligible.targetZone,
+      isPileTarget: Boolean(eligible.isPileTarget),
+      searchedPiles: eligible.searchedPiles,
+      pileCards,
+      eligibleCardIds: eligible.eligibleCardIds,
+      eligiblePiles: eligible.eligiblePiles,
+      minTargets: eligible.minTargets,
+      maxTargets: eligible.maxTargets,
+      canCancel: canCancelSelection,
+      retryReason: validation?.reason || "INVALID_TARGET",
+      rejectedCardIds,
+    });
   }
 
   /**
