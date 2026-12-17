@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from models.enums import ActionVerb, SelectionMode, Zone
 from models.logic.target_decomposer import CANONICAL_BOOKS, _BOOK_PATTERN_STR
-from models.logic.target_selector import TargetSelectorBranch
+from models.logic.target_selector import TargetSelector, TargetSelectorBranch
 
 _CHARACTER_ONLY_TARGET_TYPES = frozenset({"hero", "evil_character", "character"})
 
@@ -502,4 +502,153 @@ def sanitize_missing_scripture_references(side_logic: Any, raw_text: str) -> boo
                     tgt.references = [ref_str]
                     changed = True
                     break
+    return changed
+
+
+_CONVERT_TO_MEEK_RE = re.compile(r"\bconvert\b[^.;]*\bto\s+meek\b", re.IGNORECASE)
+_CONVERT_SELF_MEEK_RE = re.compile(
+    r"\bconvert\s+(?:this\s+card|this\s+hero|this\s+character|it|self)\s+to\s+meek\b",
+    re.IGNORECASE,
+)
+
+_ACTION_TARGET_OR_PATTERNS: Tuple[Tuple[ActionVerb, re.Pattern[str]], ...] = (
+    (
+        ActionVerb.ADD_TO_BATTLE,
+        re.compile(
+            r"\badd\s+(?P<tgt>[^.;]*?\bor\b[^.;]*?)\s+to\s+battle\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        ActionVerb.BAND,
+        re.compile(
+            r"\bband\s+(?:to\s+)?(?P<tgt>[^.;]*?\bor\b[^.;]*?)(?:\s+(?:from|in)\s+[^.;]+)?$",
+            re.IGNORECASE,
+        ),
+    ),
+)
+
+
+def sanitize_convert_to_meek(side_logic: Any, raw_text: str) -> bool:
+    """Ensures 'convert <target> to meek' steps set target.is_meek = True.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text: Combined raw ability text for the card side.
+
+    Returns:
+        True if any convert step was updated with ``is_meek = True``.
+    """
+    if not raw_text or not _CONVERT_TO_MEEK_RE.search(raw_text):
+        return False
+
+    is_self_meek = bool(_CONVERT_SELF_MEEK_RE.search(raw_text))
+    convert_steps: List[Any] = []
+    for ab in getattr(side_logic, "abilities", []) or []:
+        for step in list(getattr(ab, "costs", []) or []) + list(getattr(ab, "effects", []) or []):
+            if getattr(step, "action", None) == ActionVerb.CONVERT:
+                convert_steps.append(step)
+
+    if not convert_steps:
+        return False
+
+    changed = False
+    for step in convert_steps:
+        tgt = getattr(step, "target", None)
+        if len(convert_steps) > 1 and is_self_meek and tgt is not None:
+            if getattr(tgt, "selection_mode", None) != SelectionMode.AUTOMATIC_SELF:
+                continue
+        if tgt is None:
+            step.target = TargetSelector(
+                selection_mode=SelectionMode.AUTOMATIC_SELF,
+                zone_owner="controller",
+                scope=[Zone.IN_PLAY, Zone.SET_ASIDE],
+                is_meek=True,
+            )
+            changed = True
+        elif getattr(tgt, "is_meek", None) is not True:
+            tgt.is_meek = True
+            changed = True
+
+    return changed
+
+
+def sanitize_collapsed_or_character_any_of(side_logic: Any, raw_text: str) -> bool:
+    """Splits collapsed '<A> or <B>' character targets (e.g. 'evil Daniel human or a magician') into any_of.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text: Combined raw ability text for the card side.
+
+    Returns:
+        True if any target selector was expanded into ``any_of`` branches.
+    """
+    if not raw_text or " or " not in raw_text.lower():
+        return False
+
+    try:
+        from scripts.utils.target_parser import build_target_selector
+    except ImportError:
+        from utils.target_parser import build_target_selector
+
+    clauses = [c.strip() for c in _SENTENCE_SPLIT_RE.split(raw_text) if c.strip()]
+    changed = False
+
+    for ab in getattr(side_logic, "abilities", []) or []:
+        for eff in getattr(ab, "effects", []) or []:
+            tgt = getattr(eff, "target", None)
+            if tgt is None or getattr(tgt, "any_of", None):
+                continue
+            if getattr(tgt, "selection_mode", None) in (
+                SelectionMode.AUTOMATIC_SELF,
+                SelectionMode.CHAINED_TARGET,
+                SelectionMode.CONTEXT_REMAINDER,
+            ):
+                continue
+
+            # Only repair targets that collapsed conflicting/distinct traits onto one selector.
+            has_mixed_traits = bool(
+                (getattr(tgt, "is_human", None) is True and getattr(tgt, "identifiers", None))
+                or (getattr(tgt, "references", None) and getattr(tgt, "identifiers", None))
+                or len(getattr(tgt, "identifiers", None) or []) >= 2
+            )
+            if not has_mixed_traits:
+                continue
+
+            act = getattr(eff, "action", None)
+            matched_phrase: Optional[str] = None
+            for verb, pat in _ACTION_TARGET_OR_PATTERNS:
+                if act != verb:
+                    continue
+                for cl in clauses:
+                    m = pat.search(cl)
+                    if m:
+                        matched_phrase = m.group("tgt").strip()
+                        break
+                if matched_phrase:
+                    break
+
+            if not matched_phrase:
+                continue
+
+            parsed = build_target_selector(
+                matched_phrase,
+                "1",
+                default_scope=list(tgt.scope) if tgt.scope else None,
+            )
+            if not parsed.any_of or len(parsed.any_of) < 2:
+                continue
+
+            tgt.any_of = parsed.any_of
+            tgt.target_type = parsed.target_type
+            tgt.alignment = parsed.alignment
+            tgt.is_human = parsed.is_human
+            tgt.references = list(parsed.references or [])
+            tgt.identifiers = list(parsed.identifiers or [])
+            tgt.classes = list(parsed.classes or [])
+            tgt.brigades = list(parsed.brigades or [])
+            tgt.testament = parsed.testament
+            tgt.gender = parsed.gender
+            changed = True
+
     return changed

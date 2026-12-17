@@ -6,6 +6,7 @@ single authoritative module without changing verification behavior.
 
 from __future__ import annotations
 
+import copy
 import re
 from typing import Any, Dict, FrozenSet, List
 
@@ -1013,5 +1014,186 @@ def sanitize_plural_opponent_negate_and_search_modes(
                     if not has_chained_followup:
                         eff.destination = Zone.HAND
                         changed = True
+
+    return changed
+
+
+_EXCLUSIVE_ZONE_OR_LOOK_RE = re.compile(
+    r"\b(?P<verb>look(?:\s+at)?|reveal)\b[^.;]*?"
+    r"\b(?P<z1>hand|reserve(?:\s+pile)?|deck|draw\s+pile|discard(?:\s+pile)?)\b"
+    r"(?:[^.;]*?,\s*(?:a\s+|an\s+|the\s+|your\s+|opponent'?s\s+)?(?:hand|reserve(?:\s+pile)?|deck|draw\s+pile|discard(?:\s+pile)?))*"
+    r"[^.;]*?\bor\b[^.;]*?"
+    r"\b(?P<z2>hand|reserve(?:\s+pile)?|deck|draw\s+pile|discard(?:\s+pile)?)\b",
+    re.IGNORECASE,
+)
+
+_ADD_TO_BATTLE_CLAUSE_RE = re.compile(
+    r"\badd\b[^.;]*?\bto\s+battle\b",
+    re.IGNORECASE,
+)
+
+_ADD_TO_BATTLE_EXPLICIT_SOURCE_RE = re.compile(
+    r"\b(?:from|in)\s+(?:(?:a|an|the|your|own|opponent'?s|opponents'|either|any|each|their|his|her)\s+)*"
+    r"(?:territory|territories|hand|deck|draw\s+pile|discard(?:\s+pile)?|reserve(?:\s+pile)?|set[\s-]aside|in\s+play|play)\b"
+    r"|\bselected\b",
+    re.IGNORECASE,
+)
+
+
+def _next_free_choice_group_name(abilities: List[Any]) -> str:
+    """Returns the next unused 'choice_<n>' identifier on a side's abilities."""
+    used = {
+        str(getattr(ab, "choice_group", "") or "").strip()
+        for ab in abilities
+        if getattr(ab, "choice_group", None)
+    }
+    idx = 1
+    while f"choice_{idx}" in used:
+        idx += 1
+    return f"choice_{idx}"
+
+
+def sanitize_exclusive_zone_or_choice_group(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Splits exclusive multi-zone look/reveal abilities ('hand or Reserve') into a choice_group.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any multi-zone ability was split into per-zone choice_group branches.
+    """
+    if not raw_text_for_side:
+        return False
+
+    matches = list(_EXCLUSIVE_ZONE_OR_LOOK_RE.finditer(raw_text_for_side))
+    if not matches:
+        return False
+
+    matched_verbs: set[ActionVerb] = set()
+    for m in matches:
+        v_low = m.group("verb").lower()
+        if "look" in v_low:
+            matched_verbs.add(ActionVerb.LOOK)
+        elif "reveal" in v_low:
+            matched_verbs.add(ActionVerb.REVEAL)
+
+    abilities = list(getattr(side_logic, "abilities", []) or [])
+    if not abilities:
+        return False
+
+    new_abilities: List[Any] = []
+    changed = False
+
+    for ab in abilities:
+        if getattr(ab, "choice_group", None):
+            new_abilities.append(ab)
+            continue
+
+        split_eff = None
+        for eff in getattr(ab, "effects", []) or []:
+            tgt = getattr(eff, "target", None)
+            if (
+                tgt is not None
+                and eff.action in matched_verbs
+                and tgt.selection_mode == SelectionMode.AUTOMATIC_ALL
+                and tgt.scope
+                and len(tgt.scope) >= 2
+                and all(z in PRIVATE_ZONES for z in tgt.scope)
+            ):
+                split_eff = eff
+                break
+
+        if split_eff is None:
+            new_abilities.append(ab)
+            continue
+
+        orig_scope = list(split_eff.target.scope)
+        group_name = _next_free_choice_group_name(abilities + new_abilities)
+        existing_ids = {getattr(x, "ability_id", "") for x in abilities + new_abilities}
+
+        for z in orig_scope:
+            clone = copy.deepcopy(ab)
+            base_id = f"{ab.ability_id}_{z.value}"
+            cand_id = base_id
+            suffix = 2
+            while cand_id in existing_ids:
+                cand_id = f"{base_id}_{suffix}"
+                suffix += 1
+            existing_ids.add(cand_id)
+            clone.ability_id = cand_id
+            clone.choice_group = group_name
+
+            for ceff in getattr(clone, "effects", []) or []:
+                ctgt = getattr(ceff, "target", None)
+                if ctgt is None:
+                    continue
+                if ceff.step == split_eff.step:
+                    ctgt.scope = [z]
+                elif (
+                    ctgt.selection_mode == SelectionMode.CHAINED_TARGET
+                    and getattr(ctgt, "ref_step", None) == split_eff.step
+                    and ctgt.scope == orig_scope
+                ):
+                    ctgt.scope = [z]
+
+            new_abilities.append(clone)
+        changed = True
+
+    if changed:
+        side_logic.abilities = new_abilities
+    return changed
+
+
+def sanitize_add_to_battle_default_scope(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Restores REG default ['hand', 'territory'] scope on 'add to battle' without explicit zone.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any 'add to battle' target scope was restored to ['hand', 'territory'].
+    """
+    if not raw_text_for_side:
+        return False
+
+    add_clauses = _ADD_TO_BATTLE_CLAUSE_RE.findall(raw_text_for_side)
+    if not add_clauses:
+        return False
+
+    # Only skip normalization if every 'add ... to battle' clause explicitly specifies a source zone.
+    if all(_ADD_TO_BATTLE_EXPLICIT_SOURCE_RE.search(cl) for cl in add_clauses):
+        return False
+
+    default_scope = list(VERB_DEFAULT_SCOPES[ActionVerb.ADD_TO_BATTLE])
+    changed = False
+
+    for ab in getattr(side_logic, "abilities", []) or []:
+        for eff in getattr(ab, "effects", []) or []:
+            if eff.action != ActionVerb.ADD_TO_BATTLE:
+                continue
+            tgt = getattr(eff, "target", None)
+            if tgt is None:
+                continue
+            if tgt.selection_mode in (
+                SelectionMode.AUTOMATIC_SELF,
+                SelectionMode.CHAINED_TARGET,
+                SelectionMode.CONTEXT_REMAINDER,
+            ):
+                continue
+            if tgt.scope in (
+                [Zone.TERRITORY],
+                [Zone.IN_PLAY],
+                list(PLAYING_SURFACE_SCOPE),
+            ):
+                tgt.scope = list(default_scope)
+                changed = True
 
     return changed

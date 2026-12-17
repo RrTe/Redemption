@@ -79,6 +79,8 @@ from rules.constants import (
 )
 from rules.target_type_rules import (
     audit_generic_card_target_types as _audit_generic_card_target_types,
+    sanitize_collapsed_or_character_any_of as _sanitize_collapsed_or_character_any_of,
+    sanitize_convert_to_meek as _sanitize_convert_to_meek,
     sanitize_generic_card_target_types as _sanitize_generic_card_target_types,
     sanitize_missing_scripture_references as _sanitize_missing_scripture_references,
     sanitize_site_alignment as _sanitize_site_alignment,
@@ -102,7 +104,9 @@ from rules.zone_scope_rules import (
     audit_selection_mode_and_private_owner as _audit_selection_mode_and_private_owner,
     audit_zone_move_destination as _audit_zone_move_destination,
     sanitize_a_or_b_zone_scope as _sanitize_a_or_b_zone_scope,
+    sanitize_add_to_battle_default_scope as _sanitize_add_to_battle_default_scope,
     sanitize_each_hand_scope as _sanitize_each_hand_scope,
+    sanitize_exclusive_zone_or_choice_group as _sanitize_exclusive_zone_or_choice_group,
     sanitize_explicit_territory_scope as _sanitize_explicit_territory_scope,
     sanitize_plural_opponent_negate_and_search_modes as _sanitize_plural_opponent_negate_and_search_modes,
 )
@@ -1021,6 +1025,10 @@ def verify_card_logic(
         _sanitize_site_or_fortress_any_of(side_logic, raw_text_for_side)
         _sanitize_missing_scripture_references(side_logic, raw_text_for_side)
         _sanitize_plural_opponent_negate_and_search_modes(side_logic, raw_text_for_side)
+        _sanitize_exclusive_zone_or_choice_group(side_logic, raw_text_for_side)
+        _sanitize_add_to_battle_default_scope(side_logic, raw_text_for_side)
+        _sanitize_convert_to_meek(side_logic, raw_text_for_side)
+        _sanitize_collapsed_or_character_any_of(side_logic, raw_text_for_side)
         has_explicit_star_ab = any(
             ability.is_star or ability.ability_id.lower().startswith("star_")
             for ability in side_logic.abilities
