@@ -522,6 +522,11 @@ def sanitize_side_dict(
     changed = False
 
     for ab in working.get("abilities", []):
+        raw_trig = ab.get("trigger_event")
+        trig_val = raw_trig.value if hasattr(raw_trig, "value") else str(raw_trig or "")
+        if trig_val == "star_phase" and ab.get("trigger_subject") is not None:
+            ab.pop("trigger_subject", None)
+            changed = True
         if isinstance(ab.get("trigger_filter"), dict):
             changed |= _sanitize_selector(ab["trigger_filter"], card_name, raw_text)
         for cond in ab.get("conditions", []):

@@ -1197,3 +1197,188 @@ def sanitize_add_to_battle_default_scope(
                 changed = True
 
     return changed
+
+
+_BAND_MULTI_ZONE_CLAUSE_RE = re.compile(
+    r"\bband\s+to\b(?:[ON]\.T\.|[^.;])*?\b(?:from|in)\s+(?P<zones>[^.;]+?)(?=,?\s+(?:or\s+you\s+may|if\b|then\b|and\s+you\b)|[.;]|$)",
+    re.IGNORECASE,
+)
+
+_BAND_ZONE_TOKEN_RE = re.compile(
+    r"\b(?P<zone>hand|territor(?:y|ies)|reserve(?:\s+pile)?|deck|discard(?:\s+pile)?|set-aside(?:\s+area)?|battle)\b",
+    re.IGNORECASE,
+)
+
+_BAND_ZONE_MAP: Dict[str, Zone] = {
+    "hand": Zone.HAND,
+    "territory": Zone.TERRITORY,
+    "territories": Zone.TERRITORY,
+    "reserve": Zone.RESERVE_PILE,
+    "reserve pile": Zone.RESERVE_PILE,
+    "deck": Zone.DECK,
+    "discard": Zone.DISCARD_PILE,
+    "discard pile": Zone.DISCARD_PILE,
+    "set-aside": Zone.SET_ASIDE,
+    "set-aside area": Zone.SET_ASIDE,
+    "battle": Zone.BATTLE,
+}
+
+
+def sanitize_band_multi_zone_scope(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Expands single-zone ``band`` targets when text lists multiple source zones.
+
+    Skips sides that intentionally split multi-zone banding across multiple
+    separate ``band`` effects or abilities.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if a band effect scope was expanded, False otherwise.
+    """
+    if not raw_text_for_side:
+        return False
+    m = _BAND_MULTI_ZONE_CLAUSE_RE.search(raw_text_for_side)
+    if not m:
+        return False
+
+    found_zones: List[Zone] = []
+    for zm in _BAND_ZONE_TOKEN_RE.finditer(m.group("zones")):
+        token = re.sub(r"\s+", " ", zm.group("zone").strip().lower())
+        z = _BAND_ZONE_MAP.get(token)
+        if z is not None and z not in found_zones:
+            found_zones.append(z)
+    if len(found_zones) < 2:
+        return False
+
+    band_effects: List[Any] = [
+        eff
+        for ab in getattr(side_logic, "abilities", []) or []
+        for eff in getattr(ab, "effects", []) or []
+        if eff.action == ActionVerb.BAND and getattr(eff, "target", None) is not None
+    ]
+    if len(band_effects) != 1:
+        return False
+
+    tgt = band_effects[0].target
+    current_scope = list(tgt.scope or [])
+    if len(current_scope) >= len(found_zones):
+        return False
+    if all(z in current_scope for z in found_zones):
+        return False
+
+    tgt.scope = found_zones
+    return True
+
+
+_LONE_WORD_RE = re.compile(r"\blone\b", re.IGNORECASE)
+
+
+def sanitize_lone_battle_conditions(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Normalizes ``lone`` battle conditions to ``state_filters: ['lone']``.
+
+    Per REG v11.1.0, a character is alone when there are no other characters on
+    the same side of the battle. Removes redundant ``in_play``/``set_aside``
+    ``count_comparison == 1`` conditions paired with a ``battle`` ``zone_check``.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any ability condition list was normalized, False otherwise.
+    """
+    if not raw_text_for_side or not _LONE_WORD_RE.search(raw_text_for_side):
+        return False
+
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        conds = list(getattr(ab, "conditions", []) or [])
+        if len(conds) < 2:
+            continue
+        battle_checks = [
+            c
+            for c in conds
+            if str(getattr(c.condition_type, "value", c.condition_type)) == "zone_check"
+            and c.selector is not None
+            and list(c.selector.scope or []) == [Zone.BATTLE]
+            and c.operator == "=="
+            and c.value == 1
+        ]
+        if not battle_checks:
+            continue
+        redundant_cc = [
+            c
+            for c in conds
+            if str(getattr(c.condition_type, "value", c.condition_type)) == "count_comparison"
+            and c.selector is not None
+            and set(c.selector.scope or []).issubset({Zone.IN_PLAY, Zone.SET_ASIDE})
+            and bool(c.selector.scope)
+            and c.operator == "=="
+            and c.value == 1
+        ]
+        if not redundant_cc:
+            continue
+        for bc in battle_checks:
+            if StateFilter.LONE not in (bc.selector.state_filters or []):
+                bc.selector.state_filters = list(bc.selector.state_filters or []) + [StateFilter.LONE]
+        drop_ids = {id(c) for c in redundant_cc}
+        ab.conditions = [c for c in conds if id(c) not in drop_ids]
+        changed = True
+    return changed
+
+
+_WHOLE_HAND_LOOK_RE = re.compile(
+    r"\blook\s+at\s+(?:(?:a|an|the|one|your|their|his|her|each|both|either|any)\s+)*"
+    r"(?:(?:opponent'?s?|opponents'|defender'?s?|attacker'?s?|player'?s?|players')\s+)?hands?\b",
+    re.IGNORECASE,
+)
+
+
+def sanitize_whole_hand_look_selection_mode(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Normalizes whole-hand ``look`` effects to ``automatic_all`` without ``count``.
+
+    When card text instructs looking at an entire hand (e.g. ``look at opponent's hand``
+    or ``look at a hand``) rather than a counted/random subset of cards, the target must
+    use ``selection_mode='automatic_all'`` and omit ``count``.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any look effect target was normalized, False otherwise.
+    """
+    if not raw_text_for_side or not _WHOLE_HAND_LOOK_RE.search(raw_text_for_side):
+        return False
+
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        for eff in getattr(ab, "effects", []) or []:
+            if eff.action != ActionVerb.LOOK:
+                continue
+            tgt = getattr(eff, "target", None)
+            if tgt is None:
+                continue
+            if tgt.selection_mode == SelectionMode.RANDOM:
+                continue
+            scope = list(tgt.scope or [])
+            if Zone.HAND not in scope:
+                continue
+            if tgt.target_type not in (None, "card"):
+                continue
+            if tgt.selection_mode != SelectionMode.AUTOMATIC_ALL or tgt.count is not None:
+                tgt.selection_mode = SelectionMode.AUTOMATIC_ALL
+                tgt.count = None
+                changed = True
+    return changed

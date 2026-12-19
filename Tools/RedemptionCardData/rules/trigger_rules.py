@@ -145,3 +145,138 @@ def sanitize_causal_draw_trigger_source(
         if getattr(ability, "trigger_source", None) is not None:
             continue
         ability.trigger_source = build_causal_draw_trigger_source(subject_text, cause_text)
+
+
+OPPONENT_USES_ABILITY_RE = re.compile(
+    r"\b(?:if|when|whenever)\s+(?:an?\s+)?opponent\s+uses\s+(?:a|an)\s+"
+    r"(?:(?P<align>good|evil|neutral)(?:\s+(?:or|and)\s+(?P<align2>good|evil|neutral))?\s+)?"
+    r"(?P<verb1>draw|search|discard|take|band|reveal|shuffle)"
+    r"(?:\s+(?:or|and)\s+(?P<verb2>draw|search|discard|take|band|reveal|shuffle))?"
+    r"\s+abilit(?:y|ies)\b",
+    re.IGNORECASE,
+)
+
+_VERB_TO_TRIGGERS: dict[str, tuple[TriggerEvent, ...]] = {
+    "draw": (TriggerEvent.ON_DRAW, TriggerEvent.WOULD_DRAW),
+    "search": (TriggerEvent.ON_SEARCH, TriggerEvent.WOULD_SEARCH),
+    "discard": (TriggerEvent.ON_DISCARD, TriggerEvent.WOULD_BE_DISCARDED),
+    "shuffle": (TriggerEvent.ON_SHUFFLE,),
+}
+
+
+def sanitize_opponent_uses_ability_trigger_subject(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Populates ``trigger_subject`` on opponent-ability-triggered clauses.
+
+    For texts like "If an opponent uses a good or evil draw ability, you may
+    draw 1", constrains ``trigger_subject`` to opponent-owned abilities with
+    ``targets_abilities=True`` and matching ``ability_target_actions`` so the
+    ability never fires on self-draws or rule draws.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any ability was updated, False otherwise.
+    """
+    if not raw_text_for_side:
+        return False
+    m = OPPONENT_USES_ABILITY_RE.search(raw_text_for_side)
+    if not m:
+        return False
+
+    verbs = [v.lower() for v in (m.group("verb1"), m.group("verb2")) if v]
+    expected_triggers: set[TriggerEvent] = set()
+    for verb in verbs:
+        expected_triggers.update(_VERB_TO_TRIGGERS.get(verb, ()))
+    if not expected_triggers:
+        return False
+
+    a1 = (m.group("align") or "").lower()
+    a2 = (m.group("align2") or "").lower()
+    single_alignment = a1 if (a1 and not a2) else None
+
+    changed = False
+    for ability in getattr(side_logic, "abilities", []) or []:
+        if getattr(ability, "activation_mode", None) != ActivationMode.TRIGGERED:
+            continue
+        trig = getattr(ability, "trigger_event", None)
+        events = trig if isinstance(trig, list) else [trig]
+        if not any(ev in expected_triggers for ev in events):
+            continue
+        if getattr(ability, "trigger_subject", None) is not None:
+            continue
+        ability.trigger_subject = TargetSelector(
+            selection_mode=SelectionMode.AUTOMATIC_ALL,
+            zone_owner="opponent",
+            scope=[Zone.IN_PLAY, Zone.SET_ASIDE],
+            target_type="card",
+            alignment=single_alignment,  # type: ignore[arg-type]
+            targets_abilities=True,
+            ability_target_actions=verbs,
+            used_by="opponent",
+        )
+        changed = True
+    return changed
+
+
+_ON_RESCUED_RESCUER_RE = re.compile(
+    r"^\s*(?:if|when)\s+(?:this\s+lost\s+soul\s+is\s+)?rescued\s*,",
+    re.IGNORECASE,
+)
+_ON_RESCUED_OWNER_EXCEPTION_RE = re.compile(
+    r"\b(?:from\s+your\s+territory|another\s+lost\s+soul)\b",
+    re.IGNORECASE,
+)
+_RESCUER_BENEFIT_ACTIONS = frozenset({"draw", "take", "search", "play"})
+
+
+def sanitize_on_rescued_lost_soul_owner(
+    side_logic: Any,
+    side_card_type: str,
+    raw_text_for_side: str,
+) -> bool:
+    """Remaps ``zone_owner='controller'`` to ``'opponent'`` on rescued Lost Souls.
+
+    On Lost Souls worded "If rescued, you may draw 1.", "you" refers to the
+    rescuer — i.e., ``zone_owner='opponent'`` relative to the Lost Soul's
+    previous controller — because ``rescuer`` is not a canonical ``zone_owner``
+    enum value. Excludes texts like "from your territory" or "another Lost Soul".
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        side_card_type: CardType string for the side (e.g. 'Lost Soul').
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any effect target zone_owner was updated, False otherwise.
+    """
+    if (side_card_type or "").strip().lower() != "lost soul":
+        return False
+    if not raw_text_for_side:
+        return False
+    if not _ON_RESCUED_RESCUER_RE.search(raw_text_for_side):
+        return False
+    if _ON_RESCUED_OWNER_EXCEPTION_RE.search(raw_text_for_side):
+        return False
+
+    changed = False
+    for ability in getattr(side_logic, "abilities", []) or []:
+        trig = getattr(ability, "trigger_event", None)
+        events = trig if isinstance(trig, list) else [trig]
+        if TriggerEvent.ON_RESCUED not in events:
+            continue
+        for eff in getattr(ability, "effects", []) or []:
+            action_val = str(getattr(eff.action, "value", eff.action)).lower()
+            if action_val not in _RESCUER_BENEFIT_ACTIONS:
+                continue
+            tgt = getattr(eff, "target", None)
+            if tgt is None:
+                continue
+            if tgt.zone_owner == "controller":
+                tgt.zone_owner = "opponent"
+                changed = True
+    return changed

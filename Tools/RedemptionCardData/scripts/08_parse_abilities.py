@@ -1626,6 +1626,7 @@ def parse_side_ability(
                 ability.choice_group = branch_group
             if is_star:
                 ability.is_star = True
+                ability.is_optional = True
                 ability.trigger_event = TriggerEvent.STAR_PHASE
                 if not ability.ability_id.startswith("star_"):
                     ability.ability_id = f"star_{ability.ability_id}"

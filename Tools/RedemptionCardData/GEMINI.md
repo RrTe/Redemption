@@ -14,6 +14,7 @@
 
 # Test- & Pipeline-Disziplin (Quotaschonung)
 
+- **Regelwerk-Nachschlagen (REG, ORDIR, Rulebook):** Konsultiere bei offiziellen Regel-, Timing- oder Taxonomie-Fragen die `.txt`-Regelwerke unter `data/` (`data/REG_PDF_11.1.0.txt`, `data/ORDIR_PDF_7.1.0.txt`, `data/5th_Edition_Rulebook.txt`). Lies diese Dateien niemals komplett ein, sondern extrahiere ausschließlich relevante Abschnitte per gezielter Suche (`Select-String` oder kurzem Python-Slice).
 - **Strikte Einzeltests:** Führe ausschließlich die betroffene Testdatei oder Testklasse aus (z. B. `python -m unittest tests/test_xyz.py`). Starte NIEMALS `unittest discover` über alle 260+ Tests, außer der User verlangt es explizit.
 - **Gezielte Pipeline-Slices:** Starte keine kompletten Neuläufe über alle 5.844 Karten in Schleifen. Prüfe Änderungen zuerst per kurzem Python-Slice auf den betroffenen Karten-IDs; einen Gesamtlauf (`08`/`10`/`baseline_check.py`) nur einmalig am Ende, wenn sich an `data/dist/` wirklich etwas ändern muss.
 - **Bestehende Tests aktuell halten:** Lasse niemals fehlschlagende Tests als „vorbestehend“ liegen. Aktualisiere betroffene Test-Erwartungen direkt im selben Schritt mit.

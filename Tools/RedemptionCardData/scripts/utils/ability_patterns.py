@@ -80,6 +80,18 @@ except ImportError:
 COND_IF_USED_BY = re.compile(r'^\s*if\s+used\s+by\s+(?:an?\s+)?([a-zA-Z\s/\.\{\}]+?)(?:,\s*|\s+(?=(?:holder|you)\b))\s*(.*)$', re.IGNORECASE)
 COND_IF_BLOCKING = re.compile(r'^\s*if\s+blocking,?\s*(.*)$', re.IGNORECASE)
 COND_IF_IN_BATTLE = re.compile(r'^\s*if\s+(?:a\s+hero\s+is\s+in\s+battle|in\s+battle),?\s*(.*)$', re.IGNORECASE)
+COND_IF_YOU_CONTROL = re.compile(
+    r'^\s*if\s+(?:you\s+control|you\s+have|holder\s+has)\s+(.+?)(\s+in\s+play)?\s*,\s*(.+)$',
+    re.IGNORECASE,
+)
+_NON_SELECTOR_CTRL_ENT_RE = re.compile(
+    r'^(?:no|not|0|fewer\s+than|less\s+than)\b|\b(?:hand\s+advantage|board\s+advantage|initiative|priority)\b',
+    re.IGNORECASE,
+)
+_CTRL_COUNT_PREFIX_RE = re.compile(
+    r'^(?:(at\s+least|more\s+than)\s+)?(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:or\s+more\s+)?(.+)$',
+    re.IGNORECASE,
+)
 
 
 def protect_abbreviations(text: str) -> str:
@@ -229,7 +241,58 @@ def extract_condition_prefix(text: str) -> Tuple[str, Optional[ConditionExpressi
         )
         return rem.strip(), cond
 
+    m = COND_IF_YOU_CONTROL.match(text)
+    if m:
+        ent_str, in_play_tok, rem = m.groups()
+        cond = _build_controller_ownership_condition(
+            restore_abbreviations(ent_str).strip(),
+            in_play_only=bool(in_play_tok),
+        )
+        if cond is not None:
+            return rem.strip(), cond
+
     return text, None
+
+
+def _build_controller_ownership_condition(
+    ent_str: str,
+    in_play_only: bool = False,
+) -> Optional[ConditionExpression]:
+    """Builds a controller zone_check condition for 'if you control/have <entity>'.
+
+    Args:
+        ent_str: Entity phrase following 'if you control/have' or 'if holder has'.
+        in_play_only: True when the clause explicitly restricts scope to 'in play'.
+
+    Returns:
+        ConditionExpression checking controller ownership, or None if non-selector phrase.
+    """
+    clean_ent = re.sub(r'\s+', ' ', ent_str).strip()
+    if not clean_ent or _NON_SELECTOR_CTRL_ENT_RE.search(clean_ent):
+        return None
+
+    operator: Literal["==", "!=", ">", ">=", "<", "<="] = ">="
+    value = 1
+    ent_body = clean_ent
+    cnt_m = _CTRL_COUNT_PREFIX_RE.match(clean_ent)
+    if cnt_m:
+        qual_tok, num_tok, rest_ent = cnt_m.groups()
+        # Preserve 'one' as singular indefinite unless paired with 'or more' / 'at least' / 'more than'
+        num_val = _parse_protection_number(num_tok)
+        if qual_tok or num_val > 1 or re.search(r'\bor\s+more\b', clean_ent, re.IGNORECASE):
+            value = num_val
+            operator = ">" if qual_tok and qual_tok.lower() == "more than" else ">="
+            ent_body = rest_ent.strip()
+
+    ctrl_scope = [Zone.IN_PLAY] if in_play_only else [Zone.IN_PLAY, Zone.SET_ASIDE]
+    sel = _build_protection_entity_selector(ent_body, default_scope=ctrl_scope, default_owner="controller")
+    sel.zone_owner = "controller"
+    return ConditionExpression(
+        condition_type=ConditionType.ZONE_CHECK,
+        selector=sel,
+        operator=operator,
+        value=value,
+    )
 
 
 _WORD_TO_INT: Dict[str, int] = {
@@ -648,15 +711,12 @@ def parse_protection_condition_clause(cond_clause: str) -> List[ConditionExpress
         re.IGNORECASE,
     )
     if m_ctrl:
-        ent_str = m_ctrl.group(1).strip()
-        ctrl_scope = [Zone.IN_PLAY] if m_ctrl.group(2) else [Zone.IN_PLAY, Zone.SET_ASIDE]
-        sel = _build_protection_entity_selector(ent_str, default_scope=ctrl_scope, default_owner="controller")
-        return [ConditionExpression(
-            condition_type=ConditionType.ZONE_CHECK,
-            selector=sel,
-            operator=">=",
-            value=1,
-        )]
+        cond = _build_controller_ownership_condition(
+            m_ctrl.group(1).strip(),
+            in_play_only=bool(m_ctrl.group(2)),
+        )
+        if cond is not None:
+            return [cond]
 
     # 8. Opponent battle checks: 'if opposed by / blocking <entity>'.
     m_opp_by = re.match(r'^if\s+(?:opposed\s+by|blocking)\s+(.+)$', clean, re.IGNORECASE)

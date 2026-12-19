@@ -405,6 +405,59 @@ class TestOrdir710FactMatrixAndDatasetIntegrity(unittest.TestCase):
         chenaniah = cards_logic["-627242579"]["sides"]["top"]["abilities"][0]["effects"][0]["target"]
         self.assertIn("Musician", chenaniah["identifiers"])
 
+    def test_star_if_you_control_condition_and_trigger_subject_cleanup(self) -> None:
+        """Verifies deterministic parsing of 'STAR: If you control ...' and star_phase cleanup."""
+        from utils.ordir_71_sanitizer import sanitize_side_dict
+
+        side, err = _s08.parse_side_ability(
+            "Untouchable (GoC)",
+            "top",
+            "STAR: If you control a meek Hero, draw 2.",
+            is_star_clause=True,
+        )
+        self.assertIsNone(err)
+        self.assertIsNotNone(side)
+        ab = side.abilities[0]
+        self.assertTrue(ab.is_star)
+        self.assertEqual(ab.trigger_event.value, "star_phase")
+        self.assertIsNone(ab.trigger_subject)
+        self.assertEqual(len(ab.conditions), 1)
+        cond = ab.conditions[0]
+        self.assertEqual(cond.condition_type.value, "zone_check")
+        self.assertEqual(cond.operator, ">=")
+        self.assertEqual(cond.value, 1)
+        self.assertEqual(cond.selector.zone_owner, "controller")
+        self.assertEqual([z.value for z in cond.selector.scope], ["in_play", "set_aside"])
+        self.assertEqual(cond.selector.target_type, "hero")
+        self.assertEqual(cond.selector.alignment, "good")
+        self.assertTrue(cond.selector.is_meek)
+        self.assertEqual(ab.effects[0].action.value, "draw")
+        self.assertEqual(ab.effects[0].target.count.fixed_value, 2)
+
+        # Sanitizer removes spurious trigger_subject on star_phase abilities
+        dirty = {
+            "abilities": [
+                {
+                    "ability_id": "star_test_draw",
+                    "is_star": True,
+                    "activation_mode": "triggered",
+                    "trigger_event": "star_phase",
+                    "trigger_subject": {"selection_mode": "automatic_all", "scope": ["battle"]},
+                    "conditions": [],
+                    "effects": [{"step": 1, "action": "draw"}],
+                }
+            ]
+        }
+        cleaned, changed = sanitize_side_dict(dirty, "Test", "STAR: If you control a meek Hero, draw 2.")
+        self.assertTrue(changed)
+        self.assertNotIn("trigger_subject", cleaned["abilities"][0])
+
+        # Stage 10 merge preserves deterministic Stage 08 Star ability over stale AI Star entry
+        det_side = side.model_dump(exclude_none=True)
+        merged = _s10.merge_side_ast(det_side, dirty, is_star_entry=True)
+        self.assertEqual(len(merged["abilities"][0]["conditions"]), 1)
+        self.assertNotIn("trigger_subject", merged["abilities"][0])
+
 
 if __name__ == "__main__":
     unittest.main()

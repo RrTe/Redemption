@@ -12,23 +12,33 @@ if str(ROOT_DIR) not in sys.path:
 if str(ROOT_DIR / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT_DIR / "scripts"))
 
-from models.enums import ActionVerb, SelectionMode, Zone
+from models.enums import ActionVerb, ActivationMode, ConditionType, SelectionMode, StateFilter, TriggerEvent, Zone
 from models.logic.ability import Ability
 from models.logic.action_effect import ActionEffect
 from models.logic.card_logic import CardSideLogic
+from models.logic.condition_expression import ConditionExpression
 from models.logic.dynamic_value import DynamicValue
 from models.logic.target_selector import TargetSelector
 from rules.target_type_rules import (
+    sanitize_book_card_reference_targets,
     sanitize_collapsed_or_character_any_of,
     sanitize_convert_to_meek,
+    sanitize_lost_soul_target_types,
     sanitize_missing_scripture_references,
     sanitize_site_alignment,
     sanitize_site_or_fortress_any_of,
 )
+from rules.trigger_rules import (
+    sanitize_on_rescued_lost_soul_owner,
+    sanitize_opponent_uses_ability_trigger_subject,
+)
 from rules.zone_scope_rules import (
     sanitize_add_to_battle_default_scope,
+    sanitize_band_multi_zone_scope,
     sanitize_exclusive_zone_or_choice_group,
+    sanitize_lone_battle_conditions,
     sanitize_plural_opponent_negate_and_search_modes,
+    sanitize_whole_hand_look_selection_mode,
 )
 from scripts.utils.card_linker import CardLinker, _link_selector_targets
 from scripts.utils.target_parser import build_target_selector
@@ -349,6 +359,389 @@ class TestAstInboxFixes(unittest.TestCase):
         )
         self.assertFalse(sanitize_add_to_battle_default_scope(explicit_side, "You may add a Hero from territory to battle."))
         self.assertEqual(explicit_side.abilities[0].effects[0].target.scope, [Zone.TERRITORY])
+
+    def test_star_lost_soul_target_type_and_negate_lost_soul(self) -> None:
+        """Star play Lost Soul and negate Lost Soul never degrade to character/card."""
+        side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="star_play_lost_soul_from_deck",
+                    is_star=True,
+                    activation_mode=ActivationMode.TRIGGERED,
+                    trigger_event=TriggerEvent.STAR_PHASE,
+                    is_optional=False,
+                    effects=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.PLAY,
+                            effect_type="instant",
+                            destination=Zone.IN_PLAY,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                                zone_owner="either",
+                                scope=[Zone.DECK],
+                                target_type="character",
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        )
+                    ],
+                )
+            ]
+        )
+        changed = sanitize_lost_soul_target_types(
+            side,
+            "Interrupt the battle.",
+            star_raw_text="STAR: Play a Lost Soul from a deck.",
+        )
+        self.assertTrue(changed)
+        self.assertEqual(side.abilities[0].effects[0].target.target_type, "lost_soul")
+
+        neg_side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="negate_ls",
+                    effects=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.NEGATE,
+                            effect_type="ongoing",
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                                zone_owner="either",
+                                scope=[Zone.IN_PLAY, Zone.SET_ASIDE],
+                                target_type="card",
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        )
+                    ],
+                )
+            ]
+        )
+        self.assertTrue(sanitize_lost_soul_target_types(neg_side, "You may negate a Lost Soul."))
+        self.assertEqual(neg_side.abilities[0].effects[0].target.target_type, "lost_soul")
+
+    def test_star_abilities_always_optional_in_merge(self) -> None:
+        """Stage 10 merge enforces is_optional=True on all incoming Star abilities."""
+        from scripts import __name__ as _  # noqa: F401
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("verify_logic", ROOT_DIR / "scripts" / "10_verify_logic.py")
+        assert spec and spec.loader
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        incoming = {
+            "abilities": [
+                {
+                    "ability_id": "star_play_lost_soul_from_deck",
+                    "is_star": True,
+                    "is_optional": False,
+                    "activation_mode": "triggered",
+                    "trigger_event": "star_phase",
+                    "effects": [],
+                }
+            ]
+        }
+        merged = mod.merge_side_ast(None, incoming, is_star_entry=True)
+        self.assertTrue(merged["abilities"][0]["is_optional"])
+
+    def test_lone_attack_condition_uses_state_filter_in_battle(self) -> None:
+        """'lone <Hero>' collapses redundant in_play count_comparison into battle lone filter."""
+        side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="draw_when_lone_isamuel_attacks",
+                    activation_mode=ActivationMode.TRIGGERED,
+                    trigger_event=TriggerEvent.ON_ATTACK,
+                    is_optional=True,
+                    conditions=[
+                        ConditionExpression(
+                            condition_type=ConditionType.ZONE_CHECK,
+                            selector=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_ALL,
+                                zone_owner="controller",
+                                scope=[Zone.BATTLE],
+                                target_type="hero",
+                                alignment="good",
+                                references=["I Samuel"],
+                            ),
+                            operator="==",
+                            value=1,
+                        ),
+                        ConditionExpression(
+                            condition_type=ConditionType.COUNT_COMPARISON,
+                            selector=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_ALL,
+                                zone_owner="controller",
+                                scope=[Zone.IN_PLAY, Zone.SET_ASIDE],
+                                target_type="hero",
+                                alignment="good",
+                                references=["I Samuel"],
+                            ),
+                            operator="==",
+                            value=1,
+                        ),
+                    ],
+                    effects=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.DRAW,
+                            effect_type="instant",
+                            destination=Zone.HAND,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_NEXT,
+                                zone_owner="controller",
+                                scope=[Zone.DECK],
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        )
+                    ],
+                )
+            ]
+        )
+        raw = "If put in play, you may take a I Samuel Hero from deck or Reserve. If your lone I Samuel Hero attacks, you may draw 1."
+        self.assertTrue(sanitize_lone_battle_conditions(side, raw))
+        conds = side.abilities[0].conditions
+        self.assertEqual(len(conds), 1)
+        self.assertEqual(conds[0].selector.scope, [Zone.BATTLE])
+        self.assertIn(StateFilter.LONE, conds[0].selector.state_filters)
+
+    def test_opponent_uses_draw_ability_populates_trigger_subject(self) -> None:
+        """Opponent draw/search ability triggers restrict trigger_subject to opponent abilities."""
+        side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="draw_on_opponent_draw_ability",
+                    activation_mode=ActivationMode.TRIGGERED,
+                    trigger_event=TriggerEvent.ON_DRAW,
+                    is_optional=True,
+                    effects=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.DRAW,
+                            effect_type="instant",
+                            destination=Zone.HAND,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_NEXT,
+                                zone_owner="controller",
+                                scope=[Zone.DECK],
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        )
+                    ],
+                )
+            ]
+        )
+        raw = "If an opponent uses a good or evil draw ability, you may draw 1."
+        self.assertTrue(sanitize_opponent_uses_ability_trigger_subject(side, raw))
+        ts = side.abilities[0].trigger_subject
+        self.assertIsNotNone(ts)
+        self.assertEqual(ts.zone_owner, "opponent")
+        self.assertTrue(ts.targets_abilities)
+        self.assertEqual(ts.ability_target_actions, ["draw"])
+        self.assertEqual(ts.used_by, "opponent")
+        self.assertIsNone(ts.alignment)
+
+    def test_book_card_reference_promotes_card_titles_to_references(self) -> None:
+        """'a Joshua card from deck' promotes title-only card_titles to references."""
+        side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="joshuas_covenant_exchange",
+                    effects=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.EXCHANGE,
+                            effect_type="instant",
+                            destination=Zone.DECK,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                                zone_owner="controller",
+                                scope=[Zone.HAND],
+                                target_type="card",
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        ),
+                        ActionEffect(
+                            step=2,
+                            action=ActionVerb.EXCHANGE,
+                            effect_type="instant",
+                            destination=Zone.HAND,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                                zone_owner="controller",
+                                scope=[Zone.DECK],
+                                target_type="card",
+                                card_titles=["Joshua"],
+                                target_card_ids=["123", "456"],
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        ),
+                    ],
+                )
+            ]
+        )
+        raw = "You may exchange a card from hand with a Joshua card from deck."
+        self.assertTrue(sanitize_book_card_reference_targets(side, raw))
+        tgt = side.abilities[0].effects[1].target
+        self.assertEqual(tgt.references, ["Joshua"])
+        self.assertEqual(tgt.card_titles, [])
+        self.assertEqual(tgt.target_card_ids, [])
+
+    def test_on_rescued_lost_soul_remaps_controller_to_opponent(self) -> None:
+        """Lost Soul 'If rescued, you may draw 1.' points draw owner to opponent (rescuer)."""
+        side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="rescued_draw_1",
+                    activation_mode=ActivationMode.TRIGGERED,
+                    trigger_event=TriggerEvent.ON_RESCUED,
+                    is_optional=True,
+                    effects=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.DRAW,
+                            effect_type="instant",
+                            destination=Zone.HAND,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_NEXT,
+                                zone_owner="controller",
+                                scope=[Zone.DECK],
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        )
+                    ],
+                )
+            ]
+        )
+        self.assertTrue(sanitize_on_rescued_lost_soul_owner(side, "Lost Soul", "If rescued, you may draw 1."))
+        self.assertEqual(side.abilities[0].effects[0].target.zone_owner, "opponent")
+
+        # Negative test: 'from your territory' keeps controller
+        keep_side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="rescued_search",
+                    activation_mode=ActivationMode.TRIGGERED,
+                    trigger_event=TriggerEvent.ON_RESCUED,
+                    is_optional=True,
+                    effects=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.SEARCH,
+                            effect_type="instant",
+                            destination=Zone.HAND,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                                zone_owner="controller",
+                                scope=[Zone.DISCARD_PILE],
+                                target_type="hero",
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        )
+                    ],
+                )
+            ]
+        )
+        self.assertFalse(
+            sanitize_on_rescued_lost_soul_owner(
+                keep_side,
+                "Lost Soul",
+                "When this Lost Soul is rescued from your territory, you may search your discard pile for a Hero.",
+            )
+        )
+        self.assertEqual(keep_side.abilities[0].effects[0].target.zone_owner, "controller")
+
+    def test_band_multi_zone_expands_scope(self) -> None:
+        """Single band effect listing multiple source zones includes all listed zones."""
+        side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="band_to_red_warrior",
+                    is_optional=True,
+                    effects=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.BAND,
+                            effect_type="instant",
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                                zone_owner="controller",
+                                scope=[Zone.HAND],
+                                target_type="hero",
+                                brigades=["Red"],
+                                classes=["Warrior"],
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        )
+                    ],
+                )
+            ]
+        )
+        raw = "May band to an O.T. red warrior from hand, Reserve or a territory, or you may draw X (limit 3). Cannot be negated."
+        self.assertTrue(sanitize_band_multi_zone_scope(side, raw))
+        self.assertEqual(
+            side.abilities[0].effects[0].target.scope,
+            [Zone.HAND, Zone.RESERVE_PILE, Zone.TERRITORY],
+        )
+
+    def test_whole_hand_look_uses_automatic_all_without_count(self) -> None:
+        """Whole-hand look effects normalize manual/self modes and drop fixed count."""
+        side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="look_at_hand",
+                    is_optional=True,
+                    effects=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.LOOK,
+                            effect_type="instant",
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                                zone_owner="opponent",
+                                scope=[Zone.HAND],
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        )
+                    ],
+                )
+            ]
+        )
+        raw = "Protect this character from lone Heroes. You may look at opponent's hand."
+        self.assertTrue(sanitize_whole_hand_look_selection_mode(side, raw))
+        tgt = side.abilities[0].effects[0].target
+        self.assertEqual(tgt.selection_mode, SelectionMode.AUTOMATIC_ALL)
+        self.assertIsNone(tgt.count)
+
+    def test_counted_random_hand_look_is_preserved(self) -> None:
+        """Random/counted hand look effects must keep selection_mode='random' and count."""
+        side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="look_random_hand",
+                    is_optional=True,
+                    effects=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.LOOK,
+                            effect_type="instant",
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.RANDOM,
+                                zone_owner="opponent",
+                                scope=[Zone.HAND],
+                                count=DynamicValue(fixed_value=2),
+                            ),
+                        )
+                    ],
+                )
+            ]
+        )
+        raw = "You may look at 2 random cards in opponent's hand."
+        self.assertFalse(sanitize_whole_hand_look_selection_mode(side, raw))
+        tgt = side.abilities[0].effects[0].target
+        self.assertEqual(tgt.selection_mode, SelectionMode.RANDOM)
+        self.assertEqual(tgt.count.fixed_value, 2)
 
 
 if __name__ == "__main__":

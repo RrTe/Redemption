@@ -39,6 +39,7 @@ data/REG_PDF_*.txt
 data/REL_PDF_*.txt
 data/ORDIR.txt
 data/REG.txt
+data/5th_Edition_Rulebook.txt
 
 # Generierte Logs, Berichte und Zwischenstände (große JSON/Log Backups)
 data/*.min.json

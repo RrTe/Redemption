@@ -79,15 +79,19 @@ from rules.constants import (
 )
 from rules.target_type_rules import (
     audit_generic_card_target_types as _audit_generic_card_target_types,
+    sanitize_book_card_reference_targets as _sanitize_book_card_reference_targets,
     sanitize_collapsed_or_character_any_of as _sanitize_collapsed_or_character_any_of,
     sanitize_convert_to_meek as _sanitize_convert_to_meek,
     sanitize_generic_card_target_types as _sanitize_generic_card_target_types,
+    sanitize_lost_soul_target_types as _sanitize_lost_soul_target_types,
     sanitize_missing_scripture_references as _sanitize_missing_scripture_references,
     sanitize_site_alignment as _sanitize_site_alignment,
     sanitize_site_or_fortress_any_of as _sanitize_site_or_fortress_any_of,
 )
 from rules.trigger_rules import (
     sanitize_causal_draw_trigger_source as _sanitize_causal_draw_trigger_source,
+    sanitize_on_rescued_lost_soul_owner as _sanitize_on_rescued_lost_soul_owner,
+    sanitize_opponent_uses_ability_trigger_subject as _sanitize_opponent_uses_ability_trigger_subject,
 )
 from rules.zone_scope_rules import (
     BAND_ZONE_RESTRICTION_RE as _BAND_ZONE_RESTRICTION_RE,
@@ -105,10 +109,13 @@ from rules.zone_scope_rules import (
     audit_zone_move_destination as _audit_zone_move_destination,
     sanitize_a_or_b_zone_scope as _sanitize_a_or_b_zone_scope,
     sanitize_add_to_battle_default_scope as _sanitize_add_to_battle_default_scope,
+    sanitize_band_multi_zone_scope as _sanitize_band_multi_zone_scope,
     sanitize_each_hand_scope as _sanitize_each_hand_scope,
     sanitize_exclusive_zone_or_choice_group as _sanitize_exclusive_zone_or_choice_group,
     sanitize_explicit_territory_scope as _sanitize_explicit_territory_scope,
+    sanitize_lone_battle_conditions as _sanitize_lone_battle_conditions,
     sanitize_plural_opponent_negate_and_search_modes as _sanitize_plural_opponent_negate_and_search_modes,
+    sanitize_whole_hand_look_selection_mode as _sanitize_whole_hand_look_selection_mode,
 )
 from fact_matrix import extract_ast_facts, verify_fact_matrix
 
@@ -647,6 +654,7 @@ def merge_side_ast(
     if is_star_entry:
         for ab in incoming.get("abilities", []):
             ab["is_star"] = True
+            ab["is_optional"] = True
             raw_trig = ab.get("trigger_event")
             if isinstance(raw_trig, list):
                 if not raw_trig:
@@ -669,21 +677,28 @@ def merge_side_ast(
     incoming_abs = list(incoming.get("abilities", []))
 
     if is_star_entry:
+        existing_star_abs = [ab for ab in existing_abs if ab.get("is_star")]
+        if existing_star_abs:
+            # Stage 08 deterministically parsed Star abilities; do not overwrite with stale AI Star entries
+            return merged
         # Keep existing regular (non-star) abilities and supply incoming Star abilities
         regular_abs = [ab for ab in existing_abs if not ab.get("is_star")]
         merged["abilities"] = regular_abs + incoming_abs
     else:
+        existing_star_abs = [ab for ab in existing_abs if ab.get("is_star")]
         incoming_has_star = any(bool(ab.get("is_star")) for ab in incoming_abs)
         incoming_has_reg = any(not bool(ab.get("is_star")) for ab in incoming_abs)
-        if incoming_has_star and not incoming_has_reg:
+        if existing_star_abs:
+            # Retain deterministically parsed Stage 08 is_star abilities over stale AI Star entries
+            incoming_reg_abs = [ab for ab in incoming_abs if not ab.get("is_star")]
+            merged["abilities"] = existing_star_abs + incoming_reg_abs
+        elif incoming_has_star and not incoming_has_reg:
             regular_abs = [ab for ab in existing_abs if not ab.get("is_star")]
             merged["abilities"] = regular_abs + incoming_abs
         elif incoming_has_star:
             merged["abilities"] = incoming_abs
         else:
-            # Retain deterministically parsed is_star abilities alongside incoming regular abilities
-            existing_star_abs = [ab for ab in existing_abs if ab.get("is_star")]
-            merged["abilities"] = existing_star_abs + incoming_abs
+            merged["abilities"] = incoming_abs
 
     seen_mods = {
         (m.get("modifier_type"), m.get("applies_to"))
@@ -1019,12 +1034,23 @@ def verify_card_logic(
         _sanitize_each_hand_scope(side_logic, raw_text_for_side)
         _sanitize_explicit_territory_scope(side_logic, raw_text_for_side)
         _sanitize_causal_draw_trigger_source(side_logic, raw_text_for_side)
+        _sanitize_opponent_uses_ability_trigger_subject(side_logic, raw_text_for_side)
+        _sanitize_on_rescued_lost_soul_owner(side_logic, side_card_type, raw_text_for_side)
+        _sanitize_band_multi_zone_scope(side_logic, raw_text_for_side)
+        _sanitize_lone_battle_conditions(side_logic, raw_text_for_side)
+        _sanitize_lost_soul_target_types(
+            side_logic,
+            raw_text_for_side,
+            star_raw_text=(raw_abilities or {}).get("star", ""),
+        )
+        _sanitize_book_card_reference_targets(side_logic, raw_text_for_side)
         _repair_missing_ordir_family_identifiers(side_logic, raw_text_for_side)
         _sanitize_generic_card_target_types(side_logic, raw_text_for_side)
         _sanitize_site_alignment(side_logic)
         _sanitize_site_or_fortress_any_of(side_logic, raw_text_for_side)
         _sanitize_missing_scripture_references(side_logic, raw_text_for_side)
         _sanitize_plural_opponent_negate_and_search_modes(side_logic, raw_text_for_side)
+        _sanitize_whole_hand_look_selection_mode(side_logic, raw_text_for_side)
         _sanitize_exclusive_zone_or_choice_group(side_logic, raw_text_for_side)
         _sanitize_add_to_battle_default_scope(side_logic, raw_text_for_side)
         _sanitize_convert_to_meek(side_logic, raw_text_for_side)
@@ -1048,12 +1074,15 @@ def verify_card_logic(
                 has_star_ability and (ability.is_star or ability.ability_id.lower().startswith("star_"))
             ):
                 ability.is_star = True
+                ability.is_optional = True
                 if not ability.trigger_event:
                     ability.trigger_event = TriggerEvent.STAR_PHASE
                 if not ability.ability_id.lower().startswith("star_"):
                     ability.ability_id = f"star_{ability.ability_id}"
                 if ability.activation_mode != ActivationMode.TRIGGERED:
                     ability.activation_mode = ActivationMode.TRIGGERED
+            if ability.trigger_event == TriggerEvent.STAR_PHASE and ability.trigger_subject is not None:
+                ability.trigger_subject = None
             # Check sequential integrity within costs
             seen_cost_steps = set()
             for cost in ability.costs:

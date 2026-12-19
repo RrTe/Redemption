@@ -652,3 +652,115 @@ def sanitize_collapsed_or_character_any_of(side_logic: Any, raw_text: str) -> bo
             changed = True
 
     return changed
+
+
+_LOST_SOUL_ACTION_TARGET_RE = re.compile(
+    r"\b(?P<verb>play|negate|search\s+for|take)\s+"
+    r"(?:(?:a|an|all|any|up\s+to\s+\d+|opponent'?s|your|each)\s+)*"
+    r"(?:(?:o\.t\.|n\.t\.|evil|good|meek|neutral)\s+)*"
+    r"lost\s+souls?\b",
+    re.IGNORECASE,
+)
+
+_LOST_SOUL_VERB_MAP: Dict[str, ActionVerb] = {
+    "play": ActionVerb.PLAY,
+    "negate": ActionVerb.NEGATE,
+    "search for": ActionVerb.SEARCH,
+    "take": ActionVerb.TAKE,
+}
+
+_BOOK_CARD_REF_RE = re.compile(
+    rf"\b(?:(?:a|an|the|another|other|good|evil|neutral)\s+)+"
+    rf"(?P<book>{_BOOK_PATTERN_STR})\s+cards?\b",
+    re.IGNORECASE,
+)
+
+
+def sanitize_lost_soul_target_types(
+    side_logic: Any,
+    raw_text_for_side: str,
+    star_raw_text: str = "",
+) -> bool:
+    """Restores ``target_type='lost_soul'`` when text explicitly targets a Lost Soul.
+
+    Prevents stale AI/merged entries (e.g. ``STAR: Play a Lost Soul from a deck.``
+    or ``negate a Lost Soul``) from degrading the target to ``character`` or ``card``.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+        star_raw_text: Optional dedicated raw Star ability text.
+
+    Returns:
+        True if any target_type was corrected, False otherwise.
+    """
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        text = star_raw_text if (getattr(ab, "is_star", False) and star_raw_text) else raw_text_for_side
+        if not text:
+            continue
+        matched_actions = {
+            _LOST_SOUL_VERB_MAP[re.sub(r"\s+", " ", m.group("verb").lower())]
+            for m in _LOST_SOUL_ACTION_TARGET_RE.finditer(text)
+            if re.sub(r"\s+", " ", m.group("verb").lower()) in _LOST_SOUL_VERB_MAP
+        }
+        if not matched_actions:
+            continue
+        for eff in getattr(ab, "effects", []) or []:
+            if eff.action not in matched_actions:
+                continue
+            tgt = getattr(eff, "target", None)
+            if tgt is None:
+                continue
+            if tgt.target_type not in ("character", "card"):
+                continue
+            if tgt.classes or tgt.card_titles or tgt.references or tgt.identifiers or tgt.brigades:
+                continue
+            tgt.target_type = "lost_soul"
+            changed = True
+    return changed
+
+
+def sanitize_book_card_reference_targets(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Promotes canonical Bible book names from ``card_titles`` to ``references``.
+
+    When card text reads e.g. "a Joshua card from deck" and the selector has
+    only ``card_titles: ['Joshua']`` with empty ``references``, moves the book
+    name into ``references`` and clears title-only ``card_titles`` / ``target_card_ids``.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any selector was normalized, False otherwise.
+    """
+    if not raw_text_for_side:
+        return False
+    book_hits = {
+        m.group("book").strip().lower(): m.group("book").strip()
+        for m in _BOOK_CARD_REF_RE.finditer(raw_text_for_side)
+    }
+    if not book_hits:
+        return False
+
+    canonical_by_low = {b.lower(): b for b in CANONICAL_BOOKS}
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        for eff in getattr(ab, "effects", []) or []:
+            tgt = getattr(eff, "target", None)
+            if tgt is None:
+                continue
+            if tgt.references or len(tgt.card_titles or []) != 1:
+                continue
+            title_low = tgt.card_titles[0].strip().lower()
+            if title_low not in book_hits or title_low not in canonical_by_low:
+                continue
+            tgt.references = [book_hits[title_low]]
+            tgt.card_titles = []
+            tgt.target_card_ids = []
+            changed = True
+    return changed
