@@ -35,6 +35,7 @@ export declare const AST_ACTIONS: {
   readonly EXCHANGE: "exchange";
   readonly DEACTIVATE: "deactivate";
   readonly BEGIN_A_NEW_PHASE: "begin a new phase";
+  readonly RESTRICT: "restrict";
 };
 
 export declare const MAX_INSTANT_ACTIVATIONS_PER_CARD_PER_TURN: 4;

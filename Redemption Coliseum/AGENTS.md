@@ -34,7 +34,7 @@
 ## Verification & Quality Gates
 - **Strict Scope-Bound Verification (Quota-Saving)**:
   - **Only affected unit tests**: Run ONLY the single affected Jest test file(s) (`npm --prefix server test -- tests/<feature>.test.js`). NEVER run the entire server test suite (`--no-coverage` without file path) or `node scripts/verify.js` unless explicitly requested by the user.
-  - **Client builds only when client files change**: Only run `npm --prefix client exec -- tsc -p client/tsconfig.json --noEmit` and `npm --prefix client run build` if files inside `client/` or `shared/` were modified. For pure `server/` changes, skip all client checks completely.
+  - **Client builds only when client or shared files change**: Whenever files inside `client/` or `shared/` are modified, run BOTH `npm --prefix client exec -- tsc -p client/tsconfig.json --noEmit` AND `npm --prefix client run build` (so Vite/ESM import errors in the browser bundle are caught immediately). For pure `server/` changes, skip all client checks completely.
 - **Keep Existing Tests 100% Green**: Never leave failing tests behind as "pre-existing". If your changes break an existing test expectation, update that specific test file so it passes.
 - Organize Jest tests by rule/mechanic class inside the matching module test file (`server/tests/<feature>.test.js`) instead of per-card or catch-all bugfix files (e.g., `playtestBugfixes.test.js`); keep at most one real card sample per mechanic class.
 - Never claim checks passed without running them after the final edit. Report exact commands run and exact counts/failures observed.

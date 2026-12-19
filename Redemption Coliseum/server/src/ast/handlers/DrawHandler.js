@@ -6,6 +6,7 @@ const { AST_ACTIONS, AST_TRIGGER_EVENTS, AST_ZONE_OWNERS } = require("../../../.
 const { parseTargetCount } = require("../TargetCountResolver");
 const { TargetSelectionService } = require("../TargetSelectionService");
 const { LostSoulDrawService } = require("../../services/LostSoulDrawService");
+const { RestrictService } = require("../../services/RestrictService");
 const logger = require("../../utils/logger");
 
 /**
@@ -63,6 +64,16 @@ class DrawHandler {
       const allowed = new Set(options.optionalAcceptedPlayerIds);
       targetPlayers = targetPlayers.filter((p) => allowed.has(p.sessionId));
     }
+
+    targetPlayers = targetPlayers.filter(
+      (tp) =>
+        !RestrictService.checkRestriction(room, {
+          action: AST_ACTIONS.DRAW,
+          playerId: tp.sessionId,
+          fromZone: ZONES.DECK,
+          toZone: ZONES.HAND,
+        }).restricted
+    );
 
     const destination = effect?.destination === "hand" ? ZONES.HAND : ZONES.HAND;
     const movedCardsList = [];
@@ -126,7 +137,16 @@ class DrawHandler {
           ];
 
       for (const entry of drawOrder) {
-        if (entry.card && !entry.isReplacement) drawnCards.push(entry.card);
+        if (entry.card && !entry.isReplacement) {
+          drawnCards.push(entry.card);
+          RestrictService.recordActionUsage(room, {
+            action: AST_ACTIONS.DRAW,
+            playerId: targetPlayer.sessionId,
+            card: entry.card,
+            fromZone: ZONES.DECK,
+            toZone: destination,
+          });
+        }
         movedCardsList.push({
           cardId: entry.card.id,
           name: entry.card.Name,

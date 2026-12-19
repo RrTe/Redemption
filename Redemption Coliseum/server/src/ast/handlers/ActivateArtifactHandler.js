@@ -14,6 +14,7 @@ const { ActionTelegraphService } = require("../../services/ActionTelegraphServic
 const { SearchTracker } = require("../../services/SearchTracker");
 const { StaticAbilityService } = require("../../services/StaticAbilityService");
 const { TerritoryPlayTriggerService } = require("../../services/TerritoryPlayTriggerService");
+const { RestrictService } = require("../../services/RestrictService");
 const { formatCardLink } = require("../../utils/gameLogFormatter");
 const logger = require("../../utils/logger");
 
@@ -47,6 +48,27 @@ class ActivateArtifactHandler {
     const targetDef = effect?.target || {};
     const sourceCard = item?.cardId ? room.cardLookup?.get(item.cardId) : null;
     const actorCard = options.actorCard || context.actorCard || null;
+
+    const actRestrict = RestrictService.checkRestriction(room, {
+      action: AST_ACTIONS.ACTIVATE_ARTIFACT,
+      playerId: player.sessionId,
+      scope: targetDef.scope,
+    });
+    if (actRestrict.restricted) {
+      return {
+        success: true,
+        snapshot: {
+          action: AST_ACTIONS.ACTIVATE_ARTIFACT,
+          timestamp: Date.now(),
+          playerId: player.sessionId,
+          cardId: item?.cardId || "",
+          movedCards: [],
+          deactivatedArtifacts: [],
+          deckOrderSnapshots: [],
+        },
+        logEntry: `${player.name} cannot activate an artifact (${actRestrict.reason}).`,
+      };
+    }
     const countInfo = parseTargetCount(targetDef, effect?.count, {
       room,
       player,

@@ -22,6 +22,7 @@ const { ConvertHandler } = require("./handlers/ConvertHandler");
 const { RescueHandler } = require("./handlers/RescueHandler");
 const { NegateHandler } = require("./handlers/NegateHandler");
 const { InterruptHandler } = require("./handlers/InterruptHandler");
+const { RestrictHandler } = require("./handlers/RestrictHandler");
 const { InterruptFrameService } = require("../services/InterruptFrameService");
 const { CardVisibilityService } = require("../services/CardVisibilityService");
 const logger = require("../utils/logger");
@@ -66,6 +67,7 @@ class AstEffectRunner {
     [AST_ACTIONS.CONVERT]: ConvertHandler,
     [AST_ACTIONS.NEGATE]: NegateHandler,
     [AST_ACTIONS.INTERRUPT]: InterruptHandler,
+    [AST_ACTIONS.RESTRICT]: RestrictHandler,
   };
 
   /**
@@ -100,7 +102,8 @@ class AstEffectRunner {
       (snap.deckOrderSnapshots?.length || 0) > 0 ||
       (snap.negateRecord?.affectedExecs?.length || 0) > 0 ||
       Boolean(snap.negateRecord?.createdSuppressionId) ||
-      Boolean(snap.interruptRecord?.frameId)
+      Boolean(snap.interruptRecord?.frameId) ||
+      Boolean(snap.restrictionEntryId)
     );
   }
 

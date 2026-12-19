@@ -17,6 +17,7 @@ const { BattleService } = require("../../services/BattleService");
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
 const { PhasePlayTracker } = require("../../services/PhasePlayTracker");
 const { SearchTracker } = require("../../services/SearchTracker");
+const { RestrictService } = require("../../services/RestrictService");
 const { formatCardLink } = require("../../utils/gameLogFormatter");
 const logger = require("../../utils/logger");
 
@@ -131,16 +132,27 @@ class PlayHandler {
 
       let inGameType = card.inGameType || "";
       let inGameAlignment = card.inGameAlignment || "";
-      if (
-        toZone === ZONES.BATTLEFIELD &&
-        !inGameType &&
-        !inGameAlignment &&
-        BattleCharacterClassifier.isHero(card) &&
-        BattleCharacterClassifier.isEvilCharacter(card)
-      ) {
+      if (toZone === ZONES.BATTLEFIELD && !inGameType && !inGameAlignment) {
         const isAttacker = player.sessionId === room.state?.activePlayer;
-        inGameType = isAttacker ? CARD_TYPES.HERO : CARD_TYPES.EVIL_CHARACTER;
-        inGameAlignment = isAttacker ? ALIGNMENTS.GOOD : ALIGNMENTS.EVIL;
+        if (BattleCharacterClassifier.isHero(card) && BattleCharacterClassifier.isEvilCharacter(card)) {
+          inGameType = isAttacker ? CARD_TYPES.HERO : CARD_TYPES.EVIL_CHARACTER;
+          inGameAlignment = isAttacker ? ALIGNMENTS.GOOD : ALIGNMENTS.EVIL;
+        } else if (
+          Array.isArray(card.sides) &&
+          card.sides.length > 1 &&
+          (BattleCharacterClassifier.isGoodEnhancement(card) || BattleCharacterClassifier.isEvilEnhancement(card))
+        ) {
+          const targetAlign = isAttacker ? ALIGNMENTS.GOOD.toLowerCase() : ALIGNMENTS.EVIL.toLowerCase();
+          const matchingSide = card.sides.find((s) => {
+            if (!s) return false;
+            const sAlign = String(s.Alignment || "").toLowerCase();
+            return sAlign.includes(targetAlign);
+          });
+          if (matchingSide) {
+            inGameType = matchingSide.Type || "";
+            inGameAlignment = matchingSide.Alignment || "";
+          }
+        }
       }
 
       const moveRes = moveCard(
@@ -171,6 +183,13 @@ class PlayHandler {
         toZone: actualCard.zone || toZone,
       });
       if (seq) phasePlaySeqs.push(seq);
+      RestrictService.recordActionUsage(room, {
+        action: AST_ACTIONS.PLAY,
+        playerId: player.sessionId,
+        card: actualCard,
+        fromZone,
+        toZone: actualCard.zone || toZone,
+      });
 
       if (BattleCharacterClassifier.isGoodEnhancement(actualCard) || BattleCharacterClassifier.isEvilEnhancement(actualCard)) {
         trackedEnhCount++;

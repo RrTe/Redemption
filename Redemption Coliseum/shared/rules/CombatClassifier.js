@@ -4,6 +4,8 @@
  */
 
 import { CARD_TYPES, ALIGNMENTS } from "../card-constants.js";
+import { ZONES } from "../zones.js";
+import { resolveActiveSideIndex } from "../sideResolution.js";
 
 const GOOD_ENHANCEMENT_TOKENS = new Set([CARD_TYPES.GE.toLowerCase(), "good enhancement", "covenant"]);
 const EVIL_ENHANCEMENT_TOKENS = new Set([CARD_TYPES.EE.toLowerCase(), "evil enhancement", "curse"]);
@@ -33,6 +35,29 @@ function _tokenize(val) {
     .filter(Boolean);
 }
 
+function _resolveEffectiveSideFields(card) {
+  if (!card) return { type: "", alignment: "" };
+  const hasExplicitSide = Boolean(
+    card.inGameType ||
+    card.inGameAlignment ||
+    card.isFlipped ||
+    card.currentSide !== undefined
+  );
+  if (hasExplicitSide && Array.isArray(card.sides) && card.sides.length > 1) {
+    const activeSide = card.sides[resolveActiveSideIndex(card, card.sides)];
+    if (activeSide) {
+      return {
+        type: card.inGameType || activeSide.Type || card.Type || "",
+        alignment: card.inGameAlignment || activeSide.Alignment || card.Alignment || "",
+      };
+    }
+  }
+  return {
+    type: card.inGameType || card.Type || "",
+    alignment: card.inGameAlignment || card.Alignment || "",
+  };
+}
+
 /**
  * Evaluates whether a card has an explicit enhancement type or generic alignment-based enhancement match.
  * @param {object} card
@@ -43,7 +68,8 @@ function _tokenize(val) {
  */
 function _matchesEnhancement(card, targetTokens, otherSideTokens, targetAlignment) {
   if (!card) return false;
-  const typeTokens = _tokenize(card.inGameType || card.Type);
+  const { type, alignment } = _resolveEffectiveSideFields(card);
+  const typeTokens = _tokenize(type);
   if (typeTokens.some((t) => targetTokens.has(t))) return true;
   if (
     typeTokens.some(
@@ -52,7 +78,7 @@ function _matchesEnhancement(card, targetTokens, otherSideTokens, targetAlignmen
   ) {
     return false;
   }
-  const alignTokens = _tokenize(card.inGameAlignment || card.Alignment);
+  const alignTokens = _tokenize(alignment);
   return (
     alignTokens.includes(targetAlignment) &&
     Boolean(card.IsEnhancement || typeTokens.some((t) => t.includes("enhancement")))
@@ -78,30 +104,36 @@ export class CombatClassifier {
 
   static isHero(card) {
     if (!card) return false;
-    const typeTokens = _tokenize(card.inGameType || card.Type);
+    const { type, alignment } = _resolveEffectiveSideFields(card);
+    const typeTokens = _tokenize(type);
     if (typeTokens.some((t) => HERO_TOKENS.has(t))) return true;
     if (this.isGoodEnhancement(card) || this.isEvilEnhancement(card)) return false;
-    const alignTokens = _tokenize(card.inGameAlignment || card.Alignment);
+    const alignTokens = _tokenize(alignment);
     return alignTokens.includes(ALIGNMENTS.GOOD.toLowerCase()) && Boolean(card.IsCharacter || typeTokens.some((t) => t.includes("character")));
   }
 
   static isEvilCharacter(card) {
     if (!card) return false;
-    const typeTokens = _tokenize(card.inGameType || card.Type);
+    const { type, alignment } = _resolveEffectiveSideFields(card);
+    const typeTokens = _tokenize(type);
     if (typeTokens.some((t) => EVIL_CHAR_TOKENS.has(t))) return true;
     if (this.isGoodEnhancement(card) || this.isEvilEnhancement(card)) return false;
-    const alignTokens = _tokenize(card.inGameAlignment || card.Alignment);
+    const alignTokens = _tokenize(alignment);
     return alignTokens.includes(ALIGNMENTS.EVIL.toLowerCase()) && Boolean(card.IsCharacter || typeTokens.some((t) => t.includes("character")));
   }
 
   static getBrigades(card) {
     if (!card) return [];
-    if (Array.isArray(card.sides) && card.sides.length > 0 && (card.inGameAlignment || card.inGameType)) {
-      const activeSide = card.sides.find((s) => {
-        const alignMatch = card.inGameAlignment && String(s.Alignment || "").toLowerCase() === card.inGameAlignment.toLowerCase();
-        const typeMatch = card.inGameType && String(s.Type || "").toLowerCase() === card.inGameType.toLowerCase();
-        return alignMatch || typeMatch;
-      });
+    const hasExplicitSide = Boolean(
+      card.inGameAlignment ||
+      card.inGameType ||
+      card.isFlipped ||
+      card.currentSide !== undefined ||
+      card.zone === ZONES.BATTLEFIELD ||
+      card.zone === ZONES.TERRITORY
+    );
+    if (Array.isArray(card.sides) && card.sides.length > 0 && hasExplicitSide) {
+      const activeSide = card.sides[resolveActiveSideIndex(card, card.sides)];
       if (activeSide && (activeSide.Brigade || activeSide.Brigades)) {
         const sideRaw = activeSide.Brigade || activeSide.Brigades;
         return (Array.isArray(sideRaw) ? sideRaw : [sideRaw])

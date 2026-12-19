@@ -114,13 +114,28 @@ class ProtectionService {
       ? Array.from(rawBattlefield).filter(Boolean)
       : [];
 
-    // 1. Explicit attachedTo bearer takes precedence and never falls through to battlefield scan
+    const isInBattle =
+      sourceCard.zone === ZONES.BATTLEFIELD ||
+      sourceCard.zone === "battle" ||
+      bfCards.some((c) => c.id === sourceCard.id);
+
+    // 1. Explicit attachedTo bearer takes precedence when still in the same play context
     if (sourceCard.attachedTo) {
       const attachedHolder =
         context?.room?.cardLookup?.get?.(sourceCard.attachedTo) ||
         bfCards.find((c) => c.id === sourceCard.attachedTo) ||
         (context?.actorCard?.id === sourceCard.attachedTo ? context.actorCard : null);
-      return this._isCharacterCard(attachedHolder) ? [attachedHolder] : [];
+      if (this._isCharacterCard(attachedHolder)) {
+        const holderInBattle =
+          attachedHolder.zone === ZONES.BATTLEFIELD ||
+          attachedHolder.zone === "battle" ||
+          bfCards.some((c) => c.id === attachedHolder.id);
+        if (!isInBattle || holderInBattle) {
+          return [attachedHolder];
+        }
+      } else if (!isInBattle) {
+        return [];
+      }
     }
 
     // 2. Explicit actorCard character
@@ -129,10 +144,6 @@ class ProtectionService {
     }
 
     // 3. Unattached Enhancement in battle: resolve same-side characters of matching alignment & brigade
-    const isInBattle =
-      sourceCard.zone === ZONES.BATTLEFIELD ||
-      sourceCard.zone === "battle" ||
-      bfCards.some((c) => c.id === sourceCard.id);
     if (!isInBattle || bfCards.length === 0) {
       return [];
     }

@@ -1,22 +1,12 @@
 // shared/cardHierarchy.js
+const { normalizeTypeName, resolveActiveSideIndex: _resolveActiveSideIndexBase } = require("./sideResolution");
+
 let hierarchyData;
 try {
   hierarchyData = require("./cardHierarchy.json");
 } catch (_e) {
   // ESM or web fallback
   hierarchyData = { card_types: [], type_groups: {}, type_is_a: {}, genders: [] };
-}
-
-/**
- * Normalizes a type string for case- and whitespace-insensitive comparison.
- *
- * @param {string} val Raw type name.
- * @returns {string} Normalized lowercase string without underscores or spaces.
- */
-function normalizeTypeName(val) {
-  return String(val || "")
-    .toLowerCase()
-    .replace(/[\s_-]+/g, "");
 }
 
 /**
@@ -237,52 +227,7 @@ function getValidCardGenders() {
  * @returns {number} Active side index (defaults to 0).
  */
 function resolveActiveSideIndex(card, sidesInput) {
-  const sides = Array.isArray(sidesInput) ? sidesInput : card?.sides;
-  if (!Array.isArray(sides) || sides.length <= 1) return 0;
-
-  const inGameType = String(card?.inGameType || "").trim();
-  const inGameAlign = String(card?.inGameAlignment || "").trim();
-  const flipped = Boolean(card?.isFlipped);
-
-  if (inGameType || inGameAlign) {
-    let bestIdx = -1;
-    let bestScore = 0;
-
-    for (let i = 0; i < sides.length; i++) {
-      const side = sides[i];
-      if (!side) continue;
-      let score = 0;
-
-      if (inGameType) {
-        const sideType = side.Type || side.type || "";
-        if (sideType && normalizeTypeName(sideType) === normalizeTypeName(inGameType)) {
-          score += 4;
-        } else if (sideType && matchesCardType(sideType, inGameType)) {
-          score += 2;
-        }
-      }
-
-      if (inGameAlign) {
-        const sideAlign = String(side.Alignment || side.alignment || "").toLowerCase();
-        if (sideAlign && sideAlign === inGameAlign.toLowerCase()) {
-          score += 2;
-        } else if (sideAlign && sideAlign.includes(inGameAlign.toLowerCase())) {
-          score += 1;
-        }
-      }
-
-      if (score > bestScore || (flipped && score > 0 && score === bestScore && i === 1)) {
-        bestScore = score;
-        bestIdx = i;
-      }
-    }
-
-    if (bestIdx >= 0) {
-      return bestIdx;
-    }
-  }
-
-  return flipped ? Math.min(1, sides.length - 1) : 0;
+  return _resolveActiveSideIndexBase(card, sidesInput, matchesCardType);
 }
 
 if (typeof module !== "undefined" && module.exports) {

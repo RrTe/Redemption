@@ -40,6 +40,7 @@ export const AST_ACTIONS = /** @type {const} */ ({
   ACTIVATE_ARTIFACT: "activate an artifact",
   DEACTIVATE: "deactivate",
   BEGIN_A_NEW_PHASE: "begin a new phase",
+  RESTRICT: "restrict",
 });
 
 /**

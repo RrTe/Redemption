@@ -288,7 +288,7 @@ class InterruptFrameService {
     if (frame.pausedSiContext) {
       const { SpecialInitiativeRuleHelper } = require("./SpecialInitiativeRuleHelper");
       const siRes = SpecialInitiativeRuleHelper.resolveInterruptedSiOnFrameClose(room, frame.pausedSiContext);
-      if (siRes?.resumed) res.battlefieldAffected = true;
+      if (siRes?.resumed || siRes?.battlefieldAffected) res.battlefieldAffected = true;
     }
     this._recordUndoDelta(room, {
       op: "CLOSE",
@@ -338,7 +338,7 @@ class InterruptFrameService {
     if (frame.pausedSiContext) {
       const { SpecialInitiativeRuleHelper } = require("./SpecialInitiativeRuleHelper");
       const siRes = SpecialInitiativeRuleHelper.resolveInterruptedSiOnFrameClose(room, frame.pausedSiContext);
-      if (siRes?.resumed) res.battlefieldAffected = true;
+      if (siRes?.resumed || siRes?.battlefieldAffected) res.battlefieldAffected = true;
     }
     this._recordUndoDelta(room, {
       op: "ABORT",
@@ -346,6 +346,10 @@ class InterruptFrameService {
       frameSnapshot: prevSnapshot,
       reactivatedSnapshots: res.snapshots,
     });
+
+    if (res.battlefieldAffected) {
+      BattleService.recalculate(room);
+    }
 
     return {
       aborted: true,
@@ -519,6 +523,32 @@ class InterruptFrameService {
       skipSpecialInitiative: true, // REG Special Initiative (L4642-4646): reactivating does NOT trigger a 2nd SI
       validateRecord: (r, rec) => this.validateSuspendedRecord(r, byExecId.get(rec.execId)),
     });
+
+    // REG L1948-1949: Discard any battle Enhancement that failed reactivation due to no usable character in battle
+    const orphanCardIds = new Set();
+    for (const skipped of res.skippedExecIds || []) {
+      if (skipped?.reason !== "NO_USABLE_CHARACTER_IN_BATTLE") continue;
+      const rec = AbilityExecutionLedger.getById(room, skipped.execId);
+      const cardId = rec?.cardId || byExecId.get(skipped.execId)?.cardId;
+      if (cardId) orphanCardIds.add(cardId);
+    }
+    for (const cardId of orphanCardIds) {
+      const orphanCard = room.cardLookup?.get?.(cardId);
+      if (orphanCard && orphanCard.zone === ZONES.BATTLEFIELD && ProtectionService._isEnhancementCard(orphanCard)) {
+        if (BattleService.discardEnhancementFromBattle(room, orphanCard)) {
+          res.battlefieldAffected = true;
+        }
+      }
+      // Drop any remaining pending Chronicle items for this discarded Enhancement
+      const items = room.state?.effectChronicle?.items;
+      if (Array.isArray(items) && items.length > 0) {
+        for (let i = items.length - 1; i >= 0; i--) {
+          if (items[i]?.cardId === cardId) {
+            items.splice(i, 1);
+          }
+        }
+      }
+    }
 
     // Resume any remaining paused ongoing negate suppressions not directly tied to a suspended record
     for (const supId of pausedSet) {

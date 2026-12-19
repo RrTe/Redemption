@@ -4,6 +4,9 @@ const { CHRONICLE_STATUS } = require("../../../shared/effectChronicleConstants")
 const { AST_DEPENDENCIES } = require("../../../shared/astConstants");
 const { ActionType } = require("../../../shared/actions");
 const { DRAW_STEPS, PHASES } = require("../../../shared/phases");
+const { ZONES } = require("../../../shared/zones");
+const { ProtectionService } = require("../../../shared/rules/ProtectionService");
+const { BattleService } = require("./BattleService");
 const { ChronicleHistoryService } = require("./ChronicleHistoryService");
 const { ChronicleRollbackService } = require("./ChronicleRollbackService");
 const { InterruptFrameService } = require("./InterruptFrameService");
@@ -157,9 +160,25 @@ class EffectChronicleService {
     const sourceCard = item?.cardId ? room.cardLookup?.get(item.cardId) : null;
     const sourceTitle = sourceCard ? formatCardLink(sourceCard) : item.title;
 
+    // REG L1948-1949 / 5th Ed: Enhancement in battle without a usable character cannot resolve
+    const isOrphanedBattleEnhancement = Boolean(
+      sourceCard &&
+      sourceCard.zone === ZONES.BATTLEFIELD &&
+      ProtectionService._isEnhancementCard(sourceCard) &&
+      ProtectionService._resolveUsingCharacters(sourceCard, { room }).length === 0
+    );
+
     // ✨ AST Special Abilities Engine Execution Hook
     let astResult = null;
-    if (room.abilityResolver && typeof room.abilityResolver.resolve === "function") {
+    if (isOrphanedBattleEnhancement) {
+      astResult = {
+        handled: false,
+        reason: "NO_USABLE_CHARACTER_IN_BATTLE",
+        logEntries: [`${sourceTitle} cannot resolve (no usable character in battle) and is discarded.`],
+      };
+      BattleService.discardEnhancementFromBattle(room, sourceCard);
+      BattleService.recalculate(room);
+    } else if (room.abilityResolver && typeof room.abilityResolver.resolve === "function") {
       astResult = room.abilityResolver.resolve(item, options);
     }
 
@@ -182,7 +201,8 @@ class EffectChronicleService {
         astResult.suppressed ||
         astResult.reason === "SUPPRESSED" ||
         astResult.noValidTargets ||
-        astResult.reason === "NO_VALID_TARGETS")
+        astResult.reason === "NO_VALID_TARGETS" ||
+        astResult.reason === "NO_USABLE_CHARACTER_IN_BATTLE")
     );
 
     // Fast-Track guard: in draw sequence without autoExecute, unsupported cards stay as pending visual notes
@@ -234,7 +254,8 @@ class EffectChronicleService {
       astResult?.suppressed ||
       astResult?.reason === "SUPPRESSED" ||
       astResult?.noValidTargets ||
-      astResult?.reason === "NO_VALID_TARGETS"
+      astResult?.reason === "NO_VALID_TARGETS" ||
+      astResult?.reason === "NO_USABLE_CHARACTER_IN_BATTLE"
         ? CHRONICLE_STATUS.PASSED
         : CHRONICLE_STATUS.COMPLETED;
     const resultSummary = this.buildResultSummary(astResult, historyStatus, item);
@@ -251,7 +272,7 @@ class EffectChronicleService {
 
     let removedSiblingItems = [];
     if (item._abilityGroupId) {
-      if (astResult?.reason === "CONDITIONS_UNMET") {
+      if (astResult?.reason === "CONDITIONS_UNMET" || astResult?.reason === "NO_USABLE_CHARACTER_IN_BATTLE") {
         removedSiblingItems = this.skipSiblingGroupItems(
           room,
           chronicle,
@@ -491,6 +512,10 @@ class EffectChronicleService {
       this._reindexOrders(chronicle);
     }
 
+    if (insertedSiblingIds.length > 0) {
+      InterruptFrameService.trackEnqueuedItems(room, insertedSiblingIds);
+    }
+
     return { groupId, insertedSiblingIds };
   }
 
@@ -581,6 +606,7 @@ class EffectChronicleService {
       for (const mod of snap?.modifications || []) if (mod?.cardId) ids.add(mod.cardId);
       for (const imm of snap?.immunityChanges || []) if (imm?.cardId) ids.add(imm.cardId);
       for (const sa of snap?.setAsideChanges || []) if (sa?.cardId) ids.add(sa.cardId);
+      for (const ch of snap?.convertChanges || []) if (ch?.cardId) ids.add(ch.cardId);
       for (const cid of snap?.revealedCardIds || []) if (cid) ids.add(cid);
       for (const cid of snap?.lookedCardIds || []) if (cid) ids.add(cid);
     }

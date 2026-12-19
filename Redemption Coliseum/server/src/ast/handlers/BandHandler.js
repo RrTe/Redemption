@@ -11,6 +11,7 @@ const { AttachedCardService } = require("../AttachedCardService");
 const { BattleCharacterClassifier } = require("../../services/BattleCharacterClassifier");
 const { PhasePlayTracker } = require("../../services/PhasePlayTracker");
 const { BattleService } = require("../../services/BattleService");
+const { RestrictService } = require("../../services/RestrictService");
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
 const { formatCardLink } = require("../../utils/gameLogFormatter");
 const logger = require("../../utils/logger");
@@ -59,6 +60,25 @@ class BandHandler {
           bandedCards: [],
         },
         logEntry: `${player.name} cannot band outside an active battle.`,
+      };
+    }
+
+    const bandRestrict = RestrictService.checkRestriction(room, {
+      action: AST_ACTIONS.BAND,
+      playerId: player.sessionId,
+      card: effectiveLeader,
+    });
+    if (bandRestrict.restricted) {
+      return {
+        success: true,
+        snapshot: {
+          action: AST_ACTIONS.BAND,
+          timestamp: Date.now(),
+          playerId: player.sessionId,
+          cardId: item?.cardId || "",
+          bandedCards: [],
+        },
+        logEntry: `${player.name} cannot band (${bandRestrict.reason}).`,
       };
     }
 

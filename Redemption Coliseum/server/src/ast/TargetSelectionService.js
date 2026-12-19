@@ -1274,6 +1274,26 @@ class TargetSelectionService {
   static matchesFilter(card, targetDef = {}, context = {}) {
     if (!card) return false;
     const action = context.actionType || context.action || targetDef.action;
+    const actingPlayerId = context.actingPlayer?.sessionId || context.player?.sessionId || "";
+    if (
+      action &&
+      action !== "condition_check" &&
+      action !== AST_ACTIONS.RESTRICT &&
+      context.room &&
+      actingPlayerId
+    ) {
+      const { RestrictService } = require("../services/RestrictService");
+      const restrictRes = RestrictService.checkRestriction(context.room, {
+        action,
+        playerId: actingPlayerId,
+        card,
+        fromZone: context.candidateZone || card.zone,
+        skipCountCheck: true,
+      });
+      if (restrictRes.restricted) {
+        return false;
+      }
+    }
     const effectiveSkipProtection = Boolean(
       context.skipProtection ||
       this._hasRegardlessModifier(context) ||
@@ -1382,7 +1402,19 @@ class TargetSelectionService {
         targetDef.target_type,
         targetDef.alignment
       );
-      if (!cardAlign.includes(targetDef.alignment.toLowerCase()) && !impliedByHierarchy) {
+      const isInPlayCard = card.zone === ZONES.BATTLEFIELD || card.zone === ZONES.TERRITORY;
+      const sideAlignMatch =
+        !isInPlayCard &&
+        Array.isArray(card.sides) &&
+        card.sides.length > 1 &&
+        card.sides.some((s) => {
+          const sAlign = String(s?.Alignment || "").toLowerCase();
+          return (
+            sAlign.includes(targetDef.alignment.toLowerCase()) ||
+            matchesEnhancementAlignmentViaHierarchy(s?.Type || "", targetDef.target_type, targetDef.alignment)
+          );
+        });
+      if (!cardAlign.includes(targetDef.alignment.toLowerCase()) && !impliedByHierarchy && !sideAlignMatch) {
         this._logTargetRejection(card, "alignment", `expected=${targetDef.alignment} actual=${cardAlign || "none"}`, context);
         return false;
       }
@@ -1455,10 +1487,17 @@ class TargetSelectionService {
         const isHumanLostSoulMatch =
           (rawType === "lost_soul" || rawType === "lost soul" || rawType === "lost_souls") &&
           SpecialTargetingRules.isCapturedHumanLostSoul(card, targetDef);
+        const isInPlayTypeCheck = card.zone === ZONES.BATTLEFIELD || card.zone === ZONES.TERRITORY;
+        const sideTypeMatch =
+          !isInPlayTypeCheck &&
+          Array.isArray(card.sides) &&
+          card.sides.length > 1 &&
+          card.sides.some((s) => s?.Type && matchesTargetType(card, rawType, s.Type));
         if (
           !isHumanLostSoulMatch &&
           !matchesTargetType(card, rawType, activeType) &&
-          !(allowsWeaponEnhancement && matchesTargetType(card, "enhancement", activeType))
+          !(allowsWeaponEnhancement && matchesTargetType(card, "enhancement", activeType)) &&
+          !sideTypeMatch
         ) {
           this._logTargetRejection(card, "target_type", `expected=${rawType} actual=${activeType || "none"}`, context);
           return false;

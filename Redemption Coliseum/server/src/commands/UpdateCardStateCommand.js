@@ -1,5 +1,8 @@
 const { BaseCommand } = require("./BaseCommand");
 const { BattleService } = require("../services/BattleService");
+const { ChronicleHistoryService } = require("../services/ChronicleHistoryService");
+const { CHRONICLE_STATUS } = require("../../../shared/effectChronicleConstants");
+const { AST_ACTIONS } = require("../../../shared/astConstants");
 const { ZONES } = require("../../../shared/zones");
 const logger = require("../utils/logger");
 
@@ -54,6 +57,32 @@ class UpdateCardStateCommand extends BaseCommand {
       updates,
     });
 
+    if (
+      Object.prototype.hasOwnProperty.call(updates, "isFlipped") &&
+      Boolean(updates.isFlipped) !== Boolean(this.previousState.isFlipped) &&
+      this.state?.effectChronicle
+    ) {
+      const histId = `hist_flip_${Date.now()}_${card.id}`;
+      const summary = updates.isFlipped
+        ? `${card.Name || "Card"} is converted to meek.`
+        : `${card.Name || "Card"} is flipped back.`;
+      const rec = ChronicleHistoryService.recordHistory(
+        this.state.effectChronicle,
+        {
+          id: histId,
+          cardId: card.id,
+          templateId: card.templateId || "",
+          controllerId: this.client?.sessionId || card.controllerId || "",
+          actionType: AST_ACTIONS.CONVERT,
+          title: card.Name || "Card",
+          effectLabel: updates.isFlipped ? "Convert to meek" : "Flip card",
+        },
+        CHRONICLE_STATUS.COMPLETED,
+        summary
+      );
+      this.recordedHistoryId = rec?.id || histId;
+    }
+
     if (card.zone === ZONES.BATTLEFIELD) {
       BattleService.recalculate(this.room);
     }
@@ -80,6 +109,11 @@ class UpdateCardStateCommand extends BaseCommand {
     const cardDisplay = isHidden ? "a face-down card" : `{{${templateId}|${this.cardName}}}`;
     const logMsg = `[UNDO] ${player ? player.name : "Player"} reverted state of ${cardDisplay}.`;
     this.room.broadcastGameLog(logMsg);
+
+    if (this.recordedHistoryId && this.state?.effectChronicle) {
+      ChronicleHistoryService.removeHistoryById(this.state.effectChronicle, this.recordedHistoryId);
+      this.recordedHistoryId = null;
+    }
 
     if (card.zone === ZONES.BATTLEFIELD) {
       BattleService.recalculate(this.room);

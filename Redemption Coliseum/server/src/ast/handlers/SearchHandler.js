@@ -23,6 +23,7 @@ const { BattleCharacterClassifier } = require("../../services/BattleCharacterCla
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
 const { BattleService } = require("../../services/BattleService");
 const { SearchTracker } = require("../../services/SearchTracker");
+const { RestrictService } = require("../../services/RestrictService");
 const { formatCardLink } = require("../../utils/gameLogFormatter");
 const logger = require("../../utils/logger");
 
@@ -58,6 +59,25 @@ class SearchHandler {
     const targetDef = effect?.target || {};
     const sourceCard = item?.cardId ? room.cardLookup?.get(item.cardId) : null;
     const actorCard = options.actorCard || context.actorCard || null;
+
+    const searchRestrict = RestrictService.checkRestriction(room, {
+      action: AST_ACTIONS.SEARCH,
+      playerId: player.sessionId,
+      scope: targetDef.scope,
+    });
+    if (searchRestrict.restricted) {
+      return {
+        success: true,
+        snapshot: {
+          action: AST_ACTIONS.SEARCH,
+          timestamp: Date.now(),
+          playerId: player.sessionId,
+          cardId: item?.cardId || "",
+          movedCards: [],
+        },
+        logEntry: `${player.name} cannot search (${searchRestrict.reason}).`,
+      };
+    }
 
     const { searchedPiles, searchedDeckOwners, zoneEntries } = this._collectSearchablePiles(
       room,

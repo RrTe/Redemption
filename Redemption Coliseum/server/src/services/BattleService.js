@@ -223,7 +223,6 @@ class BattleService {
     );
 
     const discardedEnhancements = [];
-    const { moveCard } = require("./cardService");
 
     for (const card of currentSnapshot) {
       const isGE = CombatClassifier.isGoodEnhancement(card);
@@ -244,69 +243,88 @@ class BattleService {
         CombatClassifier.canEnhancementMatchCharacter(card, ch)
       );
 
-      if (!hasMatchingChar) {
-        const ownerId = card.originalOwnerId || card.ownerId || card.controllerId;
-        const owner = state.players?.get ? state.players.get(ownerId) : state.players?.[ownerId];
-        const previousControllerId = card.controllerId || ownerId;
-        const fromIndex = state.battlefield.findIndex((c) => c.id === card.id);
-        const cardSnapshot = MoveCardSnapshotHelper.createSnapshot(
-          card,
-          ZONES.BATTLEFIELD,
-          owner || { sessionId: previousControllerId },
-          fromIndex
-        );
-
-        if (room?._undoTxStack?.length > 0) {
-          const { ChronicleRollbackService } = require("./ChronicleRollbackService");
-          ChronicleRollbackService.recordOrphanedDiscard(room, {
-            cardId: card.id,
-            name: card.Name,
-            fromZone: ZONES.BATTLEFIELD,
-            toZone: ZONES.DISCARD,
-            ownerId,
-            previousControllerId,
-            fromIndex,
-            cardSnapshot,
-          });
-        }
-
-        if (owner && room?.cardLookup) {
-          moveCard(
-            owner,
-            state,
-            room.cardLookup,
-            ZONES.BATTLEFIELD,
-            ZONES.DISCARD,
-            card.id,
-            1,
-            {},
-            "",
-            "",
-            { isAbilityAction: true }
-          );
-        } else {
-          const idx = state.battlefield.findIndex((c) => c.id === card.id);
-          if (idx !== -1) {
-            const [removed] = state.battlefield.splice(idx, 1);
-            removed.zone = ZONES.DISCARD;
-            if (removed.attachedTo) removed.attachedTo = null;
-            if (owner && owner[ZONES.DISCARD]) {
-              owner[ZONES.DISCARD].push(removed);
-            }
-          }
-        }
-
+      if (!hasMatchingChar && this.discardEnhancementFromBattle(roomOrState, card)) {
         discardedEnhancements.push(card);
-        const cardLabel = card?.Name || "Enhancement";
-        logger.info(`[BattleService] ${cardLabel} is discarded (no character with matching brigade in battle).`);
-        if (typeof room?.broadcastGameLog === "function") {
-          const cardLink = card ? formatCardLink(card) : "Enhancement";
-          room.broadcastGameLog(`${cardLink} is discarded (no character with matching brigade in battle).`);
-        }
       }
     }
 
     return discardedEnhancements;
+  }
+
+  /**
+   * Moves an orphaned Enhancement from the Battlefield to its owner's Discard pile
+   * with Chronicle undo tracking and game log output.
+   *
+   * @param {any} roomOrState GameRoom instance or RoomState schema.
+   * @param {object} card Enhancement card currently in battle.
+   * @returns {boolean} True if the card was discarded from battlefield.
+   */
+  static discardEnhancementFromBattle(roomOrState, card) {
+    const room = roomOrState?.state ? roomOrState : null;
+    const state = roomOrState?.state || roomOrState;
+    if (!state || !state.battlefield || !card) return false;
+
+    const fromIndex = state.battlefield.findIndex((c) => c.id === card.id);
+    if (fromIndex === -1 && card.zone !== ZONES.BATTLEFIELD) return false;
+
+    const { moveCard } = require("./cardService");
+    const ownerId = card.originalOwnerId || card.ownerId || card.controllerId;
+    const owner = state.players?.get ? state.players.get(ownerId) : state.players?.[ownerId];
+    const previousControllerId = card.controllerId || ownerId;
+    const cardSnapshot = MoveCardSnapshotHelper.createSnapshot(
+      card,
+      ZONES.BATTLEFIELD,
+      owner || { sessionId: previousControllerId },
+      fromIndex
+    );
+
+    if (room?._undoTxStack?.length > 0) {
+      const { ChronicleRollbackService } = require("./ChronicleRollbackService");
+      ChronicleRollbackService.recordOrphanedDiscard(room, {
+        cardId: card.id,
+        name: card.Name,
+        fromZone: ZONES.BATTLEFIELD,
+        toZone: ZONES.DISCARD,
+        ownerId,
+        previousControllerId,
+        fromIndex,
+        cardSnapshot,
+      });
+    }
+
+    if (owner && room?.cardLookup) {
+      moveCard(
+        owner,
+        state,
+        room.cardLookup,
+        ZONES.BATTLEFIELD,
+        ZONES.DISCARD,
+        card.id,
+        1,
+        {},
+        "",
+        "",
+        { isAbilityAction: true }
+      );
+    } else {
+      const idx = state.battlefield.findIndex((c) => c.id === card.id);
+      if (idx !== -1) {
+        const [removed] = state.battlefield.splice(idx, 1);
+        removed.zone = ZONES.DISCARD;
+        if (removed.attachedTo) removed.attachedTo = null;
+        if (owner && owner[ZONES.DISCARD]) {
+          owner[ZONES.DISCARD].push(removed);
+        }
+      }
+    }
+
+    const cardLabel = card?.Name || "Enhancement";
+    logger.info(`[BattleService] ${cardLabel} is discarded (no character with matching brigade in battle).`);
+    if (typeof room?.broadcastGameLog === "function") {
+      const cardLink = card ? formatCardLink(card) : "Enhancement";
+      room.broadcastGameLog(`${cardLink} is discarded (no character with matching brigade in battle).`);
+    }
+    return true;
   }
 
   /**
@@ -451,9 +469,11 @@ class BattleService {
     const { AbilityExecutionLedger } = require("./AbilityExecutionLedger");
     const { InterruptFrameService } = require("./InterruptFrameService");
     const { NegateSuppressionService } = require("./NegateSuppressionService");
+    const { RestrictService } = require("./RestrictService");
     AbilityExecutionLedger.advanceBattle(roomOrState);
     InterruptFrameService.clearFrames(roomOrState);
     NegateSuppressionService.onBattleEnd(roomOrState);
+    RestrictService.onBattleEnd(roomOrState);
 
     const isArena = Boolean(state.isArenaMode ?? state.isSandboxMode);
 

@@ -107,16 +107,22 @@ class PhaseTransitionService {
         AbilityActivationTracker.resetTurn(state);
         BattleEntryTracker.resetTurn(state, room.cardLookup);
         const { NegateSuppressionService } = require("./NegateSuppressionService");
+        const { RestrictService } = require("./RestrictService");
         NegateSuppressionService.onTurnEnd(room);
+        RestrictService.onTurnEnd(room);
       }
       if (state.round !== prevRound) {
         AbilityActivationTracker.resetRound(state);
         const { NegateSuppressionService } = require("./NegateSuppressionService");
+        const { RestrictService } = require("./RestrictService");
         NegateSuppressionService.onRoundAdvance(room);
+        RestrictService.onRoundAdvance(room);
       }
       if (state.currentPhase !== prevPhase || state.activePlayer !== prevActivePlayer) {
         PhasePlayTracker.resetPhase(room);
         SearchTracker.resetPhase(room);
+        const { RestrictService } = require("./RestrictService");
+        RestrictService.onPhaseEnd(room);
         state.phaseHoldPlayerId = "";
         room._heldPhaseTransition = null;
       }

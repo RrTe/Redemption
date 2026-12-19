@@ -9,6 +9,8 @@ const { ChronicleRollbackService } = require("../services/ChronicleRollbackServi
 const { AttachedCardService } = require("../ast/AttachedCardService");
 const { EffectMutationReverser } = require("../ast/EffectMutationReverser");
 const { PhasePlayTracker } = require("../services/PhasePlayTracker");
+const { RestrictService } = require("../services/RestrictService");
+const { AST_ACTIONS } = require("../../../shared/astConstants");
 const { VictoryService } = require("../services/VictoryService");
 const { BattleEntryTracker } = require("../../../shared/rules/BattleEntryTracker");
 const { ZONES } = require("../../../shared/zones");
@@ -141,6 +143,53 @@ class MoveCardCommand extends BaseCommand {
         }
       }
       this.movedToZone = message.to;
+
+      if (!isArena) {
+        const candidateCard = targetCardId ? this.room.cardLookup.get(targetCardId) : null;
+        let restrictResult = { restricted: false };
+        if (candidateCard && PhasePlayTracker.isPlayMove(candidateCard, message.from, message.to)) {
+          restrictResult = RestrictService.checkRestriction(this.room, {
+            action: AST_ACTIONS.PLAY,
+            playerId: player.sessionId,
+            card: candidateCard,
+            fromZone: message.from,
+            toZone: message.to,
+          });
+        }
+        if (!restrictResult.restricted && message.to === ZONES.BATTLEFIELD && candidateCard) {
+          const isAttacker = player.sessionId === this.state.activePlayer;
+          restrictResult = RestrictService.checkRestriction(this.room, {
+            action: isAttacker ? "attack" : "block",
+            playerId: player.sessionId,
+            card: candidateCard,
+            fromZone: message.from,
+            toZone: message.to,
+          });
+        }
+        if (!restrictResult.restricted && message.from === ZONES.DECK && message.to === ZONES.HAND) {
+          restrictResult = RestrictService.checkRestriction(this.room, {
+            action: AST_ACTIONS.DRAW,
+            playerId: player.sessionId,
+            card: candidateCard,
+            fromZone: ZONES.DECK,
+            toZone: ZONES.HAND,
+          });
+        }
+        if (restrictResult.restricted) {
+          this.client.send("gameToast", { message: restrictResult.reason, type: "warning" });
+          if (targetCardId) {
+            this.client.send("cardMoveFailed", {
+              cardId: targetCardId,
+              from: message.from,
+              to: message.to,
+              error: restrictResult.reason,
+            });
+          }
+          this.canUndo = false;
+          this.preMoveSnapshot = null;
+          return;
+        }
+      }
       const attachedBeforeMove =
         targetCardId && message.from !== message.to
           ? AttachedCardService.collectAttachedCards(this.room, targetCardId)
@@ -258,6 +307,13 @@ class MoveCardCommand extends BaseCommand {
       if (movedCards.length > 0) {
         for (const mc of movedCards) {
           if (PhasePlayTracker.isPlayMove(mc, message.from, mc.zone || message.to)) {
+            RestrictService.recordActionUsage(this.room, {
+              action: AST_ACTIONS.PLAY,
+              playerId: player.sessionId,
+              card: mc,
+              fromZone: message.from,
+              toZone: mc.zone || message.to,
+            });
             const seq = PhasePlayTracker.recordCardPlayed(this.room, mc, player.sessionId, {
               fromZone: message.from,
               toZone: mc.zone || message.to,

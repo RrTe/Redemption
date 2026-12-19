@@ -6,6 +6,8 @@ const { MovementRules } = require("../../../shared/rules/MovementRules");
 const { BattleEntryTracker } = require("../../../shared/rules/BattleEntryTracker");
 const { SideAttributeEvaluator } = require("../../../shared/rules/SideAttributeEvaluator");
 const { BattleCharacterClassifier } = require("../services/BattleCharacterClassifier");
+const { RestrictService } = require("../services/RestrictService");
+const { AST_ACTIONS } = require("../../../shared/astConstants");
 
 /**
  * Pure helper evaluating Redemption destination resolution and play legality
@@ -65,6 +67,31 @@ class PlayLegalityHelper {
     if (fromZone === ZONES.RESERVE && !isArena && typeof room.state.round === "number") {
       const r1 = MovementRules.reserveFirstRoundRule({ fromZone: ZONES.RESERVE, toZone, state: room.state });
       if (!r1.valid) return { valid: false, reason: r1.error };
+    }
+
+    const playRestrict = RestrictService.checkRestriction(room, {
+      action: AST_ACTIONS.PLAY,
+      playerId: player.sessionId,
+      card,
+      fromZone,
+      toZone,
+    });
+    if (playRestrict.restricted) {
+      return { valid: false, reason: playRestrict.reason };
+    }
+
+    if (toZone === ZONES.BATTLEFIELD && (BattleCharacterClassifier.isHero(card) || BattleCharacterClassifier.isEvilCharacter(card))) {
+      const isAttacker = player.sessionId === room.state.activePlayer;
+      const battleRestrict = RestrictService.checkRestriction(room, {
+        action: isAttacker ? "attack" : "block",
+        playerId: player.sessionId,
+        card,
+        fromZone,
+        toZone,
+      });
+      if (battleRestrict.restricted) {
+        return { valid: false, reason: battleRestrict.reason };
+      }
     }
 
     const isGoodEnh = CombatRules.isGoodEnhancement(card);

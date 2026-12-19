@@ -41,6 +41,7 @@ Thumbs.db
 *.orig
 *.pid
 *.cache
+temp_*.txt
 tmp/
 temp/
 

@@ -244,7 +244,20 @@ class TerritoryPlayTriggerService {
         const key = `${card.id}:${ability.choice_group || ability.ability_id}`;
         if (dedupeKeys.has(key)) continue;
         if (NegateSuppressionService.isAbilitySuppressed(room, card, ability)) continue;
-        if (!cardHasQueuedImmediate && !ConditionEvaluator.evaluate(ability.conditions, { room, player, card }).valid) continue;
+        const { TargetSelectionService } = require("../ast/TargetSelectionService");
+        if (
+          !cardHasQueuedImmediate &&
+          !ConditionEvaluator.evaluate(ability.conditions, {
+            room,
+            player,
+            card,
+            sourceCard: card,
+            actionType,
+            targetSelectionService: opts.targetSelectionService || TargetSelectionService,
+          }).valid
+        ) {
+          continue;
+        }
         if (!AbilityActivationTracker.canActivate(room, { playerId: player?.sessionId, card, ability }).allowed) continue;
         dedupeKeys.add(key);
         cardHasQueuedImmediate = true;

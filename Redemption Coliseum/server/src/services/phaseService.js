@@ -111,12 +111,16 @@ function handleEndTurn(state, clients, cardLookup) {
     state.round = (state.round || 1) + 1;
     AbilityActivationTracker.resetRound(state);
     const { NegateSuppressionService } = require("./NegateSuppressionService");
+    const { RestrictService } = require("./RestrictService");
     NegateSuppressionService.onRoundAdvance(state);
+    RestrictService.onRoundAdvance(state);
   }
   AbilityActivationTracker.resetTurn(state);
   BattleEntryTracker.resetTurn(state, cardLookup);
   const { NegateSuppressionService } = require("./NegateSuppressionService");
+  const { RestrictService } = require("./RestrictService");
   NegateSuppressionService.onTurnEnd(state);
+  RestrictService.onTurnEnd(state);
 
   logger.info(
     `Turn ended. New active player is ${state.activePlayer}. Turn: ${nextPlayerState.turn}, Round: ${state.round}`

@@ -34,6 +34,46 @@ const CALENDAR_MONTHS = [
  */
 class ConditionEvaluator {
   /**
+   * @param {object} [deps={}] Optional dependency overrides.
+   * @param {object} [deps.targetSelectionService] TargetSelectionService override.
+   */
+  constructor(deps = {}) {
+    this.targetSelectionService = deps.targetSelectionService || null;
+  }
+
+  /**
+   * Resolves `TargetSelectionService` safely across instance, static, detached,
+   * and circular-require call paths.
+   *
+   * @param {object} [context={}] Evaluation context.
+   * @returns {typeof import('./TargetSelectionService').TargetSelectionService} Resolved service.
+   * @private
+   */
+  static _resolveTargetSelectionService(context = {}) {
+    const candidate =
+      context?.targetSelectionService ||
+      this?.targetSelectionService ||
+      TargetSelectionService;
+    if (candidate) return candidate;
+    return require("./TargetSelectionService").TargetSelectionService;
+  }
+
+  /**
+   * Instance wrapper delegating to static `ConditionEvaluator.evaluate`.
+   *
+   * @param {Array<object>} conditions List of condition objects from AST.
+   * @param {object} [context={}] Game evaluation context.
+   * @returns {{ valid: boolean, reason?: string, failedCondition?: object }} Result of condition evaluation.
+   */
+  evaluate(conditions, context = {}) {
+    const mergedContext =
+      this?.targetSelectionService && !context?.targetSelectionService
+        ? { ...context, targetSelectionService: this.targetSelectionService }
+        : context;
+    return ConditionEvaluator.evaluate(conditions, mergedContext);
+  }
+
+  /**
    * Evaluates an array of conditions against game context.
    *
    * @param {Array<object>} conditions List of condition objects from AST.
@@ -49,8 +89,9 @@ class ConditionEvaluator {
       return { valid: true };
     }
 
+    const evaluator = this || ConditionEvaluator;
     for (const condition of conditions) {
-      const result = this._evaluateSingle(condition, context);
+      const result = evaluator._evaluateSingle(condition, context);
       if (!result.valid) {
         return {
           valid: false,
@@ -71,11 +112,13 @@ class ConditionEvaluator {
    * @returns {{ valid: boolean, reason?: string }} Result for single condition.
    * @private
    */
-  static _evaluateSingle(condition, context) {
+  static _evaluateSingle(condition, context = {}) {
     if (!condition || !condition.condition_type) {
       return { valid: true };
     }
 
+    const evaluator = this || ConditionEvaluator;
+    const targetSelectionService = evaluator._resolveTargetSelectionService(context);
     const { condition_type, operator } = condition;
     const { room, card } = context;
 
@@ -111,7 +154,7 @@ class ConditionEvaluator {
             (!operator || operator === "==") &&
             (value === 1 || value === true || value === undefined)
           ) {
-            const matchesSource = TargetSelectionService.matchesFilter(context.sourceCard, selector, {
+            const matchesSource = targetSelectionService.matchesFilter(context.sourceCard, selector, {
               room,
               sourceCard: card,
               card,
@@ -130,7 +173,7 @@ class ConditionEvaluator {
             (!operator || operator === "==") &&
             (value === 1 || value === true || value === undefined)
           ) {
-            const matchesActor = TargetSelectionService.matchesFilter(context.actorCard, selector, {
+            const matchesActor = targetSelectionService.matchesFilter(context.actorCard, selector, {
               room,
               sourceCard: card,
               card,
@@ -151,14 +194,14 @@ class ConditionEvaluator {
               if (typeof value === "number" && value > 1) return matchCount >= value;
               return matchCount >= 1;
             }
-            return this._compareNumbers(matchCount, operator, targetValue);
+            return evaluator._compareNumbers(matchCount, operator, targetValue);
           };
 
           const reqActions = Array.isArray(selector.ability_target_actions)
             ? selector.ability_target_actions.map((a) => String(a || "").toLowerCase().trim()).filter(Boolean)
             : [];
           if (selector.targets_abilities === true && reqActions.includes("search")) {
-            return this._evaluateSearchHistoryCondition(room, actingPlayer, context, {
+            return evaluator._evaluateSearchHistoryCondition(room, actingPlayer, context, {
               selector,
               operator,
               value,
@@ -169,7 +212,7 @@ class ConditionEvaluator {
             });
           }
 
-          const privateEval = this._evaluatePrivateZoneSelector(
+          const privateEval = evaluator._evaluatePrivateZoneSelector(
             room,
             actingPlayer,
             selector,
@@ -186,7 +229,7 @@ class ConditionEvaluator {
             return { valid: true };
           }
 
-          const eligible = TargetSelectionService.resolveEligibleTargets(
+          const eligible = targetSelectionService.resolveEligibleTargets(
             room,
             actingPlayer,
             selector,
@@ -216,7 +259,7 @@ class ConditionEvaluator {
         }
 
         if (requiredZones.includes("in_play") || requiredZones.includes("set_aside")) {
-          const isSetAside = TargetSelectionService.isCardSetAside(card);
+          const isSetAside = targetSelectionService.isCardSetAside(card);
           const isInPlay = [ZONES.TERRITORY, ZONES.BATTLEFIELD].includes(currentZone) && !isSetAside;
           const matchesInPlay = requiredZones.includes("in_play") && isInPlay;
           const matchesSetAside = requiredZones.includes("set_aside") && isSetAside;
@@ -256,14 +299,14 @@ class ConditionEvaluator {
         if (!selector || typeof selector !== "object") {
           return { valid: true };
         }
-        const { actingPlayer } = this._resolvePlayers(room, card, context);
+        const { actingPlayer } = evaluator._resolvePlayers(room, card, context);
         const targetValue =
           typeof value === "number"
             ? value
             : (selector.count?.fixed_value ?? 1);
-        const checkCount = (cnt) => this._compareNumbers(cnt, operator || ">=", targetValue);
+        const checkCount = (cnt) => evaluator._compareNumbers(cnt, operator || ">=", targetValue);
 
-        const privateEval = this._evaluatePrivateZoneSelector(
+        const privateEval = evaluator._evaluatePrivateZoneSelector(
           room,
           actingPlayer,
           selector,
@@ -280,7 +323,7 @@ class ConditionEvaluator {
           return { valid: true };
         }
 
-        const eligible = TargetSelectionService.resolveEligibleTargets(
+        const eligible = targetSelectionService.resolveEligibleTargets(
           room,
           actingPlayer,
           selector,
@@ -299,21 +342,21 @@ class ConditionEvaluator {
 
       case "hand_advantage": {
         const { selector, value } = condition;
-        const { actingPlayer, opponentPlayer } = this._resolvePlayers(room, card, context);
+        const { actingPlayer, opponentPlayer } = evaluator._resolvePlayers(room, card, context);
         if (!actingPlayer || !opponentPlayer) {
           return { valid: false, reason: "Missing controller or opponent for hand/board advantage comparison" };
         }
 
         // Combined threshold check (e.g. "both hands > 4")
         if (selector?.zone_owner === "both" && typeof value === "number" && value > 1) {
-          const eligible = TargetSelectionService.resolveEligibleTargets(
+          const eligible = targetSelectionService.resolveEligibleTargets(
             room,
             actingPlayer,
             selector,
             { room, actionType: "condition_check", card, sourceCard: card, actorCard: context.actorCard, skipProtection: true }
           );
           const count = eligible?.eligibleCardIds ? eligible.eligibleCardIds.length : 0;
-          const valid = this._compareNumbers(count, operator || ">", value);
+          const valid = evaluator._compareNumbers(count, operator || ">", value);
           return valid
             ? { valid: true }
             : { valid: false, reason: `Combined count comparison failed (${count} ${operator || ">"} ${value})` };
@@ -322,10 +365,10 @@ class ConditionEvaluator {
         const scopes = Array.isArray(selector?.scope)
           ? selector.scope.map((s) => String(s || "").toLowerCase())
           : ["hand"];
-        const controllerCount = this._countPlayerZoneCards(room, actingPlayer, scopes);
-        const opponentCount = this._countPlayerZoneCards(room, opponentPlayer, scopes);
+        const controllerCount = evaluator._countPlayerZoneCards(room, actingPlayer, scopes, context);
+        const opponentCount = evaluator._countPlayerZoneCards(room, opponentPlayer, scopes, context);
         const diff = opponentCount - controllerCount;
-        const valid = this._evaluateAdvantageDiff(diff, controllerCount, opponentCount, operator, value, selector);
+        const valid = evaluator._evaluateAdvantageDiff(diff, controllerCount, opponentCount, operator, value, selector);
         if (!valid) {
           return {
             valid: false,
@@ -337,7 +380,7 @@ class ConditionEvaluator {
 
       case "board_advantage": {
         const { selector } = condition;
-        const { actingPlayer, opponentPlayer } = this._resolvePlayers(room, card, context);
+        const { actingPlayer, opponentPlayer } = evaluator._resolvePlayers(room, card, context);
         if (!actingPlayer || !opponentPlayer) {
           return { valid: false, reason: "Missing controller or opponent for board advantage comparison" };
         }
@@ -353,7 +396,7 @@ class ConditionEvaluator {
           controllerCount,
           opponentCount,
           condition,
-          this._compareNumbers.bind(this),
+          evaluator._compareNumbers.bind(evaluator),
           { allowUndefinedAsOpponent: true }
         );
         return valid
@@ -363,7 +406,7 @@ class ConditionEvaluator {
 
       case "play_advantage": {
         const { selector, value } = condition;
-        const { actingPlayer, opponentPlayer } = this._resolvePlayers(room, card, context);
+        const { actingPlayer, opponentPlayer } = evaluator._resolvePlayers(room, card, context);
         if (!actingPlayer) {
           return { valid: false, reason: "Missing controller for play advantage check" };
         }
@@ -392,7 +435,7 @@ class ConditionEvaluator {
           typeof value === "number"
         ) {
           const enhCount = AdvantageEvaluator.countEnhancementsPlayedThisTurn(room, actingPlayer);
-          const valid = this._compareNumbers(enhCount, operator || "==", value);
+          const valid = evaluator._compareNumbers(enhCount, operator || "==", value);
           return valid
             ? { valid: true }
             : { valid: false, reason: `Enhancements played check failed (count=${enhCount}, required ${operator || "=="} ${value})` };
@@ -413,7 +456,7 @@ class ConditionEvaluator {
           controllerCount,
           opponentCount,
           condition,
-          this._compareNumbers.bind(this)
+          evaluator._compareNumbers.bind(evaluator)
         );
         return valid
           ? { valid: true }
@@ -421,7 +464,7 @@ class ConditionEvaluator {
       }
 
       case "redeemed_soul_advantage": {
-        const { actingPlayer, opponentPlayer } = this._resolvePlayers(room, card, context);
+        const { actingPlayer, opponentPlayer } = evaluator._resolvePlayers(room, card, context);
         if (!actingPlayer || !opponentPlayer) {
           return { valid: false, reason: "Missing controller or opponent for redeemed soul advantage comparison" };
         }
@@ -431,7 +474,7 @@ class ConditionEvaluator {
           controllerSouls,
           opponentSouls,
           condition,
-          this._compareNumbers.bind(this)
+          evaluator._compareNumbers.bind(evaluator)
         );
         return valid
           ? { valid: true }
@@ -439,7 +482,7 @@ class ConditionEvaluator {
       }
 
       case "lost_soul_advantage": {
-        const { actingPlayer, opponentPlayer } = this._resolvePlayers(room, card, context);
+        const { actingPlayer, opponentPlayer } = evaluator._resolvePlayers(room, card, context);
         if (!actingPlayer || !opponentPlayer) {
           return { valid: false, reason: "Missing controller or opponent for lost soul advantage comparison" };
         }
@@ -449,7 +492,7 @@ class ConditionEvaluator {
           controllerLostSouls,
           opponentLostSouls,
           condition,
-          this._compareNumbers.bind(this)
+          evaluator._compareNumbers.bind(evaluator)
         );
         return valid
           ? { valid: true }
@@ -457,7 +500,7 @@ class ConditionEvaluator {
       }
 
       case "is_turn_of": {
-        const { actingPlayer, opponentPlayer } = this._resolvePlayers(room, card, context);
+        const { actingPlayer, opponentPlayer } = evaluator._resolvePlayers(room, card, context);
         const activePlayerId = room?.state?.activePlayer || "";
         const targetOwner = condition.selector?.zone_owner;
         const targetPlayerId =
@@ -489,7 +532,7 @@ class ConditionEvaluator {
 
       case "brigade_advantage": {
         const { selector } = condition;
-        const { actingPlayer, opponentPlayer } = this._resolvePlayers(room, card, context);
+        const { actingPlayer, opponentPlayer } = evaluator._resolvePlayers(room, card, context);
         if (!actingPlayer || !opponentPlayer) {
           return { valid: false, reason: "Missing controller or opponent for brigade advantage comparison" };
         }
@@ -503,7 +546,7 @@ class ConditionEvaluator {
           controllerBrigades,
           opponentBrigades,
           condition,
-          this._compareNumbers.bind(this),
+          evaluator._compareNumbers.bind(evaluator),
           { allowUndefinedAsOpponent: true }
         );
         return valid
@@ -516,15 +559,15 @@ class ConditionEvaluator {
         if (!selector || typeof selector !== "object") {
           return { valid: true };
         }
-        const { actingPlayer } = this._resolvePlayers(room, card, context);
+        const { actingPlayer } = evaluator._resolvePlayers(room, card, context);
         const targetValue =
           typeof value === "number"
             ? value
             : (selector.count?.fixed_value ?? 1);
-        const checkBrigades = (cnt) => this._compareNumbers(cnt, operator || ">=", targetValue);
+        const checkBrigades = (cnt) => evaluator._compareNumbers(cnt, operator || ">=", targetValue);
 
         if (selector.zone_owner === AST_ZONE_OWNERS.EITHER) {
-          const playersToScan = TargetSelectionService._getPlayersToScan(room, actingPlayer, AST_ZONE_OWNERS.EITHER);
+          const playersToScan = targetSelectionService._getPlayersToScan(room, actingPlayer, AST_ZONE_OWNERS.EITHER);
           const perPlayerCounts = playersToScan.map((p) =>
             AdvantageEvaluator.countDistinctBrigades(room, p, { selector })
           );
@@ -534,14 +577,14 @@ class ConditionEvaluator {
             : { valid: false, reason: `Brigade count failed (found ${perPlayerCounts.join("/") || "0"}, required ${operator || ">="} ${targetValue})` };
         }
 
-        const eligible = TargetSelectionService.resolveEligibleTargets(
+        const eligible = targetSelectionService.resolveEligibleTargets(
           room,
           actingPlayer,
           selector,
           { room, actionType: "condition_check", card, sourceCard: card, actorCard: context.actorCard, skipProtection: true }
         );
         const matchedCards = (eligible?.eligibleCardIds || [])
-          .map((cid) => this._lookupRoomCard(room, cid))
+          .map((cid) => evaluator._lookupRoomCard(room, cid))
           .filter(Boolean);
         const distinctBrigades = AdvantageEvaluator.collectDistinctBrigadesFromCards(matchedCards).size;
         const valid = checkBrigades(distinctBrigades);
@@ -579,7 +622,7 @@ class ConditionEvaluator {
       case "searched_this_phase":
       case "searched_this_battle":
       case "search_history": {
-        const { actingPlayer } = this._resolvePlayers(room, card, context);
+        const { actingPlayer } = evaluator._resolvePlayers(room, card, context);
         const selector = condition.selector || { zone_owner: condition.zone_owner || AST_ZONE_OWNERS.OPPONENT };
         const targetValue = typeof condition.value === "number" ? condition.value : 1;
         const isPhaseScoped =
@@ -591,9 +634,9 @@ class ConditionEvaluator {
             if (condition.value === 0 || condition.value === false) return cnt === 0;
             return cnt >= targetValue;
           }
-          return this._compareNumbers(cnt, operator, targetValue);
+          return evaluator._compareNumbers(cnt, operator, targetValue);
         };
-        return this._evaluateSearchHistoryCondition(room, actingPlayer, context, {
+        return evaluator._evaluateSearchHistoryCondition(room, actingPlayer, context, {
           selector,
           operator,
           value: condition.value,
@@ -614,11 +657,12 @@ class ConditionEvaluator {
 
   /** @private */
   static _evaluateSearchHistoryCondition(room, actingPlayer, context, opts) {
+    const targetSelectionService = (this || ConditionEvaluator)._resolveTargetSelectionService(context);
     const { selector = {}, operator, timeframe, scopes = [], checkCount, targetValue } = opts;
     const tf = String(timeframe || "").toLowerCase().trim();
     const isPhaseScoped =
       tf === "phase" || tf === "battle" || (scopes.length === 1 && scopes[0] === "battle");
-    const targetPlayers = TargetSelectionService._getPlayersToScan(
+    const targetPlayers = targetSelectionService._getPlayersToScan(
       room,
       actingPlayer,
       selector.zone_owner || AST_ZONE_OWNERS.OPPONENT,
@@ -722,9 +766,10 @@ class ConditionEvaluator {
    */
   static _evaluatePrivateZoneSelector(room, actingPlayer, selector, context, predicate) {
     if (!room || !selector || !selector.scope) return null;
-    const zones = TargetSelectionService._resolveTargetZones(selector.scope);
+    const targetSelectionService = (this || ConditionEvaluator)._resolveTargetSelectionService(context);
+    const zones = targetSelectionService._resolveTargetZones(selector.scope);
     const isPrivateOnly = zones.length > 0 && zones.every((z) => PRIVATE_CONDITION_ZONES.has(z));
-    const isPileShaped = TargetSelectionService._isPileTargeting(
+    const isPileShaped = targetSelectionService._isPileTargeting(
       selector.scope,
       selector.target_type,
       selector,
@@ -735,7 +780,7 @@ class ConditionEvaluator {
       return null;
     }
 
-    const playersToScan = TargetSelectionService._getPlayersToScan(
+    const playersToScan = targetSelectionService._getPlayersToScan(
       room,
       actingPlayer,
       selector.zone_owner || AST_ZONE_OWNERS.CONTROLLER
@@ -743,10 +788,10 @@ class ConditionEvaluator {
     const countForPlayer = (p) => {
       let count = 0;
       for (const zName of zones) {
-        const zoneCards = TargetSelectionService.getLogicalZoneCards(room, p, zName);
+        const zoneCards = targetSelectionService.getLogicalZoneCards(room, p, zName);
         for (const c of zoneCards) {
           if (
-            TargetSelectionService.matchesFilter(c, selector, {
+            targetSelectionService.matchesFilter(c, selector, {
               room,
               actingPlayer,
               card: context.card,
@@ -780,18 +825,19 @@ class ConditionEvaluator {
    *
    * @private
    */
-  static _countPlayerZoneCards(room, player, scopes) {
+  static _countPlayerZoneCards(room, player, scopes, context = {}) {
     if (scopes.includes("in_play") || scopes.includes("set_aside")) {
+      const targetSelectionService = (this || ConditionEvaluator)._resolveTargetSelectionService(context);
       const pid = player?.sessionId || player?.id;
       let total = 0;
       if (scopes.includes("in_play")) {
-        total += TargetSelectionService.getLogicalZoneCards(room, player, ZONES.TERRITORY).length;
+        total += targetSelectionService.getLogicalZoneCards(room, player, ZONES.TERRITORY).length;
         total += Array.isArray(room?.state?.battlefield)
           ? room.state.battlefield.filter((c) => (c?.controllerId || c?.ownerId) === pid).length
           : 0;
       }
       if (scopes.includes("set_aside")) {
-        total += TargetSelectionService.getLogicalZoneCards(room, player, ZONES.SET_ASIDE).length;
+        total += targetSelectionService.getLogicalZoneCards(room, player, ZONES.SET_ASIDE).length;
       }
       return total;
     }

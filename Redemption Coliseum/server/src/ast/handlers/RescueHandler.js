@@ -20,6 +20,7 @@ const { SpecialInitiativeService } = require("../../services/SpecialInitiativeSe
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
 const { BattleService } = require("../../services/BattleService");
 const { VictoryService } = require("../../services/VictoryService");
+const { RestrictService } = require("../../services/RestrictService");
 const { formatCardLink } = require("../../utils/gameLogFormatter");
 const logger = require("../../utils/logger");
 
@@ -48,6 +49,24 @@ class RescueHandler {
     }
 
     const action = AST_ACTIONS.RESCUE;
+    const rescueRestrict = RestrictService.checkRestriction(room, {
+      action,
+      playerId: player.sessionId,
+      scope: effect?.target?.scope,
+    });
+    if (rescueRestrict.restricted) {
+      return {
+        success: true,
+        snapshot: {
+          action,
+          timestamp: Date.now(),
+          playerId: player.sessionId,
+          cardId: item?.cardId || "",
+          movedCards: [],
+        },
+        logEntry: `${player.name} cannot rescue (${rescueRestrict.reason}).`,
+      };
+    }
     const targetDef = effect?.target || {};
     const sourceCard = item?.cardId ? room.cardLookup?.get(item.cardId) : null;
     const actorCard = options.actorCard || context.actorCard || null;

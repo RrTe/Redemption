@@ -664,6 +664,10 @@ function _moveCardById(
       const { NegateSuppressionService } = require("./NegateSuppressionService");
       NegateSuppressionService.reevaluateSuppressions(state, { cardLookup });
     }
+    if (!options?.isUndo && state?._restrictions?.entries?.length > 0) {
+      const { RestrictService } = require("./RestrictService");
+      RestrictService.reevaluateRestrictions(state, { cardLookup });
+    }
     return { movedCards: [movedCard], divertedCards: [], logEntry: `${actingPlayer.name} dissolves token {{${templateId}|${movedCard.Name}}}.` };
   }
 
@@ -784,6 +788,10 @@ function _moveCardById(
   if (!options?.isUndo && (state?._negateSuppressions?.entries?.length > 0 || state?._abilityExecutionLedger?.entries?.length > 0)) {
     const { NegateSuppressionService } = require("./NegateSuppressionService");
     NegateSuppressionService.reevaluateSuppressions(state, { cardLookup });
+  }
+  if (!options?.isUndo && state?._restrictions?.entries?.length > 0) {
+    const { RestrictService } = require("./RestrictService");
+    RestrictService.reevaluateRestrictions(state, { cardLookup });
   }
 
   return {

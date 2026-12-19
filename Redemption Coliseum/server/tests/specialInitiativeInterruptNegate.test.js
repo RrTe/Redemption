@@ -587,6 +587,7 @@ describe("Slice 6 — Special Initiative Play Validation & Interrupt/Negate Inte
     const { room, state, p2, client2, placeCard } = makeBattleRoom();
     const { AbilityResolver } = require("../src/ast/AbilityResolver");
     room.abilityResolver = new AbilityResolver(room);
+    const resolveSpy = jest.spyOn(room.abilityResolver, "resolve");
 
     // Real cards: Levi, the Fierce (-637060769), Greek Forces (-1753313773), Reserved for Famine (350915671), Exiled (1206330850)
     placeCard(
@@ -997,5 +998,407 @@ describe("Slice 6 — Special Initiative Play Validation & Interrupt/Negate Inte
     );
     expect(rejectToasts).toHaveLength(0);
     expect(evade.zone).toBe(ZONES.BATTLEFIELD);
+  });
+
+  test("Undefiled [RR2] recognizes I Am Holy [RR2] (2051444983) in hand as a valid good O.T. enhancement target", () => {
+    const { DeckService } = require("../src/services/DeckService");
+    const { CardFactory } = require("../src/factories/CardFactory");
+    const { CardRepository } = require("../../shared/CardRepository");
+    const { AbilityLookup } = require("../src/ast/AbilityLookup");
+    const { TargetSelectionService } = require("../src/ast/TargetSelectionService");
+    DeckService.initDatabase();
+
+    const { room, p1, placeCard } = makeBattleRoom();
+    const whiteHero = placeCard(
+      makeCard({
+        id: "hero_white",
+        Name: "White Hero",
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "White",
+        controllerId: "p1",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    const undefiled = placeCard(
+      CardFactory.createCard(CardRepository.getById("1853645427"), "p1", "c_undefiled", ZONES.BATTLEFIELD),
+      ZONES.BATTLEFIELD
+    );
+    const iAmHoly = placeCard(
+      CardFactory.createCard(CardRepository.getById("2051444983"), "p1", "c_iamholy", ZONES.HAND),
+      ZONES.HAND
+    );
+    const otherOtEnh = placeCard(
+      makeCard({
+        id: "ge_ot_other",
+        Name: "Other OT White Enh",
+        Type: "GE",
+        Alignment: "Good",
+        Brigade: "White",
+        Testament: "OT",
+        IsEnhancement: true,
+        IsCharacter: false,
+        controllerId: "p1",
+      }),
+      ZONES.HAND
+    );
+    expect(otherOtEnh.zone).toBe(ZONES.HAND);
+
+    const abilities = AbilityLookup.resolveAbilities("1853645427", { card: undefiled });
+    const drawPlayAbility = abilities.find((a) => a.ability_id === "undefiled_draw_play");
+    const playEffect = drawPlayAbility.effects.find((e) => e.action === AST_ACTIONS.PLAY);
+
+    const eligible = TargetSelectionService.resolveEligibleTargets(room, p1, playEffect.target, {
+      room,
+      sourceCard: undefiled,
+      actorCard: whiteHero,
+      ability: drawPlayAbility,
+      actionType: AST_ACTIONS.PLAY,
+      effect: playEffect,
+    });
+
+    expect(eligible.eligibleCardIds).toContain(iAmHoly.id);
+  });
+
+  test("interrupted Enhancement in battle does not reactivate and is discarded when its only matching Hero is withdrawn", () => {
+    const { room, p1, p2, placeCard } = makeBattleRoom();
+    const whiteHero = placeCard(
+      makeCard({
+        id: "hero_white",
+        Name: "White Hero",
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "White",
+        controllerId: "p1",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    const ecTarget = placeCard(
+      makeCard({
+        id: "ec_nonhuman",
+        Name: "Evil Non-Human",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Brigade: "Crimson",
+        IsHuman: false,
+        controllerId: "p2",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    const familyBond = placeCard(
+      makeCard({
+        id: "ge_family_bond",
+        templateId: "-205347743",
+        Name: "Family Bond [RR2]",
+        Type: "GE",
+        Alignment: "Good",
+        Brigade: "White",
+        IsEnhancement: true,
+        IsCharacter: false,
+        attachedTo: whiteHero.id,
+        controllerId: "p1",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    const refusedToListen = placeCard(
+      makeCard({
+        id: "ee_refused",
+        templateId: "-184837332",
+        Name: "Refused to Listen",
+        Type: "EE",
+        Alignment: "Evil",
+        Brigade: "Crimson",
+        IsEnhancement: true,
+        IsCharacter: false,
+        controllerId: "p2",
+      }),
+      ZONES.BATTLEFIELD
+    );
+
+    // 1. Family Bond [RR2] discards Evil Non-Human (recorded in ledger)
+    const discardAbility = makeDiscardAbility();
+    const discardRes = DiscardHandler.execute({
+      room,
+      player: p1,
+      effect: discardAbility.effects[0],
+      item: { id: "item_fb", cardId: familyBond.id, abilityId: "fb_discard" },
+      options: { targetCardIds: [ecTarget.id], skipSpecialInitiative: true },
+    });
+    expect(discardRes.success).toBe(true);
+    expect(ecTarget.zone).toBe(ZONES.DISCARD);
+
+    const fbRec = AbilityExecutionLedger.recordExecution(room, {
+      cardId: familyBond.id,
+      controllerId: "p1",
+      abilityId: "fb_discard",
+      ability: discardAbility,
+      card: familyBond,
+      playedInBattle: true,
+      defeatingPlayerIds: ["p2"],
+      steps: [
+        {
+          stepIndex: 0,
+          action: AST_ACTIONS.DISCARD,
+          selectionMode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+          effect: discardAbility.effects[0],
+          snapshot: discardRes.snapshot,
+          reverted: false,
+        },
+      ],
+    });
+
+    // 2. Refused to Listen interrupts the battle (suspends Family Bond) and withdraws White Hero
+    const intAbility = makeControlAbility(AST_ACTIONS.INTERRUPT);
+    const intRes = InterruptHandler.execute({
+      room,
+      player: p2,
+      card: refusedToListen,
+      ability: intAbility,
+      effect: intAbility.effects[0],
+      item: { id: "item_refused", cardId: refusedToListen.id, abilityId: "refused_interrupt" },
+    });
+    expect(intRes.success).toBe(true);
+    expect(intRes.snapshot.interruptRecord.suspendedExecIds).toContain(fbRec.execId);
+    expect(room.cardLookup.get(ecTarget.id).zone).toBe(ZONES.BATTLEFIELD);
+
+    // Withdraw White Hero to Territory (simulating Refused to Listen's paired withdraw effect)
+    const bfIdx = room.state.battlefield.findIndex((c) => c.id === whiteHero.id);
+    room.state.battlefield.splice(bfIdx, 1);
+    whiteHero.zone = ZONES.TERRITORY;
+    p1.territory.push(whiteHero);
+
+    // 3. Interrupt frame closes -> Family Bond MUST NOT reactivate and MUST be discarded from battlefield
+    const closeRes = InterruptFrameService.closeTopFrame(room);
+    expect(closeRes.reactivatedExecIds).not.toContain(fbRec.execId);
+    expect(closeRes.skippedExecIds).toEqual(
+      expect.arrayContaining([expect.objectContaining({ execId: fbRec.execId, reason: "NO_USABLE_CHARACTER_IN_BATTLE" })])
+    );
+    expect(room.cardLookup.get(ecTarget.id).zone).toBe(ZONES.BATTLEFIELD);
+    expect(room.cardLookup.get(familyBond.id).zone).toBe(ZONES.DISCARD);
+    expect(p1.discard.some((c) => c.id === familyBond.id)).toBe(true);
+  });
+
+  test("paused SI Enhancement removal does not resume and is discarded if its only matching Hero is withdrawn", () => {
+    const { room, p1, p2, placeCard, triggerDiscardSi } = makeBattleRoom();
+    const { AbilityResolver } = require("../src/ast/AbilityResolver");
+    room.abilityResolver = new AbilityResolver(room);
+    const resolveSpy = jest.spyOn(room.abilityResolver, "resolve");
+
+    const whiteHero = placeCard(
+      makeCard({
+        id: "hero_white_si",
+        Name: "White Hero",
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "White",
+        controllerId: "p1",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    const ecTarget = placeCard(
+      makeCard({
+        id: "ec_si_target",
+        Name: "Crimson Blocker",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Brigade: "Crimson",
+        controllerId: "p2",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    const familyBond = placeCard(
+      makeCard({
+        id: "ge_fb_si",
+        Name: "Family Bond [RR2]",
+        Type: "GE",
+        Alignment: "Good",
+        Brigade: "White",
+        IsEnhancement: true,
+        IsCharacter: false,
+        controllerId: "p1",
+      }),
+      ZONES.BATTLEFIELD
+    );
+
+    const refusedToListen = placeCard(
+      makeCard({
+        id: "ee_refused_si",
+        Name: "Refused to Listen",
+        Type: "Evil Enhancement",
+        Alignment: "Evil",
+        Brigade: "Crimson",
+        IsEnhancement: true,
+        IsCharacter: false,
+        controllerId: "p2",
+        _testAbilities: [makeControlAbility(AST_ACTIONS.INTERRUPT)],
+      }),
+      ZONES.BATTLEFIELD
+    );
+
+    triggerDiscardSi(familyBond, ecTarget, makeDiscardAbility());
+    SpecialInitiativeService.consumeSpecialInitiativeOnPlay(room, p2, refusedToListen);
+
+    const intAb = refusedToListen._testAbilities[0];
+    const intRes = InterruptHandler.execute({
+      room,
+      player: p2,
+      card: refusedToListen,
+      ability: intAb,
+      effect: intAb.effects[0],
+      item: { id: "it_refused_si", cardId: refusedToListen.id },
+    });
+    expect(intRes.success).toBe(true);
+    expect(intRes.snapshot.interruptRecord.frameId).toBeTruthy();
+
+    // Withdraw White Hero to Territory before frame closes
+    const bfIdx = room.state.battlefield.findIndex((c) => c.id === whiteHero.id);
+    room.state.battlefield.splice(bfIdx, 1);
+    whiteHero.zone = ZONES.TERRITORY;
+    p1.territory.push(whiteHero);
+
+    InterruptFrameService.closeTopFrame(room);
+    expect(resolveSpy).not.toHaveBeenCalled();
+    expect(ecTarget.zone).toBe(ZONES.BATTLEFIELD);
+    expect(familyBond.zone).toBe(ZONES.DISCARD);
+    expect(p1.discard.some((c) => c.id === familyBond.id)).toBe(true);
+  });
+
+  test("Undefiled [RR2] played in SI offers I Am Holy [RR2], plays its GE/Good side, and keeps ITB frame open until I Am Holy resolves", () => {
+    const { DeckService } = require("../src/services/DeckService");
+    const { CardFactory } = require("../src/factories/CardFactory");
+    const { CardRepository } = require("../../shared/CardRepository");
+    const { AbilityResolver } = require("../src/ast/AbilityResolver");
+    const { RespondOptionalAbilityCommand } = require("../src/commands/RespondOptionalAbilityCommand");
+    const { SelectTargetCommand } = require("../src/commands/SelectTargetCommand");
+    const { AST_MESSAGES } = require("../../shared/astConstants");
+    DeckService.initDatabase();
+
+    const { room, state, p1, p2, client1, placeCard, triggerDiscardSi } = makeBattleRoom();
+    room.abilityResolver = new AbilityResolver(room);
+
+    const asaph = placeCard(
+      CardFactory.createCard(CardRepository.getById("1180531620"), "p1", "c_asaph", ZONES.BATTLEFIELD),
+      ZONES.BATTLEFIELD
+    );
+    const evilBlocker = placeCard(
+      makeCard({
+        id: "ec_blocker",
+        Name: "Crimson Blocker",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Brigade: "Crimson",
+        controllerId: "p2",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    const evilRemovalEnh = placeCard(
+      makeCard({
+        id: "ee_removal",
+        Name: "Evil Removal",
+        Type: "EE",
+        Alignment: "Evil",
+        Brigade: "Crimson",
+        IsEnhancement: true,
+        IsCharacter: false,
+        controllerId: "p2",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    const undefiled = placeCard(
+      CardFactory.createCard(CardRepository.getById("1853645427"), "p1", "c_undefiled", ZONES.HAND),
+      ZONES.HAND
+    );
+    const iAmHoly = placeCard(
+      CardFactory.createCard(CardRepository.getById("2051444983"), "p1", "c_iamholy", ZONES.HAND),
+      ZONES.HAND
+    );
+    const otherOtEnh = placeCard(
+      makeCard({
+        id: "ge_ot_other",
+        Name: "Other OT White Enh",
+        Type: "GE",
+        Alignment: "Good",
+        Brigade: "White",
+        Testament: "OT",
+        IsEnhancement: true,
+        IsCharacter: false,
+        controllerId: "p1",
+      }),
+      ZONES.HAND
+    );
+    expect(otherOtEnh.zone).toBe(ZONES.HAND);
+    const deckCard = placeCard(
+      makeCard({
+        id: "c_deck1",
+        Name: "Drawn Card",
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "White",
+        controllerId: "p1",
+      }),
+      ZONES.DECK
+    );
+    expect(deckCard.zone).toBe(ZONES.DECK);
+
+    // 1. Opponent triggers SI against Asaph (p1 gets SI)
+    triggerDiscardSi(evilRemovalEnh, asaph, makeDiscardAbility());
+    expect(state.battle.specialInitiativePlayerId).toBe("p1");
+
+    // 2. P1 plays Undefiled [RR2] in SI -> Interrupts battle, opens ITB frame, prompts optional draw+play
+    client1.send.mockClear();
+    new MoveCardCommand(room, client1).execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: undefiled.id });
+    expect(undefiled.zone).toBe(ZONES.BATTLEFIELD);
+    expect(InterruptFrameService.hasOpenFrames(room)).toBe(true);
+
+    const optPrompts = client1.send.mock.calls.filter(([msg]) => msg === AST_MESSAGES.REQUEST_OPTIONAL_ABILITY);
+    expect(optPrompts.length).toBeGreaterThanOrEqual(1);
+
+    // 3. P1 accepts Undefiled's optional draw+play choice -> draws 1 and prompts target selection with I Am Holy [RR2]
+    client1.send.mockClear();
+    const chosenId = optPrompts[0][1].choices?.[0]?.abilityId || "undefiled_draw_play";
+    new RespondOptionalAbilityCommand(room, client1).execute({
+      itemId: optPrompts[0][1].itemId,
+      accepted: true,
+      chosenAbilityId: chosenId,
+    });
+    expect(p1.hand.some((c) => c.id === deckCard.id)).toBe(true);
+
+    const targetPrompts = client1.send.mock.calls.filter(([msg]) => msg === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+    expect(targetPrompts).toHaveLength(1);
+    expect(targetPrompts[0][1].eligibleCardIds).toContain(iAmHoly.id);
+    // ITB frame must still be open while awaiting play target selection
+    expect(InterruptFrameService.hasOpenFrames(room)).toBe(true);
+
+    // 4. P1 selects I Am Holy [RR2] -> plays its GE/Good side into battle, discards evil cards in battle, and closes ITB frame only after I Am Holy settles
+    client1.send.mockClear();
+    new SelectTargetCommand(room, client1).execute({
+      itemId: targetPrompts[0][1].itemId,
+      abilityId: targetPrompts[0][1].abilityId,
+      selectedCardIds: [iAmHoly.id],
+    });
+
+    expect(iAmHoly.zone).toBe(ZONES.BATTLEFIELD);
+    expect(iAmHoly.inGameType).toBe("GE");
+    expect(iAmHoly.inGameAlignment).toBe("Good");
+    // I Am Holy's ab_1_discard prompts optional confirmation while ITB frame remains open
+    expect(InterruptFrameService.hasOpenFrames(room)).toBe(true);
+    const holyOpt = client1.send.mock.calls.find(([msg]) => msg === AST_MESSAGES.REQUEST_OPTIONAL_ABILITY);
+    expect(holyOpt).toBeTruthy();
+
+    // P1 confirms I Am Holy -> triggers SI for p2 while ITB frame remains open
+    new RespondOptionalAbilityCommand(room, client1).execute({
+      itemId: holyOpt[1].itemId,
+      accepted: true,
+    });
+    expect(state.battle.specialInitiativePlayerId).toBe("p2");
+    expect(InterruptFrameService.hasOpenFrames(room)).toBe(true);
+
+    // P2 passes SI -> I Am Holy discards evil cards in battle and ITB frame closes only now
+    SpecialInitiativeService.resolveSpecialInitiativePass(room, p2);
+    expect(evilBlocker.zone).toBe(ZONES.DISCARD);
+    expect(evilRemovalEnh.zone).toBe(ZONES.DISCARD);
+    expect(asaph.zone).toBe(ZONES.BATTLEFIELD);
+    expect(state.effectChronicle.items).toHaveLength(0);
+    expect(InterruptFrameService.hasOpenFrames(room)).toBe(false);
   });
 });

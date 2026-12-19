@@ -1998,5 +1998,78 @@ describe("Paket 1 AST Zone & Board Handlers", () => {
       expect(david.isFlipped).toBe(true);
       expect(david.zone).toBe(ZONES.BATTLEFIELD);
     });
+
+    test("discards orphaned battle enhancements and records history when dual-sided Hero flips to/from meek (James, the Fisherman)", () => {
+      const { ProtectionService } = require("../../shared/rules/ProtectionService");
+      const james = addToZone(p1, ZONES.BATTLEFIELD, {
+        id: "h_james",
+        templateId: "1824055066",
+        Name: "James, the Fisherman (GoC)",
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "Purple/Clay",
+        Strength: "10",
+        Toughness: "9",
+        IsCharacter: true,
+        isFlipped: false,
+        sides: [
+          { Name: "James, the Fisherman (GoC)", Type: "Hero", Alignment: "Good", Brigade: ["Purple"], IsMeek: false },
+          { Name: "James, Son of Thunder (GoC)", Type: "Hero", Alignment: "Good", Brigade: ["Clay"], IsMeek: true },
+        ],
+      });
+      const purpleEnh = addToZone(p1, ZONES.BATTLEFIELD, {
+        id: "ge_purple",
+        Name: "Purple Battle Enh",
+        Type: "GE",
+        Alignment: "Good",
+        Brigade: "Purple",
+        IsEnhancement: true,
+        IsCharacter: false,
+      });
+      const clayEnh = addToZone(p1, ZONES.BATTLEFIELD, {
+        id: "ge_clay",
+        Name: "Clay Battle Enh",
+        Type: "GE",
+        Alignment: "Good",
+        Brigade: "Clay",
+        IsEnhancement: true,
+        IsCharacter: false,
+      });
+
+      // Before meek flip: James is Purple -> uses purpleEnh, not clayEnh
+      expect(ProtectionService._resolveUsingCharacters(purpleEnh, { room }).map((c) => c.id)).toEqual(["h_james"]);
+      expect(ProtectionService._resolveUsingCharacters(clayEnh, { room })).toEqual([]);
+
+      // Convert James to meek via AST ConvertHandler -> purpleEnh is now orphaned and discarded
+      const res = AstEffectRunner.runSingleEffect(
+        {
+          step: 1,
+          action: AST_ACTIONS.CONVERT,
+          effect_type: "instant",
+          duration: "instant",
+          is_meek: true,
+          target: {
+            selection_mode: AST_SELECTION_MODES.AUTOMATIC_SELF,
+            zone_owner: "controller",
+            scope: [AST_SCOPES.IN_PLAY],
+            target_type: "hero",
+            alignment: "good",
+          },
+        },
+        { room, player: p1, item: { cardId: james.id } }
+      );
+      expect(res.handled).toBe(true);
+      expect(james.isFlipped).toBe(true);
+      expect(purpleEnh.zone).toBe(ZONES.DISCARD);
+      expect(clayEnh.zone).toBe(ZONES.BATTLEFIELD);
+      expect(ProtectionService._resolveUsingCharacters(clayEnh, { room }).map((c) => c.id)).toEqual(["h_james"]);
+
+      // Manual flip back via UpdateCardStateCommand -> clayEnh is now orphaned and discarded, and Chronicle history records the flip
+      const flipCmd = new UpdateCardStateCommand(room, client1);
+      flipCmd.execute({ cardId: james.id, updates: { isFlipped: false } });
+      expect(james.isFlipped).toBe(false);
+      expect(clayEnh.zone).toBe(ZONES.DISCARD);
+      expect(state.effectChronicle.history.some((h) => h.cardId === james.id && h.actionType === AST_ACTIONS.CONVERT)).toBe(true);
+    });
   });
 });

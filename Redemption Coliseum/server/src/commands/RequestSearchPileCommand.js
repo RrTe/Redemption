@@ -4,6 +4,8 @@ const {
   getZoneDisplayName,
 } = require("../services/cardService");
 const SearchHelper = require("../utils/SearchHelper");
+const { RestrictService } = require("../services/RestrictService");
+const { AST_ACTIONS } = require("../../../shared/astConstants");
 const logger = require("../utils/logger");
 
 class RequestSearchPileCommand extends BaseCommand {
@@ -25,6 +27,16 @@ class RequestSearchPileCommand extends BaseCommand {
         `[RequestSearchPileCommand] ${busyCheck.reason} (${this.client.sessionId})`,
       );
       this.client.send("gameError", { message: busyCheck.reason });
+      return;
+    }
+
+    const searchRestrict = RestrictService.checkRestriction(this.room, {
+      action: AST_ACTIONS.SEARCH,
+      playerId: this.client.sessionId,
+      fromZone: zone,
+    });
+    if (searchRestrict.restricted) {
+      this.client.send("gameError", { message: searchRestrict.reason });
       return;
     }
 

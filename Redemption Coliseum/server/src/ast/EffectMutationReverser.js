@@ -478,6 +478,11 @@ class EffectMutationReverser {
       BattleEntryTracker.restoreBattleMeta(room.state, snapshot.prevBattleEntryMeta);
     }
 
+    if (snapshot.restrictionEntryId) {
+      const { RestrictService } = require("../services/RestrictService");
+      RestrictService.removeById(room, snapshot.restrictionEntryId);
+    }
+
     // 8. Chained Negate / Interrupt snapshot reversal (Negate-on-Negate, Negate-on-Interrupt, Undo)
     if (snapshot.negateRecord) {
       const { AbilityExecutionLedger } = require("../services/AbilityExecutionLedger");

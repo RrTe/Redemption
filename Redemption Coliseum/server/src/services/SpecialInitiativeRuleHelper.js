@@ -3,6 +3,7 @@ const { AST_ACTIONS, AST_SELECTION_MODES } = require("../../../shared/astConstan
 const { ZONES } = require("../../../shared/zones");
 const { CHRONICLE_STATUS } = require("../../../shared/effectChronicleConstants");
 const { CombatClassifier } = require("../../../shared/rules/CombatClassifier");
+const { ProtectionService } = require("../../../shared/rules/ProtectionService");
 const { AbilityModifierService } = require("../../../shared/rules/AbilityModifierService");
 const { AbilityLookup } = require("../ast/AbilityLookup");
 const { ConditionEvaluator } = require("../ast/ConditionEvaluator");
@@ -420,6 +421,20 @@ class SpecialInitiativeRuleHelper {
     if (valid && NegateSuppressionService.isAbilitySuppressed(room, curCard, siCtx.sourceAbility)) {
       valid = false;
     }
+    // REG L1948-1949: Enhancement in battle no longer has a usable character in battle
+    let noUsableCharInBattle = false;
+    if (
+      valid &&
+      curCard &&
+      curCard.zone === ZONES.BATTLEFIELD &&
+      ProtectionService._isEnhancementCard(curCard)
+    ) {
+      const usingChars = ProtectionService._resolveUsingCharacters(curCard, { room });
+      if (!Array.isArray(usingChars) || usingChars.length === 0) {
+        valid = false;
+        noUsableCharInBattle = true;
+      }
+    }
 
     if (!valid) {
       siCtx.state = "CANCELLED";
@@ -428,7 +443,18 @@ class SpecialInitiativeRuleHelper {
           `${curCard ? formatCardLink(curCard) : "Paused ability"} did not reactivate after Special Initiative Interrupt.`
         );
       }
-      return { resumed: false, cancelled: true };
+      let discardedOrphan = false;
+      if (
+        noUsableCharInBattle &&
+        curCard?.zone === ZONES.BATTLEFIELD &&
+        ProtectionService._isEnhancementCard(curCard)
+      ) {
+        discardedOrphan = BattleService.discardEnhancementFromBattle(room, curCard);
+        if (discardedOrphan) {
+          BattleService.recalculate(room);
+        }
+      }
+      return { resumed: false, cancelled: true, battlefieldAffected: discardedOrphan };
     }
 
     siCtx.state = "RESUMED";

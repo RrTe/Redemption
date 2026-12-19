@@ -232,6 +232,15 @@ class EffectMutationReapplier {
       if (ctrlRes.battlefieldAffected) battlefieldAffected = true;
     }
 
+    if (snapshot.restrictionEntry) {
+      const { RestrictService } = require("../services/RestrictService");
+      if (RestrictService.restoreEntry(room, snapshot.restrictionEntry)) {
+        reapplied.restrictionEntryId = snapshot.restrictionEntry.id;
+        reapplied.restrictionEntry = snapshot.restrictionEntry;
+        appliedAny = true;
+      }
+    }
+
     return {
       applied: appliedAny,
       snapshot: reapplied,
