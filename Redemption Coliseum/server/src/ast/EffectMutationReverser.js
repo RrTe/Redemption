@@ -6,6 +6,14 @@ const {
 } = require("../services/cardService");
 const { ZONES } = require("../../../shared/zones");
 const { AST_ACTIONS, AST_DIRECTIONAL_FILTER_ACTIONS } = require("../../../shared/astConstants");
+
+const BATTLE_ENTRY_ACTIONS = new Set([
+  AST_ACTIONS.PLAY,
+  AST_ACTIONS.ADD_TO_BATTLE,
+  AST_ACTIONS.BAND,
+  AST_ACTIONS.PRESENT,
+  AST_ACTIONS.CHOOSE_OPPONENT,
+]);
 const { AbilityActivationTracker } = require("../../../shared/rules/AbilityActivationTracker");
 const { BattleEntryTracker } = require("../../../shared/rules/BattleEntryTracker");
 const { MoveCardSnapshotHelper } = require("../commands/MoveCardSnapshotHelper");
@@ -135,6 +143,7 @@ class EffectMutationReverser {
       refundActivation = true,
       actionFilter = null,
       excludeCardIds = null,
+      preserveBattlePresence = false,
     } = options;
     const excludeCardIdSet = Array.isArray(excludeCardIds) && excludeCardIds.length > 0 ? new Set(excludeCardIds) : null;
 
@@ -152,12 +161,17 @@ class EffectMutationReverser {
 
     // 1. Reverse card zone movements in reverse execution order
     const movements = this.extractMovements(snapshot, actingPlayer);
+    const isBattleEntryStep = BATTLE_ENTRY_ACTIONS.has(String(snapshot.action || "").toLowerCase().trim());
     const touchedCollections = new Set();
     for (let i = movements.length - 1; i >= 0; i--) {
       const move = movements[i];
       if (!move || !move.cardId) continue;
       if (excludeCardIdSet && excludeCardIdSet.has(move.cardId)) continue;
       if (skipDivertedLostSouls && move.wasLostSoulDiversion) continue;
+      if (preserveBattlePresence && isBattleEntryStep && move.toZone === ZONES.BATTLEFIELD) {
+        move._revertedByLastRollback = false;
+        continue;
+      }
 
       const card = room.cardLookup?.get(move.cardId);
       if (!card) {
@@ -468,13 +482,13 @@ class EffectMutationReverser {
         reason: options.isUndo ? "undo" : (options.refundReason || "negated"),
       });
     }
-    if (Array.isArray(snapshot.battleEntryIds)) {
+    if (!preserveBattlePresence && Array.isArray(snapshot.battleEntryIds)) {
       for (let i = snapshot.battleEntryIds.length - 1; i >= 0; i--) {
         BattleEntryTracker.undoBattleEntry(room.state, snapshot.battleEntryIds[i], room.cardLookup);
         battlefieldAffected = true;
       }
     }
-    if (snapshot.prevBattleEntryMeta) {
+    if (!preserveBattlePresence && snapshot.prevBattleEntryMeta) {
       BattleEntryTracker.restoreBattleMeta(room.state, snapshot.prevBattleEntryMeta);
     }
 

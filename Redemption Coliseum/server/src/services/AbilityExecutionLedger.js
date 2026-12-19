@@ -338,6 +338,7 @@ class AbilityExecutionLedger {
       isUndo: Boolean(options.isUndo),
       refundReason: options.refundReason || (targetStatus === EXECUTION_STATUS.NEGATED ? "negated" : "interrupted"),
       excludeCardIds: Array.isArray(options.excludeCardIds) ? options.excludeCardIds : null,
+      preserveBattlePresence: Boolean(options.preserveBattlePresence),
     };
 
     for (const rec of ordered) {

@@ -256,6 +256,8 @@ class AbilityControlHelper {
       sourceCard,
       actorCard: options.actorCard || context.actorCard,
       actionType: action,
+      effect,
+      effectType: effect?.effect_type,
       previousSnapshot: context.previousSnapshot || null,
       options,
     });

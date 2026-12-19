@@ -113,6 +113,14 @@ class NegateHandler {
       });
     }
 
+    const { AbilityModifierService } = require("../../../../shared/rules/AbilityModifierService");
+    // A Dominant negating "in battle" (e.g. Son of God) negates abilities of cards in battle
+    // without unwinding battle-entry movements (play/add_to_battle/band) or aborting the battle.
+    const preserveBattlePresence = Boolean(
+      AbilityModifierService.isDominant(sourceCard) &&
+      AbilityControlHelper.isBattleScope(effect?.target)
+    );
+
     // Simultaneously reverse all affectable target abilities (newest -> oldest per REG L2039-2042)
     const revertRes = AbilityExecutionLedger.revertRecordsSimultaneously(room, affectable, player, {
       targetStatus: EXECUTION_STATUS.NEGATED,
@@ -121,6 +129,7 @@ class NegateHandler {
       skipDivertedLostSouls: true,
       actionFilter: resolved.actionFilter,
       refundReason: "negated",
+      preserveBattlePresence,
     });
 
     // Hook 1: If an active ongoing suppression was negated (Slice 5), remove it cleanly

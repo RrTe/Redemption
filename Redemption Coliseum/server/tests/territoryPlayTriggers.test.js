@@ -234,4 +234,222 @@ describe("TerritoryPlayTriggerService & ConditionEvaluator — Private Zone Cond
     const { evaluate } = ConditionEvaluator;
     expect(evaluate(conditions, { room, player: p1 }).valid).toBe(true);
   });
+
+  it("blocks recursive self-triggering in TriggeredEffectService for non-self-scoped events (on_draw / on_search)", () => {
+    const { TriggeredEffectService } = require("../src/services/TriggeredEffectService");
+    const { AST_TRIGGER_EVENTS } = require("../../shared/astConstants");
+
+    const harpTpl = "test_davids_harp_k";
+    registerTemplate(harpTpl, {
+      card_id: harpTpl,
+      card_name: "David's Harp [K]",
+      sides: {
+        top: {
+          abilities: [
+            {
+              ability_id: "draw_on_opp_draw",
+              activation_mode: AST_ACTIVATION_MODES.TRIGGERED,
+              is_optional: true,
+              trigger_event: AST_TRIGGER_EVENTS.ON_DRAW,
+              effects: [{ step: 1, action: AST_ACTIONS.DRAW, effect_type: "instant", duration: "instant" }],
+            },
+          ],
+        },
+      },
+    });
+
+    const harp = addToZone(p1, ZONES.TERRITORY, {
+      id: "harp_1",
+      templateId: harpTpl,
+      Name: "David's Harp [K]",
+      Type: CARD_TYPES.ARTIFACT,
+      isFaceDown: false,
+      isFaceUp: true,
+    });
+    const otherSource = addToZone(p2, ZONES.TERRITORY, {
+      id: "opp_src_1",
+      Name: "Opponent Drawer",
+      Type: CARD_TYPES.HERO,
+      isFaceDown: false,
+      isFaceUp: true,
+    });
+
+    // Self-emitted on_draw from David's Harp must NOT re-trigger itself
+    const selfRes = TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_DRAW, {
+      triggerSourceCard: harp,
+    });
+    expect(selfRes.queued).toBe(0);
+
+    // Same-event on_draw caused by a different card still triggers David's Harp
+    const otherRes = TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_DRAW, {
+      triggerSourceCard: otherSource,
+    });
+    expect(otherRes.queued).toBe(1);
+  });
+
+  it("emits ON_ATTACK in BattleService.onCardEnteredBattle so territory watchers trigger without double-triggering the attacker", () => {
+    const { BattleService } = require("../src/services/BattleService");
+    const { AST_TRIGGER_EVENTS } = require("../../shared/astConstants");
+
+    const tentTpl = "test_davids_tent_on_attack";
+    registerTemplate(tentTpl, {
+      card_id: tentTpl,
+      card_name: "David's Tent [K]",
+      sides: {
+        top: {
+          abilities: [
+            {
+              ability_id: "draw_when_lone_isamuel_attacks",
+              activation_mode: AST_ACTIVATION_MODES.TRIGGERED,
+              is_optional: true,
+              trigger_event: AST_TRIGGER_EVENTS.ON_ATTACK,
+              conditions: [
+                {
+                  condition_type: "zone_check",
+                  operator: "==",
+                  value: 1,
+                  selector: {
+                    selection_mode: "automatic_all",
+                    zone_owner: AST_ZONE_OWNERS.CONTROLLER,
+                    scope: [AST_SCOPES.BATTLE],
+                    target_type: "hero",
+                    alignment: "good",
+                    references: ["I Samuel"],
+                    state_filters: ["lone"],
+                  },
+                },
+              ],
+              effects: [{ step: 1, action: AST_ACTIONS.DRAW, effect_type: "instant", duration: "instant" }],
+            },
+          ],
+        },
+      },
+    });
+    const heroTpl = "test_isamuel_attacker";
+    registerTemplate(heroTpl, {
+      card_id: heroTpl,
+      card_name: "David (I Samuel)",
+      sides: {
+        top: {
+          abilities: [
+            {
+              ability_id: "hero_own_on_attack",
+              activation_mode: AST_ACTIVATION_MODES.TRIGGERED,
+              is_optional: false,
+              trigger_event: AST_TRIGGER_EVENTS.ON_ATTACK,
+              effects: [{ step: 1, action: AST_ACTIONS.DRAW, effect_type: "instant", duration: "instant" }],
+            },
+          ],
+        },
+      },
+    });
+
+    const tent = addToZone(p1, ZONES.TERRITORY, {
+      id: "tent_1",
+      templateId: tentTpl,
+      Name: "David's Tent [K]",
+      Type: CARD_TYPES.FORTRESS,
+      isFaceDown: false,
+      isFaceUp: true,
+    });
+    const hero = addToZone(p1, ZONES.BATTLEFIELD, {
+      id: "hero_isam_1",
+      templateId: heroTpl,
+      Name: "David",
+      Type: CARD_TYPES.HERO,
+      Alignment: "Good",
+      Reference: "I Samuel 16:13",
+      IsCharacter: true,
+      isFaceDown: false,
+      isFaceUp: true,
+    });
+
+    BattleService.onCardEnteredBattle(room, p1, hero, ZONES.BATTLEFIELD, { fromZone: ZONES.TERRITORY });
+
+    const allRecorded = [
+      ...state.effectChronicle.items,
+      ...state.effectChronicle.history,
+    ];
+    expect(allRecorded.some((e) => e.cardId === tent.id && e.abilityId === "draw_when_lone_isamuel_attacks")).toBe(true);
+    expect(allRecorded.some((e) => e.cardId === hero.id && e.abilityId === "hero_own_on_attack")).toBe(false);
+  });
+
+  it("auto-discards Dominants and Territory-class Enhancements on finishChronicle in Standard mode (with Undo) while preserving ongoing/placed cards and Arena mode", () => {
+    const { EffectChronicleService } = require("../src/services/EffectChronicleService");
+    const { ChronicleRollbackService } = require("../src/services/ChronicleRollbackService");
+    const { AbilityExecutionLedger, EXECUTION_STATUS } = require("../src/services/AbilityExecutionLedger");
+
+    // 1. Standard mode: Dominant in battlefield auto-discards and Undo restores it
+    const dom = addToZone(p1, ZONES.BATTLEFIELD, {
+      id: "dom_sog",
+      Name: "Son of God",
+      Type: "Dominant",
+      Alignment: "Good",
+      IsDominant: true,
+    });
+    const txDom = ChronicleRollbackService.beginTransaction(room, { command: "TestDominant" });
+    EffectChronicleService.enqueueCards(room, [{ card: dom, abilityId: "dom_ab" }], p1.sessionId, "ACTIVATE_ABILITY");
+    EffectChronicleService.executeItem(room, { sessionId: p1.sessionId }, state.effectChronicle.items[0].id);
+    ChronicleRollbackService.endTransaction(room, txDom);
+
+    expect(room.cardLookup.get(dom.id).zone).toBe(ZONES.DISCARD);
+    expect(p1.discard.some((c) => c.id === dom.id)).toBe(true);
+
+    ChronicleRollbackService.rollbackTransaction(room, txDom, p1);
+    expect(room.cardLookup.get(dom.id).zone).toBe(ZONES.BATTLEFIELD);
+    expect(state.battlefield.some((c) => c.id === dom.id)).toBe(true);
+
+    // 2. Standard mode: TC Enhancement in territory auto-discards and Undo restores it
+    const tcEnh = addToZone(p1, ZONES.TERRITORY, {
+      id: "tc_enh_1",
+      Name: "TC Instant Enh",
+      Type: "GE",
+      Alignment: "Good",
+      Class: "Territory",
+      IsEnhancement: true,
+      IsCharacter: false,
+    });
+    const txTc = ChronicleRollbackService.beginTransaction(room, { command: "TestTc" });
+    EffectChronicleService.enqueueCards(room, [{ card: tcEnh, abilityId: "tc_ab" }], p1.sessionId, "PLAY_CARD");
+    EffectChronicleService.executeItem(room, { sessionId: p1.sessionId }, state.effectChronicle.items[0].id);
+    ChronicleRollbackService.endTransaction(room, txTc);
+
+    expect(room.cardLookup.get(tcEnh.id).zone).toBe(ZONES.DISCARD);
+    ChronicleRollbackService.rollbackTransaction(room, txTc, p1);
+    expect(room.cardLookup.get(tcEnh.id).zone).toBe(ZONES.TERRITORY);
+
+    // 3. TC Enhancement with an active ongoing ledger record stays in territory
+    const ongoingTc = addToZone(p1, ZONES.TERRITORY, {
+      id: "tc_ongoing_1",
+      Name: "TC Ongoing Enh",
+      Type: "GE",
+      Alignment: "Good",
+      Class: "Territory",
+      IsEnhancement: true,
+      IsCharacter: false,
+    });
+    AbilityExecutionLedger.recordExecution(room, {
+      cardId: ongoingTc.id,
+      controllerId: p1.sessionId,
+      isOngoing: true,
+      status: EXECUTION_STATUS.ACTIVE,
+      snapshots: [{ action: AST_ACTIONS.NEGATE, cardId: ongoingTc.id }],
+    });
+    EffectChronicleService.enqueueCards(room, [{ card: ongoingTc, abilityId: "tc_ong_ab" }], p1.sessionId, "PLAY_CARD");
+    EffectChronicleService.executeItem(room, { sessionId: p1.sessionId }, state.effectChronicle.items[0].id);
+    expect(ongoingTc.zone).toBe(ZONES.TERRITORY);
+
+    // 4. Arena mode keeps Dominant in play manually
+    state.isArenaMode = true;
+    const arenaDom = addToZone(p1, ZONES.TERRITORY, {
+      id: "dom_arena",
+      Name: "Arena Dominant",
+      Type: "Dominant",
+      Alignment: "Good",
+      IsDominant: true,
+    });
+    EffectChronicleService.enqueueCards(room, [{ card: arenaDom, abilityId: "dom_ar_ab" }], p1.sessionId, "ACTIVATE_ABILITY");
+    EffectChronicleService.executeItem(room, { sessionId: p1.sessionId }, state.effectChronicle.items[0].id);
+    expect(arenaDom.zone).toBe(ZONES.TERRITORY);
+  });
 });

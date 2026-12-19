@@ -164,17 +164,22 @@ class AbilityModifierService {
       };
     }
 
+    const explProt = ProtectionService.explainProtection(targetCard, sourceCard, actionType, context);
+    const isGenerallyProtected = explProt.protected;
     const prot = targetCard._protection || null;
-    const isGenerallyProtected = ProtectionService.isProtected(targetCard, sourceCard, actionType, context);
 
     // REG v11.1.0 Immune and Protect -> Clarifications (L1839-1840) & Interrupt/Negate -> How to Play (L1954-1956, L2023-2024):
     // Immune/protect effects only protect the card, not the ability on the card, unless the protection
     // explicitly covers all abilities or explicitly names the incoming actionType (interrupt/negate).
     const explicitlyProtectsAbility = Boolean(
-      prot && (
+      explProt.explicitlyProtectsAbility ||
+      (prot && (
         prot.all_abilities === true ||
-        (Array.isArray(prot.actions) && prot.actions.includes(actionType))
-      )
+        (Array.isArray(prot.actions) && (
+          prot.actions.includes(actionType) ||
+          (actionType === AST_ACTIONS.INTERRUPT && prot.actions.includes(AST_ACTIONS.NEGATE))
+        ))
+      ))
     );
     const isCardOnlyProtection = Boolean(isGenerallyProtected && !explicitlyProtectsAbility);
 

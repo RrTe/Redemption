@@ -157,9 +157,14 @@ class BattleService {
       }
     }
 
+    const isArena = Boolean(room.state.isArenaMode ?? room.state.isSandboxMode);
+    if (!isArena && !(room._isReactivatingEffects > 0)) {
+      const { NegateSuppressionService } = require("./NegateSuppressionService");
+      NegateSuppressionService.applySuppressionsToCard(room, card);
+    }
+
     this.recalculate(room);
 
-    const isArena = Boolean(room.state.isArenaMode ?? room.state.isSandboxMode);
     if (!isArena && !(room._isReactivatingEffects > 0) && isChar) {
       const { AST_TRIGGER_EVENTS } = require("../../../shared/astConstants");
       const { TriggeredEffectService } = require("./TriggeredEffectService");
@@ -172,6 +177,12 @@ class BattleService {
           triggerSourceCard: card,
         });
       } else if (playerId === activePlayerId) {
+        TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_ATTACK, {
+          subjectCards: [card],
+          triggerSourceCard: card,
+          excludeCardIds: [card.id],
+          controllerFilter: activePlayerId,
+        });
         TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_ATTACKED, {
           subjectCard: card,
           triggerSourceCard: card,

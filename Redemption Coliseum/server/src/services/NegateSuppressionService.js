@@ -74,9 +74,13 @@ class NegateSuppressionService {
    */
   static isOngoingExecutionRecord(record) {
     if (!record || !Array.isArray(record.steps) || record.steps.length === 0) return false;
+    if (record.isOngoing && String(record.ability?.activation_mode || "").toLowerCase().trim() === "static") {
+      return true;
+    }
     return record.steps.some((step) => {
       const eff = step?.snapshot?._effect;
       if (eff?.effect_type === AST_EFFECT_TYPES.ONGOING) return true;
+      if (step?.snapshot?.isDynamicAura) return true;
       const dur = String(eff?.duration || "").toLowerCase().trim();
       if (Object.values(SUPPRESSION_DURATIONS).includes(dur)) return true;
       if (ONGOING_ACTION_TYPES.has(step?.action)) {
@@ -512,7 +516,58 @@ class NegateSuppressionService {
     return toExpire;
   }
 
-  /** Lists active suppression records for inspection/testing. */
+  /**
+   * Immediately applies all active ongoing negate suppressions (e.g. `until_end_of_phase`
+   * battle negates like Amazing Faith) to a card entering battle or play, suspending any
+   * matching active/completed ongoing ledger records (static/passive/modifier abilities).
+   *
+   * @param {object} roomOrState GameRoom or RoomState.
+   * @param {object} card Card instance that just entered play/battle.
+   * @param {object} [options={}] Optional `{ cardLookup, skipUndo }`.
+   * @returns {{ suppressedExecIds: string[], battlefieldAffected: boolean }}
+   */
+  static applySuppressionsToCard(roomOrState, card, options = {}) {
+    const empty = { suppressedExecIds: [], battlefieldAffected: false };
+    const store = this.ensureStore(roomOrState);
+    if (!store || store.entries.length === 0 || !card?.id) return empty;
+
+    const room = this._resolveRoomContext(roomOrState, options);
+    const suppressedExecIds = [];
+    let battlefieldAffected = false;
+
+    for (const sup of store.entries) {
+      if (!sup || !sup.active || sup.pausedByInterrupt) continue;
+      if (sup.requiresSourceInPlay) {
+        const src = sup.sourceCardId ? room.cardLookup?.get?.(sup.sourceCardId) : null;
+        if (!src || !IN_PLAY_ZONES.has(src.zone)) continue;
+      }
+      if (sup.whileConditions) {
+        const condNow = this._evaluateWhileCondition(room, sup);
+        if (!condNow) continue;
+        sup.conditionMet = true;
+      } else if (!sup.conditionMet) {
+        continue;
+      }
+
+      const res = this._suppressActiveOngoingForRecord(room, sup, { targetCardId: card.id });
+      if (res.suppressedExecIds.length > 0) {
+        suppressedExecIds.push(...res.suppressedExecIds);
+        if (!options.skipUndo && room?.state) {
+          this._recordUndoDelta(room, {
+            op: "SUPPRESS_CARD",
+            suppressionId: sup.suppressionId,
+            suppressedExecIds: res.suppressedExecIds,
+          });
+        }
+      }
+      if (res.battlefieldAffected) battlefieldAffected = true;
+    }
+
+    return { suppressedExecIds, battlefieldAffected };
+  }
+
+  /**
+   * Lists active suppression records for inspection/testing. */
   static getActiveSuppressions(roomOrState) {
     const store = this.ensureStore(roomOrState);
     if (!store) return [];
@@ -571,6 +626,16 @@ class NegateSuppressionService {
         if (Array.isArray(delta.suppressedExecIds) && delta.suppressedExecIds.length > 0) {
           this._restoreSuppressedOngoing(room, { ...sup, suppressedExecIds: delta.suppressedExecIds }, { skipUndo: true });
         }
+      }
+      return;
+    }
+
+    if (delta.op === "SUPPRESS_CARD" && delta.suppressionId) {
+      const sup = store.entries.find((e) => e && e.suppressionId === delta.suppressionId);
+      if (sup && Array.isArray(delta.suppressedExecIds) && delta.suppressedExecIds.length > 0) {
+        const removeSet = new Set(delta.suppressedExecIds);
+        sup.suppressedExecIds = (sup.suppressedExecIds || []).filter((id) => !removeSet.has(id));
+        this._restoreSuppressedOngoing(room, { ...sup, suppressedExecIds: delta.suppressedExecIds }, { skipUndo: true, keepTrackedIds: true });
       }
     }
   }
@@ -698,13 +763,17 @@ class NegateSuppressionService {
   }
 
   /** @private */
-  static _suppressActiveOngoingForRecord(room, sup) {
+  static _suppressActiveOngoingForRecord(room, sup, options = {}) {
     const suppressedExecIds = [];
     let battlefieldAffected = false;
-    const candidates = AbilityExecutionLedger.queryEntries(room, {
+    const query = {
       currentPhaseOnly: false,
       statuses: [EXECUTION_STATUS.ACTIVE, EXECUTION_STATUS.COMPLETED],
-    });
+    };
+    if (options.targetCardId) {
+      query.cardId = options.targetCardId;
+    }
+    const candidates = AbilityExecutionLedger.queryEntries(room, query);
     const controller = sup.controllerId ? room.state?.players?.get?.(sup.controllerId) : null;
 
     for (const rec of candidates) {
@@ -712,7 +781,10 @@ class NegateSuppressionService {
       if (sup.suppressedExecIds.includes(rec.execId)) continue;
       const targetCard = rec.cardId ? room.cardLookup?.get?.(rec.cardId) : null;
       if (!targetCard) continue;
-      if (!this._matchesSuppression(room, sup, targetCard, rec.ability, { playedAtSeq: rec.playedAtSeq })) {
+      const effectivePlayedAtSeq = options.targetCardId
+        ? Math.max(rec.playedAtSeq || 0, (sup.createdAtSeq || 0) + 1)
+        : rec.playedAtSeq;
+      if (!this._matchesSuppression(room, sup, targetCard, rec.ability, { playedAtSeq: effectivePlayedAtSeq })) {
         continue;
       }
 

@@ -2072,4 +2072,73 @@ describe("Paket 1 AST Zone & Board Handlers", () => {
       expect(state.effectChronicle.history.some((h) => h.cardId === james.id && h.actionType === AST_ACTIONS.CONVERT)).toBe(true);
     });
   });
+
+  describe("Lost Soul Targeting — Instant vs. Ongoing & Dual Negate Nature (REG p. 13 & p. 58)", () => {
+    it("allows ongoing negate (Lost Soul Disoriented) and instant negate to target a Lost Soul with an ability, while rejecting vanilla LS for instant effects", () => {
+      const { SpecialTargetingRules } = require("../src/ast/SpecialTargetingRules");
+      const { TargetSelectionService } = require("../src/ast/TargetSelectionService");
+
+      const source = addToZone(p1, ZONES.LAND_OF_BONDAGE, {
+        id: "ls_disoriented",
+        Name: "Lost Soul \"Disoriented\"",
+        Type: "Lost Soul",
+        Alignment: "Neutral",
+        isLostSoul: true,
+        SpecialAbility: "Negate a card.",
+      });
+      const lsWithAbility = addToZone(p2, ZONES.LAND_OF_BONDAGE, {
+        id: "ls_ability",
+        Name: "Lost Soul (Ability)",
+        Type: "Lost Soul",
+        Alignment: "Neutral",
+        isLostSoul: true,
+        SpecialAbility: "On draw, do something.",
+      });
+      const lsVanilla = addToZone(p2, ZONES.LAND_OF_BONDAGE, {
+        id: "ls_vanilla",
+        Name: "Lost Soul (Vanilla)",
+        Type: "Lost Soul",
+        Alignment: "Neutral",
+        isLostSoul: true,
+        SpecialAbility: "",
+      });
+
+      const targetDef = {
+        selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+        zone_owner: "opponent",
+        scope: [AST_SCOPES.IN_PLAY, AST_SCOPES.SET_ASIDE],
+        target_type: "card",
+        count: { fixed_value: 1 },
+      };
+
+      // 1. Ongoing negate includes LAND_OF_BONDAGE and accepts Lost Souls
+      const ongoingRes = TargetSelectionService.resolveEligibleTargets(room, p1, targetDef, {
+        room,
+        sourceCard: source,
+        actionType: AST_ACTIONS.NEGATE,
+        effect: { action: AST_ACTIONS.NEGATE, effect_type: "ongoing" },
+      });
+      expect(ongoingRes.eligibleCardIds).toContain(lsWithAbility.id);
+      expect(ongoingRes.eligibleCardIds).toContain(lsVanilla.id);
+
+      // 2. Instant negate allows Lost Soul WITH ability (dual targeting nature), rejects vanilla LS
+      const instantNegateRes = TargetSelectionService.resolveEligibleTargets(room, p1, targetDef, {
+        room,
+        sourceCard: source,
+        actionType: AST_ACTIONS.NEGATE,
+        effect: { action: AST_ACTIONS.NEGATE, effect_type: "instant" },
+      });
+      expect(instantNegateRes.eligibleCardIds).toContain(lsWithAbility.id);
+      expect(instantNegateRes.eligibleCardIds).not.toContain(lsVanilla.id);
+
+      // 3. Instant non-negate (discard) still blocks printed Lost Soul when not explicitly targeted
+      expect(
+        SpecialTargetingRules.passesSpecialInstantTargetGuards(lsWithAbility, targetDef, {
+          actionType: AST_ACTIONS.DISCARD,
+          effect: { action: AST_ACTIONS.DISCARD, effect_type: "instant" },
+          cardHasAbility: true,
+        })
+      ).toBe(false);
+    });
+  });
 });

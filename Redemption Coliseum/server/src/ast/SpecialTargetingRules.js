@@ -1,6 +1,6 @@
 // server/src/ast/SpecialTargetingRules.js
 const { ZONES } = require("../../../shared/zones");
-const { AST_ACTIONS, AST_SELECTION_MODES, AST_SCOPES } = require("../../../shared/astConstants");
+const { AST_ACTIONS, AST_EFFECT_TYPES, AST_SELECTION_MODES, AST_SCOPES } = require("../../../shared/astConstants");
 const { matchesTargetType, matchesEnhancementAlignmentViaHierarchy } = require("../../../shared/cardHierarchy");
 const { SideAttributeEvaluator } = require("../../../shared/rules/SideAttributeEvaluator");
 const { BattleCharacterClassifier } = require("../services/BattleCharacterClassifier");
@@ -294,9 +294,16 @@ class SpecialTargetingRules {
       return false;
     }
 
-    // 2. Printed Lost Souls (REG 506)
+    // 2. Printed Lost Souls (REG 506 / p. 13 & p. 58)
+    // Special Lost Soul targeting restriction applies to INSTANT effects only (not ongoing effects),
+    // and negate's dual targeting nature allows targeting a Lost Soul's ability when the LS has one.
     if (this.isPrintedLostSoul(card)) {
+      const effectType = String(context.effect?.effect_type || context.effectType || "").toLowerCase().trim();
+      const isOngoingEffect = effectType === AST_EFFECT_TYPES.ONGOING;
+      const isNegateTargetingAbility = action === AST_ACTIONS.NEGATE && context.cardHasAbility === true;
       if (
+        !isOngoingEffect &&
+        !isNegateTargetingAbility &&
         !this.explicitlyTargetsLostSouls(targetDef) &&
         !this.isAllCardsInLocationOrOfType(targetDef, card)
       ) {

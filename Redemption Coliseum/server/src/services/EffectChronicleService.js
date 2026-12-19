@@ -154,6 +154,10 @@ class EffectChronicleService {
 
     const item = chronicle.items[index];
     const preItemData = ChronicleRollbackService.cloneChronicleItemData(item);
+    if (item?.cardId) {
+      if (!(room._chroniclePlayedCardIds instanceof Set)) room._chroniclePlayedCardIds = new Set();
+      room._chroniclePlayedCardIds.add(item.cardId);
+    }
     const player = room.state.players.get(client.sessionId);
     const playerName = player ? player.name : "Player";
     const abilityText = item.description ? `: "${item.description}"` : "";
@@ -355,6 +359,10 @@ class EffectChronicleService {
     if (index === -1) return;
 
     const item = chronicle.items[index];
+    if (item?.cardId) {
+      if (!(room._chroniclePlayedCardIds instanceof Set)) room._chroniclePlayedCardIds = new Set();
+      room._chroniclePlayedCardIds.add(item.cardId);
+    }
     const preItemData = options.preItemData || ChronicleRollbackService.cloneChronicleItemData(item);
     const player = room.state.players.get(client.sessionId);
     const playerName = player ? player.name : "Player";
@@ -425,6 +433,10 @@ class EffectChronicleService {
 
     const itemsCopy = Array.from(chronicle.items);
     itemsCopy.forEach((it) => {
+      if (it?.cardId) {
+        if (!(room._chroniclePlayedCardIds instanceof Set)) room._chroniclePlayedCardIds = new Set();
+        room._chroniclePlayedCardIds.add(it.cardId);
+      }
       const preItemData = ChronicleRollbackService.cloneChronicleItemData(it);
       const historyRec = ChronicleHistoryService.recordHistory(chronicle, it, CHRONICLE_STATUS.PASSED, "Passed");
       ChronicleRollbackService.recordResolution(room, {
@@ -665,6 +677,7 @@ class EffectChronicleService {
     if (TriggeredEffectService.flushPendingTriggers(room)) {
       return;
     }
+    this._autoDiscardCompletedCards(room);
     const chronicle = room.state.effectChronicle;
     if (chronicle) {
       chronicle.priorityPlayerId = "";
@@ -677,6 +690,131 @@ class EffectChronicleService {
     if (typeof onComplete === "function") {
       logger.info("[EffectChronicleService] Chronicle empty, invoking onComplete callback.");
       onComplete(room);
+    }
+  }
+
+  /**
+   * REG v11.1.0 p. 103 & p. 125 (Standard mode only):
+   * Automatically discards played Dominants (in Territory or Battlefield) and
+   * Territory-class Enhancements (in Territory) once their Chronicle resolution
+   * completes, unless they remain in play via place/equip/hold or an active ongoing effect.
+   * Recorded via ChronicleRollbackService.recordOrphanedDiscard for seamless Undo.
+   *
+   * @private
+   */
+  static _autoDiscardCompletedCards(room) {
+    if (!room?.state) return;
+    const playedIds = room._chroniclePlayedCardIds instanceof Set
+      ? Array.from(room._chroniclePlayedCardIds)
+      : [];
+    if (room._chroniclePlayedCardIds instanceof Set) {
+      room._chroniclePlayedCardIds.clear();
+    }
+    const isArena = Boolean(room.state.isArenaMode ?? room.state.isSandboxMode);
+    if (isArena || playedIds.length === 0) return;
+
+    const { BattleCharacterClassifier } = require("./BattleCharacterClassifier");
+    const { TerritoryPlayTriggerService } = require("./TerritoryPlayTriggerService");
+    const { NegateSuppressionService } = require("./NegateSuppressionService");
+    const { AbilityExecutionLedger, EXECUTION_STATUS } = require("./AbilityExecutionLedger");
+    const { SpecialTargetingRules } = require("../ast/SpecialTargetingRules");
+    const { MoveCardSnapshotHelper } = require("../commands/MoveCardSnapshotHelper");
+    const { moveCard, getZoneCollection } = require("./cardService");
+
+    const activeSuppressions = NegateSuppressionService.getActiveSuppressions(room);
+    const ledgerEntries = AbilityExecutionLedger.ensureStore(room)?.entries || [];
+    let battlefieldAffected = false;
+
+    for (const cardId of playedIds) {
+      const card = room.cardLookup?.get?.(cardId);
+      if (!card || card.isFaceDown || SpecialTargetingRules.isCardSetAside(card)) continue;
+      if (card.attachedTo || card.isPlaced || card.isEquipped || card.isHeld) continue;
+
+      const isDom = BattleCharacterClassifier.isDominant(card);
+      const isEnh = BattleCharacterClassifier.isGoodEnhancement(card) || BattleCharacterClassifier.isEvilEnhancement(card);
+      const isTerritoryEnh = !isDom && isEnh && TerritoryPlayTriggerService._hasTerritoryClass(card);
+      if (!isDom && !isTerritoryEnh) continue;
+
+      const fromZone = card.zone;
+      const inEligibleZone = isDom
+        ? (fromZone === ZONES.TERRITORY || fromZone === ZONES.BATTLEFIELD)
+        : (fromZone === ZONES.TERRITORY);
+      if (!inEligibleZone) continue;
+
+      // Skip cards that stay in play via zone protection, ongoing negate suppression,
+      // active ongoing ledger record, or an active self place/equip/hold effect.
+      if (card._zoneProtection) continue;
+      if (activeSuppressions.some((s) => s.sourceCardId === card.id)) continue;
+
+      const staysViaLedger = ledgerEntries.some((rec) => {
+        if (!rec || rec.cardId !== card.id) return false;
+        if (rec.isOngoing && rec.status === EXECUTION_STATUS.ACTIVE) return true;
+        if (rec.status === EXECUTION_STATUS.NEGATED || rec.status === EXECUTION_STATUS.SUSPENDED) return false;
+        return Array.isArray(rec.steps) && rec.steps.some((step) => {
+          if (!step || step.reverted) return false;
+          const act = String(step.action || step.snapshot?.action || "").toLowerCase();
+          if (act !== "place" && act !== "equip" && act !== "hold") return false;
+          const moved = step.snapshot?.movedCards || [];
+          return moved.some((m) => m?.cardId === card.id && (m.toZone === ZONES.TERRITORY || m.toZone === ZONES.BATTLEFIELD || m.toZone === ZONES.SET_ASIDE));
+        });
+      });
+      if (staysViaLedger) continue;
+
+      const ownerId = card.originalOwnerId || card.ownerId || card.controllerId;
+      const owner = room.state.players?.get ? room.state.players.get(ownerId) : room.state.players?.[ownerId];
+      if (!owner) continue;
+      const previousControllerId = card.controllerId || ownerId;
+      const ctrlPlayer = (room.state.players?.get ? room.state.players.get(previousControllerId) : room.state.players?.[previousControllerId]) || owner;
+      let fromColl = null;
+      try {
+        fromColl = getZoneCollection(ctrlPlayer, room.state, fromZone);
+      } catch (_e) {}
+      const fromIndex = fromColl?.findIndex ? fromColl.findIndex((c) => c.id === card.id) : -1;
+      const cardSnapshot = MoveCardSnapshotHelper.createSnapshot(card, fromZone, ctrlPlayer, fromIndex);
+
+      if (room._undoTxStack?.length > 0) {
+        ChronicleRollbackService.recordOrphanedDiscard(room, {
+          cardId: card.id,
+          name: card.Name,
+          fromZone,
+          toZone: ZONES.DISCARD,
+          ownerId,
+          previousControllerId,
+          fromIndex,
+          cardSnapshot,
+        });
+      }
+
+      if (room.cardLookup) {
+        moveCard(
+          owner,
+          room.state,
+          room.cardLookup,
+          fromZone,
+          ZONES.DISCARD,
+          card.id,
+          1,
+          {},
+          "",
+          "",
+          { isAbilityAction: true }
+        );
+      } else if (fromColl && fromIndex !== -1) {
+        const [removed] = fromColl.splice(fromIndex, 1);
+        removed.zone = ZONES.DISCARD;
+        if (owner[ZONES.DISCARD]) owner[ZONES.DISCARD].push(removed);
+      }
+
+      if (fromZone === ZONES.BATTLEFIELD) {
+        battlefieldAffected = true;
+      }
+      const cardLink = formatCardLink(card);
+      this._log(room, `${cardLink} is discarded after resolution.`);
+      logger.debug(`[EffectChronicleService] Auto-discarded '${card.Name || card.id}' from ${fromZone} after Chronicle completion.`);
+    }
+
+    if (battlefieldAffected) {
+      BattleService.recalculate(room);
     }
   }
 

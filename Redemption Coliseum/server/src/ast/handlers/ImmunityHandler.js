@@ -49,6 +49,50 @@ class ImmunityHandler {
       !targetDef.alignment &&
       (!Array.isArray(targetDef.brigades) || targetDef.brigades.length === 0);
 
+    const ONGOING_DURATIONS = new Set([
+      "permanent",
+      "until_end_of_battle",
+      "until_end_of_phase",
+      "this_turn",
+      "one_round",
+      "while_condition",
+    ]);
+    const isDynamicAura = Boolean(
+      (effect?.effect_type === "ongoing" || ONGOING_DURATIONS.has(String(effect?.duration || "").toLowerCase().trim())) &&
+      targetDef.selection_mode === AST_SELECTION_MODES.AUTOMATIC_ALL &&
+      !isPureZoneProtection
+    );
+    if (isDynamicAura) {
+      const boundRoom = room;
+      const sourceCardId = sourceCard?.id || item?.cardId || "";
+      const controllerId = player.sessionId || sourceCard?.controllerId || "";
+      const { SelectorComposer } = require("../../../../shared/rules/SelectorComposer");
+      const hasAnyOf = Array.isArray(targetDef.any_of) && targetDef.any_of.length > 0;
+      const effectiveScope = hasAnyOf
+        ? SelectorComposer.collectEffectiveScopes(targetDef, AST_SCOPES.IN_PLAY)
+        : (targetDef.scope || AST_SCOPES.IN_PLAY);
+      const allowedZones = new Set(
+        TargetSelectionService.resolveZonesForAction(effectiveScope, AST_ACTIONS.SET_IMMUNITY, targetDef)
+      );
+      protectionDef.matchesTarget = (liveRoom, candidateCard) => {
+        if (!candidateCard) return false;
+        const r = liveRoom || boundRoom;
+        const logicalZone = TargetSelectionService.isCardSetAside(candidateCard) ? ZONES.SET_ASIDE : candidateCard.zone;
+        if (!allowedZones.has(logicalZone)) return false;
+        const liveSource = sourceCardId ? r?.cardLookup?.get?.(sourceCardId) : sourceCard;
+        const livePlayer = (controllerId && r?.state?.players?.get?.(controllerId)) || player;
+        return TargetSelectionService.matchesFilter(candidateCard, targetDef, {
+          room: r,
+          actingPlayer: livePlayer,
+          sourceCard: liveSource,
+          actionType: AST_ACTIONS.SET_IMMUNITY,
+          candidateZone: logicalZone,
+          candidateOwnerId: candidateCard.controllerId || candidateCard.ownerId,
+          skipProtection: true,
+        });
+      };
+    }
+
     // 1. Resolve targets (skip individual card mutation for pure whole-zone protection like "Protect hand, deck and Reserve")
     const targets = isPureZoneProtection ? [] : this._resolveTargets(room, player, targetDef, sourceCard, options);
 
@@ -78,6 +122,8 @@ class ImmunityHandler {
           immunityChanges: [],
           zoneProtectionChange,
           protectionDef,
+          isDynamicAura,
+          targetDef: isDynamicAura ? targetDef : undefined,
         },
         logEntry: `${player.name} activates protection.`,
       };
@@ -134,6 +180,8 @@ class ImmunityHandler {
       immunityChanges,
       zoneProtectionChange,
       protectionDef,
+      isDynamicAura,
+      targetDef: isDynamicAura ? targetDef : undefined,
     };
 
     return {

@@ -262,6 +262,13 @@ class TriggeredEffectService {
     }
 
     const triggerSourceCard = context.triggerSourceCard || context.sourceCard || null;
+    if (
+      triggerSourceCard?.id &&
+      triggerSourceCard.id === card.id &&
+      !SELF_SCOPED_EVENTS.has(normalizedEvent)
+    ) {
+      return false;
+    }
     const triggerSourceAbility = context.triggerSourceAbility || context.sourceAbility || null;
     const triggerSourceControllerId = context.triggerSourceControllerId || context.sourceControllerId || "";
     const participantContext = {

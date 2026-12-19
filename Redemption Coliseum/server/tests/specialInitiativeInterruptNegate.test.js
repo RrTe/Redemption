@@ -1401,4 +1401,297 @@ describe("Slice 6 — Special Initiative Play Validation & Interrupt/Negate Inte
     expect(state.effectChronicle.items).toHaveLength(0);
     expect(InterruptFrameService.hasOpenFrames(room)).toBe(false);
   });
+
+  test("dynamic protect aura (actions: [negate]) applies to newly entered cards, blocks opponent interrupt too, and leaves prevent-only unaffected", () => {
+    const { EXECUTION_STATUS } = require("../src/services/AbilityExecutionLedger");
+    const { ImmunityHandler } = require("../src/ast/handlers/ImmunityHandler");
+    const { ProtectionService } = require("../../shared/rules/ProtectionService");
+    const { AbilityControlHelper } = require("../src/ast/handlers/AbilityControlHelper");
+    const { StaticAbilityService } = require("../src/services/StaticAbilityService");
+    const { room, p1, p2, placeCard } = makeBattleRoom();
+
+    const sounders = placeCard(
+      makeCard({
+        id: "h_sounders",
+        Name: "Seven Trumpet Sounders",
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+        controllerId: "p1",
+      }),
+      ZONES.TERRITORY
+    );
+    const oppNegator = placeCard(
+      makeCard({
+        id: "ee_neg",
+        Name: "Opponent Negate",
+        Type: "EE",
+        Alignment: "Evil",
+        IsEnhancement: true,
+        IsCharacter: false,
+        controllerId: "p2",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    const ownInterrupter = placeCard(
+      makeCard({
+        id: "ge_int",
+        Name: "Own Interrupt",
+        Type: "GE",
+        Alignment: "Good",
+        IsEnhancement: true,
+        IsCharacter: false,
+        controllerId: "p1",
+      }),
+      ZONES.BATTLEFIELD
+    );
+
+    const protectAbility = {
+      ability_id: "seven_trumpet_protect_negation",
+      activation_mode: "static",
+      effects: [
+        {
+          action: AST_ACTIONS.PROTECT,
+          effect_type: "ongoing",
+          duration: "permanent",
+          target: {
+            selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+            zone_owner: "both",
+            scope: ["in_play", "battle"],
+            target_type: "card",
+            card_titles: ["Trumpet"],
+          },
+          protection_filter: { actions: [AST_ACTIONS.NEGATE] },
+        },
+      ],
+    };
+
+    const res = ImmunityHandler.execute({
+      room,
+      player: p1,
+      effect: protectAbility.effects[0],
+      ability: protectAbility,
+      item: { cardId: sounders.id },
+    });
+    expect(res.success).toBe(true);
+    expect(res.snapshot.isDynamicAura).toBe(true);
+
+    const auraRec = AbilityExecutionLedger.recordExecution(room, {
+      cardId: sounders.id,
+      controllerId: p1.sessionId,
+      ability: protectAbility,
+      isOngoing: true,
+      snapshots: [res.snapshot],
+    });
+
+    // Newly entered matching card (after ImmunityHandler already ran) dynamically inherits protection
+    const newTrumpet = placeCard(
+      makeCard({
+        id: "ge_trumpet_late",
+        Name: "First Trumpet",
+        Type: "GE",
+        Alignment: "Good",
+        IsEnhancement: true,
+        IsCharacter: false,
+        controllerId: "p1",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    const newTrumpetRec = AbilityExecutionLedger.recordExecution(room, {
+      cardId: newTrumpet.id,
+      controllerId: p1.sessionId,
+      ability: { ability_id: "trumpet_ab", effects: [{ action: AST_ACTIONS.DRAW }] },
+      snapshots: [{ action: AST_ACTIONS.DRAW, cardId: newTrumpet.id }],
+    });
+
+    expect(ProtectionService.isProtected(newTrumpet, oppNegator, AST_ACTIONS.NEGATE, { room })).toBe(true);
+    expect(ProtectionService.isProtected(newTrumpet, oppNegator, AST_ACTIONS.INTERRUPT, { room })).toBe(true);
+    // Own interrupt is not blocked by negate-only protection
+    expect(ProtectionService.isProtected(newTrumpet, ownInterrupter, AST_ACTIONS.INTERRUPT, { room })).toBe(false);
+
+    const negCheck = AbilityControlHelper.filterAffectableRecords(room, oppNegator, null, AST_ACTIONS.NEGATE, [newTrumpetRec]);
+    expect(negCheck.affectable).toHaveLength(0);
+    const intCheck = AbilityControlHelper.filterAffectableRecords(room, oppNegator, null, AST_ACTIONS.INTERRUPT, [newTrumpetRec]);
+    expect(intCheck.affectable).toHaveLength(0);
+
+    // When protector leaves play, dynamic protection ends immediately
+    StaticAbilityService.deactivateForCard(room, sounders);
+    expect(auraRec.status).toBe(EXECUTION_STATUS.COMPLETED);
+    expect(ProtectionService.isProtected(newTrumpet, oppNegator, AST_ACTIONS.NEGATE, { room })).toBe(false);
+
+    // Prevent-only protection does NOT block negate or interrupt
+    const preventOnly = placeCard(
+      makeCard({
+        id: "h_prev_only",
+        Name: "Prevent Only Hero",
+        Type: "Hero",
+        Alignment: "Good",
+        isProtected: true,
+        _protection: { actions: ["prevent"] },
+        controllerId: "p1",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    expect(ProtectionService.isProtected(preventOnly, oppNegator, AST_ACTIONS.NEGATE, { room })).toBe(false);
+    expect(ProtectionService.isProtected(preventOnly, oppNegator, AST_ACTIONS.INTERRUPT, { room })).toBe(false);
+  });
+
+  test("Dominant battle negate (Son of God pattern) negates evil battle-entry records without removing cards from battlefield or ending battle", () => {
+    const { EXECUTION_STATUS } = require("../src/services/AbilityExecutionLedger");
+    const { NegateHandler } = require("../src/ast/handlers/NegateHandler");
+    const { ChronicleRollbackService } = require("../src/services/ChronicleRollbackService");
+    const { room, state, p1, p2, placeCard } = makeBattleRoom();
+
+    const hero = placeCard(
+      makeCard({
+        id: "h_sog_atk",
+        Name: "Good Hero",
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+        controllerId: "p1",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    const evilEc = placeCard(
+      makeCard({
+        id: "ec_banded",
+        Name: "Banded Evil Character",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+        controllerId: "p2",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    const sonOfGod = placeCard(
+      makeCard({
+        id: "dom_sog_card",
+        Name: "Son of God",
+        Type: "Dominant",
+        Alignment: "Good",
+        IsDominant: true,
+        controllerId: "p1",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    state.battle.rescueAttemptOccurred = true;
+    state.battle.blockOccurred = true;
+
+    const ecEntryRec = AbilityExecutionLedger.recordExecution(room, {
+      cardId: evilEc.id,
+      controllerId: p2.sessionId,
+      playedInBattle: true,
+      ability: { ability_id: "ec_band_ab", effects: [{ action: AST_ACTIONS.ADD_TO_BATTLE }] },
+      snapshots: [
+        {
+          action: AST_ACTIONS.ADD_TO_BATTLE,
+          cardId: evilEc.id,
+          movedCards: [{ cardId: evilEc.id, fromZone: ZONES.TERRITORY, toZone: ZONES.BATTLEFIELD, ownerId: p2.sessionId }],
+        },
+      ],
+    });
+
+    const tx = ChronicleRollbackService.beginTransaction(room, { command: "TestSogNegate" });
+    const negRes = NegateHandler.execute({
+      room,
+      player: p1,
+      card: sonOfGod,
+      item: { cardId: sonOfGod.id },
+      effect: {
+        action: AST_ACTIONS.NEGATE,
+        effect_type: "instant",
+        duration: "instant",
+        target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, zone_owner: "both", scope: ["battle"] },
+      },
+    });
+    ChronicleRollbackService.endTransaction(room, tx);
+
+    expect(negRes.success).toBe(true);
+    expect(ecEntryRec.status).toBe(EXECUTION_STATUS.NEGATED);
+    // Evil character stays on battlefield and battle continues
+    expect(evilEc.zone).toBe(ZONES.BATTLEFIELD);
+    expect(hero.zone).toBe(ZONES.BATTLEFIELD);
+    expect(state.battle.rescueAttemptOccurred).toBe(true);
+
+    // Undo restores the negated ledger record status cleanly
+    ChronicleRollbackService.rollbackTransaction(room, tx, p1);
+    expect(ecEntryRec.status).toBe(EXECUTION_STATUS.COMPLETED);
+    expect(evilEc.zone).toBe(ZONES.BATTLEFIELD);
+  });
+
+  test("ongoing until_end_of_phase battle negate (Amazing Faith pattern) suppresses newly entering evil cards on BattleService.onCardEnteredBattle", () => {
+    const { EXECUTION_STATUS } = require("../src/services/AbilityExecutionLedger");
+    const { NegateSuppressionService } = require("../src/services/NegateSuppressionService");
+    const { BattleService } = require("../src/services/BattleService");
+    const { ChronicleRollbackService } = require("../src/services/ChronicleRollbackService");
+    const { room, state, p1, p2, placeCard } = makeBattleRoom();
+
+    const amazingFaith = placeCard(
+      makeCard({
+        id: "ge_amazing_faith",
+        Name: "Amazing Faith (GoC)",
+        Type: "GE",
+        Alignment: "Good",
+        IsEnhancement: true,
+        controllerId: "p1",
+      }),
+      ZONES.BATTLEFIELD
+    );
+
+    const sup = NegateSuppressionService.registerSuppression(room, {
+      sourceCard: amazingFaith,
+      controllerId: p1.sessionId,
+      effect: {
+        action: AST_ACTIONS.NEGATE,
+        effect_type: "ongoing",
+        duration: "until_end_of_phase",
+        target: {
+          selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+          zone_owner: "both",
+          scope: ["battle"],
+          alignment: "evil",
+        },
+      },
+    });
+    expect(sup).toBeTruthy();
+
+    // Evil Character starts in territory with an active static/ongoing ability, then enters battle
+    const evilEc = placeCard(
+      makeCard({
+        id: "ec_late_static",
+        Name: "Evil Static Guard",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+        controllerId: "p2",
+      }),
+      ZONES.TERRITORY
+    );
+    const ecStaticRec = AbilityExecutionLedger.recordExecution(room, {
+      cardId: evilEc.id,
+      controllerId: p2.sessionId,
+      isOngoing: true,
+      status: EXECUTION_STATUS.ACTIVE,
+      ability: { ability_id: "ec_static_buff", activation_mode: "static", effects: [{ action: AST_ACTIONS.MODIFY_STATS }] },
+      snapshots: [{ action: AST_ACTIONS.MODIFY_STATS, cardId: evilEc.id, modifications: [] }],
+    });
+
+    // Move evil EC to battlefield and trigger onCardEnteredBattle inside an undo tx
+    p2.territory.splice(p2.territory.indexOf(evilEc), 1);
+    evilEc.zone = ZONES.BATTLEFIELD;
+    state.battlefield.push(evilEc);
+
+    const tx = ChronicleRollbackService.beginTransaction(room, { command: "TestEcEntry" });
+    BattleService.onCardEnteredBattle(room, p2, evilEc, ZONES.BATTLEFIELD, { fromZone: ZONES.TERRITORY });
+    ChronicleRollbackService.endTransaction(room, tx);
+
+    expect(ecStaticRec.status).toBe(EXECUTION_STATUS.SUSPENDED);
+    expect(sup.suppressedExecIds).toContain(ecStaticRec.execId);
+
+    // Undo restores the suspended ongoing record
+    ChronicleRollbackService.rollbackTransaction(room, tx, p2);
+    expect(ecStaticRec.status).toBe(EXECUTION_STATUS.ACTIVE);
+    expect(sup.suppressedExecIds).not.toContain(ecStaticRec.execId);
+  });
 });

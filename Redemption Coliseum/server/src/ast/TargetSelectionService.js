@@ -1383,7 +1383,10 @@ class TargetSelectionService {
     }
 
     // 1b. REG lines 505-513: Special rules for Lost Souls, Captured Characters, and Face-Down Cards
-    if (!SpecialTargetingRules.passesSpecialInstantTargetGuards(card, targetDef, context)) {
+    const guardContext = act === AST_ACTIONS.NEGATE
+      ? { ...context, cardHasAbility: this._cardHasAbility(card, context.room) }
+      : context;
+    if (!SpecialTargetingRules.passesSpecialInstantTargetGuards(card, targetDef, guardContext)) {
       this._logTargetRejection(card, "special_instant_guard", "blocked by Lost Soul / Captured / Face-Down guard", context);
       return false;
     }
@@ -1682,6 +1685,7 @@ class TargetSelectionService {
       }
       return false;
     }
+    if (card.SpecialAbility === "" || card.specialAbility === "") return false;
     return true;
   }
 
@@ -2057,10 +2061,14 @@ class TargetSelectionService {
       zones.add(ZONES.SET_ASIDE);
     }
 
+    const isNegateCardInPlay =
+      action === AST_ACTIONS.NEGATE &&
+      (!normType || normType === "card" || normType === "cards");
     if (
       (normScopes.includes(AST_SCOPES.IN_PLAY) || normScopes.includes(AST_SCOPES.TERRITORY)) &&
       (SpecialTargetingRules.explicitlyTargetsLostSouls(targetDef) ||
         SpecialTargetingRules.explicitlyTargetsCaptured(targetDef, action) ||
+        isNegateCardInPlay ||
         (isAllSelection && (!normType || normType === "card" || normType === "cards")))
     ) {
       zones.add(ZONES.LAND_OF_BONDAGE);

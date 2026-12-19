@@ -123,6 +123,13 @@ class EffectMutationReapplier {
       if (immRes.battlefieldAffected) battlefieldAffected = true;
     }
 
+    if (snapshot.isDynamicAura && snapshot.protectionDef) {
+      reapplied.isDynamicAura = true;
+      reapplied.protectionDef = snapshot.protectionDef;
+      if (snapshot.targetDef) reapplied.targetDef = snapshot.targetDef;
+      appliedAny = true;
+    }
+
     if (Array.isArray(snapshot.convertChanges) && snapshot.convertChanges.length > 0) {
       const reappliedConverts = [];
       for (const chg of snapshot.convertChanges) {

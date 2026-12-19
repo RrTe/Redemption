@@ -608,6 +608,15 @@ class ProtectionService {
     if (!Array.isArray(actionList) || actionList.length === 0 || !actionType) return false;
     if (actionList.includes(actionType)) return true;
     if (actionList.includes("harm") && harm) return true;
+    // REG v11.1.0 p. 58: "A negate effect interrupts all specified abilities..."
+    // Protection from "negate" also blocks an opponent's "interrupt" targeting the ability.
+    if (
+      actionType === AST_ACTIONS.INTERRUPT &&
+      actionList.includes(AST_ACTIONS.NEGATE) &&
+      context.isOpponent !== false
+    ) {
+      return true;
+    }
     if (actionType === AST_ACTIONS.MODIFY_STATS) {
       const sDelta = typeof context.strengthDelta === "number" ? context.strengthDelta : 0;
       const tDelta = typeof context.toughnessDelta === "number" ? context.toughnessDelta : 0;
@@ -638,19 +647,20 @@ class ProtectionService {
 
     const harm = this.isHarmful(targetRef, sourceCard);
 
+    const targetController = targetRef.controllerId || targetRef.ownerId;
+    const sourceController = sourceCard.controllerId || sourceCard.ownerId;
+    const isOpponent = Boolean(targetController && sourceController && targetController !== sourceController);
+    const actionCtx = { ...context, isOpponent };
+
     // 1. Exception actions override protection (e.g. "except discard")
-    if (this._matchesActionList(prot.except_actions, actionType, harm, context)) {
+    if (this._matchesActionList(prot.except_actions, actionType, harm, actionCtx)) {
       return "";
     }
 
     const hasSpecificActions = Array.isArray(prot.actions) && prot.actions.length > 0;
-    if (hasSpecificActions && actionType && !this._matchesActionList(prot.actions, actionType, harm, context)) {
+    if (hasSpecificActions && actionType && !this._matchesActionList(prot.actions, actionType, harm, actionCtx)) {
       return "";
     }
-
-    const targetController = targetRef.controllerId || targetRef.ownerId;
-    const sourceController = sourceCard.controllerId || sourceCard.ownerId;
-    const isOpponent = Boolean(targetController && sourceController && targetController !== sourceController);
 
     // 2. Complete card immunity (all_cards: true)
     if (prot.all_cards === true && (isOpponent || harm)) {
@@ -796,7 +806,7 @@ class ProtectionService {
 
     // Symmetric / unrestricted action-specific protection (e.g. "Heroes may not band")
     if (hasSpecificActions) {
-      return this._matchesActionList(prot.actions, actionType, harm, context) ? "actions" : "";
+      return this._matchesActionList(prot.actions, actionType, harm, { ...context, isOpponent }) ? "actions" : "";
     }
 
     // Generic immunity / protection defaults to protecting against opponent's harm (or rescue on neutral Lost Souls)
@@ -823,6 +833,88 @@ class ProtectionService {
     return Boolean(this._getProtectionMatchReason(prot, targetRef, sourceCard, actionType, context));
   }
 
+  static _protExplicitlyProtectsAbility(prot, actionType) {
+    if (!prot) return false;
+    if (prot.all_abilities === true) return true;
+    if (!Array.isArray(prot.actions) || !actionType) return false;
+    if (prot.actions.includes(actionType)) return true;
+    return actionType === AST_ACTIONS.INTERRUPT && prot.actions.includes(AST_ACTIONS.NEGATE);
+  }
+
+  /**
+   * Evaluates active dynamic protection auras stored in the room's AbilityExecutionLedger
+   * so newly entered cards dynamically inherit ongoing `automatic_all` protect/immune effects.
+   *
+   * @private
+   */
+  static _explainDynamicAuraProtection(targetCard, sourceCard, actionType = "", context = {}) {
+    const empty = { protected: false, reason: "", protectorCardId: "", explicitlyProtectsAbility: false };
+    const room = context?.room;
+    const entries = room?.state?._abilityExecutionLedger?.entries;
+    if (!Array.isArray(entries) || entries.length === 0 || context._inDynamicProtectionCheck) {
+      return empty;
+    }
+
+    for (const rec of entries) {
+      if (!rec || !rec.isOngoing || rec.status !== "active") continue;
+      const srcCard = rec.cardId ? room.cardLookup?.get?.(rec.cardId) : null;
+      if (
+        srcCard &&
+        srcCard.zone !== ZONES.BATTLEFIELD &&
+        srcCard.zone !== ZONES.TERRITORY &&
+        srcCard.zone !== ZONES.ARTIFACT
+      ) {
+        continue;
+      }
+      if (srcCard && srcCard.zone === ZONES.ARTIFACT && (srcCard.isFaceDown || srcCard.isFaceUp === false)) {
+        continue;
+      }
+
+      for (const step of rec.steps || []) {
+        if (!step || step.reverted) continue;
+        const snap = step.snapshot;
+        if (!snap || snap.action !== AST_ACTIONS.SET_IMMUNITY || !snap.isDynamicAura || !snap.protectionDef) {
+          continue;
+        }
+        const prot = snap.protectionDef;
+        if (typeof prot.isConditionMet === "function" && !prot.isConditionMet(room)) continue;
+        if (typeof prot.matchesTarget === "function" && !prot.matchesTarget(room, targetCard)) continue;
+
+        if (actionType === AST_ACTIONS.LOOK || actionType === AST_ACTIONS.REVEAL) {
+          const explicitActions = Array.isArray(prot.actions) ? prot.actions : [];
+          if (!explicitActions.includes(actionType)) continue;
+        }
+
+        const explicitlyProtectsAbility = this._protExplicitlyProtectsAbility(prot, actionType);
+        if (!sourceCard) {
+          return {
+            protected: true,
+            reason: "dynamic_aura",
+            protectorCardId: String(rec.cardId || ""),
+            explicitlyProtectsAbility,
+          };
+        }
+
+        const reason = this._getProtectionMatchReason(prot, targetCard, sourceCard, actionType, {
+          ...context,
+          isImmune: true,
+          isProtected: true,
+          _inDynamicProtectionCheck: true,
+        });
+        if (reason) {
+          return {
+            protected: true,
+            reason,
+            protectorCardId: String(rec.cardId || ""),
+            explicitlyProtectsAbility,
+          };
+        }
+      }
+    }
+
+    return empty;
+  }
+
   /**
    * Explains whether targetCard is immune to or protected from sourceCard and/or an action type.
    *
@@ -830,7 +922,7 @@ class ProtectionService {
    * @param {object} [sourceCard] Source card executing the ability or attack.
    * @param {string} [actionType=""] Action type being executed.
    * @param {object} [context={}] Optional runtime context.
-   * @returns {{ protected: boolean, reason: string, protectorCardId: string }} Diagnostic protection result.
+   * @returns {{ protected: boolean, reason: string, protectorCardId: string, explicitlyProtectsAbility?: boolean }} Diagnostic protection result.
    */
   static explainProtection(targetCard, sourceCard, actionType = "", context = {}) {
     if (!targetCard) return { protected: false, reason: "", protectorCardId: "" };
@@ -838,43 +930,48 @@ class ProtectionService {
     const isImmune = Boolean(targetCard.isImmune);
     const isProtected = Boolean(targetCard.isProtected);
 
-    if (!isImmune && !isProtected && !targetCard._protection) {
-      return { protected: false, reason: "", protectorCardId: "" };
-    }
-
-    const prot = targetCard._protection || {};
-    const protectorCardId = String(prot.sourceCardId || targetCard.id || "");
-    if (typeof prot.isConditionMet === "function" && !prot.isConditionMet(context?.room)) {
-      return { protected: false, reason: "", protectorCardId: "" };
-    }
-
-    // Information actions ("look", "reveal") are never blocked by general card-level protection/immunity
-    // unless the protection rule explicitly lists that information action (e.g. "cannot be looked at/revealed").
-    if (actionType === AST_ACTIONS.LOOK || actionType === AST_ACTIONS.REVEAL) {
+    if (isImmune || isProtected || targetCard._protection) {
+      const prot = targetCard._protection || {};
+      const protectorCardId = String(prot.sourceCardId || targetCard.id || "");
+      const conditionOk = typeof prot.isConditionMet !== "function" || prot.isConditionMet(context?.room);
       const explicitActions = Array.isArray(prot.actions) ? prot.actions : [];
-      if (!explicitActions.includes(actionType)) {
-        return { protected: false, reason: "", protectorCardId: "" };
+      const blockedByInfoGuard =
+        (actionType === AST_ACTIONS.LOOK || actionType === AST_ACTIONS.REVEAL) &&
+        !explicitActions.includes(actionType);
+
+      if (conditionOk && !blockedByInfoGuard) {
+        const explicitlyProtectsAbility = this._protExplicitlyProtectsAbility(prot, actionType);
+        if (!sourceCard) {
+          return {
+            protected: true,
+            reason: isImmune ? "generic_immune" : "generic_protected",
+            protectorCardId,
+            explicitlyProtectsAbility,
+          };
+        }
+
+        const reason = this._getProtectionMatchReason(prot, targetCard, sourceCard, actionType, {
+          ...context,
+          isImmune,
+          isProtected,
+        });
+        if (reason) {
+          return {
+            protected: true,
+            reason,
+            protectorCardId,
+            explicitlyProtectsAbility,
+          };
+        }
       }
     }
 
-    if (!sourceCard) {
-      return {
-        protected: true,
-        reason: isImmune ? "generic_immune" : "generic_protected",
-        protectorCardId,
-      };
+    const dynamicProt = this._explainDynamicAuraProtection(targetCard, sourceCard, actionType, context);
+    if (dynamicProt.protected) {
+      return dynamicProt;
     }
 
-    const reason = this._getProtectionMatchReason(prot, targetCard, sourceCard, actionType, {
-      ...context,
-      isImmune,
-      isProtected,
-    });
-    return {
-      protected: Boolean(reason),
-      reason,
-      protectorCardId: reason ? protectorCardId : "",
-    };
+    return { protected: false, reason: "", protectorCardId: "" };
   }
 
   /**
