@@ -20,7 +20,9 @@ const { PlayerState } = require("../state/PlayerState");
 const { moveCard, findCardById } = require("../services/cardService");
 const { ZONES } = require("../../../shared/zones");
 const { PHASES } = require("../../../shared/phases");
-const { CLIENT_MESSAGES } = require("../../../shared/protocolConstants");
+const { CLIENT_MESSAGES, SERVER_MESSAGES } = require("../../../shared/protocolConstants");
+const { BOT_SPEED_PRESETS, DEFAULT_BOT_SPEED } = require("../../../shared/botConstants");
+const { ManualAbilityService } = require("../services/ManualAbilityService");
 const { cardDatabase } = require("../data/cardDatabase");
 const { DeckService } = require("../services/DeckService");
 const { CommandDispatcher } = require("../commands/CommandDispatcher");
@@ -173,6 +175,33 @@ class GameRoom extends colyseus.Room {
       MatchService.handlePlayerReady(this, client),
     );
 
+    this.onMessage(CLIENT_MESSAGES.REQUEST_MANUAL_ABILITIES, (client, message) => {
+      const player = this.state?.players?.get?.(client.sessionId);
+      const cardId = String(message?.cardId || "");
+      const card = cardId ? this.cardLookup?.get?.(cardId) : null;
+      const abilities =
+        player && card
+          ? ManualAbilityService.getClientDescriptors(this, player, card)
+          : [];
+      client.send(SERVER_MESSAGES.MANUAL_ABILITIES_RESULT, {
+        cardId,
+        abilities,
+      });
+    });
+
+    this.onMessage(CLIENT_MESSAGES.SET_BOT_SPEED, (client, message) => {
+      if (!this.isBotMatch) return;
+      const rawSpeed = String(message?.speed || "").trim().toLowerCase();
+      if (!Object.prototype.hasOwnProperty.call(BOT_SPEED_PRESETS, rawSpeed)) return;
+      const delayMs = BOT_SPEED_PRESETS[rawSpeed];
+      this.state.botSpeed = rawSpeed;
+      this.broadcast(SERVER_MESSAGES.BOT_SPEED_UPDATED, {
+        speed: rawSpeed,
+        delayMs,
+      });
+      logger.info(`[GameRoom] Bot speed updated to '${rawSpeed}' (${delayMs} ms) by '${client.sessionId}'.`);
+    });
+
     if (isBotMatch && preparedBot && this.roomId) {
       botProcessService.spawnBotForRoom({
         roomId: this.roomId,
@@ -208,6 +237,15 @@ class GameRoom extends colyseus.Room {
     client.send("undoStateChanged", {
       availableCount: this.undoManager ? this.undoManager.getAvailableUndoCount() : 0,
     });
+    if (this.isBotMatch) {
+      const speedKey = Object.prototype.hasOwnProperty.call(BOT_SPEED_PRESETS, this.state.botSpeed)
+        ? this.state.botSpeed
+        : DEFAULT_BOT_SPEED;
+      client.send(SERVER_MESSAGES.BOT_SPEED_UPDATED, {
+        speed: speedKey,
+        delayMs: BOT_SPEED_PRESETS[speedKey],
+      });
+    }
   }
 
   async onLeave(client, consented) {

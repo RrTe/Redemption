@@ -4,7 +4,67 @@
  */
 
 import { ZONES, PILE_ZONES } from "../zones.js";
+import { PHASES } from "../phases.js";
 import { CARD_TYPES, MAX_HAND_SIZE } from "../card-constants.js";
+import { CombatClassifier } from "./CombatClassifier.js";
+
+const BACKWARD_SOURCE_ZONES = new Set([
+  ZONES.TERRITORY,
+  ZONES.BATTLEFIELD,
+  ZONES.ARTIFACT,
+  ZONES.LAND_OF_BONDAGE,
+  ZONES.SET_ASIDE,
+  ZONES.LAND_OF_REDEMPTION,
+  ZONES.DISCARD,
+  ZONES.BANISH,
+]);
+const BACKWARD_DEST_ZONES = new Set([ZONES.HAND, ZONES.DECK]);
+const PLAY_TO_TERRITORY_PHASES = new Set([PHASES.PREP, PHASES.DISCARD]);
+
+function _hasClassToken(card, token) {
+  if (!card) return false;
+  const target = String(token || "").toLowerCase();
+  const raw = card.Class || card.Classes || "";
+  if (Array.isArray(raw)) {
+    return raw.some((c) => String(c || "").toLowerCase().includes(target));
+  }
+  return String(raw).toLowerCase().includes(target);
+}
+
+function _isCovenantOrCurse(card) {
+  const typeText = String(card?.inGameType || card?.Type || "").toLowerCase();
+  return typeText.includes("covenant") || typeText.includes("curse");
+}
+
+function _isSiteCard(card) {
+  const typeText = String(card?.inGameType || card?.Type || "").toLowerCase();
+  return typeText.includes("site");
+}
+
+function _isFortressCard(card) {
+  const typeText = String(card?.inGameType || card?.Type || "").toLowerCase();
+  return typeText.includes("fortress");
+}
+
+function _getPlayerFromState(state, playerId) {
+  if (!state?.players || !playerId) return null;
+  if (typeof state.players.get === "function") return state.players.get(playerId) || null;
+  return state.players[playerId] || null;
+}
+
+function _findMatchingTerritoryCharacter(enhCard, player) {
+  const territory = player?.[ZONES.TERRITORY];
+  if (!territory) return null;
+  const isGoodEnh = CombatClassifier.isGoodEnhancement(enhCard);
+  const isEvilEnh = CombatClassifier.isEvilEnhancement(enhCard);
+  return Array.from(territory).find((c) => {
+    if (!c) return false;
+    const aligns =
+      (isGoodEnh && CombatClassifier.isHero(c)) ||
+      (isEvilEnh && CombatClassifier.isEvilCharacter(c));
+    return aligns && CombatClassifier.canEnhancementMatchCharacter(enhCard, c);
+  }) || null;
+}
 
 export class MovementRules {
   /**
@@ -118,11 +178,135 @@ export class MovementRules {
   }
 
   /**
+   * Standard-Mode manual Land of Bondage & Territory ownership guard:
+   * - No manual move to opponent's Land of Bondage or Territory.
+   * - Own Land of Bondage accepts only Lost Souls or Sites manually.
+   * Effect-driven moves (`options.isAbilityAction`) and Arena Mode are exempt.
+   *
+   * @param {object} ctx
+   * @returns {{ valid: boolean, error?: string }}
+   */
+  static manualBoardOwnershipRule(ctx) {
+    const isArena = Boolean(ctx.isArena ?? (ctx.state?.isArenaMode ?? ctx.state?.isSandboxMode));
+    if (isArena || ctx.options?.isAbilityAction || ctx.options?.isUndo) return { valid: true };
+    const card = ctx.effectiveCard || ctx.card;
+    const actingPlayerId = ctx.options?.actingPlayerId || ctx.cardControllerId || "";
+    const targetPlayerId = ctx.targetPlayerId || "";
+
+    if (
+      (ctx.toZone === ZONES.LAND_OF_BONDAGE || ctx.toZone === ZONES.TERRITORY) &&
+      actingPlayerId &&
+      targetPlayerId &&
+      targetPlayerId !== actingPlayerId
+    ) {
+      return {
+        valid: false,
+        error: ctx.toZone === ZONES.LAND_OF_BONDAGE
+          ? "Cannot manually move cards to opponent's Land of Bondage!"
+          : "Cannot manually move cards to opponent's Territory!",
+      };
+    }
+
+    if (ctx.toZone === ZONES.LAND_OF_BONDAGE && card) {
+      if (!this.isLostSoul(card) && !_isSiteCard(card)) {
+        return { valid: false, error: "Only Lost Souls or Sites can be placed in Land of Bondage!" };
+      }
+    }
+    return { valid: true };
+  }
+
+  /**
+   * Prevents manual backward moves from in-play/discard/banish back into hand or deck
+   * in Standard Mode (effects and Undo remain allowed).
+   *
+   * @param {object} ctx
+   * @returns {{ valid: boolean, error?: string }}
+   */
+  static noBackwardMoveRule(ctx) {
+    const isArena = Boolean(ctx.isArena ?? (ctx.state?.isArenaMode ?? ctx.state?.isSandboxMode));
+    if (isArena || ctx.options?.isAbilityAction || ctx.options?.isUndo) return { valid: true };
+    if (BACKWARD_SOURCE_ZONES.has(ctx.fromZone) && BACKWARD_DEST_ZONES.has(ctx.toZone)) {
+      return { valid: false, error: "Cannot manually return cards to hand or deck!" };
+    }
+    return { valid: true };
+  }
+
+  /**
+   * Enforces Standard-Mode phase restrictions for manual plays from hand to Territory/Artifact
+   * and Territory-Class Enhancement prerequisites (matching own character + 1 per turn).
+   *
+   * @param {object} ctx
+   * @returns {{ valid: boolean, error?: string }}
+   */
+  static manualPhaseAndTerritoryEnhRule(ctx) {
+    const isArena = Boolean(ctx.isArena ?? (ctx.state?.isArenaMode ?? ctx.state?.isSandboxMode));
+    if (isArena || ctx.options?.isAbilityAction || ctx.options?.isUndo) return { valid: true };
+    if (ctx.fromZone !== ZONES.HAND) return { valid: true };
+
+    const card = ctx.effectiveCard || ctx.card;
+    if (!card || CombatClassifier.isDominant(card)) return { valid: true };
+
+    const state = ctx.state;
+    const actingPlayerId = ctx.options?.actingPlayerId || ctx.cardControllerId || ctx.targetPlayerId || "";
+    const isCharacter = CombatClassifier.isHero(card) || CombatClassifier.isEvilCharacter(card);
+    const isFortress = _isFortressCard(card);
+    const isSite = _isSiteCard(card);
+    const isArtifact = String(card.inGameType || card.Type || "").toLowerCase().includes("artifact");
+    const isEnh =
+      (CombatClassifier.isGoodEnhancement(card) || CombatClassifier.isEvilEnhancement(card)) &&
+      !_isCovenantOrCurse(card);
+    const isTerritoryClass = _hasClassToken(card, "territory");
+    const isWeaponClass = _hasClassToken(card, "weapon");
+
+    const needsPrepOrDiscard =
+      (ctx.toZone === ZONES.TERRITORY && (isCharacter || isFortress || isSite || (isEnh && isTerritoryClass))) ||
+      (ctx.toZone === ZONES.ARTIFACT && isArtifact);
+
+    if (needsPrepOrDiscard && state?.currentPhase) {
+      const isOwnTurn = !state.activePlayer || !actingPlayerId || state.activePlayer === actingPlayerId;
+      if (!isOwnTurn || !PLAY_TO_TERRITORY_PHASES.has(state.currentPhase)) {
+        return {
+          valid: false,
+          error: "Only allowed during your Preparation or Discard Phase!",
+        };
+      }
+    }
+
+    if (ctx.toZone === ZONES.TERRITORY && isEnh && isTerritoryClass && !isWeaponClass) {
+      const actingPlayer = _getPlayerFromState(state, actingPlayerId);
+      if (actingPlayer && !_findMatchingTerritoryCharacter(card, actingPlayer)) {
+        return {
+          valid: false,
+          error: "Territory-Class Enhancement requires a matching character in Territory!",
+        };
+      }
+      const usedCount = state?._turnPlayedTerritoryEnhancements?.[actingPlayerId] || 0;
+      if (usedCount >= 1) {
+        return {
+          valid: false,
+          error: "Only one Territory-Class Enhancement can be played per turn!",
+        };
+      }
+    }
+
+    return { valid: true };
+  }
+
+  /**
    * Validates non-combat movement rules.
    * @param {object} ctx
    * @returns {{ valid: boolean, error?: string }}
    */
   static validate(ctx) {
+    const ownershipRes = this.manualBoardOwnershipRule(ctx);
+    if (!ownershipRes.valid) return ownershipRes;
+
+    const backwardRes = this.noBackwardMoveRule(ctx);
+    if (!backwardRes.valid) return backwardRes;
+
+    const phaseEnhRes = this.manualPhaseAndTerritoryEnhRule(ctx);
+    if (!phaseEnhRes.valid) return phaseEnhRes;
+
     if (this.isLostSoul(ctx.card)) {
       return this.lostSoulMovementRule(ctx);
     }

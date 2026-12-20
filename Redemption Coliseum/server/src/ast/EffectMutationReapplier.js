@@ -137,15 +137,18 @@ class EffectMutationReapplier {
         if (!card || (restoreAsMuchAsPossible && !BOARD_SURFACE_ZONES.has(card.zone))) continue;
         const prevInGameAlignment = card.inGameAlignment || "";
         const prevInGameType = card.inGameType || "";
+        const prevInGameBrigade = card.inGameBrigade || "";
         const prevIsFlipped = Boolean(card.isFlipped);
         const nextState = chg._reapplyState || chg;
         card.inGameAlignment = nextState.nextInGameAlignment ?? nextState.inGameAlignment ?? "";
         card.inGameType = nextState.nextInGameType ?? nextState.inGameType ?? "";
+        card.inGameBrigade = nextState.nextInGameBrigade ?? nextState.inGameBrigade ?? "";
         card.isFlipped = Boolean(nextState.nextIsFlipped ?? nextState.isFlipped);
         reappliedConverts.push({
           ...chg,
           prevInGameAlignment,
           prevInGameType,
+          prevInGameBrigade,
           prevIsFlipped,
         });
         if (card.zone === ZONES.BATTLEFIELD) battlefieldAffected = true;

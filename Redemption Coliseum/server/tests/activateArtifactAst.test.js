@@ -408,4 +408,66 @@ describe("AST Activate Artifact Handler (REG v11.1.0 lines 914-940)", () => {
     const enqueuedWhenNegated = Array.from(state.effectChronicle.items).filter((i) => i.cardId === abomNegated.id);
     expect(enqueuedWhenNegated).toHaveLength(0);
   });
+
+  test("ManualAbilityService and ActivateAbilityCommand expose and execute manually_triggered abilities on open Artifacts with Undo", () => {
+    const { ManualAbilityService } = require("../src/services/ManualAbilityService");
+    const { ActivateAbilityCommand } = require("../src/commands/ActivateAbilityCommand");
+    const denarius = createCard({
+      id: "art_denarius",
+      templateId: "-1907416027",
+      Name: "Denarius (I/J+)",
+      Type: "Artifact",
+      Alignment: "Evil",
+      isFaceUp: true,
+      isFaceDown: false,
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.ARTIFACT,
+    });
+    const ecInDeck = createCard({
+      id: "ec_deck",
+      Name: "Roman Soldier",
+      Type: "Evil Character",
+      Alignment: "Evil",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.DECK,
+    });
+    p1.deck.push(ecInDeck);
+
+    // Eligible when open in Artifact pile and no Chronicle resolution active
+    const options = ManualAbilityService.getClientDescriptors(room, p1, denarius);
+    expect(options.length).toBeGreaterThan(0);
+    expect(options.some((o) => o.choiceGroup === "choice_1")).toBe(true);
+
+    // Blocked in Arena mode
+    state.isArenaMode = true;
+    expect(ManualAbilityService.getClientDescriptors(room, p1, denarius)).toHaveLength(0);
+    state.isArenaMode = false;
+
+    // Blocked while Chronicle is busy
+    state.effectChronicle.isResolving = true;
+    expect(ManualAbilityService.getClientDescriptors(room, p1, denarius)).toHaveLength(0);
+    state.effectChronicle.isResolving = false;
+
+    // Face-down artifact has no manual options
+    denarius.isFaceDown = true;
+    denarius.isFaceUp = false;
+    expect(ManualAbilityService.getClientDescriptors(room, p1, denarius)).toHaveLength(0);
+    denarius.isFaceDown = false;
+    denarius.isFaceUp = true;
+
+    // Execute via ActivateAbilityCommand and verify Undo cleans up cleanly
+    const { AbilityResolver } = require("../src/ast/AbilityResolver");
+    room.abilityResolver = new AbilityResolver(room);
+    const mockClient = { sessionId: "p1", send: jest.fn() };
+    room.clients = [mockClient, { sessionId: "p2", send: jest.fn() }];
+    const cmd = new ActivateAbilityCommand(room, mockClient);
+    cmd.execute({ cardId: denarius.id, choiceGroup: "choice_1" });
+    expect(cmd.canUndo).toBe(true);
+    expect(state.effectChronicle.items.length).toBeGreaterThan(0);
+
+    cmd.undo();
+    expect(state.effectChronicle.items.length).toBe(0);
+  });
 });

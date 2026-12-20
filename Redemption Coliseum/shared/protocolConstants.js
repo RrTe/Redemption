@@ -20,6 +20,9 @@ export const CLIENT_MESSAGES = /** @type {const} */ ({
   RESPOND_PHASE_TRANSITION: "respondPhaseTransition",
   RESOLVE_UNDO: "resolveUndo",
   VALIDATE_BOT_DECK: "validateBotDeck",
+  REQUEST_MANUAL_ABILITIES: "requestManualAbilities",
+  ACTIVATE_ABILITY: "activateAbility",
+  SET_BOT_SPEED: "setBotSpeed",
 });
 
 /**
@@ -35,6 +38,8 @@ export const SERVER_MESSAGES = /** @type {const} */ ({
   GAME_LOG: "gameLog",
   GAME_TOAST: "gameToast",
   BOT_DECK_VALIDATION_RESULT: "botDeckValidationResult",
+  MANUAL_ABILITIES_RESULT: "manualAbilitiesResult",
+  BOT_SPEED_UPDATED: "botSpeedUpdated",
 });
 
 /**

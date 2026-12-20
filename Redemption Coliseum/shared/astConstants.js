@@ -33,6 +33,7 @@ export const AST_ACTIONS = /** @type {const} */ ({
   TAKE: "take",
   SHUFFLE: "shuffle",
   CAPTURE: "capture",
+  GIVE: "give",
   RESERVE: "reserve",
   SET_ASIDE: "set-aside",
   EXCHANGE: "exchange",

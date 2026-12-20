@@ -30,6 +30,11 @@ const EVIL_DOMINANT_ACTIONS = new Set([
   ...DESTRUCTIVE_AST_ACTIONS,
   AST_ACTIONS.PARALYZE,
 ]);
+const BATTLE_REINFORCE_DOMINANT_ACTIONS = new Set([
+  AST_ACTIONS.ADD_TO_BATTLE,
+  AST_ACTIONS.BAND,
+  AST_ACTIONS.PLAY,
+]);
 
 /**
  * Builds the deduplication key used for anti-loop blocking of failed card moves.
@@ -155,20 +160,20 @@ export function isMoveLegal(card, state, mySessionId, fromZone, toZone, targetPl
  */
 export function isSupportedTerritorySupportCard(card) {
   if (!card) return false;
+  const typeValue = card.inGameType || card.Type || "";
+  const typeText = Array.isArray(typeValue)
+    ? typeValue.join(" ").toLowerCase()
+    : String(typeValue).toLowerCase();
+  const isCovenantOrCurse = typeText.includes("covenant") || typeText.includes("curse");
   if (
     MovementRules.isLostSoul(card) ||
     CombatClassifier.isDominant(card) ||
-    CombatClassifier.isGoodEnhancement(card) ||
-    CombatClassifier.isEvilEnhancement(card) ||
+    (!isCovenantOrCurse && (CombatClassifier.isGoodEnhancement(card) || CombatClassifier.isEvilEnhancement(card))) ||
     CombatClassifier.isHero(card) ||
     CombatClassifier.isEvilCharacter(card)
   ) {
     return false;
   }
-  const typeValue = card.inGameType || card.Type || "";
-  const typeText = Array.isArray(typeValue)
-    ? typeValue.join(" ").toLowerCase()
-    : String(typeValue).toLowerCase();
   return Array.from(SUPPORT_TERRITORY_TYPES).some((t) => typeText.includes(t));
 }
 
@@ -193,6 +198,8 @@ export function isArtifactCard(card) {
  */
 export function isTerritoryEnhancement(card, astLookup = null) {
   if (!card) return false;
+  const typeText = String(card.inGameType || card.Type || "").toLowerCase();
+  if (typeText.includes("covenant") || typeText.includes("curse")) return false;
   if (!CombatClassifier.isGoodEnhancement(card) && !CombatClassifier.isEvilEnhancement(card)) {
     return false;
   }
@@ -251,16 +258,64 @@ export function isEvilDefenseDominant(card, astLookup = null) {
   if (!isEvilDominant(card)) return false;
   const abilities = astLookup?.getAbilitiesForCard?.(card, { includeStatic: true, starOnly: false }) || [];
   if (abilities.length > 0) {
-    return abilities.some((ab) =>
-      ab.effects.some(
+    return abilities.some((ab) => {
+      const steps = [...(ab.costs || []), ...(ab.effects || [])];
+      return steps.some(
         (e) =>
-          EVIL_DOMINANT_ACTIONS.has(e.action) && e.zoneOwner !== AST_ZONE_OWNERS.CONTROLLER,
+          (EVIL_DOMINANT_ACTIONS.has(e.action) && e.zoneOwner !== AST_ZONE_OWNERS.CONTROLLER) ||
+          BATTLE_REINFORCE_DOMINANT_ACTIONS.has(e.action),
+      );
+    });
+  }
+  return /discard|banish|capture|withdraw|negate|remove|defeat|bury|add to battle|band/i.test(
+    String(card.SpecialAbility || ""),
+  );
+}
+
+/**
+ * Checks whether a card is a playable Dominant capable of swinging a losing or empty-side battle
+ * (either by rescuing/disrupting or by adding/banding a character into battle).
+ *
+ * @param {object} card Card snapshot.
+ * @param {boolean} isAttacker Whether the bot is the active attacking player.
+ * @param {import('./AstMetadataLookup.js').AstMetadataLookup | null} [astLookup=null] AST lookup.
+ * @returns {boolean} True when the Dominant can swing battle.
+ */
+export function isBattleSwingDominant(card, isAttacker, astLookup = null) {
+  if (!CombatClassifier.isDominant(card)) return false;
+  if (isAttacker) {
+    if (isGoodRescueDominant(card, astLookup)) return true;
+    if (!isGoodDominant(card)) return false;
+    const abilities = astLookup?.getAbilitiesForCard?.(card, { includeStatic: true, starOnly: false }) || [];
+    return abilities.some((ab) =>
+      [...(ab.costs || []), ...(ab.effects || [])].some(
+        (e) =>
+          BATTLE_REINFORCE_DOMINANT_ACTIONS.has(e.action) ||
+          (EVIL_DOMINANT_ACTIONS.has(e.action) && e.zoneOwner !== AST_ZONE_OWNERS.CONTROLLER),
       ),
     );
   }
-  return /discard|banish|capture|withdraw|negate|remove|defeat|bury/i.test(
-    String(card.SpecialAbility || ""),
-  );
+  return isEvilDefenseDominant(card, astLookup);
+}
+
+/**
+ * Checks whether `player` controls a matching-alignment and matching-brigade character in Territory
+ * eligible to use the given Territory-Class Enhancement.
+ *
+ * @param {object} enhCard Enhancement card snapshot.
+ * @param {object} player PlayerState snapshot.
+ * @returns {boolean} True when a matching character is in Territory.
+ */
+export function hasMatchingTerritoryCharacter(enhCard, player) {
+  if (!enhCard || !player) return false;
+  const isGoodEnh = CombatClassifier.isGoodEnhancement(enhCard);
+  const isEvilEnh = CombatClassifier.isEvilEnhancement(enhCard);
+  return toCardArray(player[ZONES.TERRITORY]).some((ch) => {
+    const aligns =
+      (isGoodEnh && CombatClassifier.isHero(ch)) ||
+      (isEvilEnh && CombatClassifier.isEvilCharacter(ch));
+    return aligns && CombatClassifier.canEnhancementMatchCharacter(enhCard, ch);
+  });
 }
 
 /**

@@ -1,7 +1,8 @@
 // server/src/services/BattleService.js
 const { BattleCalculator } = require("../../../shared/BattleCalculator");
 const { CombatClassifier } = require("../../../shared/rules/CombatClassifier");
-const { BATTLE_STATE_REASON } = require("../../../shared/battleConstants");
+const { BATTLE_STATE_REASON, BATTLE_TYPES } = require("../../../shared/battleConstants");
+const { matchesTargetType } = require("../../../shared/cardHierarchy");
 const { ZONES } = require("../../../shared/zones");
 const { PHASES } = require("../../../shared/phases");
 const { formatCardLink } = require("../utils/gameLogFormatter");
@@ -339,6 +340,160 @@ class BattleService {
   }
 
   /**
+   * Evaluates whether at least one attacking Hero in battle currently has access
+   * to at least one Lost Soul in the defender's Land of Bondage (REG p. 94).
+   *
+   * @param {object} state RoomState schema.
+   * @param {string} activePlayerId Attacking player session ID.
+   * @param {string} defenderPlayerId Defending player session ID.
+   * @param {Array<object>} [heroesInBattle=[]] Attacking Heroes on the battlefield.
+   * @param {Array<object>} [battlefieldList=[]] All cards currently on the battlefield.
+   * @returns {boolean} True when the battle qualifies as a Rescue Attempt.
+   */
+  static hasLostSoulAccess(
+    state,
+    activePlayerId,
+    defenderPlayerId,
+    heroesInBattle = [],
+    battlefieldList = []
+  ) {
+    if (!state || !defenderPlayerId) return false;
+    const defender = state.players?.get
+      ? state.players.get(defenderPlayerId)
+      : state.players?.[defenderPlayerId];
+    if (!defender) return false;
+
+    const lobCards = Array.from(defender[ZONES.LAND_OF_BONDAGE] || []);
+    const lostSouls = lobCards.filter((c) => {
+      if (!c) return false;
+      const t = (c.inGameType || c.Type || "").toString().toLowerCase();
+      return t.includes("lost soul");
+    });
+    if (lostSouls.length === 0) return false;
+
+    const territoryCards = Array.from(defender[ZONES.TERRITORY] || []);
+    const defenderSites = [...territoryCards, ...lobCards].filter((c) =>
+      c && matchesTargetType(c, "site", c.inGameType || c.Type || "")
+    );
+    const battlefieldSites = battlefieldList.filter((c) =>
+      c && matchesTargetType(c, "site", c.inGameType || c.Type || "")
+    );
+
+    const isWildBrigade = (b) => b === "multi" || b === "rainbow" || b === "colorless";
+    const brigadesMatch = (listA, listB) => {
+      if (listA.length === 0 || listB.length === 0) return false;
+      if (listA.some(isWildBrigade) || listB.some(isWildBrigade)) return true;
+      return listA.some((b) => listB.includes(b));
+    };
+
+    const hasHeroSiteAccess = (hero) => {
+      if (!hero) return false;
+      if (hero.hasSiteAccess || hero._siteAccess) return true;
+      if (hero.templateId) {
+        try {
+          const { AbilityLookup } = require("../ast/AbilityLookup");
+          if (AbilityLookup.hasLogic(hero.templateId)) {
+            const abilities = AbilityLookup.resolveAbilities(hero.templateId, {
+              inGameType: hero.inGameType,
+              inGameAlignment: hero.inGameAlignment,
+              isStarCard: hero.IsStarCard,
+              card: hero,
+              includePassiveModifiers: true,
+            });
+            if (
+              Array.isArray(abilities) &&
+              abilities.some((ab) => {
+                const id = String(ab?.ability_id || "").toLowerCase();
+                if (id.includes("site_access") && !id.includes("negate")) return true;
+                return Array.isArray(ab?.effects) && ab.effects.some(
+                  (e) => String(e?.action || "").toLowerCase() === "site_access"
+                );
+              })
+            ) {
+              return true;
+            }
+          }
+        } catch {
+          // Ignore lookup failures in minimal mock states
+        }
+      }
+      return false;
+    };
+
+    const anySiteAccessActive =
+      Boolean(state._activeSiteAccess) ||
+      (Array.isArray(heroesInBattle) && heroesInBattle.some(hasHeroSiteAccess));
+    const heroBrigadeSets = (Array.isArray(heroesInBattle) ? heroesInBattle : []).map((h) =>
+      CombatClassifier.getBrigades(h)
+    );
+    const bfSiteBrigadeSets = battlefieldSites.map((s) => CombatClassifier.getBrigades(s));
+
+    for (const soul of lostSouls) {
+      const occupyingSites = defenderSites.filter(
+        (site) => soul.attachedTo === site.id || site.attachedTo === soul.id
+      );
+      if (occupyingSites.length === 0) {
+        return true; // Unoccupied Lost Soul is accessible
+      }
+      if (anySiteAccessActive) {
+        return true;
+      }
+      for (const site of occupyingSites) {
+        const siteBrigades = CombatClassifier.getBrigades(site);
+        if (heroBrigadeSets.some((hb) => brigadesMatch(hb, siteBrigades))) {
+          return true;
+        }
+        if (
+          battlefieldSites.some(
+            (bfs) =>
+              bfs.id === site.id ||
+              (site.templateId && bfs.templateId === site.templateId)
+          ) ||
+          bfSiteBrigadeSets.some((bsb) => brigadesMatch(bsb, siteBrigades))
+        ) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * Determines whether the current battle is a `rescue_attempt` or `battle_challenge` (REG p. 94).
+   *
+   * @param {object} state RoomState schema.
+   * @param {string} activePlayerId Attacking player session ID.
+   * @param {string} defenderPlayerId Defending player session ID.
+   * @param {Array<object>} [heroesInBattle=[]] Attacking Heroes on the battlefield.
+   * @param {Array<object>} [battlefieldList=[]] Cards currently on the battlefield.
+   * @returns {string} `BATTLE_TYPES.RESCUE_ATTEMPT` or `BATTLE_TYPES.BATTLE_CHALLENGE`.
+   */
+  static determineBattleType(
+    state,
+    activePlayerId,
+    defenderPlayerId,
+    heroesInBattle = [],
+    battlefieldList = []
+  ) {
+    if (!state) return BATTLE_TYPES.RESCUE_ATTEMPT;
+    if (
+      state.battle?.rescueAlreadySucceeded ||
+      BattleEntryTracker.isBattleChallengeDeclined(state)
+    ) {
+      return BATTLE_TYPES.BATTLE_CHALLENGE;
+    }
+    const accessible = this.hasLostSoulAccess(
+      state,
+      activePlayerId,
+      defenderPlayerId,
+      heroesInBattle,
+      battlefieldList
+    );
+    return accessible ? BATTLE_TYPES.RESCUE_ATTEMPT : BATTLE_TYPES.BATTLE_CHALLENGE;
+  }
+
+  /**
    * Recalculates battle numbers and updates state.battle schema.
    *
    * @param {any} roomOrState GameRoom instance or RoomState schema.
@@ -383,6 +538,18 @@ class BattleService {
     state.battle.rescuerToughness = result.rescuer.toughness;
     state.battle.blockerStrength = result.blocker.strength;
     state.battle.blockerToughness = result.blocker.toughness;
+    const computedBattleType =
+      result.rescuer.characters.length > 0 || result.blocker.characters.length > 0
+        ? this.determineBattleType(
+            state,
+            activePlayerId,
+            defenderPlayerId,
+            result.rescuer.characters,
+            battlefieldList
+          )
+        : BATTLE_TYPES.RESCUE_ATTEMPT;
+    state.battle.battleType = computedBattleType;
+    BattleEntryTracker.setBattleType(state, computedBattleType);
     if (result.initiativePlayerId && state.battle.initiativeOverridePlayerId) {
       state.battle.initiativePlayerId = state.battle.initiativeOverridePlayerId;
     } else {
@@ -426,6 +593,8 @@ class BattleService {
       state.battle.blockerToughness = 0;
       state.battle.initiativePlayerId = "";
       state.battle.stateReason = BATTLE_STATE_REASON.NO_BATTLE;
+      state.battle.battleType = BATTLE_TYPES.RESCUE_ATTEMPT;
+      BattleEntryTracker.setBattleType(state, BATTLE_TYPES.RESCUE_ATTEMPT);
       logger.debug("[BattleService] Aborted rescue attempt cleaned up (0 attackers and 0 blockers remaining).");
       return {
         ...result,
@@ -468,6 +637,7 @@ class BattleService {
     state.battle.rescueAlreadySucceeded = false;
     state.battle.consecutivePasses = 0;
     state.battle.stateReason = BATTLE_STATE_REASON.NO_BATTLE;
+    state.battle.battleType = BATTLE_TYPES.RESCUE_ATTEMPT;
     state.battle.lastCardPlayedPlayerId = "";
     if (room) {
       room._pendingSpecialInitiativeItem = null;

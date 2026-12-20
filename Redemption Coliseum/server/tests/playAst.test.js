@@ -244,6 +244,18 @@ describe("AST Play Handler (REG v11.1.0)", () => {
       Name: "Territory Enh",
       Type: "GE",
       Alignment: "Good",
+      Brigade: "Blue",
+      Class: "Territory",
+      IsEnhancement: true,
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.HAND,
+    });
+    const wrongBrigadeTcEnh = createCard({
+      id: "enh_terr_purple",
+      Name: "Wrong Brigade Territory Enh",
+      Type: "GE",
+      Alignment: "Good",
       Brigade: "Purple",
       Class: "Territory",
       IsEnhancement: true,
@@ -251,9 +263,9 @@ describe("AST Play Handler (REG v11.1.0)", () => {
       originalOwnerId: "p1",
       zone: ZONES.HAND,
     });
-    [source, mismatchEnh, territoryClassEnh].forEach((c) => room.cardLookup.set(c.id, c));
+    [source, mismatchEnh, territoryClassEnh, wrongBrigadeTcEnh].forEach((c) => room.cardLookup.set(c.id, c));
     p1.territory.push(source);
-    p1.hand.push(mismatchEnh, territoryClassEnh);
+    p1.hand.push(mismatchEnh, territoryClassEnh, wrongBrigadeTcEnh);
 
     const res = AstEffectRunner.runAbility(
       {
@@ -280,6 +292,7 @@ describe("AST Play Handler (REG v11.1.0)", () => {
     expect(res.snapshots[0].playedCards.map((c) => c.cardId)).toEqual(["enh_terr"]);
     expect(territoryClassEnh.zone).toBe(ZONES.TERRITORY);
     expect(mismatchEnh.zone).toBe(ZONES.HAND);
+    expect(wrongBrigadeTcEnh.zone).toBe(ZONES.HAND);
   });
 
   test("Plays Character from Deck into Territory, shuffles Deck, and triggers immediate Territory AST ability", () => {

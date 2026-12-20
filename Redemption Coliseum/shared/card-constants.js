@@ -30,6 +30,36 @@ export const ALIGNMENTS = /** @type {const} */ ({
 });
 
 /**
+ * The 9 official Good brigades (REG v11.1.0).
+ * @readonly
+ */
+export const GOOD_BRIGADES = Object.freeze([
+  "Blue",
+  "Clay",
+  "Gold",
+  "Green",
+  "Purple",
+  "Red",
+  "Silver",
+  "Teal",
+  "White",
+]);
+
+/**
+ * The 7 official Evil brigades (REG v11.1.0).
+ * @readonly
+ */
+export const EVIL_BRIGADES = Object.freeze([
+  "Black",
+  "Brown",
+  "Crimson",
+  "Gold",
+  "Gray",
+  "Orange",
+  "Pale Green",
+]);
+
+/**
  * Definiert die Kartentypen, die im Territorium automatisch sortiert und angeordnet werden.
  * Alle anderen Typen werden als "frei platzierbar" behandelt.
  */

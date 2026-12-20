@@ -215,7 +215,10 @@ class ZoneTransferHandler {
       }
 
       let destPlayer = trueOwner;
-      if (effectiveToZone === ZONES.LAND_OF_REDEMPTION) {
+      if (action === AST_ACTIONS.GIVE && effect?.destination_owner !== "controller") {
+        const opp = Array.from(room.state.players.values()).find((p) => p.sessionId !== player.sessionId);
+        if (opp) destPlayer = opp;
+      } else if (effectiveToZone === ZONES.LAND_OF_REDEMPTION) {
         destPlayer =
           effect?.destination_owner === "opponent"
             ? (Array.from(room.state.players.values()).find((p) => p.sessionId !== player.sessionId) || player)
@@ -421,6 +424,13 @@ class ZoneTransferHandler {
         };
       }
       return { toZone: ZONES.HAND, position: null };
+    }
+    if (action === AST_ACTIONS.GIVE) {
+      const dest = effect?.destination;
+      if (dest === "land_of_bondage") return { toZone: ZONES.LAND_OF_BONDAGE, position: null };
+      if (dest === "land_of_redemption") return { toZone: ZONES.LAND_OF_REDEMPTION, position: null };
+      if (dest === "hand") return { toZone: ZONES.HAND, position: null };
+      return { toZone: ZONES.TERRITORY, position: null };
     }
     if (action === AST_ACTIONS.PLACE) {
       const dest = effect?.destination;

@@ -6,6 +6,7 @@ const {
   HandLimitRule,
 } = require("../../../shared/rules/MovementRules.js");
 const { ZONES } = require("../../../shared/zones.js");
+const { PHASES } = require("../../../shared/phases.js");
 const { CARD_TYPES, MAX_HAND_SIZE } = require("../../../shared/card-constants.js");
 
 describe("MovementRules (Isolated Pure Function Unit Tests)", () => {
@@ -130,6 +131,56 @@ describe("MovementRules (Isolated Pure Function Unit Tests)", () => {
 
       expect(HandLimitRule({ toZone: ZONES.HAND, targetPlayerId: p1, state }))
         .toEqual({ valid: false, error: `Hand limit reached (${MAX_HAND_SIZE}/${MAX_HAND_SIZE})!` });
+    });
+  });
+
+  describe("Standard-Mode manual board, backward-move, phase, and TC enhancement rules", () => {
+    const heroBlue = { id: "h_blue", Name: "Blue Hero", Type: CARD_TYPES.HERO, Alignment: "Good", Brigade: "Blue", IsCharacter: true, originalOwnerId: p1, controllerId: p1 };
+    const tcEnhBlue = { id: "tc_blue", Name: "Blue TC Enh", Type: CARD_TYPES.GE, Alignment: "Good", Brigade: "Blue", Class: "Territory", IsEnhancement: true, originalOwnerId: p1, controllerId: p1 };
+    const site = { id: "site_1", Name: "Egypt", Type: CARD_TYPES.SITE, Alignment: "Evil", originalOwnerId: p1, controllerId: p1 };
+    const lostSoul = { id: "ls_1", Name: "Lost Soul", Type: CARD_TYPES.LOST_SOUL, originalOwnerId: p1, controllerId: p1 };
+
+    function makeStdState(phase = PHASES.PREP, territoryP1 = [], extra = {}) {
+      const players = new Map([
+        [p1, { sessionId: p1, [ZONES.HAND]: [], [ZONES.TERRITORY]: territoryP1, [ZONES.LAND_OF_BONDAGE]: [] }],
+        [p2, { sessionId: p2, [ZONES.HAND]: [], [ZONES.TERRITORY]: [], [ZONES.LAND_OF_BONDAGE]: [] }],
+      ]);
+      return { isArenaMode: false, activePlayer: p1, currentPhase: phase, round: 2, players, ...extra };
+    }
+
+    test("blocks manual moves to opponent LoB/Territory and non-Soul/non-Site into own LoB", () => {
+      const state = makeStdState();
+      expect(MovementRules.validate({ card: lostSoul, fromZone: ZONES.HAND, toZone: ZONES.LAND_OF_BONDAGE, targetPlayerId: p2, state, options: { actingPlayerId: p1 } }).valid).toBe(false);
+      expect(MovementRules.validate({ card: heroBlue, fromZone: ZONES.HAND, toZone: ZONES.TERRITORY, targetPlayerId: p2, state, options: { actingPlayerId: p1 } }).valid).toBe(false);
+      expect(MovementRules.validate({ card: heroBlue, fromZone: ZONES.HAND, toZone: ZONES.LAND_OF_BONDAGE, targetPlayerId: p1, state, options: { actingPlayerId: p1 } }).valid).toBe(false);
+      expect(MovementRules.validate({ card: site, fromZone: ZONES.HAND, toZone: ZONES.LAND_OF_BONDAGE, targetPlayerId: p1, state, options: { actingPlayerId: p1 } }).valid).toBe(true);
+      // Effect-driven moves bypass manual ownership guard
+      expect(MovementRules.validate({ card: lostSoul, fromZone: ZONES.LAND_OF_BONDAGE, toZone: ZONES.LAND_OF_BONDAGE, targetPlayerId: p2, state, options: { actingPlayerId: p1, isAbilityAction: true } }).valid).toBe(true);
+    });
+
+    test("blocks manual backward moves to hand or deck in Standard Mode, allows in Arena and Undo", () => {
+      const state = makeStdState();
+      expect(MovementRules.validate({ card: heroBlue, fromZone: ZONES.TERRITORY, toZone: ZONES.HAND, targetPlayerId: p1, state, options: { actingPlayerId: p1 } }).valid).toBe(false);
+      expect(MovementRules.validate({ card: heroBlue, fromZone: ZONES.DISCARD, toZone: ZONES.DECK, targetPlayerId: p1, state, options: { actingPlayerId: p1 } }).valid).toBe(false);
+      expect(MovementRules.validate({ card: heroBlue, fromZone: ZONES.TERRITORY, toZone: ZONES.HAND, targetPlayerId: p1, state: { ...state, isArenaMode: true }, options: { actingPlayerId: p1 } }).valid).toBe(true);
+      expect(MovementRules.validate({ card: heroBlue, fromZone: ZONES.TERRITORY, toZone: ZONES.HAND, targetPlayerId: p1, state, options: { actingPlayerId: p1, isAbilityAction: true } }).valid).toBe(true);
+    });
+
+    test("enforces Prep/Discard phase and matching character + 1/turn for TC Enhancements", () => {
+      // Wrong phase
+      const battleState = makeStdState(PHASES.BATTLE, [heroBlue]);
+      expect(MovementRules.validate({ card: heroBlue, fromZone: ZONES.HAND, toZone: ZONES.TERRITORY, targetPlayerId: p1, state: battleState, options: { actingPlayerId: p1 } }).valid).toBe(false);
+      // Discard phase allowed
+      const discardState = makeStdState(PHASES.DISCARD, [heroBlue]);
+      expect(MovementRules.validate({ card: heroBlue, fromZone: ZONES.HAND, toZone: ZONES.TERRITORY, targetPlayerId: p1, state: discardState, options: { actingPlayerId: p1 } }).valid).toBe(true);
+      // TC Enhancement without matching char rejected
+      const noCharState = makeStdState(PHASES.PREP, []);
+      expect(MovementRules.validate({ card: tcEnhBlue, fromZone: ZONES.HAND, toZone: ZONES.TERRITORY, targetPlayerId: p1, state: noCharState, options: { actingPlayerId: p1 } }).valid).toBe(false);
+      // TC Enhancement with matching char allowed once per turn
+      const matchState = makeStdState(PHASES.PREP, [heroBlue]);
+      expect(MovementRules.validate({ card: tcEnhBlue, fromZone: ZONES.HAND, toZone: ZONES.TERRITORY, targetPlayerId: p1, state: matchState, options: { actingPlayerId: p1 } }).valid).toBe(true);
+      const usedState = makeStdState(PHASES.PREP, [heroBlue], { _turnPlayedTerritoryEnhancements: { [p1]: 1 } });
+      expect(MovementRules.validate({ card: tcEnhBlue, fromZone: ZONES.HAND, toZone: ZONES.TERRITORY, targetPlayerId: p1, state: usedState, options: { actingPlayerId: p1 } }).valid).toBe(false);
     });
   });
 });

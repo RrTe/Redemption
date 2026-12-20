@@ -14,6 +14,9 @@ export declare const CLIENT_MESSAGES: {
   readonly RESPOND_PHASE_TRANSITION: "respondPhaseTransition";
   readonly RESOLVE_UNDO: "resolveUndo";
   readonly VALIDATE_BOT_DECK: "validateBotDeck";
+  readonly REQUEST_MANUAL_ABILITIES: "requestManualAbilities";
+  readonly ACTIVATE_ABILITY: "activateAbility";
+  readonly SET_BOT_SPEED: "setBotSpeed";
 };
 
 export declare const SERVER_MESSAGES: {
@@ -26,6 +29,8 @@ export declare const SERVER_MESSAGES: {
   readonly GAME_LOG: "gameLog";
   readonly GAME_TOAST: "gameToast";
   readonly BOT_DECK_VALIDATION_RESULT: "botDeckValidationResult";
+  readonly MANUAL_ABILITIES_RESULT: "manualAbilitiesResult";
+  readonly BOT_SPEED_UPDATED: "botSpeedUpdated";
 };
 
 export declare const SPECIAL_INITIATIVE_KEY: "special_initiative";

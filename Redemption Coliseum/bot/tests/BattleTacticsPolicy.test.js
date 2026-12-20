@@ -843,3 +843,67 @@ test("BattleTacticsPolicy rescue prefers Hero with matching hand Enhancement & O
   assert.equal(battleDomDefense?.payload.cardId, "dom_evil");
   assert.equal(battleDomDefense?.payload.to, ZONES.TERRITORY);
 });
+
+test("BattleTacticsPolicy checks add-to-battle Dominant (e.g. Warrior Overtaken) when bot has no characters left in battle", () => {
+  const astLookup = new AstMetadataLookup({
+    rawData: {
+      dom_warrior_overtaken: {
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "ab_2_cost_discard_to_add_to_battle",
+                activation_mode: "immediate",
+                costs: [
+                  {
+                    step: 1,
+                    action: "discard",
+                    target: { zone_owner: "either", target_type: "hero", scope: ["territory"] },
+                  },
+                ],
+                effects: [
+                  {
+                    step: 2,
+                    action: "add to battle",
+                    target: { zone_owner: "either", target_type: "character", alignment: "evil", scope: ["hand", "territory"] },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    },
+  });
+  const tactics = new BattleTacticsPolicy({ astLookup });
+  const dom = makeCard({
+    id: "dom_wo",
+    templateId: "dom_warrior_overtaken",
+    Name: "Warrior Overtaken [L]",
+    Type: CARD_TYPES.DOMINANT,
+    Alignment: "Evil",
+    zone: ZONES.HAND,
+  });
+  const oppHero = makeCard({
+    id: "opp_h",
+    Name: "Attacker",
+    Type: CARD_TYPES.HERO,
+    Alignment: "Good",
+    Strength: "8",
+    Toughness: "8",
+    controllerId: OPP_ID,
+    zone: ZONES.BATTLEFIELD,
+  });
+  const action = tactics.decideBattleSwingDominantAction(
+    makeState({
+      activePlayer: OPP_ID,
+      currentPhase: PHASES.BATTLE,
+      battlefield: [oppHero],
+      battle: { initiativePlayerId: BOT_ID, stateReason: BATTLE_STATE_REASON.LOSING_NUMBERS, blockOccurred: true },
+      botPlayer: { hand: [dom] },
+    }),
+    BOT_ID,
+  );
+  assert.equal(action?.payload.cardId, "dom_wo");
+  assert.equal(action?.payload.to, ZONES.TERRITORY);
+});

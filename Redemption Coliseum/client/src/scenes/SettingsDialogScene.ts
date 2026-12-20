@@ -2,6 +2,15 @@ import Phaser from "phaser";
 import { SettingsManager } from "../managers/SettingsManager";
 import { SoundManager } from "../managers/SoundManager";
 import { TooltipManager } from "../ui/managers/TooltipManager";
+import { UI_STRINGS } from "../constants/uiStrings";
+import {
+  BOT_SPEED_PRESETS,
+  DEFAULT_BOT_SPEED,
+  type BotSpeedKey,
+} from "../../../shared/botConstants";
+
+// Ordered left-to-right from slowest to fastest so golden fill grows with speed.
+const BOT_SPEED_STEPS: readonly BotSpeedKey[] = ["slow", "normal", "fast"];
 
 // ✨ NEU: Angepasste Farbpalette
 const COLOR_ACTIVE = 0xebce4c; // ✨ NEU: Satteres Gold/Gelb wie gewünscht
@@ -35,16 +44,26 @@ export class SettingsDialogScene extends Phaser.Scene {
   private container!: Phaser.GameObjects.Container;
   private backgroundOverlay!: Phaser.GameObjects.Rectangle;
   private parentSceneKey: string = "CardGame"; // ✨ NEU: Standard-Elternszene
+  private isBotMatch: boolean = false;
+  private isArenaMode: boolean = false;
+  private onBotSpeedChange?: (speed: BotSpeedKey) => void;
 
   constructor() {
     super("SettingsDialogScene");
   }
 
-  init(data?: { parentScene?: string }) {
-    // ✨ NEU: Übernehme die aufrufende Szene, falls übergeben
+  init(data?: {
+    parentScene?: string;
+    isBotMatch?: boolean;
+    isArenaMode?: boolean;
+    onBotSpeedChange?: (speed: BotSpeedKey) => void;
+  }) {
     if (data?.parentScene) {
       this.parentSceneKey = data.parentScene;
     }
+    this.isBotMatch = Boolean(data?.isBotMatch);
+    this.isArenaMode = Boolean(data?.isArenaMode);
+    this.onBotSpeedChange = data?.onBotSpeedChange;
     // Zugriff auf den globalen SettingsManager via Registry (wurde in CardGameScene gesetzt)
     this.settingsManager = this.registry.get(
       "settingsManager",
@@ -136,10 +155,12 @@ export class SettingsDialogScene extends Phaser.Scene {
     */
 
     // --- Schriftrollen-Optik (Bild) ---
+    const showBotSpeed = this.isBotMatch && !this.isArenaMode;
     const scrollBg = this.add.image(0, 0, "scroll_bg");
-    // ✨ NEU: Schriftrolle breiter und vertikal etwas strecken, damit alle Optionen im neuen 2-Spalten Layout Platz haben
-    // TIPP: Hier kannst du die Breite der Rolle einstellen! (Zuvor 1.4, jetzt 1.3)
-    scrollBg.setDisplaySize(scrollBg.width * 1.3, scrollBg.height + 60);
+    scrollBg.setDisplaySize(
+      scrollBg.width * 1.3,
+      scrollBg.height + (showBotSpeed ? 130 : 60),
+    );
     this.container.add(scrollBg);
 
     const scrollHeight = scrollBg.displayHeight; // Für die Positionierung der Elemente nutzen
@@ -158,7 +179,7 @@ export class SettingsDialogScene extends Phaser.Scene {
     // const title = this.add.text(0, -scrollHeight/2 + 40, "SETTINGS", { font: "bold 24px Arial", color: "#5c3a21" }).setOrigin(0.5);
     // this.container.add(title);
 
-    let currentY = LAYOUT.START_Y;
+    let currentY = showBotSpeed ? LAYOUT.START_Y - 30 : LAYOUT.START_Y;
     const gapY = LAYOUT.GAP_Y;
 
     // TIPP: Hiermit kannst du alle Regler und Schalter zusammen nach links (Minus-Wert) 
@@ -166,26 +187,72 @@ export class SettingsDialogScene extends Phaser.Scene {
     const globalOffsetX = 20;
 
     // 2. Music Volume
-    this.createSlider(globalOffsetX, currentY, "🎵", "musicVolume"); // Note
+    this.createSlider(
+      globalOffsetX,
+      currentY,
+      "🎵",
+      "musicVolume",
+      UI_STRINGS.SETTINGS.MUSIC_TOOLTIP,
+    );
     currentY += gapY;
 
     // 3. SFX Volume
-    this.createSlider(globalOffsetX, currentY, "🔊", "sfxVolume"); // Lautsprecher
+    this.createSlider(
+      globalOffsetX,
+      currentY,
+      "🔊",
+      "sfxVolume",
+      UI_STRINGS.SETTINGS.SFX_TOOLTIP,
+    );
     currentY += gapY;
+
+    // 4. Bot Action Speed (Standard Mode vs Bot only)
+    if (showBotSpeed) {
+      this.createBotSpeedSlider(globalOffsetX, currentY);
+      currentY += gapY;
+    }
 
     // --- 2-Spalten Layout für Toggles ---
     const leftColX = -80 + globalOffsetX;
     const rightColX = 80 + globalOffsetX;
     let toggleY = currentY;
 
-    // Reihe 1 (Sterne und Glühlampe)
-    this.createToggle(leftColX, toggleY, "✨", "animationsEnabled");
-    this.createToggle(rightColX, toggleY, "🧭", "inGameSupportEnabled"); // survey on discord between 💡 and 🧭
+    // Reihe 1 (Sterne und Kompass)
+    this.createToggle(
+      leftColX,
+      toggleY,
+      "✨",
+      "animationsEnabled",
+      false,
+      UI_STRINGS.SETTINGS.ANIMATIONS_TOOLTIP,
+    );
+    this.createToggle(
+      rightColX,
+      toggleY,
+      "🧭",
+      "inGameSupportEnabled",
+      false,
+      UI_STRINGS.SETTINGS.SUPPORT_TOOLTIP,
+    );
     toggleY += gapY;
 
     // Reihe 2 (Landschaft und Fächer)
-    this.createToggle(leftColX, toggleY, "🌄", "backgroundEffectsEnabled");
-    this.createToggle(rightColX, toggleY, "icon_handcards", "handCardsFanned", true);
+    this.createToggle(
+      leftColX,
+      toggleY,
+      "🌄",
+      "backgroundEffectsEnabled",
+      false,
+      UI_STRINGS.SETTINGS.BACKGROUND_TOOLTIP,
+    );
+    this.createToggle(
+      rightColX,
+      toggleY,
+      "icon_handcards",
+      "handCardsFanned",
+      true,
+      UI_STRINGS.SETTINGS.HAND_FAN_TOOLTIP,
+    );
 
     // 5. Close Button (Unten)
     // TIPP: Hier kannst du die vertikale Position des roten X einstellen! 
@@ -201,6 +268,7 @@ export class SettingsDialogScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
 
+    this.attachTooltip(closeBtn, () => UI_STRINGS.SETTINGS.CLOSE_TOOLTIP);
     closeBtn.on("pointerdown", () => {
       this.soundManager.playSound("MENU_SELECT");
       this.close();
@@ -220,6 +288,157 @@ export class SettingsDialogScene extends Phaser.Scene {
     });
   }
 
+  private attachTooltip(
+    target: Phaser.GameObjects.GameObject & {
+      getBounds: () => Phaser.Geom.Rectangle;
+      on: (...args: any[]) => any;
+      input?: any;
+      setInteractive: (...args: any[]) => any;
+    },
+    getText: () => string,
+  ) {
+    if (!target.input) {
+      target.setInteractive({ useHandCursor: true });
+    }
+    target.on("pointerover", () => {
+      const bounds = target.getBounds();
+      TooltipManager.show(
+        bounds.centerX,
+        bounds.top,
+        getText(),
+        "top",
+        bounds.height,
+      );
+    });
+    target.on("pointerout", () => {
+      TooltipManager.hide();
+    });
+  }
+
+  /**
+   * Erstellt einen 3-stufigen goldenen Slider für die Bot-Geschwindigkeit (Slow / Normal / Fast).
+   */
+  private createBotSpeedSlider(x: number, y: number) {
+    const width = LAYOUT.SLIDER_WIDTH;
+    const iconX = x - width / 2 - 40;
+    const sliderX = x - width / 2;
+    const height = LAYOUT.SLIDER_HEIGHT;
+
+    const icon = this.add
+      .text(iconX, y, "🤖", {
+        fontSize: STYLE.ICON_FONT_SIZE,
+        color: STYLE.ICON_COLOR,
+      })
+      .setOrigin(0.5)
+      .setShadow(2, 2, STYLE.ICON_SHADOW_COLOR, 2);
+    this.container.add(icon);
+
+    const track = this.add.graphics();
+    track.fillStyle(0x000000, 0.4);
+    track.fillRoundedRect(
+      sliderX + 3,
+      y - height / 2 + 3,
+      width,
+      height,
+      height / 2,
+    );
+    track.fillStyle(COLOR_INACTIVE, 1);
+    track.fillRoundedRect(sliderX, y - height / 2, width, height, height / 2);
+    this.container.add(track);
+
+    const fill = this.add.graphics();
+    this.container.add(fill);
+
+    // Tick markers for the 3 discrete levels (Slow / Normal / Fast)
+    const ticks = this.add.graphics();
+    ticks.fillStyle(0x26140c, 0.45);
+    for (let i = 0; i < BOT_SPEED_STEPS.length; i++) {
+      const tickX = sliderX + (i / (BOT_SPEED_STEPS.length - 1)) * width;
+      ticks.fillCircle(tickX, y, 3);
+    }
+    this.container.add(ticks);
+
+    const levelLabel = this.add
+      .text(sliderX + width / 2, y + 20, "", {
+        fontSize: "13px",
+        fontStyle: "bold",
+        color: STYLE.ICON_COLOR,
+      })
+      .setOrigin(0.5);
+    this.container.add(levelLabel);
+
+    const handle = this.add.container(sliderX, y);
+    const handleShadow = this.add.circle(3, 3, 10, 0x000000, 0.4);
+    const handleKnob = this.add.circle(0, 0, 10, COLOR_KNOB);
+    handleKnob.setStrokeStyle(1, 0x8b6b00);
+    const handleHighlight = this.add.circle(-3, -3, 3, 0xffffff, 0.5);
+    handle.add([handleShadow, handleKnob, handleHighlight]);
+    handleKnob.setInteractive({ draggable: true, useHandCursor: true });
+    this.container.add(handle);
+
+    const hitTrack = this.add
+      .rectangle(sliderX + width / 2, y, width + 16, 26, 0x000000, 0)
+      .setInteractive({ useHandCursor: true });
+    this.container.add(hitTrack);
+    this.container.bringToTop(handle);
+
+    let currentSpeed: BotSpeedKey = this.settingsManager.get("botSpeed") || DEFAULT_BOT_SPEED;
+    if (!BOT_SPEED_STEPS.includes(currentSpeed)) currentSpeed = DEFAULT_BOT_SPEED;
+
+    const getTooltipText = () => {
+      const lbl = UI_STRINGS.SETTINGS.BOT_SPEED_LEVELS[currentSpeed];
+      const sec = (BOT_SPEED_PRESETS[currentSpeed] / 1000).toFixed(1);
+      return UI_STRINGS.SETTINGS.BOT_SPEED_TOOLTIP(lbl, sec);
+    };
+
+    const updateVisuals = (speed: BotSpeedKey) => {
+      const idx = Math.max(0, BOT_SPEED_STEPS.indexOf(speed));
+      const ratio = idx / (BOT_SPEED_STEPS.length - 1);
+      handle.x = sliderX + ratio * width;
+      fill.clear();
+      fill.fillStyle(COLOR_ACTIVE, 1);
+      if (ratio > 0) {
+        fill.fillRoundedRect(
+          sliderX,
+          y - height / 2,
+          Math.max(height, ratio * width),
+          height,
+          height / 2,
+        );
+      }
+      levelLabel.setText(UI_STRINGS.SETTINGS.BOT_SPEED_LEVELS[speed]);
+    };
+
+    const applyByRatio = (rawRatio: number) => {
+      const clamped = Phaser.Math.Clamp(rawRatio, 0, 1);
+      const stepIdx = Math.round(clamped * (BOT_SPEED_STEPS.length - 1));
+      const nextSpeed = BOT_SPEED_STEPS[stepIdx];
+      if (nextSpeed === currentSpeed) {
+        updateVisuals(currentSpeed);
+        return;
+      }
+      currentSpeed = nextSpeed;
+      updateVisuals(currentSpeed);
+      this.updateSetting("botSpeed", currentSpeed);
+      this.onBotSpeedChange?.(currentSpeed);
+      this.soundManager.playSound("UI_TOGGLE");
+    };
+
+    updateVisuals(currentSpeed);
+    this.attachTooltip(icon, getTooltipText);
+    this.attachTooltip(handleKnob, getTooltipText);
+    this.attachTooltip(hitTrack, getTooltipText);
+    this.attachTooltip(levelLabel, getTooltipText);
+
+    handleKnob.on("drag", (_pointer: any, dragX: number) => {
+      applyByRatio((dragX - sliderX) / width);
+    });
+    hitTrack.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
+      const localPoint = this.container.getLocalPoint(pointer.x, pointer.y);
+      applyByRatio((localPoint.x - sliderX) / width);
+    });
+  }
+
   /**
    * Erstellt einen Slider mit Icon.
    */
@@ -228,6 +447,7 @@ export class SettingsDialogScene extends Phaser.Scene {
     y: number,
     iconChar: string,
     settingKey: string,
+    tooltipText: string,
   ) {
     const width = LAYOUT.SLIDER_WIDTH;
     const iconX = x - width / 2 - 40;
@@ -318,6 +538,8 @@ export class SettingsDialogScene extends Phaser.Scene {
     };
 
     updateVisuals(initialValue);
+    this.attachTooltip(icon, () => tooltipText);
+    this.attachTooltip(handleKnob, () => tooltipText);
 
     // Drag-Logik
     handleKnob.on("drag", (pointer: any, dragX: number, dragY: number) => {
@@ -342,7 +564,8 @@ export class SettingsDialogScene extends Phaser.Scene {
     y: number,
     iconChar: string,
     settingKey: string,
-    isImage: boolean = false
+    isImage: boolean = false,
+    tooltipText: string = "",
   ) {
     const toggleWidth = LAYOUT.TOGGLE_WIDTH;
     const iconX = x - toggleWidth / 2 - 35;
@@ -444,12 +667,20 @@ export class SettingsDialogScene extends Phaser.Scene {
     if (currentValue) toggleKnob.x = toggleX + toggleWidth - 12;
     else toggleKnob.x = toggleX + 12;
     updateVisuals(currentValue);
+    if (tooltipText) {
+      this.attachTooltip(icon, () => tooltipText);
+      this.attachTooltip(hitArea, () => tooltipText);
+    }
 
     // Klick-Logik
     hitArea.on("pointerdown", () => {
       this.soundManager.playSound("UI_TOGGLE"); // ✨ NEU: Sound abspielen
       currentValue = !currentValue;
       updateVisuals(currentValue);
+    if (tooltipText) {
+      this.attachTooltip(icon, () => tooltipText);
+      this.attachTooltip(hitArea, () => tooltipText);
+    }
       this.updateSetting(settingKey, currentValue);
     });
   }
@@ -466,7 +697,8 @@ export class SettingsDialogScene extends Phaser.Scene {
       key === "handCardsFanned" ||
       key === "inGameSupportEnabled" ||
       key === "musicVolume" ||
-      key === "sfxVolume"
+      key === "sfxVolume" ||
+      key === "botSpeed"
     ) {
       // ✨ FIX: Sende das Event global an das Spiel, damit SoundManager (global) UND Szenen (lokal) es hören können.
       this.game.events.emit("settings-changed");

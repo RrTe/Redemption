@@ -12,6 +12,8 @@ const {
   DEFAULT_BOT_DECK_ID,
   BOT_DECK_FILES,
   BOT_SERVER_CONFIG,
+  BOT_SPEED_PRESETS,
+  DEFAULT_BOT_SPEED,
 } = require("../../../shared/botConstants");
 const { BotDeckAuditService } = require("./BotDeckAuditService");
 
@@ -230,6 +232,8 @@ class BotProcessService {
       deckPath,
       "--name",
       prepared.botName,
+      "--delay",
+      String(BOT_SPEED_PRESETS[DEFAULT_BOT_SPEED]),
       "--human-opponent",
       "--exit-on-game-over",
     ];

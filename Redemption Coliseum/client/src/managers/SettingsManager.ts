@@ -1,4 +1,9 @@
 import { error } from "../utils/logger"; // ✨ NEU: Import
+import {
+  BOT_SPEED_PRESETS,
+  DEFAULT_BOT_SPEED,
+  type BotSpeedKey,
+} from "../../../shared/botConstants";
 
 /**
  * Definiert die Struktur der Spieleinstellungen.
@@ -12,6 +17,7 @@ export interface GameSettings {
   backgroundEffectsEnabled: boolean; // ✨ NEU: Option für Hintergrundeffekte
   handCardsFanned: boolean; // ✨ NEU: Option für aufgefächerte Handkarten
   inGameSupportEnabled: boolean; // ✨ NEU: Option für In-Game Support (Visualisierungen von Aktionen etc.)
+  botSpeed: BotSpeedKey;
 }
 
 /**
@@ -26,6 +32,7 @@ const DEFAULTS: GameSettings = {
   backgroundEffectsEnabled: true, // ✨ NEU: Standardmäßig an
   handCardsFanned: true, // ✨ NEU: Standardmäßig aufgefächert
   inGameSupportEnabled: true, // ✨ NEU: Standardmäßig an
+  botSpeed: DEFAULT_BOT_SPEED,
 };
 
 const STORAGE_KEY = "redemption-coliseum-settings";
@@ -47,8 +54,11 @@ export class SettingsManager {
       const storedSettings = localStorage.getItem(STORAGE_KEY);
       if (storedSettings) {
         const parsed = JSON.parse(storedSettings);
-        // Fülle fehlende Werte mit den Standards auf, falls die Struktur sich geändert hat.
-        return { ...DEFAULTS, ...parsed };
+        const merged = { ...DEFAULTS, ...parsed };
+        if (!Object.prototype.hasOwnProperty.call(BOT_SPEED_PRESETS, merged.botSpeed)) {
+          merged.botSpeed = DEFAULT_BOT_SPEED;
+        }
+        return merged;
       }
     } catch (error) {
       error("SettingsManager", // ✨ FIX: Logger nutzen

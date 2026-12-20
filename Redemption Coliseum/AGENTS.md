@@ -16,6 +16,7 @@
   - Decoupled VFX/SFX (`ui/effects/`, `managers/SoundManager.ts`)
 - **Shared (`shared/`)**: Canonical constants, types, schemas, and pure rule evaluators (`zones.js`, `actions.js`, `astConstants.js`, `phases.js`, `cardHierarchy.js`, `BattleCalculator.js`, `rules/*`).
 - **No Magic Numbers or Strings**: Import zones, phases, actions, AST tokens, and config keys from `shared/` or `client/src/config/` / `client/src/constants/`.
+- **UI Dialog Theme & Player Strings**: New modals/dialogs must reuse the existing dark Coliseum dialog theme (dark slate `#0f172a`/`#1e293b`, gold border `#d4af37`, light/gold headings `#e9cd45`/`#f8fafc`, dark slate buttons `#1e293b`/`#334155`) and must never include rulebook page references (e.g., `REG p. ...`) in player-facing text; source all UI strings from `client/src/constants/uiStrings.ts`.
 - **Cohesion & File Size**: Keep files focused around ~250–300 LOC (avoid exceeding 350 LOC unless strongly cohesive) with small, single-purpose functions and no duplicated logic.
 
 ## AST Engine & Game Rules Guardrails

@@ -172,6 +172,7 @@ export class CardInteractionHandler {
     const zone = card.currentZone;
     return (
       zone === ZONES.TERRITORY ||
+      zone === ZONES.ARTIFACT ||
       zone === ZONES.LAND_OF_BONDAGE ||
       zone === ZONES.HAND ||
       zone === ZONES.BATTLEFIELD

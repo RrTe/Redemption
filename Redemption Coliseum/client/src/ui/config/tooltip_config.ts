@@ -53,5 +53,9 @@ export const tooltipConfig: Record<string, string> = {
   
   // Special Filters
   AndFilter: "Toggle AND / OR Filtering Mode",
+
+  // Radial Menu
+  activate_ability: UI_STRINGS.MANUAL_ABILITY.RADIAL_TOOLTIP,
+  convert: UI_STRINGS.CONVERT.RADIAL_TOOLTIP,
 };
 

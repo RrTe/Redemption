@@ -82,6 +82,17 @@ export class PromptRouter {
   }
 
   /**
+   * Updates the minimum reaction delay used for scheduled bot actions.
+   *
+   * @param {number} delayMs Delay in milliseconds (clamped to non-negative integer).
+   */
+  setReactionDelayMs(delayMs) {
+    const parsed = Number(delayMs);
+    if (!Number.isFinite(parsed) || parsed < 0) return;
+    this.reactionDelayMs = Math.round(parsed);
+  }
+
+  /**
    * Processes a new Colyseus RoomState snapshot and schedules any required bot action.
    *
    * @param {object} state Latest RoomState snapshot.

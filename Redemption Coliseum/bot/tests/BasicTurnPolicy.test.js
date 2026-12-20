@@ -6,7 +6,7 @@ import { BasicTurnPolicy } from "../src/engine/BasicTurnPolicy.js";
 import { FSM_STATES, PhaseFsm } from "../src/engine/PhaseFsm.js";
 import { ZONES } from "../../shared/zones.js";
 import { CARD_TYPES, MAX_HAND_SIZE, STANDARD_WIN_SOULS } from "../../shared/card-constants.js";
-import { BATTLE_STATE_REASON } from "../../shared/battleConstants.js";
+import { BATTLE_STATE_REASON, BATTLE_TYPES } from "../../shared/battleConstants.js";
 
 const { PHASES, DRAW_STEPS } = BOT_MESSAGES;
 const BOT_ID = "bot_session";
@@ -644,4 +644,218 @@ test("BasicTurnPolicy avoids suicidal block with important EC unless opponent is
   });
   const forcedBlock = policy.decideBlockAction(matchpointState, BOT_ID);
   assert.equal(forcedBlock?.payload.cardId, "ec_imp");
+});
+
+test("BasicTurnPolicy skips Territory-Class Enhancement when no matching character is in Territory", () => {
+  const astLookup = new AstMetadataLookup({
+    rawData: {
+      tc_draw: {
+        sides: {
+          top: {
+            classes: ["Territory"],
+            abilities: [
+              {
+                ability_id: "draw_1",
+                activation_mode: "immediate",
+                effects: [{ step: 1, action: "draw", target: { zone_owner: "controller", scope: ["deck"] } }],
+              },
+            ],
+          },
+        },
+      },
+    },
+  });
+  const policy = new BasicTurnPolicy({ astLookup });
+  const tcBlue = makeCard({
+    id: "tc_blue",
+    templateId: "tc_draw",
+    Name: "Blue TC",
+    Type: CARD_TYPES.GE,
+    Alignment: "Good",
+    Brigade: "Blue",
+    Class: "Territory",
+    IsEnhancement: true,
+  });
+  const redHero = makeCard({
+    id: "h_red",
+    Name: "Red Hero",
+    Type: CARD_TYPES.HERO,
+    Alignment: "Good",
+    Brigade: "Red",
+    IsCharacter: true,
+    zone: ZONES.TERRITORY,
+  });
+  const blueHero = makeCard({
+    id: "h_blue",
+    Name: "Blue Hero",
+    Type: CARD_TYPES.HERO,
+    Alignment: "Good",
+    Brigade: "Blue",
+    IsCharacter: true,
+    zone: ZONES.TERRITORY,
+  });
+
+  // No matching brigade character -> rejected
+  assert.equal(
+    policy.decidePrepAction(makeState({ botPlayer: { hand: [tcBlue], territory: [redHero] } }), BOT_ID),
+    null,
+  );
+  // Matching brigade character -> allowed
+  const playAction = policy.decidePrepAction(
+    makeState({ botPlayer: { hand: [tcBlue], territory: [blueHero] } }),
+    BOT_ID,
+  );
+  assert.equal(playAction?.payload.cardId, "tc_blue");
+});
+
+test("BasicTurnPolicy declines blocking a Battle Challenge by default when losing or stalemate without value", () => {
+  const policy = new BasicTurnPolicy({ difficulty: "normal" });
+  const hero = makeCard({
+    id: "h_atk",
+    Name: "Strong Hero",
+    Type: CARD_TYPES.HERO,
+    Brigade: "Blue",
+    Strength: "7",
+    Toughness: "7",
+    IsCharacter: true,
+    controllerId: OPP_ID,
+    zone: ZONES.BATTLEFIELD,
+  });
+  const weakEc = makeCard({
+    id: "ec_weak",
+    Name: "Weak EC",
+    Type: CARD_TYPES.EC,
+    Alignment: "Evil",
+    Brigade: "Black",
+    Strength: "4",
+    Toughness: "4",
+    IsCharacter: true,
+    zone: ZONES.TERRITORY,
+  });
+  const state = makeState({
+    activePlayer: OPP_ID,
+    currentPhase: PHASES.BATTLE,
+    battlefield: [hero],
+    battle: {
+      stateReason: BATTLE_STATE_REASON.UNBLOCKED,
+      battleType: BATTLE_TYPES.BATTLE_CHALLENGE,
+      blockOccurred: false,
+      blockDeclined: false,
+    },
+    botPlayer: { territory: [weakEc], hand: [] },
+  });
+
+  assert.equal(policy.decideBlockAction(state, BOT_ID), null);
+});
+
+test("BasicTurnPolicy blocks a Battle Challenge when blocker clearly defeats the attacking Hero", () => {
+  const policy = new BasicTurnPolicy({ difficulty: "normal" });
+  const hero = makeCard({
+    id: "h_small",
+    Name: "Small Hero",
+    Type: CARD_TYPES.HERO,
+    Brigade: "Blue",
+    Strength: "4",
+    Toughness: "4",
+    IsCharacter: true,
+    controllerId: OPP_ID,
+    zone: ZONES.BATTLEFIELD,
+  });
+  const bigEc = makeCard({
+    id: "ec_big",
+    Name: "Big EC",
+    Type: CARD_TYPES.EC,
+    Alignment: "Evil",
+    Brigade: "Black",
+    Strength: "8",
+    Toughness: "8",
+    IsCharacter: true,
+    zone: ZONES.TERRITORY,
+  });
+  const state = makeState({
+    activePlayer: OPP_ID,
+    currentPhase: PHASES.BATTLE,
+    battlefield: [hero],
+    battle: {
+      stateReason: BATTLE_STATE_REASON.UNBLOCKED,
+      battleType: BATTLE_TYPES.BATTLE_CHALLENGE,
+      blockOccurred: false,
+      blockDeclined: false,
+    },
+    botPlayer: { territory: [bigEc], hand: [] },
+  });
+
+  const action = policy.decideBlockAction(state, BOT_ID);
+  assert.equal(action?.payload.cardId, "ec_big");
+});
+
+test("BasicTurnPolicy blocks a Battle Challenge when matching Evil Enhancement provides value without pointless loss", () => {
+  const astLookup = new AstMetadataLookup({
+    rawData: {
+      ee_draw: {
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "draw_2",
+                activation_mode: "triggered",
+                trigger_event: "on_play",
+                effects: [{ step: 1, action: "draw", target: { zone_owner: "controller", scope: ["deck"] } }],
+              },
+            ],
+          },
+        },
+      },
+    },
+  });
+  const policy = new BasicTurnPolicy({ difficulty: "normal", astLookup });
+  const hero = makeCard({
+    id: "h_even",
+    Name: "Even Hero",
+    Type: CARD_TYPES.HERO,
+    Brigade: "Blue",
+    Strength: "5",
+    Toughness: "6",
+    IsCharacter: true,
+    controllerId: OPP_ID,
+    zone: ZONES.BATTLEFIELD,
+  });
+  const evenEc = makeCard({
+    id: "ec_even",
+    Name: "Even EC",
+    Type: CARD_TYPES.EC,
+    Alignment: "Evil",
+    Brigade: "Black",
+    Strength: "4",
+    Toughness: "6",
+    IsCharacter: true,
+    zone: ZONES.TERRITORY,
+  });
+  const valueEnh = makeCard({
+    id: "ee_val",
+    templateId: "ee_draw",
+    Name: "Value Draw EE",
+    Type: CARD_TYPES.EE,
+    Alignment: "Evil",
+    Brigade: "Black",
+    Strength: "1",
+    Toughness: "1",
+    IsEnhancement: true,
+    zone: ZONES.HAND,
+  });
+  const state = makeState({
+    activePlayer: OPP_ID,
+    currentPhase: PHASES.BATTLE,
+    battlefield: [hero],
+    battle: {
+      stateReason: BATTLE_STATE_REASON.UNBLOCKED,
+      battleType: BATTLE_TYPES.BATTLE_CHALLENGE,
+      blockOccurred: false,
+      blockDeclined: false,
+    },
+    botPlayer: { territory: [evenEc], hand: [valueEnh] },
+  });
+
+  const action = policy.decideBlockAction(state, BOT_ID);
+  assert.equal(action?.payload.cardId, "ec_even");
 });

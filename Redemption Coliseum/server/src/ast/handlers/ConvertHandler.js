@@ -135,9 +135,10 @@ class ConvertHandler {
       const previousControllerId = card.controllerId || owner?.sessionId || "";
       const prevInGameAlignment = card.inGameAlignment || "";
       const prevInGameType = card.inGameType || "";
+      const prevInGameBrigade = card.inGameBrigade || "";
       const prevIsFlipped = Boolean(card.isFlipped);
 
-      const conversion = this._computeConversion(card, effect, targetDef);
+      const conversion = this._computeConversion(card, effect, targetDef, options);
       if (!conversion.changed) continue;
 
       if (fromZone === ZONES.BATTLEFIELD) {
@@ -149,16 +150,19 @@ class ConvertHandler {
       // Apply conversion properties
       card.inGameAlignment = conversion.nextInGameAlignment;
       card.inGameType = conversion.nextInGameType;
+      card.inGameBrigade = conversion.nextInGameBrigade;
       card.isFlipped = conversion.nextIsFlipped;
 
       const changeRecord = {
         cardId: card.id,
         prevInGameAlignment,
         prevInGameType,
+        prevInGameBrigade,
         prevIsFlipped,
         prevControllerId: previousControllerId,
         nextInGameAlignment: conversion.nextInGameAlignment,
         nextInGameType: conversion.nextInGameType,
+        nextInGameBrigade: conversion.nextInGameBrigade,
         nextIsFlipped: conversion.nextIsFlipped,
       };
 
@@ -317,10 +321,14 @@ class ConvertHandler {
    *
    * @private
    */
-  static _computeConversion(card, effect, targetDef) {
+  static _computeConversion(card, effect, targetDef, options = {}) {
     const currentAlignment = String(card.inGameAlignment || card.Alignment || "").trim();
     const currentType = String(card.inGameType || card.Type || "").trim();
+    const currentBrigade = String(card.inGameBrigade || card.Brigade || "").trim();
     const currentFlipped = Boolean(card.isFlipped);
+    const requestedBrigade = String(
+      options?.targetBrigade || effect?.target_brigade || effect?.brigade || ""
+    ).trim();
 
     // Dual-sided meekness / inactive-identity swap (REG 1286-1292):
     // Flips to bottom meek side, preserves alignment/type and current zone (e.g. stays in battle).
@@ -332,6 +340,7 @@ class ConvertHandler {
           alignmentChanged: false,
           nextInGameAlignment: card.inGameAlignment || "",
           nextInGameType: card.inGameType || "",
+          nextInGameBrigade: card.inGameBrigade || "",
           nextIsFlipped: currentFlipped,
         };
       }
@@ -341,6 +350,7 @@ class ConvertHandler {
         alignmentChanged: false,
         nextInGameAlignment: card.inGameAlignment || "",
         nextInGameType: card.inGameType || "",
+        nextInGameBrigade: card.inGameBrigade || "",
         nextIsFlipped: true,
       };
     }
@@ -352,6 +362,7 @@ class ConvertHandler {
         alignmentChanged: true,
         nextInGameAlignment: "Neutral",
         nextInGameType: CARD_TYPES.LOST_SOUL,
+        nextInGameBrigade: "",
         nextIsFlipped: currentFlipped,
       };
     }
@@ -370,22 +381,25 @@ class ConvertHandler {
     }
 
     const alignmentChanged = nextAlignment.toLowerCase() !== alignLower;
-    if (!alignmentChanged) {
+    const brigadeChanged = Boolean(requestedBrigade) && requestedBrigade.toLowerCase() !== currentBrigade.toLowerCase();
+    if (!alignmentChanged && !brigadeChanged) {
       return {
         changed: false,
         alignmentChanged: false,
         nextInGameAlignment: currentAlignment,
         nextInGameType: currentType,
+        nextInGameBrigade: card.inGameBrigade || "",
         nextIsFlipped: currentFlipped,
       };
     }
 
-    const nextType = this._flipCardTypeForAlignment(currentType, nextAlignment);
+    const nextType = alignmentChanged ? this._flipCardTypeForAlignment(currentType, nextAlignment) : currentType;
     return {
       changed: true,
-      alignmentChanged: true,
+      alignmentChanged,
       nextInGameAlignment: nextAlignment,
       nextInGameType: nextType,
+      nextInGameBrigade: requestedBrigade || (card.inGameBrigade || ""),
       nextIsFlipped: currentFlipped,
     };
   }

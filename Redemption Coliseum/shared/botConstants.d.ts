@@ -13,6 +13,18 @@ export declare const DEFAULT_BOT_DIFFICULTY: BotDifficulty;
 
 export declare const BOT_DIFFICULTY_LIST: readonly BotDifficulty[];
 
+export declare const BOT_SPEED_PRESETS: {
+  readonly fast: 500;
+  readonly normal: 2000;
+  readonly slow: 3500;
+};
+
+export type BotSpeedKey = keyof typeof BOT_SPEED_PRESETS;
+
+export declare const BOT_SPEED_LIST: readonly BotSpeedKey[];
+
+export declare const DEFAULT_BOT_SPEED: BotSpeedKey;
+
 export declare const BOT_DECK_IDS: {
   readonly STARTER: "bot_starter";
   readonly TACTICAL: "bot_tactical";

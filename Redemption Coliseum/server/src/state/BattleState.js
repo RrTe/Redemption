@@ -1,6 +1,6 @@
 // server/src/state/BattleState.js
 const { Schema, type } = require("@colyseus/schema");
-const { BATTLE_STATE_REASON } = require("../../../shared/battleConstants");
+const { BATTLE_STATE_REASON, BATTLE_TYPES } = require("../../../shared/battleConstants");
 
 /**
  * Colyseus schema holding authoritative live battle numbers and initiative tracker status.
@@ -22,6 +22,7 @@ class BattleState extends Schema {
     this.blockDeclined = false;
     this.rescueAlreadySucceeded = false;
     this.consecutivePasses = 0;
+    this.battleType = BATTLE_TYPES.RESCUE_ATTEMPT;
   }
 }
 
@@ -39,5 +40,6 @@ type("boolean")(BattleState.prototype, "blockOccurred");
 type("boolean")(BattleState.prototype, "blockDeclined");
 type("boolean")(BattleState.prototype, "rescueAlreadySucceeded");
 type("number")(BattleState.prototype, "consecutivePasses");
+type("string")(BattleState.prototype, "battleType");
 
 module.exports = { BattleState };

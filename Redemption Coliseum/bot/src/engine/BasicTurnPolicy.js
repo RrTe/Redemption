@@ -1,6 +1,6 @@
 import { ZONES } from "../../../shared/zones.js";
 import { MAX_HAND_SIZE, STANDARD_WIN_SOULS } from "../../../shared/card-constants.js";
-import { BATTLE_STATE_REASON } from "../../../shared/battleConstants.js";
+import { BATTLE_STATE_REASON, BATTLE_TYPES } from "../../../shared/battleConstants.js";
 import { CombatClassifier } from "../../../shared/rules/CombatClassifier.js";
 import { MovementRules } from "../../../shared/rules/MovementRules.js";
 import { BATTLE_RESOLUTION_OUTCOME, BATTLE_TACTICS_WEIGHTS, BOT_MESSAGES, POLICY_WEIGHTS } from "../config.js";
@@ -18,6 +18,7 @@ import {
   getPlayer,
   getRedeemedSoulCount,
   getStatSummary,
+  hasMatchingTerritoryCharacter,
   hasOpponentLostSoul,
   isArtifactCard,
   isEvilDefenseDominant,
@@ -138,6 +139,8 @@ export class BasicTurnPolicy {
 
       const isTerrEnh = isTerritoryEnhancement(card, this.astLookup);
       if (!isSupportedTerritorySupportCard(card) && !isTerrEnh) continue;
+      if (isTerrEnh && !hasMatchingTerritoryCharacter(card, myPlayer)) continue;
+      if (isTerrEnh && (state._turnPlayedTerritoryEnhancements?.[mySessionId] || 0) >= 1) continue;
       if (isMoveBlocked(context.blockedMoveKeys, ZONES.HAND, ZONES.TERRITORY, card.id)) continue;
       if (!isMoveLegal(card, state, mySessionId, ZONES.HAND, ZONES.TERRITORY)) continue;
 
@@ -302,14 +305,31 @@ export class BasicTurnPolicy {
     });
     if (candidates.length === 0) return null;
 
-    for (const candidate of candidates) {
+    const isBattleChallenge = state.battle?.battleType === BATTLE_TYPES.BATTLE_CHALLENGE;
+    let pool = candidates;
+    if (isBattleChallenge) {
+      pool = candidates.filter((candidate) => {
+        const decision = this.battleTactics.shouldBlockBattleChallenge(
+          candidate,
+          state,
+          mySessionId,
+        );
+        candidate.challengeBlockReason = decision.reason;
+        return decision.shouldBlock;
+      });
+      if (pool.length === 0) {
+        return null;
+      }
+    }
+
+    for (const candidate of pool) {
       const tactical = this.battleTactics.scoreBlockCandidate(candidate, state, mySessionId);
       candidate.score = tactical.score;
       candidate.outcomeRank = tactical.outcomeRank;
       candidate.hasSavingSupport = tactical.hasSavingSupport;
     }
 
-    candidates.sort(
+    pool.sort(
       (a, b) =>
         b.score - a.score ||
         b.outcomeRank - a.outcomeRank ||
@@ -318,7 +338,7 @@ export class BasicTurnPolicy {
         String(a.card.id).localeCompare(String(b.card.id)),
     );
 
-    const best = candidates[0];
+    const best = pool[0];
     const losingRankMax =
       BATTLE_TACTICS_WEIGHTS.DEFENDER_OUTCOME_RANKS[BATTLE_RESOLUTION_OUTCOME.HERO_WINS] ?? 1;
     if (best.outcomeRank <= losingRankMax && !best.hasSavingSupport) {
@@ -447,6 +467,18 @@ export class BasicTurnPolicy {
    */
   decideSpecialInitiativeAction(state, mySessionId, context = {}) {
     return this.battleTactics.decideSpecialInitiativeAction(state, mySessionId, context);
+  }
+
+  /**
+   * Checks for a playable Dominant before ending a losing or empty-side Battle Phase.
+   *
+   * @param {object} state RoomState snapshot.
+   * @param {string} mySessionId Bot session ID.
+   * @param {object} [context={}] Anti-loop context.
+   * @returns {object | null} `moveCard` action or null.
+   */
+  decideBattleSwingDominantAction(state, mySessionId, context = {}) {
+    return this.battleTactics.decideBattleSwingDominantAction(state, mySessionId, context);
   }
 
   /**

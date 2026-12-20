@@ -103,6 +103,7 @@ class PhaseTransitionService {
         (state.currentPhase === PHASES.DRAW && prevPhase !== PHASES.DRAW);
       if (isNewTurn) {
         room._turnPlayedEnhancements = {};
+        state._turnPlayedTerritoryEnhancements = {};
         SearchTracker.resetTurn(room);
         AbilityActivationTracker.resetTurn(state);
         BattleEntryTracker.resetTurn(state, room.cardLookup);

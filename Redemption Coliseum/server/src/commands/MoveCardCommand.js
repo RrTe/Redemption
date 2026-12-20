@@ -26,6 +26,7 @@ class MoveCardCommand extends BaseCommand {
     this.attachedAttachmentChanges = [];
     this._phasePlaySeqs = [];
     this._trackedTurnEnhancementsCount = 0;
+    this._trackedTurnTcEnhancementsCount = 0;
     this._redeemedSoulRollback = null;
     this._prevPhaseHoldPlayerId = "";
     this._prevHeldPhaseTransition = null;
@@ -206,6 +207,7 @@ class MoveCardCommand extends BaseCommand {
         message.coords,
         message.inGameType,
         message.inGameAlignment,
+        { actingPlayerId: player.sessionId },
       );
 
       // Early exit if move validation failed
@@ -338,6 +340,21 @@ class MoveCardCommand extends BaseCommand {
           this.room._turnPlayedEnhancements[player.sessionId] =
             (this.room._turnPlayedEnhancements[player.sessionId] || 0) + enhPlayed;
           this._trackedTurnEnhancementsCount = enhPlayed;
+        }
+        if (message.to === ZONES.TERRITORY && message.from !== ZONES.TERRITORY) {
+          const tcPlayed = movedCards.filter((c) => {
+            if (!BattleTriggerService.isGoodEnhancement(c) && !BattleTriggerService.isEvilEnhancement(c)) return false;
+            const cls = String(c.Class || c.Classes || "").toLowerCase();
+            return cls.includes("territory") && !cls.includes("weapon");
+          }).length;
+          if (tcPlayed > 0) {
+            if (!this.state._turnPlayedTerritoryEnhancements) {
+              this.state._turnPlayedTerritoryEnhancements = {};
+            }
+            this.state._turnPlayedTerritoryEnhancements[player.sessionId] =
+              (this.state._turnPlayedTerritoryEnhancements[player.sessionId] || 0) + tcPlayed;
+            this._trackedTurnTcEnhancementsCount = tcPlayed;
+          }
         }
       }
 
@@ -523,6 +540,15 @@ class MoveCardCommand extends BaseCommand {
         current - this._trackedTurnEnhancementsCount
       );
       this._trackedTurnEnhancementsCount = 0;
+    }
+
+    if (this._trackedTurnTcEnhancementsCount > 0 && this.state._turnPlayedTerritoryEnhancements) {
+      const currentTc = this.state._turnPlayedTerritoryEnhancements[player.sessionId] || 0;
+      this.state._turnPlayedTerritoryEnhancements[player.sessionId] = Math.max(
+        0,
+        currentTc - this._trackedTurnTcEnhancementsCount
+      );
+      this._trackedTurnTcEnhancementsCount = 0;
     }
 
     if (this._redeemedSoulRollback) {

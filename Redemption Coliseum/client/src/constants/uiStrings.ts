@@ -113,10 +113,13 @@ export const UI_STRINGS = Object.freeze({
     YOU_SUFFIX: "(YOU)",
     AWAITING_ATTACKER: "Battle Phase: Awaiting Attacker",
     AWAITING_BLOCKER: "Rescue Attempt (Awaiting Blocker)",
+    AWAITING_BLOCKER_CHALLENGE: "Battle Challenge (Awaiting Blocker)",
     BLOCK_DECLINED: "Unblocked (No Blocker)",
     HOLDING_PRIORITY: "Holding Priority",
     BLOCKER_REMOVED: "Blocker Defeated (Rescue Successful)",
+    BLOCKER_REMOVED_CHALLENGE: "Blocker Defeated (Challenge Won)",
     HERO_REMOVED: "Hero Removed (Rescue Failed)",
+    HERO_REMOVED_CHALLENGE: "Hero Removed (Challenge Lost)",
     INITIATIVE_NUMBERS: (isMine: boolean) =>
       isMine
         ? "You Have Initiative (Losing by Numbers)"
@@ -134,6 +137,42 @@ export const UI_STRINGS = Object.freeze({
         ? "⚡ SPECIAL INITIATIVE (Play Enhancement)"
         : "⚡ OPPONENT SPECIAL INITIATIVE",
     BTN_PASS: "PASS",
+  },
+  MANUAL_ABILITY: {
+    RADIAL_TOOLTIP: "Activate Manual Ability",
+    PICKER_TITLE: (cardName: string) => `Activate Ability: ${cardName}`,
+    PICKER_CANCEL: "Cancel",
+    NONE_AVAILABLE: "No eligible manual abilities available on this card right now.",
+  },
+  CONVERT: {
+    RADIAL_TOOLTIP: "Convert Character",
+    PICKER_TITLE: (cardName: string, targetType: string) => `Convert ${cardName} to ${targetType}`,
+    BRIGADE_HINT: (alignmentLabel: string) => `Select a target ${alignmentLabel} Brigade:`,
+    DEFAULT_CARD_NAME: "Card",
+    GOOD_LABEL: "Good",
+    EVIL_LABEL: "Evil",
+    HERO_LABEL: "Hero",
+    EC_LABEL: "Evil Character",
+    MEEK_OPTION_LABEL: "Convert to Meek Side",
+    REVERT_MEEK_LABEL: "Flip Back from Meek Side",
+    PICKER_CANCEL: "Cancel",
+  },
+  SETTINGS: {
+    MUSIC_TOOLTIP: "Music Volume (0% = Muted)",
+    SFX_TOOLTIP: "Sound Effects Volume (0% = Muted)",
+    ANIMATIONS_TOOLTIP: "Toggle Card Animations",
+    SUPPORT_TOOLTIP: "Toggle In-Game Support Highlights & Hints",
+    BACKGROUND_TOOLTIP: "Toggle Animated Background Effects",
+    HAND_FAN_TOOLTIP: "Toggle Fanned Hand Card Layout",
+    CLOSE_TOOLTIP: "Close Settings",
+    BOT_SPEED_LABEL: "Bot Speed",
+    BOT_SPEED_LEVELS: Object.freeze({
+      fast: "Fast",
+      normal: "Normal",
+      slow: "Slow",
+    }),
+    BOT_SPEED_TOOLTIP: (levelLabel: string, delaySec: string) =>
+      `Bot Action Speed: ${levelLabel} (${delaySec}s pause)`,
   },
 });
 

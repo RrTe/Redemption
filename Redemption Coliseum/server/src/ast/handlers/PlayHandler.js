@@ -116,6 +116,7 @@ class PlayHandler {
     const phasePlaySeqs = [];
     const logNames = [];
     let trackedEnhCount = 0;
+    let trackedTcEnhCount = 0;
 
     for (const { card, owner, toZone } of targets) {
       const fromZone = card.zone;
@@ -191,11 +192,15 @@ class PlayHandler {
         toZone: actualCard.zone || toZone,
       });
 
+      const finalZone = actualCard.zone || toZone;
       if (BattleCharacterClassifier.isGoodEnhancement(actualCard) || BattleCharacterClassifier.isEvilEnhancement(actualCard)) {
         trackedEnhCount++;
+        const cls = String(actualCard.Class || actualCard.Classes || "").toLowerCase();
+        if (finalZone === ZONES.TERRITORY && cls.includes("territory") && !cls.includes("weapon")) {
+          trackedTcEnhCount++;
+        }
       }
 
-      const finalZone = actualCard.zone || toZone;
       if (finalZone === ZONES.BATTLEFIELD) {
         const entryRec = BattleService.recordCharacterEnteredBattle(
           room,
@@ -231,6 +236,11 @@ class PlayHandler {
       if (!room._turnPlayedEnhancements) room._turnPlayedEnhancements = {};
       room._turnPlayedEnhancements[player.sessionId] =
         (room._turnPlayedEnhancements[player.sessionId] || 0) + trackedEnhCount;
+    }
+    if (trackedTcEnhCount > 0 && room.state) {
+      if (!room.state._turnPlayedTerritoryEnhancements) room.state._turnPlayedTerritoryEnhancements = {};
+      room.state._turnPlayedTerritoryEnhancements[player.sessionId] =
+        (room.state._turnPlayedTerritoryEnhancements[player.sessionId] || 0) + trackedTcEnhCount;
     }
 
     for (const deckOwner of deckOwnersToShuffle.values()) {

@@ -314,12 +314,14 @@ class EffectMutationReverser {
         chg._reapplyState = {
           inGameAlignment: card.inGameAlignment || "",
           inGameType: card.inGameType || "",
+          inGameBrigade: card.inGameBrigade || "",
           isFlipped: Boolean(card.isFlipped),
         };
       }
 
       card.inGameAlignment = chg.prevInGameAlignment || "";
       card.inGameType = chg.prevInGameType || "";
+      card.inGameBrigade = chg.prevInGameBrigade || "";
       card.isFlipped = Boolean(chg.prevIsFlipped);
 
       if (card.zone === ZONES.BATTLEFIELD) {

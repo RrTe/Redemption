@@ -326,6 +326,15 @@ export class PhaseFsm {
             return { fsmState: FSM_STATES.BATTLE_INITIATIVE, action: initiativeAction };
           }
 
+          const swingDom = this.turnPolicy?.decideBattleSwingDominantAction?.(
+            state,
+            mySessionId,
+            context,
+          );
+          if (swingDom) {
+            return { fsmState: FSM_STATES.BATTLE_INITIATIVE, action: swingDom };
+          }
+
           return {
             fsmState: FSM_STATES.BATTLE_INITIATIVE,
             action: {
@@ -384,6 +393,17 @@ export class PhaseFsm {
         const discardAction = this.turnPolicy.decideDiscardAction(state, mySessionId, context);
         if (discardAction) {
           return { fsmState: FSM_STATES.DISCARD_OVERFLOW, action: discardAction };
+        }
+      }
+
+      if (state.currentPhase === PHASES.BATTLE && this.turnPolicy) {
+        const swingDom = this.turnPolicy.decideBattleSwingDominantAction?.(
+          state,
+          mySessionId,
+          context,
+        );
+        if (swingDom) {
+          return { fsmState: FSM_STATES.BATTLE_INITIATIVE, action: swingDom };
         }
       }
 

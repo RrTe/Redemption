@@ -995,4 +995,88 @@ describe("Slice 5 — Ongoing NegateSuppressionService & Lifecycle Re-Evaluation
     expect(instantNeg.success).toBe(true);
     expect(getStr(normalEc)).toBe(5);
   });
+
+  test("instant targeted negate on Territory card persists into battle (REG p. 58) and rolls back cleanly on Undo", () => {
+    const { BattleTriggerService } = require("../src/services/BattleTriggerService");
+    const { ChronicleRollbackService } = require("../src/services/ChronicleRollbackService");
+    const { room, state, p1, p2, placeCard } = makeRoom();
+    const moses = placeCard(
+      makeCard({
+        id: "moses_1",
+        templateId: "-1861302300",
+        Name: "Moses, the Deliverer [Fundraiser]",
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "Red",
+        controllerId: "p1",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    const pharaohsArmy = placeCard(
+      makeCard({
+        id: "pa_1",
+        templateId: "1256507765",
+        Name: "Pharaoh's Army [K]",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Brigade: "Brown",
+        controllerId: "p2",
+      }),
+      ZONES.TERRITORY
+    );
+
+    const negEffect = {
+      step: 1,
+      action: AST_ACTIONS.NEGATE,
+      effect_type: AST_EFFECT_TYPES.INSTANT,
+      duration: "instant",
+      target: {
+        selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+        zone_owner: "either",
+        scope: ["in_play", "set_aside"],
+        target_type: "card",
+        alignment: "evil",
+        count: { fixed_value: 1 },
+      },
+    };
+    const tx = ChronicleRollbackService.beginTransaction(room, { command: "TestNegate" });
+    const negRes = NegateHandler.execute({
+      room,
+      player: p1,
+      card: moses,
+      effect: negEffect,
+      ability: { ability_id: "ab_1_negate", effects: [negEffect] },
+      item: { id: "it_moses_neg", cardId: moses.id },
+      options: { targetCardIds: [pharaohsArmy.id] },
+    });
+    const endedTx = ChronicleRollbackService.endTransaction(room, tx);
+    expect(negRes.success).toBe(true);
+    expect(negRes.snapshot.negateRecord.createdSuppressionId).toBeTruthy();
+
+    // Pharaoh's Army now enters battle to block -> choice_group must be suppressed
+    moveCard(p2, state, room.cardLookup, ZONES.TERRITORY, ZONES.BATTLEFIELD, pharaohsArmy.id, 1, null, null, null, {
+      isAbilityAction: true,
+    });
+    const skipped = [];
+    const entries = BattleTriggerService.findBattleEntryAstAbilities(
+      room,
+      p2,
+      room.cardLookup.get(pharaohsArmy.id),
+      "BLOCK_RESCUE",
+      skipped
+    );
+    expect(entries).toHaveLength(0);
+    expect(skipped.some((s) => s.reason === "SUPPRESSED_BY_ONGOING_NEGATE")).toBe(true);
+
+    // Real ChronicleRollbackService Undo rolls back the suppression so Pharaoh's Army triggers normally again
+    ChronicleRollbackService.rollbackTransaction(room, endedTx, p1, { reprompt: false });
+    expect(NegateSuppressionService.getActiveSuppressions(room)).toHaveLength(0);
+    const entriesAfterUndo = BattleTriggerService.findBattleEntryAstAbilities(
+      room,
+      p2,
+      room.cardLookup.get(pharaohsArmy.id),
+      "BLOCK_RESCUE"
+    );
+    expect(entriesAfterUndo.length).toBeGreaterThan(0);
+  });
 });

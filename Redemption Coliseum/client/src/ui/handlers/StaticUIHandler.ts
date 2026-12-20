@@ -4,6 +4,9 @@ import { type ElementManager } from "../managers/ElementManager.js";
 import { type DomUIManager } from "../managers/GameDomManager.js"; // ✨ NEU
 import { CardDetailOverlay } from "../overlays/CardDetailOverlay.js";
 import { log } from "../../utils/logger.js";
+import { CLIENT_MESSAGES } from "../../../../shared/protocolConstants.js";
+import type { SettingsManager } from "../../managers/SettingsManager.js";
+import type { BotSpeedKey } from "../../../../shared/botConstants.js";
 
 /**
  * Handles interactions for global UI buttons (Settings, Save, Help, Concede).
@@ -28,13 +31,29 @@ export class StaticUIHandler {
 
   public registerHandlers() {
     const { concedeButton } = this.elementManager.staticElements;
+    const settingsManager = this.scene.registry.get("settingsManager") as SettingsManager | undefined;
+    const state = this.room?.state as any;
+    const isBotMatch = Boolean(state?.isBotMatch);
+    const isArenaMode = Boolean(state?.isArenaMode ?? state?.isSandboxMode);
+    if (isBotMatch && !isArenaMode && settingsManager) {
+      const savedSpeed = settingsManager.get("botSpeed");
+      if (savedSpeed) {
+        this.room.send(CLIENT_MESSAGES.SET_BOT_SPEED, { speed: savedSpeed });
+      }
+    }
 
     this.scene.events.on("settings_button_clicked", () => {
       this.playClick();
       CardDetailOverlay.hide();
+      const liveState = this.room?.state as any;
       this.scene.scene.pause("CardGame");
       this.scene.scene.launch("SettingsDialogScene", {
         parentScene: "CardGame",
+        isBotMatch: Boolean(liveState?.isBotMatch),
+        isArenaMode: Boolean(liveState?.isArenaMode ?? liveState?.isSandboxMode),
+        onBotSpeedChange: (speed: BotSpeedKey) => {
+          this.room.send(CLIENT_MESSAGES.SET_BOT_SPEED, { speed });
+        },
       });
     });
 

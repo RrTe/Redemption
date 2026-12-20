@@ -24,6 +24,8 @@ export interface CardState extends CardData {
   attachedTo: string | null; // ✨ NEU: ID der Karte, an die diese Karte angehängt ist
   inGameType: string;
   inGameAlignment: string;
+  inGameBrigade?: string;
+  hasManualAbility?: boolean;
   availableActions: ArraySchema<CardAction>; // ✨ NEU: Liste der erlaubten Aktionen für diese Karte
   toJSON(): any; // ✨ KORREKTUR: Füge die toJSON-Methode hinzu, die von Colyseus-Objekten bereitgestellt wird.
 }
@@ -94,6 +96,7 @@ export interface BattleStateData {
   blockOccurred?: boolean;
   blockDeclined?: boolean;
   rescueAlreadySucceeded?: boolean;
+  battleType?: string;
 }
 
 export interface RoomState {

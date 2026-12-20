@@ -24,6 +24,29 @@ export const BOT_DIFFICULTY_LIST = /** @type {const} */ ([
 ]);
 
 /**
+ * Configurable bot action pacing presets (minimum delay in milliseconds).
+ */
+export const BOT_SPEED_PRESETS = /** @type {const} */ ({
+  fast: 500,
+  normal: 2000,
+  slow: 3500,
+});
+
+/**
+ * Ordered list of supported bot speed preset keys.
+ */
+export const BOT_SPEED_LIST = /** @type {const} */ ([
+  "fast",
+  "normal",
+  "slow",
+]);
+
+/**
+ * Default bot speed preset key.
+ */
+export const DEFAULT_BOT_SPEED = "normal";
+
+/**
  * Whitelisted built-in curated bot deck identifiers.
  * Clients may only reference these IDs (never arbitrary server file paths).
  */
@@ -74,6 +97,9 @@ if (typeof module !== "undefined" && module.exports) {
     BOT_DIFFICULTIES,
     DEFAULT_BOT_DIFFICULTY,
     BOT_DIFFICULTY_LIST,
+    BOT_SPEED_PRESETS,
+    BOT_SPEED_LIST,
+    DEFAULT_BOT_SPEED,
     BOT_DECK_IDS,
     DEFAULT_BOT_DECK_ID,
     BOT_DECK_FILES,

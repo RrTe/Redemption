@@ -139,10 +139,21 @@ class PlayLegalityHelper {
       }
     }
 
-    if (toZone === ZONES.TERRITORY && isEnh && !isArena) {
-      const isTerritoryOrWeapon = SideAttributeEvaluator.matchesClasses(card, ["Territory", "Weapon"]);
+    const typeText = String(card.inGameType || card.Type || "").toLowerCase();
+    const isCovenantOrCurse = typeText.includes("covenant") || typeText.includes("curse");
+    if (toZone === ZONES.TERRITORY && isEnh && !isCovenantOrCurse && !isArena) {
+      const isWeapon = SideAttributeEvaluator.matchesClasses(card, ["Weapon"]);
+      const isTerritoryClass = SideAttributeEvaluator.matchesClasses(card, ["Territory"]);
       const host = this.findMatchingTerritoryCharacter(card, player);
-      if (!isTerritoryOrWeapon && !host) {
+      if (isTerritoryClass && !isWeapon) {
+        if (!host) {
+          return { valid: false, reason: "Territory-Class Enhancement requires a matching character in Territory!" };
+        }
+        const usedTc = room.state?._turnPlayedTerritoryEnhancements?.[player.sessionId] || 0;
+        if (usedTc >= 1) {
+          return { valid: false, reason: "Only one Territory-Class Enhancement can be played per turn!" };
+        }
+      } else if (!isWeapon && !host) {
         return { valid: false, reason: "No matching character or brigade in territory for enhancement!" };
       }
       return { valid: true, hostCharacter: host || null };

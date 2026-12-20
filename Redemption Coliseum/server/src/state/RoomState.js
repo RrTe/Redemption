@@ -48,6 +48,7 @@ class RoomState extends Schema {
     // Single-player bot match metadata
     this.isBotMatch = false;
     this.botDifficulty = "";
+    this.botSpeed = "normal";
 
     // Opponent holding priority after declining a phase transition prompt
     this.phaseHoldPlayerId = "";
@@ -95,6 +96,7 @@ type("boolean")(RoomState.prototype, "isArenaMode");
 // Single-player bot match metadata
 type("boolean")(RoomState.prototype, "isBotMatch");
 type("string")(RoomState.prototype, "botDifficulty");
+type("string")(RoomState.prototype, "botSpeed");
 type("string")(RoomState.prototype, "phaseHoldPlayerId");
 
 module.exports = { RoomState };

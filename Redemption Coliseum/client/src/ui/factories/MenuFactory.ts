@@ -4,9 +4,55 @@ import { type GameNetworkManager } from "../../network/GameNetworkManager.js";
 import type { ActionIconConfig } from "../types/types.js";
 import { CardUI } from "../CardUI.js";
 import { CardDetailOverlay } from "../overlays/CardDetailOverlay.js";
+import { ManualAbilityPicker, type ManualAbilityOption } from "../overlays/ManualAbilityPicker.js";
+import { ConvertBrigadePicker, isCharacterForConvert } from "../overlays/ConvertBrigadePicker.js";
 import { ZONES, type Zone } from "../../../../shared/zones.js";
+import { CLIENT_MESSAGES, SERVER_MESSAGES } from "../../../../shared/protocolConstants.js";
+import { UI_STRINGS } from "../../constants/uiStrings.js";
 import type { QuantitySelectionDialogData } from "../../scenes/QuantitySelectionDialogScene.js";
 import { log } from "../../utils/logger";
+
+const MANUAL_IN_PLAY_ZONES = new Set<string>([
+  ZONES.ARTIFACT,
+  ZONES.TERRITORY,
+  ZONES.BATTLEFIELD,
+  ZONES.LAND_OF_BONDAGE,
+  ZONES.SET_ASIDE,
+]);
+
+/**
+ * Pure filter determining whether the radial menu should expose `activate_ability`.
+ * Only shown for own face-up cards in play whose active/shared side has a non-star
+ * `manually_triggered` ability.
+ */
+export function canShowManualAbilityAction(
+  cardData: { isFaceDown?: boolean; controllerId?: string; hasManualAbility?: boolean } | null | undefined,
+  currentZone: string,
+  sessionId: string,
+  isArena: boolean,
+  hasManualTexture: boolean,
+): boolean {
+  if (isArena || !hasManualTexture || !cardData) return false;
+  if (cardData.isFaceDown) return false;
+  if (cardData.controllerId !== sessionId) return false;
+  if (!MANUAL_IN_PLAY_ZONES.has(currentZone)) return false;
+  return Boolean(cardData.hasManualAbility);
+}
+
+/**
+ * Pure filter determining whether the radial menu should expose manual `convert`.
+ * Shown for face-up characters in play when `icon_convert` is loaded.
+ */
+export function canShowConvertAction(
+  cardData: { isFaceDown?: boolean; Type?: string; inGameType?: string; IsCharacter?: boolean } | null | undefined,
+  currentZone: string,
+  hasConvertTexture: boolean,
+): boolean {
+  if (!hasConvertTexture || !cardData) return false;
+  if (cardData.isFaceDown) return false;
+  if (!MANUAL_IN_PLAY_ZONES.has(currentZone)) return false;
+  return isCharacterForConvert(cardData);
+}
 
 /**
  * Creates action configurations for radial menus.
@@ -15,6 +61,8 @@ export class MenuFactory {
   private scene: Phaser.Scene;
   private room: TypedRoom;
   private networkManager: GameNetworkManager;
+  private _manualAbilityListenerBound = false;
+  private _pendingManualAbilityCard: { id: string; name: string } | null = null;
 
   constructor(
     scene: Phaser.Scene,
@@ -85,7 +133,101 @@ export class MenuFactory {
         },
       },
     ];
+    const isArena = Boolean(
+      (this.room?.state as any)?.isArenaMode ?? (this.room?.state as any)?.isSandboxMode,
+    );
+    if (
+      canShowConvertAction(
+        card.cardData,
+        card.currentZone,
+        this.scene.textures.exists("icon_convert"),
+      )
+    ) {
+      menuConfigs.push({
+        iconKey: "icon_convert",
+        actionKey: "convert",
+        callback: () => {
+          this._openConvertBrigadePicker(card);
+        },
+      });
+    }
+    if (
+      canShowManualAbilityAction(
+        card.cardData,
+        card.currentZone,
+        this.room.sessionId,
+        isArena,
+        this.scene.textures.exists("icon_manual"),
+      )
+    ) {
+      menuConfigs.unshift({
+        iconKey: "icon_manual",
+        actionKey: "activate_ability",
+        callback: () => {
+          this._requestAndActivateManualAbility(card);
+        },
+      });
+    }
     return menuConfigs;
+  }
+
+  private _openConvertBrigadePicker(card: CardUI): void {
+    CardDetailOverlay.hide();
+    ConvertBrigadePicker.show(card.cardData, (selection) => {
+      const updates = selection.isMeek
+        ? { isFlipped: !card.cardData.isFlipped }
+        : {
+            inGameAlignment: selection.alignment,
+            inGameType: selection.type,
+            inGameBrigade: selection.brigade,
+          };
+      this.room.send("updateCardState", {
+        cardId: card.cardData.id,
+        updates,
+      });
+    });
+  }
+
+  private _requestAndActivateManualAbility(card: CardUI): void {
+    const cardId = card.cardData.id;
+    const cardName = card.cardData.Name || "Card";
+    this._pendingManualAbilityCard = { id: cardId, name: cardName };
+    if (!this._manualAbilityListenerBound) {
+      this._manualAbilityListenerBound = true;
+      this.room.onMessage(
+        SERVER_MESSAGES.MANUAL_ABILITIES_RESULT,
+        (payload: { cardId?: string; abilities?: ManualAbilityOption[] }) => {
+          const pending = this._pendingManualAbilityCard;
+          if (!pending || !payload || payload.cardId !== pending.id) return;
+          this._pendingManualAbilityCard = null;
+          const options = Array.isArray(payload.abilities) ? payload.abilities : [];
+          if (options.length === 0) {
+            this.scene.events.emit("net:gameToast", {
+              message: UI_STRINGS.MANUAL_ABILITY.NONE_AVAILABLE,
+              type: "warning",
+            });
+            return;
+          }
+          if (options.length === 1) {
+            this.room.send(CLIENT_MESSAGES.ACTIVATE_ABILITY, {
+              cardId: pending.id,
+              abilityId: options[0].abilityId,
+              choiceGroup: options[0].choiceGroup,
+            });
+            return;
+          }
+          CardDetailOverlay.hide();
+          ManualAbilityPicker.show(pending.name, options, (chosen) => {
+            this.room.send(CLIENT_MESSAGES.ACTIVATE_ABILITY, {
+              cardId: pending.id,
+              abilityId: chosen.abilityId,
+              choiceGroup: chosen.choiceGroup,
+            });
+          });
+        },
+      );
+    }
+    this.room.send(CLIENT_MESSAGES.REQUEST_MANUAL_ABILITIES, { cardId });
   }
 
   private _createSearchAction(

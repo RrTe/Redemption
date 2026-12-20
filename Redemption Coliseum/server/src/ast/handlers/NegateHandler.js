@@ -183,7 +183,11 @@ class NegateHandler {
       reactivateRes.battlefieldAffected = subReact.battlefieldAffected;
     }
 
-    // Hook 4: Ongoing negate suppression registration (Slice 5)
+    // Hook 4: Ongoing negate suppression registration (Slice 5 & REG p. 58).
+    // Per REG p. 58: "A negate effect that prevents uncompleted abilities from activating
+    // is ongoing, as a prevent." When an instant targeted negate hits a card in play/set-aside
+    // (e.g. Territory) whose abilities have not yet completed/activated, suppress it until
+    // end of battle so entering battle cannot trigger its immediate or choice_group abilities.
     let createdSuppressionId = null;
     if (
       AbilityControlHelper.isOngoingNegateEffect(effect) &&
@@ -194,6 +198,26 @@ class NegateHandler {
         sourcePlayedAtSeq,
         affectableRecords: affectable,
       });
+    } else if (this._shouldRegisterPreventUncompletedSuppression(room, sourceCard, ability, effect, resolved)) {
+      const targetIdsForSuppression = this._collectPreventableTargetIds(
+        room,
+        sourceCard,
+        ability,
+        resolved.targetCardIds,
+        blocked,
+        sourcePlayedAtSeq
+      );
+      if (targetIdsForSuppression.length > 0) {
+        const suppressEffect = {
+          ...effect,
+          duration: "until_end_of_battle",
+        };
+        createdSuppressionId = this._registerOngoingSuppression(room, player, sourceCard, ability, suppressEffect, {
+          targetCardIds: targetIdsForSuppression,
+          sourcePlayedAtSeq,
+          affectableRecords: affectable,
+        });
+      }
     }
 
     if (revertRes.battlefieldAffected || reactivateRes.battlefieldAffected) {
@@ -295,6 +319,86 @@ class NegateHandler {
     const isAutoAll = !mode || mode === AST_SELECTION_MODES.AUTOMATIC_ALL;
     if (isAutoAll) return true;
     return Array.isArray(resolved?.targetCardIds) && resolved.targetCardIds.length > 0;
+  }
+
+  /**
+   * Determines whether an instant targeted negate should register an `until_end_of_battle`
+   * prevent suppression per REG p. 58 (e.g., negating a card in Territory before it blocks).
+   *
+   * @private
+   */
+  static _shouldRegisterPreventUncompletedSuppression(room, sourceCard, ability, effect, resolved) {
+    if (!effect || effect.action !== AST_ACTIONS.NEGATE) return false;
+    const mode = effect?.target?.selection_mode;
+    if (!mode || mode === AST_SELECTION_MODES.AUTOMATIC_ALL || mode === AST_SELECTION_MODES.AUTOMATIC_LAST) {
+      return false;
+    }
+    if (!Array.isArray(resolved?.targetCardIds) || resolved.targetCardIds.length === 0) {
+      return false;
+    }
+    const { AbilityLookup } = require("../AbilityLookup");
+    const { ZONES } = require("../../../../shared/zones");
+    const eligibleZones = new Set([ZONES.TERRITORY, ZONES.BATTLEFIELD, ZONES.ARTIFACT, ZONES.SET_ASIDE]);
+    return resolved.targetCardIds.some((cid) => {
+      if (!cid || cid === sourceCard?.id) return false;
+      const targetCard = room.cardLookup?.get?.(cid);
+      if (!targetCard || !eligibleZones.has(targetCard.zone)) return false;
+      if (!targetCard.templateId) return false;
+      const abs = AbilityLookup.resolveAbilities(targetCard.templateId, {
+        card: targetCard,
+        inGameType: targetCard.inGameType,
+        inGameAlignment: targetCard.inGameAlignment,
+        includePassiveModifiers: false,
+      });
+      return Array.isArray(abs) && abs.length > 0;
+    });
+  }
+
+  /**
+   * Filters target card IDs to those eligible for ongoing prevent suppression,
+   * excluding self and targets protected against negate by side-level modifiers.
+   *
+   * @private
+   */
+  static _collectPreventableTargetIds(room, sourceCard, ability, targetCardIds, blocked, sourcePlayedAtSeq) {
+    const { AbilityModifierService } = require("../../../../shared/rules/AbilityModifierService");
+    const { AbilityLookup } = require("../AbilityLookup");
+    const { ZONES } = require("../../../../shared/zones");
+    const eligibleZones = new Set([ZONES.TERRITORY, ZONES.BATTLEFIELD, ZONES.ARTIFACT, ZONES.SET_ASIDE]);
+    const blockedCardIds = new Set(
+      (Array.isArray(blocked) ? blocked : [])
+        .map((b) => b?.record?.cardId)
+        .filter(Boolean)
+    );
+    const out = [];
+    for (const cid of Array.isArray(targetCardIds) ? targetCardIds : []) {
+      if (!cid || cid === sourceCard?.id || blockedCardIds.has(cid)) continue;
+      const tc = room.cardLookup?.get?.(cid);
+      if (!tc || !eligibleZones.has(tc.zone) || !tc.templateId) continue;
+      const sideCheck = AbilityModifierService.canAffectAbility({
+        sourceCard,
+        sourceAbility: ability || null,
+        targetCard: tc,
+        targetAbility: null,
+        actionType: AST_ACTIONS.NEGATE,
+        sourcePlayedAtSeq,
+        sideProtectedResolver: (card, modType, ctx) =>
+          card?.templateId
+            ? AbilityLookup.isSideProtectedFrom(card.templateId, modType, {
+                room,
+                card,
+                inGameType: card.inGameType,
+                inGameAlignment: card.inGameAlignment,
+                ...ctx,
+              })
+            : false,
+        context: { room, sourceCard, actionType: AST_ACTIONS.NEGATE },
+      });
+      if (sideCheck.affected) {
+        out.push(cid);
+      }
+    }
+    return out;
   }
 
   /**

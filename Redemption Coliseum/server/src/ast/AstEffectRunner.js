@@ -54,6 +54,7 @@ class AstEffectRunner {
     [AST_ACTIONS.TAKE]: ZoneTransferHandler,
     [AST_ACTIONS.WITHDRAW]: BoardTransferHandler,
     [AST_ACTIONS.CAPTURE]: BoardTransferHandler,
+    [AST_ACTIONS.GIVE]: ZoneTransferHandler,
     [AST_ACTIONS.RESERVE]: BoardTransferHandler,
     [AST_ACTIONS.SET_ASIDE]: BoardTransferHandler,
     [AST_ACTIONS.RESCUE]: RescueHandler,

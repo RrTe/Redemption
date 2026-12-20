@@ -14,6 +14,7 @@ const { CHRONICLE_STATUS } = require("../../../shared/effectChronicleConstants")
 const { BattleCharacterClassifier } = require("./BattleCharacterClassifier");
 const { SideAttributeEvaluator } = require("../../../shared/rules/SideAttributeEvaluator");
 const { AbilityActivationTracker } = require("../../../shared/rules/AbilityActivationTracker");
+const { NegateSuppressionService } = require("./NegateSuppressionService");
 const logger = require("../utils/logger");
 
 /**
@@ -226,7 +227,20 @@ class BattleTriggerService {
         const groupAbilities = abilities.filter(
           (a) => a.choice_group === ability.choice_group
         );
-        const anyConditionAndLimitMet = groupAbilities.some(
+        const unsuppressedGroup = groupAbilities.filter(
+          (a) => !NegateSuppressionService.isAbilitySuppressed(room, card, a)
+        );
+        if (unsuppressedGroup.length === 0) {
+          if (Array.isArray(skippedOut)) {
+            skippedOut.push({
+              ability: groupAbilities[0],
+              groupAbilities,
+              reason: "SUPPRESSED_BY_ONGOING_NEGATE",
+            });
+          }
+          continue;
+        }
+        const anyConditionAndLimitMet = unsuppressedGroup.some(
           (a) =>
             (entries.length > 0 || ConditionEvaluator.evaluate(a.conditions, { room, player, card }).valid) &&
             AbilityActivationTracker.canActivate(room, {
@@ -238,7 +252,7 @@ class BattleTriggerService {
         );
         if (!anyConditionAndLimitMet) {
           if (Array.isArray(skippedOut)) {
-            const anyConditionMet = groupAbilities.some(
+            const anyConditionMet = unsuppressedGroup.some(
               (a) => ConditionEvaluator.evaluate(a.conditions, { room, player, card }).valid
             );
             skippedOut.push({
@@ -251,14 +265,21 @@ class BattleTriggerService {
         }
 
         entries.push({
-          ability: groupAbilities[0],
-          groupAbilities,
+          ability: unsuppressedGroup[0],
+          groupAbilities: unsuppressedGroup,
           abilityId: "",
           choiceGroup: ability.choice_group,
-          isSupported: groupAbilities.some((a) => this._isSupportedAstAbility(a)),
+          isSupported: unsuppressedGroup.some((a) => this._isSupportedAstAbility(a)),
           isChoice: true,
-          isOptional: groupAbilities.some((a) => Boolean(a.is_optional)),
+          isOptional: unsuppressedGroup.some((a) => Boolean(a.is_optional)),
         });
+        continue;
+      }
+
+      if (NegateSuppressionService.isAbilitySuppressed(room, card, ability)) {
+        if (Array.isArray(skippedOut)) {
+          skippedOut.push({ ability, reason: "SUPPRESSED_BY_ONGOING_NEGATE" });
+        }
         continue;
       }
 
@@ -664,9 +685,11 @@ class BattleTriggerService {
     skippedEntries.forEach((entry, idx) => {
       const ab = entry.ability;
       const resultSummary =
-        entry.reason === "ACTIVATION_LIMIT_REACHED"
-          ? "Skipped (activation limit reached)"
-          : "Skipped (condition unmet)";
+        entry.reason === "SUPPRESSED_BY_ONGOING_NEGATE"
+          ? "Skipped (negated)"
+          : entry.reason === "ACTIVATION_LIMIT_REACHED"
+            ? "Skipped (activation limit reached)"
+            : "Skipped (condition unmet)";
       const sortedSteps = ab ? AbilityLookup.getOrderedAbilitySteps(ab) : [];
       const effectLabel = entry.groupAbilities?.length > 1
         ? EffectLabelFormatter.formatChoiceGroupLabel(entry.groupAbilities, card)

@@ -34,6 +34,7 @@ import {
   getRedeemedSoulCount,
   getStatSummary,
   hasOpponentLostSoul,
+  isBattleSwingDominant,
   isEvilDefenseDominant,
   isGoodRescueDominant,
   isMoveBlocked,
@@ -388,6 +389,122 @@ export class BattleTacticsPolicy {
       score,
       hasSavingSupport,
     };
+  }
+
+  /**
+   * Determines whether the bot should accept and block a `Battle Challenge` (REG p. 94).
+   * Declines by default since no Lost Soul can be lost, unless:
+   *  (a) the blocker clearly defeats the attacker (or survives with a strong block/battle ability), or
+   *  (b) the bot has a matching playable Evil Enhancement generating meaningful value without
+   *      losing the blocker pointlessly.
+   *
+   * @param {{ card: object, synergy?: number }} candidate Block candidate.
+   * @param {object} state RoomState snapshot.
+   * @param {string} mySessionId Bot session ID.
+   * @returns {{ shouldBlock: boolean, reason: string }} Decision and reason tag.
+   */
+  shouldBlockBattleChallenge(candidate, state, mySessionId) {
+    if (!candidate?.card || !state || !mySessionId) {
+      return { shouldBlock: false, reason: "invalid_candidate" };
+    }
+
+    const simBf = [
+      ...toCardArray(state.battlefield).map((c) => cloneCardForSim(c)),
+      cloneCardForSim(candidate.card, { controllerId: mySessionId, zone: ZONES.BATTLEFIELD }),
+    ];
+    const basePos = evaluateBattlePosition(simBf, state, mySessionId, {
+      lastBattleCardPlayerId: mySessionId,
+      blockOccurred: true,
+    });
+
+    const winRank =
+      BATTLE_TACTICS_WEIGHTS.DEFENDER_OUTCOME_RANKS[BATTLE_RESOLUTION_OUTCOME.EVIL_WINS] ?? 5;
+    const stalemateRank =
+      BATTLE_TACTICS_WEIGHTS.DEFENDER_OUTCOME_RANKS[BATTLE_RESOLUTION_OUTCOME.STALEMATE] ?? 3;
+
+    // (a) Clear win by numbers
+    if (basePos.rank >= winRank) {
+      return { shouldBlock: true, reason: "clear_win" };
+    }
+
+    // (a) Strong on-block / battle ability without losing the character
+    if (basePos.rank >= stalemateRank && this._hasStrongBlockAbility(candidate.card)) {
+      return { shouldBlock: true, reason: "strong_block_ability" };
+    }
+
+    // (b) Playable matching Evil Enhancement with meaningful value & non-losing survival
+    const myPlayer = getPlayer(state, mySessionId);
+    const matchingEnhs = toCardArray(myPlayer?.[ZONES.HAND]).filter(
+      (enh) =>
+        CombatClassifier.isEvilEnhancement(enh) &&
+        CombatClassifier.canEnhancementMatchCharacter(enh, candidate.card),
+    );
+    if (matchingEnhs.length === 0) {
+      return { shouldBlock: false, reason: "decline_battle_challenge" };
+    }
+
+    const simState = {
+      ...state,
+      currentPhase: PHASES.BATTLE,
+      battlefield: simBf,
+      battle: {
+        ...(state.battle || {}),
+        blockOccurred: true,
+        lastCardPlayedPlayerId: mySessionId,
+        initiativePlayerId: mySessionId,
+      },
+    };
+    const minValueScore = BATTLE_TACTICS_WEIGHTS.VALUE_EFFECT_BONUS;
+
+    for (const enh of matchingEnhs) {
+      const { simPos } = simulateEnhancementPlay(
+        enh,
+        simState,
+        mySessionId,
+        this.astLookup,
+        basePos,
+      );
+      if (simPos.rank < stalemateRank) continue;
+
+      const profile = this.astLookup.getCardBattleProfile(enh);
+      const { strongEffectScore, extraNonCombatScore } = this._scoreEnhancementAstEffects(
+        profile,
+        false,
+        true,
+      );
+      const hasMeaningfulValue =
+        strongEffectScore >= minValueScore ||
+        extraNonCombatScore >= minValueScore ||
+        simPos.rank >= winRank;
+      if (hasMeaningfulValue) {
+        return { shouldBlock: true, reason: "value_enhancement" };
+      }
+    }
+
+    return { shouldBlock: false, reason: "decline_battle_challenge" };
+  }
+
+  /** @private */
+  _hasStrongBlockAbility(ecCard) {
+    if (!ecCard || !this.astLookup) return false;
+    const abilities = this.astLookup.getAbilitiesForCard(ecCard, {
+      includeStatic: false,
+      starOnly: false,
+    });
+    if (!Array.isArray(abilities) || abilities.length === 0) return false;
+    for (const ab of abilities) {
+      for (const eff of ab.effects || []) {
+        if (
+          (REMOVAL_AST_ACTIONS.has(eff.action) && eff.zoneOwner !== AST_ZONE_OWNERS.CONTROLLER) ||
+          (EXTRA_VALUE_AST_ACTIONS.has(eff.action) && eff.zoneOwner !== AST_ZONE_OWNERS.OPPONENT) ||
+          (REINFORCEMENT_AST_ACTIONS.has(eff.action) && eff.zoneOwner !== AST_ZONE_OWNERS.OPPONENT) ||
+          (SPECIAL_INITIATIVE_CONTROL_ACTIONS.has(eff.action) && eff.zoneOwner !== AST_ZONE_OWNERS.CONTROLLER)
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /**
@@ -929,6 +1046,44 @@ export class BattleTacticsPolicy {
     return false;
   }
 
+  /**
+   * Checks for a playable Dominant when the bot has no characters left in battle or is losing
+   * by numbers, intended to run before exiting or passing Battle Phase.
+   *
+   * @param {object} state RoomState snapshot.
+   * @param {string} mySessionId Bot session ID.
+   * @param {{ blockedMoveKeys?: Set<string> }} [context={}] Anti-loop context.
+   * @returns {object | null} `moveCard` action or null.
+   */
+  decideBattleSwingDominantAction(state, mySessionId, context = {}) {
+    if (!state || state.currentPhase !== PHASES.BATTLE || state.battle?.specialInitiativePlayerId) {
+      return null;
+    }
+    const battlefield = toCardArray(state.battlefield);
+    if (battlefield.length === 0) return null;
+    const currentPos = evaluateBattlePosition(battlefield, state, mySessionId);
+    const isAttacker = state.activePlayer === mySessionId;
+    const myBattleChars = battlefield.filter(
+      (c) =>
+        (c.controllerId || c.originalOwnerId) === mySessionId &&
+        (isAttacker ? CombatClassifier.isHero(c) : CombatClassifier.isEvilCharacter(c)),
+    );
+    const needsSave = myBattleChars.length === 0 || !currentPos.isWinningCleanly;
+    if (!needsSave) return null;
+
+    const cand = this._evaluateBattleDominantCandidate(state, mySessionId, currentPos, context);
+    if (!cand) return null;
+    const myPlayer = getPlayer(state, mySessionId);
+    return buildMoveAction({
+      state,
+      fromZone: ZONES.HAND,
+      toZone: ZONES.TERRITORY,
+      card: cand.card,
+      coords: computeTerritoryCoords(myPlayer, cand.card, mySessionId),
+      reason: cand.reason,
+    });
+  }
+
   /** @private */
   _evaluateBattleDominantCandidate(state, mySessionId, currentPos, context) {
     if (state?.battle?.specialInitiativePlayerId) return null;
@@ -936,35 +1091,43 @@ export class BattleTacticsPolicy {
     if (!myPlayer) return null;
     const isAttacker = state.activePlayer === mySessionId;
     const hand = toCardArray(myPlayer[ZONES.HAND]);
+    const myBattleChars = toCardArray(state.battlefield).filter(
+      (c) =>
+        (c.controllerId || c.originalOwnerId) === mySessionId &&
+        (isAttacker ? CombatClassifier.isHero(c) : CombatClassifier.isEvilCharacter(c)),
+    );
+    const isLosingOrEmpty = myBattleChars.length === 0 || !currentPos.isWinningCleanly;
 
     if (isAttacker && hasOpponentLostSoul(state, mySessionId)) {
       const mySouls = getRedeemedSoulCount(myPlayer);
       const matchpointBonus =
         mySouls >= STANDARD_WIN_SOULS - 1 ? BATTLE_TACTICS_WEIGHTS.DOMINANT_MATCHPOINT_BONUS : 0;
       for (const card of hand) {
-        if (!isGoodRescueDominant(card, this.astLookup)) continue;
+        const isRescue = isGoodRescueDominant(card, this.astLookup);
+        const isSwing = isLosingOrEmpty && isBattleSwingDominant(card, true, this.astLookup);
+        if (!isRescue && !isSwing) continue;
         if (isMoveBlocked(context.blockedMoveKeys, ZONES.HAND, ZONES.TERRITORY, card.id)) continue;
         if (!isMoveLegal(card, state, mySessionId, ZONES.HAND, ZONES.TERRITORY)) continue;
         return {
           card,
           totalScore: BATTLE_TACTICS_WEIGHTS.DOMINANT_RESCUE_SCORE + matchpointBonus,
-          reason: `Play Good Dominant '${card.Name || card.id}' in Battle Initiative`,
+          reason: `Play Good Dominant '${card.Name || card.id}' in Battle`,
         };
       }
     }
 
-    if (!isAttacker && !currentPos.isWinningCleanly) {
+    if (!isAttacker && isLosingOrEmpty) {
       const oppSouls = getRedeemedSoulCount(getOpponent(state, mySessionId));
       const matchpointBonus =
         oppSouls >= STANDARD_WIN_SOULS - 1 ? BATTLE_TACTICS_WEIGHTS.DOMINANT_MATCHPOINT_BONUS : 0;
       for (const card of hand) {
-        if (!isEvilDefenseDominant(card, this.astLookup)) continue;
+        if (!isBattleSwingDominant(card, false, this.astLookup)) continue;
         if (isMoveBlocked(context.blockedMoveKeys, ZONES.HAND, ZONES.TERRITORY, card.id)) continue;
         if (!isMoveLegal(card, state, mySessionId, ZONES.HAND, ZONES.TERRITORY)) continue;
         return {
           card,
           totalScore: BATTLE_TACTICS_WEIGHTS.DOMINANT_DEFENSE_SCORE + matchpointBonus,
-          reason: `Play Evil Dominant '${card.Name || card.id}' in Battle Initiative`,
+          reason: `Play Evil Dominant '${card.Name || card.id}' in Battle`,
         };
       }
     }

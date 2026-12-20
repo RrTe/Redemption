@@ -50,6 +50,7 @@ const {
   RespondPhaseTransitionCommand,
 } = require("../commands/RespondPhaseTransitionCommand");
 const { PassInitiativeCommand } = require("../commands/PassInitiativeCommand");
+const { ActivateAbilityCommand } = require("../commands/ActivateAbilityCommand");
 const {
   CHRONICLE_MESSAGES,
 } = require("../../../shared/effectChronicleConstants");
@@ -88,6 +89,7 @@ class CommandService {
     room.dispatcher.register(CHRONICLE_MESSAGES.RESOLVE_ITEM, ResolveChronicleCommand);
     room.dispatcher.register(AST_MESSAGES.SELECT_TARGET, SelectTargetCommand);
     room.dispatcher.register(AST_MESSAGES.RESPOND_OPTIONAL_ABILITY, RespondOptionalAbilityCommand);
+    room.dispatcher.register(CLIENT_MESSAGES.ACTIVATE_ABILITY, ActivateAbilityCommand);
   }
 }
 

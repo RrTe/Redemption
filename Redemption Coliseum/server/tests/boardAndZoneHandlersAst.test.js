@@ -606,6 +606,76 @@ describe("Paket 1 AST Zone & Board Handlers", () => {
       expect(hero.isSetAside).toBe(false);
       expect(hero.setAsideRounds).toBe(0);
     });
+
+    test("UpdateCardStateCommand & ConvertHandler persist inGameBrigade with full Undo/Reapply support", () => {
+      const { GOOD_BRIGADES, EVIL_BRIGADES } = require("../../shared/card-constants");
+      const { EffectMutationReapplier } = require("../src/ast/EffectMutationReapplier");
+      expect(GOOD_BRIGADES).toHaveLength(9);
+      expect(EVIL_BRIGADES).toHaveLength(7);
+
+      const ec = addToZone(p1, ZONES.TERRITORY, {
+        id: "ec_manual_convert",
+        Name: "Philistine Soldier",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Brigade: "Brown",
+        IsCharacter: true,
+      });
+
+      const cmd = new UpdateCardStateCommand(room, client1);
+      cmd.execute({
+        cardId: ec.id,
+        updates: {
+          inGameAlignment: "Good",
+          inGameType: "Hero",
+          inGameBrigade: "Teal",
+        },
+      });
+      expect(ec.inGameAlignment).toBe("Good");
+      expect(ec.inGameType).toBe("Hero");
+      expect(ec.inGameBrigade).toBe("Teal");
+      expect(
+        state.effectChronicle.history.some(
+          (h) => h.cardId === ec.id && h.actionType === AST_ACTIONS.CONVERT && h.resultSummary.includes("Teal")
+        )
+      ).toBe(true);
+
+      cmd.undo();
+      expect(ec.inGameAlignment).toBe("");
+      expect(ec.inGameType).toBe("");
+      expect(ec.inGameBrigade).toBe("");
+      expect(state.effectChronicle.history.some((h) => h.cardId === ec.id)).toBe(false);
+
+      const astRes = AstEffectRunner.runSingleEffect(
+        {
+          step: 1,
+          action: AST_ACTIONS.CONVERT,
+          effect_type: "instant",
+          duration: "instant",
+          target: {
+            selection_mode: AST_SELECTION_MODES.AUTOMATIC_SELF,
+            zone_owner: "controller",
+            scope: [AST_SCOPES.IN_PLAY],
+            target_type: "evil character",
+          },
+        },
+        { room, player: p1, item: { cardId: ec.id }, options: { targetBrigade: "Blue" } }
+      );
+      expect(astRes.handled).toBe(true);
+      expect(ec.inGameAlignment).toBe("Good");
+      expect(ec.inGameType).toBe("Hero");
+      expect(ec.inGameBrigade).toBe("Blue");
+
+      EffectMutationReverser.revertSnapshots(room, [astRes.snapshot], p1);
+      expect(ec.inGameAlignment).toBe("");
+      expect(ec.inGameType).toBe("");
+      expect(ec.inGameBrigade).toBe("");
+
+      EffectMutationReapplier.reapplySnapshot(room, astRes.snapshot, p1);
+      expect(ec.inGameAlignment).toBe("Good");
+      expect(ec.inGameType).toBe("Hero");
+      expect(ec.inGameBrigade).toBe("Blue");
+    });
   });
 
   describe("6. Exchange (AST_ACTIONS.EXCHANGE)", () => {

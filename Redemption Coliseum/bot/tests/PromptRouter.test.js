@@ -285,6 +285,19 @@ test("PromptRouter handles phaseTransitionPrompt, waiting, and retry after decli
   assert.equal(sent[2].type, BOT_MESSAGES.NEXT_PHASE);
 });
 
+test("PromptRouter setReactionDelayMs updates delay dynamically and clamps invalid values", () => {
+  const { router } = createRouterHarness({ reactionDelayMs: 2000 });
+  assert.equal(router.reactionDelayMs, 2000);
+  router.setReactionDelayMs(500);
+  assert.equal(router.reactionDelayMs, 500);
+  router.setReactionDelayMs(3500);
+  assert.equal(router.reactionDelayMs, 3500);
+  router.setReactionDelayMs(-100);
+  assert.equal(router.reactionDelayMs, 3500);
+  router.setReactionDelayMs(Number.NaN);
+  assert.equal(router.reactionDelayMs, 3500);
+});
+
 test("PromptRouter handles optional ability, target selection, cancelInteraction, and undo prompt", () => {
   const { clock, sent, router } = createRouterHarness({ reactionDelayMs: 200 });
 

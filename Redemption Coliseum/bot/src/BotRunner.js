@@ -1,4 +1,5 @@
 import { BOT_MESSAGES } from "./config.js";
+import { SERVER_MESSAGES } from "../../shared/protocolConstants.js";
 import { loadDeckFromFile } from "./deck/DeckLoader.js";
 import { getDefaultAstMetadataLookup } from "./engine/AstMetadataLookup.js";
 import { PromptRouter } from "./engine/PromptRouter.js";
@@ -65,6 +66,11 @@ export class BotRunner {
       },
       onMessage: (type, payload) => {
         try {
+          if (type === SERVER_MESSAGES.BOT_SPEED_UPDATED && typeof payload?.delayMs === "number") {
+            this.router?.setReactionDelayMs(payload.delayMs);
+            this.logger.info(`[BotRunner] Bot reaction delay updated to ${payload.delayMs} ms (${payload.speed || "custom"}).`);
+            return;
+          }
           this._logIncomingMessage(type, payload);
           this.router?.handleMessage(type, payload);
         } catch (err) {

@@ -57,15 +57,38 @@ class UpdateCardStateCommand extends BaseCommand {
       updates,
     });
 
-    if (
+    const convertAlignmentChanged =
+      Object.prototype.hasOwnProperty.call(updates, "inGameAlignment") &&
+      String(updates.inGameAlignment || "") !== String(this.previousState.inGameAlignment || "");
+    const convertTypeChanged =
+      Object.prototype.hasOwnProperty.call(updates, "inGameType") &&
+      String(updates.inGameType || "") !== String(this.previousState.inGameType || "");
+    const convertBrigadeChanged =
+      Object.prototype.hasOwnProperty.call(updates, "inGameBrigade") &&
+      String(updates.inGameBrigade || "") !== String(this.previousState.inGameBrigade || "");
+    const convertFlipChanged =
       Object.prototype.hasOwnProperty.call(updates, "isFlipped") &&
-      Boolean(updates.isFlipped) !== Boolean(this.previousState.isFlipped) &&
+      Boolean(updates.isFlipped) !== Boolean(this.previousState.isFlipped);
+
+    if (
+      (convertAlignmentChanged || convertTypeChanged || convertBrigadeChanged || convertFlipChanged) &&
       this.state?.effectChronicle
     ) {
-      const histId = `hist_flip_${Date.now()}_${card.id}`;
-      const summary = updates.isFlipped
-        ? `${card.Name || "Card"} is converted to meek.`
-        : `${card.Name || "Card"} is flipped back.`;
+      const isConversion = convertAlignmentChanged || convertTypeChanged || convertBrigadeChanged;
+      const histId = `hist_${isConversion ? "convert" : "flip"}_${Date.now()}_${card.id}`;
+      let summary;
+      let effectLabel;
+      if (isConversion) {
+        const targetLabel = card.inGameType || card.inGameAlignment || card.Type || "Card";
+        const brigadeSuffix = card.inGameBrigade ? ` (${card.inGameBrigade})` : "";
+        summary = `${card.Name || "Card"} is converted to ${targetLabel}${brigadeSuffix}.`;
+        effectLabel = `Convert to ${targetLabel}${brigadeSuffix}`;
+      } else {
+        summary = updates.isFlipped
+          ? `${card.Name || "Card"} is converted to meek.`
+          : `${card.Name || "Card"} is flipped back.`;
+        effectLabel = updates.isFlipped ? "Convert to meek" : "Flip card";
+      }
       const rec = ChronicleHistoryService.recordHistory(
         this.state.effectChronicle,
         {
@@ -75,12 +98,22 @@ class UpdateCardStateCommand extends BaseCommand {
           controllerId: this.client?.sessionId || card.controllerId || "",
           actionType: AST_ACTIONS.CONVERT,
           title: card.Name || "Card",
-          effectLabel: updates.isFlipped ? "Convert to meek" : "Flip card",
+          effectLabel,
         },
         CHRONICLE_STATUS.COMPLETED,
         summary
       );
       this.recordedHistoryId = rec?.id || histId;
+    }
+
+    if (
+      Object.prototype.hasOwnProperty.call(updates, "isFlipped") ||
+      Object.prototype.hasOwnProperty.call(updates, "inGameType") ||
+      Object.prototype.hasOwnProperty.call(updates, "inGameAlignment") ||
+      Object.prototype.hasOwnProperty.call(updates, "inGameBrigade")
+    ) {
+      const { ManualAbilityService } = require("../services/ManualAbilityService");
+      ManualAbilityService.syncCardManualAbilityFlag(card);
     }
 
     if (card.zone === ZONES.BATTLEFIELD) {
@@ -113,6 +146,16 @@ class UpdateCardStateCommand extends BaseCommand {
     if (this.recordedHistoryId && this.state?.effectChronicle) {
       ChronicleHistoryService.removeHistoryById(this.state.effectChronicle, this.recordedHistoryId);
       this.recordedHistoryId = null;
+    }
+
+    if (
+      Object.prototype.hasOwnProperty.call(this.previousState, "isFlipped") ||
+      Object.prototype.hasOwnProperty.call(this.previousState, "inGameType") ||
+      Object.prototype.hasOwnProperty.call(this.previousState, "inGameAlignment") ||
+      Object.prototype.hasOwnProperty.call(this.previousState, "inGameBrigade")
+    ) {
+      const { ManualAbilityService } = require("../services/ManualAbilityService");
+      ManualAbilityService.syncCardManualAbilityFlag(card);
     }
 
     if (card.zone === ZONES.BATTLEFIELD) {

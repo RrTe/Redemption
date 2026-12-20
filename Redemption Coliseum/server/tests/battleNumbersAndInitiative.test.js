@@ -4,7 +4,8 @@ const { PlayerState } = require("../src/state/PlayerState");
 const { Card } = require("../src/state/Card");
 const { BattleCalculator } = require("../../shared/BattleCalculator");
 const { BattleService } = require("../src/services/BattleService");
-const { BATTLE_STATE_REASON } = require("../../shared/battleConstants");
+const { BATTLE_STATE_REASON, BATTLE_TYPES } = require("../../shared/battleConstants");
+const { ManualAbilityService } = require("../src/services/ManualAbilityService");
 const { PHASES } = require("../../shared/phases");
 const { ZONES } = require("../../shared/zones");
 
@@ -411,5 +412,132 @@ describe("Battle Numbers & Regular Initiative Tracker (REG v11.0.0)", () => {
     // 6 + 4 = 10 Strength, 6 - 2 = 4 Toughness
     expect(state.battle.rescuerStrength).toBe(10);
     expect(state.battle.rescuerToughness).toBe(4);
+  });
+
+  test("12. Battle Challenge vs Rescue Attempt: 0 Lost Souls -> BATTLE_CHALLENGE; unoccupied Lost Soul -> RESCUE_ATTEMPT", () => {
+    const hero = createCard({
+      id: "h_bc1",
+      Name: "Blue Hero",
+      Type: "Hero",
+      Brigade: "Blue",
+      IsCharacter: true,
+      Strength: "5",
+      Toughness: "5",
+      controllerId: "p1",
+      zone: ZONES.BATTLEFIELD,
+    });
+    state.battlefield.push(hero);
+
+    BattleService.recalculate(room);
+    expect(state.battle.battleType).toBe(BATTLE_TYPES.BATTLE_CHALLENGE);
+
+    const ls = createCard({
+      id: "ls_bc1",
+      Name: "Lost Soul",
+      Type: "Lost Soul",
+      controllerId: "p2",
+      zone: ZONES.LAND_OF_BONDAGE,
+    });
+    p2.land_of_bondage.push(ls);
+
+    BattleService.recalculate(room);
+    expect(state.battle.battleType).toBe(BATTLE_TYPES.RESCUE_ATTEMPT);
+  });
+
+  test("13. Battle Challenge vs Rescue Attempt: occupied Site access updates dynamically", () => {
+    const hero = createCard({
+      id: "h_bc2",
+      Name: "Blue Hero",
+      Type: "Hero",
+      Brigade: "Blue",
+      IsCharacter: true,
+      Strength: "5",
+      Toughness: "5",
+      controllerId: "p1",
+      zone: ZONES.BATTLEFIELD,
+    });
+    const site = createCard({
+      id: "site_red",
+      templateId: "site_tpl_red",
+      Name: "Red Site",
+      Type: "Site",
+      Brigade: "Red",
+      controllerId: "p2",
+      zone: ZONES.TERRITORY,
+    });
+    const ls = createCard({
+      id: "ls_bc2",
+      Name: "Lost Soul",
+      Type: "Lost Soul",
+      controllerId: "p2",
+      zone: ZONES.LAND_OF_BONDAGE,
+      attachedTo: "site_red",
+    });
+    p2.territory.push(site);
+    p2.land_of_bondage.push(ls);
+    state.battlefield.push(hero);
+
+    // Non-matching brigade, no site access -> Battle Challenge
+    BattleService.recalculate(room);
+    expect(state.battle.battleType).toBe(BATTLE_TYPES.BATTLE_CHALLENGE);
+
+    // Active site access flag grants access -> dynamically becomes Rescue Attempt
+    hero.hasSiteAccess = true;
+    BattleService.recalculate(room);
+    expect(state.battle.battleType).toBe(BATTLE_TYPES.RESCUE_ATTEMPT);
+
+    // Lose site access, add matching Site to battle -> still Rescue Attempt
+    hero.hasSiteAccess = false;
+    const matchingBfSite = createCard({
+      id: "site_red_bf",
+      templateId: "site_tpl_red",
+      Name: "Red Site",
+      Type: "Site",
+      Brigade: "Red",
+      controllerId: "p1",
+      zone: ZONES.BATTLEFIELD,
+    });
+    state.battlefield.push(matchingBfSite);
+    BattleService.recalculate(room);
+    expect(state.battle.battleType).toBe(BATTLE_TYPES.RESCUE_ATTEMPT);
+
+    // Remove matching Site from battle -> reverts to Battle Challenge
+    state.battlefield.pop();
+    BattleService.recalculate(room);
+    expect(state.battle.battleType).toBe(BATTLE_TYPES.BATTLE_CHALLENGE);
+
+    // Already succeeded rescue -> stays Battle Challenge even with unoccupied Lost Soul
+    ls.attachedTo = null;
+    state.battle.rescueAlreadySucceeded = true;
+    BattleService.recalculate(room);
+    expect(state.battle.battleType).toBe(BATTLE_TYPES.BATTLE_CHALLENGE);
+  });
+
+  test("14. ManualAbilityService.hasManualAbilityDefinition rejects triggered-only cards like David's Harp [K]", () => {
+    const davidsHarp = createCard({
+      id: "harp_1",
+      templateId: "548614030",
+      Name: "David's Harp [K]",
+      Type: "Artifact",
+      zone: ZONES.ARTIFACT,
+      controllerId: "p1",
+    });
+    expect(ManualAbilityService.hasManualAbilityDefinition(davidsHarp)).toBe(false);
+
+    const synced = ManualAbilityService.syncCardManualAbilityFlag(davidsHarp);
+    expect(synced).toBe(false);
+    expect(davidsHarp.hasManualAbility).toBe(false);
+
+    // Card with a real manually_triggered ability returns true
+    const manualCard = createCard({
+      id: "manual_1",
+      templateId: "17029110",
+      Name: "Manual Card",
+      zone: ZONES.TERRITORY,
+      controllerId: "p1",
+    });
+    expect(ManualAbilityService.hasManualAbilityDefinition(manualCard)).toBe(true);
+    expect(ManualAbilityService.syncCardManualAbilityFlag(manualCard)).toBe(true);
+    expect(manualCard.hasManualAbility).toBe(true);
   });
 });

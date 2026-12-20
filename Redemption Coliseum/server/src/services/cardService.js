@@ -493,7 +493,10 @@ function _moveCardById(
   const isLeavingDeck = effectiveFromZone === ZONES.DECK && to !== ZONES.DECK;
   const skipDiversionForInPlay = Boolean(options?.isAbilityAction && IN_PLAY_DESTINATIONS.includes(to));
   const isDiverted = isLeavingDeck && isLostSoul && !options?.isUndo && !skipDiversionForInPlay;
-  const effectiveTo = isDiverted ? ZONES.LAND_OF_BONDAGE : to;
+  const isLostSoulTerritoryRedirect = Boolean(
+    isLostSoul && !options?.isUndo && options?.isAbilityAction && to === ZONES.TERRITORY
+  );
+  const effectiveTo = (isDiverted || isLostSoulTerritoryRedirect) ? ZONES.LAND_OF_BONDAGE : to;
 
   // Determine target player:
   // If diverted to Land of Bondage, default to the card's true owner!

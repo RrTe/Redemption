@@ -30,6 +30,13 @@ class CardFactory {
       }
     });
 
+    try {
+      const { ManualAbilityService } = require("../services/ManualAbilityService");
+      ManualAbilityService.syncCardManualAbilityFlag(card);
+    } catch {
+      card.hasManualAbility = false;
+    }
+
     return card;
   }
 }

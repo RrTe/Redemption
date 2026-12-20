@@ -2,7 +2,7 @@ import Phaser from "phaser";
 import { type GameLayout } from "../layout";
 import { ViewportManager } from "../managers/ViewportManager";
 import { PHASES } from "../../../../shared/phases";
-import { BATTLE_STATE_REASON, BATTLE_HUD_CONFIG } from "../../../../shared/battleConstants";
+import { BATTLE_STATE_REASON, BATTLE_TYPES, BATTLE_HUD_CONFIG } from "../../../../shared/battleConstants";
 import { UI_STRINGS } from "../../constants/uiStrings";
 import type { RoomState } from "../../../../shared/types";
 
@@ -247,6 +247,7 @@ export class BattleHUD extends Phaser.GameObjects.Container {
     const reason = isBattle ? (battle?.stateReason || BATTLE_STATE_REASON.NO_BATTLE) : BATTLE_STATE_REASON.NO_BATTLE;
     const initPlayerId = isBattle ? (battle?.initiativePlayerId || "") : "";
     const blockDeclined = Boolean(battle?.blockDeclined);
+    const battleType = isBattle ? (battle?.battleType || BATTLE_TYPES.RESCUE_ATTEMPT) : BATTLE_TYPES.RESCUE_ATTEMPT;
     this.updateInitiativeDisplay(
       reason,
       initPlayerId,
@@ -256,6 +257,7 @@ export class BattleHUD extends Phaser.GameObjects.Container {
       !isPlayerAttacker,
       blockDeclined,
       isMyPhaseHold,
+      battleType,
     );
   }
 
@@ -268,6 +270,7 @@ export class BattleHUD extends Phaser.GameObjects.Container {
     isDefender: boolean,
     blockDeclined: boolean,
     isMyPhaseHold: boolean,
+    battleType: string = BATTLE_TYPES.RESCUE_ATTEMPT,
   ): void {
     const isSpecialInit = Boolean(specialInitPlayerId);
     const isMySpecialInit = isSpecialInit && specialInitPlayerId === mySessionId;
@@ -294,7 +297,7 @@ export class BattleHUD extends Phaser.GameObjects.Container {
             bgColor: BATTLE_HUD_CONFIG.BACKGROUND_COLOR,
           }
         : {
-            ...this.getInitiativeText(reason, hasInitiative, blockDeclined),
+            ...this.getInitiativeText(reason, hasInitiative, blockDeclined, battleType),
             bgColor: BATTLE_HUD_CONFIG.BACKGROUND_COLOR,
           };
 
@@ -372,7 +375,9 @@ export class BattleHUD extends Phaser.GameObjects.Container {
     reason: string,
     hasInitiative: boolean,
     blockDeclined: boolean,
+    battleType: string = BATTLE_TYPES.RESCUE_ATTEMPT,
   ): { text: string; accentColor: number } {
+    const isChallenge = battleType === BATTLE_TYPES.BATTLE_CHALLENGE;
     switch (reason) {
       case BATTLE_STATE_REASON.NO_BATTLE:
         return { text: UI_STRINGS.BATTLE_HUD.AWAITING_ATTACKER, accentColor: 0x666666 };
@@ -380,13 +385,25 @@ export class BattleHUD extends Phaser.GameObjects.Container {
         return {
           text: blockDeclined
             ? UI_STRINGS.BATTLE_HUD.BLOCK_DECLINED
-            : UI_STRINGS.BATTLE_HUD.AWAITING_BLOCKER,
+            : isChallenge
+              ? UI_STRINGS.BATTLE_HUD.AWAITING_BLOCKER_CHALLENGE
+              : UI_STRINGS.BATTLE_HUD.AWAITING_BLOCKER,
           accentColor: BATTLE_HUD_CONFIG.RESCUER_COLOR,
         };
       case BATTLE_STATE_REASON.RESCUER_UNOPPOSED:
-        return { text: UI_STRINGS.BATTLE_HUD.BLOCKER_REMOVED, accentColor: BATTLE_HUD_CONFIG.RESCUER_COLOR };
+        return {
+          text: isChallenge
+            ? UI_STRINGS.BATTLE_HUD.BLOCKER_REMOVED_CHALLENGE
+            : UI_STRINGS.BATTLE_HUD.BLOCKER_REMOVED,
+          accentColor: BATTLE_HUD_CONFIG.RESCUER_COLOR,
+        };
       case BATTLE_STATE_REASON.BLOCKER_UNOPPOSED:
-        return { text: UI_STRINGS.BATTLE_HUD.HERO_REMOVED, accentColor: BATTLE_HUD_CONFIG.MUTUAL_COLOR };
+        return {
+          text: isChallenge
+            ? UI_STRINGS.BATTLE_HUD.HERO_REMOVED_CHALLENGE
+            : UI_STRINGS.BATTLE_HUD.HERO_REMOVED,
+          accentColor: BATTLE_HUD_CONFIG.MUTUAL_COLOR,
+        };
       case BATTLE_STATE_REASON.LOSING_NUMBERS:
         return { text: UI_STRINGS.BATTLE_HUD.INITIATIVE_NUMBERS(hasInitiative), accentColor: hasInitiative ? 0x2ecc71 : 0xe74c3c };
       case BATTLE_STATE_REASON.STALEMATE:
