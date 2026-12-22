@@ -813,6 +813,14 @@ function _moveCardById(
     const { RestrictService } = require("./RestrictService");
     RestrictService.reevaluateRestrictions(state, { cardLookup });
   }
+  if (!options?.isUndo && state?._preventions?.entries?.length > 0) {
+    const { PreventService } = require("./PreventService");
+    PreventService.reevaluatePreventions(state, { cardLookup });
+  }
+  if (!options?.isUndo && state?._abilityExecutionLedger?.entries?.length > 0) {
+    const { ProtectionStatusService } = require("./ProtectionStatusService");
+    ProtectionStatusService.sync(state);
+  }
 
   return {
     movedCards: isDiverted ? [] : [movedCard],

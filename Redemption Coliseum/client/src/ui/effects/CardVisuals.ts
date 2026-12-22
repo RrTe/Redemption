@@ -8,6 +8,7 @@ import { AssetManager } from "../managers/AssetManager";
 import { CardSetAsideEffect } from "./CardSetAsideEffect";
 import { LiquidDistortionPipeline } from "./LiquidDistortionPipeline";
 import { TargetBorderEffect } from "./TargetBorderEffect";
+import { ShieldBorderEffect } from "./ShieldBorderEffect";
 
 const IMAGE_BASE_URL = "/assets/cards/";
 
@@ -67,6 +68,7 @@ export class CardVisuals {
   // Set Aside Effect
   private setAsideEffect: CardSetAsideEffect;
   private targetBorderEffect: TargetBorderEffect;
+  private shieldBorderEffect: ShieldBorderEffect;
 
   // Negated Effect (static photo-negative PostFX or Canvas tint fallback)
   private isNegatedVisualActive: boolean = false;
@@ -78,6 +80,7 @@ export class CardVisuals {
     this.cardUI = cardUI;
     this.setAsideEffect = new CardSetAsideEffect(scene, cardUI, this);
     this.targetBorderEffect = new TargetBorderEffect(scene, cardUI, cardUI.width || 100, cardUI.height || 140, 8);
+    this.shieldBorderEffect = new ShieldBorderEffect(scene, cardUI, cardUI.width || 100, cardUI.height || 140, 8);
 
     // 1. Schatten (NineSlice) - Ganz nach hinten
     this.shadow = scene.add.nineslice(
@@ -230,6 +233,7 @@ export class CardVisuals {
       this.applyLiquidShader(true);
     }
     this.updateNegatedEffect(Boolean(this.cardUI.cardData?.isNegated) && !this.cardUI.isCurrentlyFaceDown());
+    this.updateProtectedEffect(Boolean(this.cardUI.cardData?.isProtected) && !this.cardUI.isCurrentlyFaceDown());
   }
 
   /** Setzt das Vorderseiten-Bild nach dem Laden. */
@@ -656,6 +660,14 @@ export class CardVisuals {
     this.targetBorderEffect.show(isActive);
   }
 
+  /** Toggles the calm golden-cyan double shield frame for protected cards. */
+  public updateProtectedEffect(isProtected: boolean): void {
+    if (isProtected) {
+      this.shieldBorderEffect.setSize(this.cardUI.width, this.cardUI.height, 8);
+    }
+    this.shieldBorderEffect.show(isProtected, this.areEffectsEnabled());
+  }
+
   /** Schaltet das Focal Dimming für nicht-wählbare Karten ein oder aus. */
   public setDimmed(dimmed: boolean): void {
     this.cardUI.setAlpha(dimmed ? 0.45 : 1.0);
@@ -693,6 +705,7 @@ export class CardVisuals {
     this.updateParalyzeZone();
     this.setAsideEffect.onUpdateSize();
     this.targetBorderEffect.setSize(width, height, 8);
+    this.shieldBorderEffect.setSize(width, height, 8);
     this.syncMaskState();
   }
 
@@ -923,6 +936,7 @@ export class CardVisuals {
     this.removeParalyzeEmitters();
     this.setAsideEffect.destroy();
     if (this.targetBorderEffect) this.targetBorderEffect.destroy();
+    if (this.shieldBorderEffect) this.shieldBorderEffect.destroy();
     if (this.glowEmitter) this.glowEmitter.destroy();
     if (this.noiseGraphics) this.noiseGraphics.destroy();
     if (this.debugGraphics) this.debugGraphics.destroy();

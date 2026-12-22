@@ -296,6 +296,7 @@ export class CardRenderer {
       cardUI.setAngle(normalizedTargetAngle);
       cardUI.currentZone = cardData.zone;
       cardUI.visuals.updateNegatedEffect(Boolean(cardData.isNegated) && !isFaceDown);
+      cardUI.visuals.updateProtectedEffect(Boolean(cardData.isProtected) && !isFaceDown);
     } else {
       // ✨ DEIN PLAN: Logge die Wiederverwendung und den Zustand des bestehenden Objekts
       log(
@@ -390,6 +391,7 @@ export class CardRenderer {
       }
       cardUI.updateFaceDownStatus(isFaceDown);
       cardUI.visuals.updateNegatedEffect(Boolean(cardData.isNegated) && !isFaceDown);
+      cardUI.visuals.updateProtectedEffect(Boolean(cardData.isProtected) && !isFaceDown);
       cardUI.visuals.updateBadge();
       cardUI.updateCounters(); // ✨ NEU: Counter-Anzeige aktualisieren
       cardUI.currentZone = cardData.zone; // ✨ NEU: Aktualisiere unseren Zonen-Speicher

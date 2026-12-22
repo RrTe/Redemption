@@ -120,6 +120,11 @@ class NegateStatusService {
       }
     }
 
+    try {
+      const { ProtectionStatusService } = require("./ProtectionStatusService");
+      ProtectionStatusService.sync(roomOrState);
+    } catch (_e) {}
+
     return changedIds;
   }
 

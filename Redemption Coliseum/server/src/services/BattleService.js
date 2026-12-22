@@ -651,10 +651,15 @@ class BattleService {
     const { InterruptFrameService } = require("./InterruptFrameService");
     const { NegateSuppressionService } = require("./NegateSuppressionService");
     const { RestrictService } = require("./RestrictService");
+    const { PreventService } = require("./PreventService");
+    const { GainHandler } = require("../ast/handlers/GainHandler");
+    const { ProtectionStatusService } = require("./ProtectionStatusService");
     AbilityExecutionLedger.advanceBattle(roomOrState);
     InterruptFrameService.clearFrames(roomOrState);
     NegateSuppressionService.onBattleEnd(roomOrState);
     RestrictService.onBattleEnd(roomOrState);
+    PreventService.onBattleEnd(roomOrState);
+    GainHandler.expireGrantedModifiers(roomOrState, ["until_end_of_battle"]);
 
     const isArena = Boolean(state.isArenaMode ?? state.isSandboxMode);
 
@@ -687,6 +692,7 @@ class BattleService {
           }
         }
       }
+      ProtectionStatusService.sync(roomOrState);
 
       if (!isArena) {
         const { moveCard } = require("./cardService");

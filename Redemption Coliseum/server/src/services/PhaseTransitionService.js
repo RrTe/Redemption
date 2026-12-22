@@ -109,27 +109,39 @@ class PhaseTransitionService {
         BattleEntryTracker.resetTurn(state, room.cardLookup);
         const { NegateSuppressionService } = require("./NegateSuppressionService");
         const { RestrictService } = require("./RestrictService");
+        const { PreventService } = require("./PreventService");
+        const { GainHandler } = require("../ast/handlers/GainHandler");
         NegateSuppressionService.onTurnEnd(room);
         RestrictService.onTurnEnd(room);
+        PreventService.onTurnEnd(room);
+        GainHandler.expireGrantedModifiers(room, ["this_turn", "until_end_of_phase"]);
       }
       if (state.round !== prevRound) {
         AbilityActivationTracker.resetRound(state);
         const { NegateSuppressionService } = require("./NegateSuppressionService");
         const { RestrictService } = require("./RestrictService");
+        const { PreventService } = require("./PreventService");
         NegateSuppressionService.onRoundAdvance(room);
         RestrictService.onRoundAdvance(room);
+        PreventService.onRoundAdvance(room);
       }
       if (state.currentPhase !== prevPhase || state.activePlayer !== prevActivePlayer) {
         PhasePlayTracker.resetPhase(room);
         SearchTracker.resetPhase(room);
         const { RestrictService } = require("./RestrictService");
+        const { PreventService } = require("./PreventService");
+        const { GainHandler } = require("../ast/handlers/GainHandler");
         const { NegateSuppressionService } = require("./NegateSuppressionService");
         const { NegateStatusService } = require("./NegateStatusService");
+        const { ProtectionStatusService } = require("./ProtectionStatusService");
         const { AbilityExecutionLedger } = require("./AbilityExecutionLedger");
         RestrictService.onPhaseEnd(room);
+        PreventService.onPhaseEnd(room);
+        GainHandler.expireGrantedModifiers(room, ["until_end_of_phase"]);
         NegateSuppressionService.onPhaseEnd(room);
         AbilityExecutionLedger.advancePhase(room);
         NegateStatusService.sync(room);
+        ProtectionStatusService.sync(room);
         state.phaseHoldPlayerId = "";
         room._heldPhaseTransition = null;
       }

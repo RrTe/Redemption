@@ -335,6 +335,43 @@ class EffectMutationReverser {
       extraDetails.push(`reverted protection on ${formatCardLink(card)}`);
     }
 
+    // 3a. Reverse GainHandler modifier/attribute/trait grants
+    const gainChanges = Array.isArray(snapshot.gainChanges) ? snapshot.gainChanges : [];
+    if (gainChanges.length > 0) {
+      let protSyncNeeded = false;
+      for (let i = gainChanges.length - 1; i >= 0; i--) {
+        const chg = gainChanges[i];
+        const card = chg?.cardId ? room.cardLookup?.get(chg.cardId) : null;
+        if (!card) continue;
+
+        if (!chg._reapplyState) {
+          chg._reapplyState = {
+            _grantedModifiers: Array.isArray(card._grantedModifiers) ? card._grantedModifiers.map((m) => ({ ...m })) : null,
+            _grantedEffects: Array.isArray(card._grantedEffects) ? card._grantedEffects.map((g) => ({ ...g })) : null,
+            inGameBrigade: card.inGameBrigade || "",
+            Class: card.Class || "",
+            inGameAlignment: card.inGameAlignment || "",
+          };
+        }
+
+        const hadCbi = Array.isArray(card._grantedModifiers) && card._grantedModifiers.some((m) => m?.modifierType === "cannot_be_ignored");
+        card._grantedModifiers = Array.isArray(chg.prevModifiers) ? chg.prevModifiers.map((m) => ({ ...m })) : undefined;
+        card._grantedEffects = Array.isArray(chg.prevGrantedEffects) ? chg.prevGrantedEffects.map((g) => ({ ...g })) : undefined;
+        card.inGameBrigade = chg.prevBrigade || "";
+        card.Class = chg.prevClass || "";
+        card.inGameAlignment = chg.prevAlignment || "";
+        if (hadCbi) protSyncNeeded = true;
+        if (card.zone === ZONES.BATTLEFIELD) {
+          battlefieldAffected = true;
+        }
+        extraDetails.push(`reverted gain on ${formatCardLink(card)}`);
+      }
+      if (protSyncNeeded) {
+        const { ProtectionStatusService } = require("../services/ProtectionStatusService");
+        ProtectionStatusService.sync(room);
+      }
+    }
+
     // 3b. Reverse convert alignment/type/flip changes
     const convertChanges = Array.isArray(snapshot.convertChanges) ? snapshot.convertChanges : [];
     for (let i = convertChanges.length - 1; i >= 0; i--) {
@@ -529,6 +566,16 @@ class EffectMutationReverser {
     if (snapshot.restrictionEntryId) {
       const { RestrictService } = require("../services/RestrictService");
       RestrictService.removeById(room, snapshot.restrictionEntryId);
+    }
+
+    if (snapshot.preventionEntryId) {
+      const { PreventService } = require("../services/PreventService");
+      PreventService.removeById(room, snapshot.preventionEntryId);
+    }
+
+    if (snapshot.preventedByEntry?.id) {
+      const { PreventService } = require("../services/PreventService");
+      PreventService.decrementUsage(room, snapshot.preventedByEntry.id, snapshot.preventedByEntry);
     }
 
     // 8. Chained Negate / Interrupt snapshot reversal (Negate-on-Negate, Negate-on-Interrupt, Undo)

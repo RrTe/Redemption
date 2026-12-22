@@ -23,6 +23,8 @@ const { RescueHandler } = require("./handlers/RescueHandler");
 const { NegateHandler } = require("./handlers/NegateHandler");
 const { InterruptHandler } = require("./handlers/InterruptHandler");
 const { RestrictHandler } = require("./handlers/RestrictHandler");
+const { GainHandler } = require("./handlers/GainHandler");
+const { PreventHandler } = require("./handlers/PreventHandler");
 const { CreateTokenHandler } = require("./handlers/CreateTokenHandler");
 const { PoisonHandler } = require("./handlers/PoisonHandler");
 const { InterruptFrameService } = require("../services/InterruptFrameService");
@@ -55,6 +57,9 @@ class AstEffectRunner {
     [AST_ACTIONS.PLACE]: ZoneTransferHandler,
     [AST_ACTIONS.TAKE]: ZoneTransferHandler,
     [AST_ACTIONS.WITHDRAW]: BoardTransferHandler,
+    [AST_ACTIONS.IGNORE]: BoardTransferHandler,
+    [AST_ACTIONS.GAIN]: GainHandler,
+    [AST_ACTIONS.PREVENT]: PreventHandler,
     [AST_ACTIONS.CAPTURE]: BoardTransferHandler,
     [AST_ACTIONS.GIVE]: ZoneTransferHandler,
     [AST_ACTIONS.RESERVE]: BoardTransferHandler,
@@ -109,6 +114,8 @@ class AstEffectRunner {
       Boolean(snap.negateRecord?.createdSuppressionId) ||
       Boolean(snap.interruptRecord?.frameId) ||
       Boolean(snap.restrictionEntryId) ||
+      Boolean(snap.preventionEntryId) ||
+      (snap.gainChanges?.length || 0) > 0 ||
       (snap.createdTokens?.length || 0) > 0 ||
       (snap.poisonChanges?.length || 0) > 0
     );
@@ -146,6 +153,38 @@ class AstEffectRunner {
         reason: "UNSUPPORTED_ACTION",
         unsupportedAction: action,
       };
+    }
+
+    if (
+      action !== AST_ACTIONS.PREVENT &&
+      context?.room &&
+      context?.card &&
+      !context.options?.skipPreventCheck
+    ) {
+      const { PreventService } = require("../services/PreventService");
+      const preventRes = PreventService.checkPrevention(context.room, {
+        player: context.player,
+        card: context.card,
+        ability: context.ability || null,
+        actionType: action,
+        onlyActionSpecific: true,
+        consume: true,
+      });
+      if (preventRes.prevented) {
+        return {
+          handled: true,
+          preventedByOngoing: true,
+          reason: "PREVENTED_BY_EFFECT",
+          snapshot: {
+            action,
+            timestamp: Date.now(),
+            playerId: context.player?.sessionId || "",
+            cardId: context.card?.id || "",
+            preventedByEntry: preventRes.entry || null,
+          },
+          logEntry: preventRes.reason || `${context.card.Name || "card"}'s ${action} effect is prevented.`,
+        };
+      }
     }
 
     const result = handler.execute({
@@ -261,6 +300,33 @@ class AstEffectRunner {
           snapshots: [],
           logEntries: [`${player.name}'s ${card.Name || "card"} ability is negated by an active ongoing negate.`],
         };
+      }
+      const { PreventService } = require("../services/PreventService");
+      if (!context.options?.skipPreventCheck) {
+        const preventRes = PreventService.checkPrevention(room, {
+          player,
+          card,
+          ability,
+          checkWholeAbilityOnly: true,
+          consume: true,
+        });
+        if (preventRes.prevented) {
+          return {
+            handled: true,
+            preventedByOngoing: true,
+            reason: "PREVENTED_BY_EFFECT",
+            snapshots: preventRes.entry
+              ? [{
+                  action: "prevent_block",
+                  timestamp: Date.now(),
+                  playerId: player.sessionId,
+                  cardId: card.id,
+                  preventedByEntry: preventRes.entry,
+                }]
+              : [],
+            logEntries: [preventRes.reason || `${player.name}'s ${card.Name || "card"} ability is prevented.`],
+          };
+        }
       }
     }
 

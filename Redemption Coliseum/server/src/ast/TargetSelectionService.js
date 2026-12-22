@@ -1260,6 +1260,16 @@ class TargetSelectionService {
       return true;
     }
     const sourceCard = context.sourceCard || context.card;
+    if (
+      Array.isArray(sourceCard?._grantedModifiers) &&
+      sourceCard._grantedModifiers.some(
+        (gm) =>
+          gm?.modifierType === "regardless" &&
+          (typeof gm.isConditionMet !== "function" || gm.isConditionMet(context.room))
+      )
+    ) {
+      return true;
+    }
     if (sourceCard?.templateId) {
       const { AbilityLookup } = require("./AbilityLookup");
       return AbilityLookup.isSideProtectedFrom(sourceCard.templateId, "regardless", {
@@ -1705,6 +1715,20 @@ class TargetSelectionService {
       strengthDelta: context.strengthDelta,
       toughnessDelta: context.toughnessDelta,
       statDirection: context.statDirection,
+      sideProtectedResolver:
+        actionType === AST_ACTIONS.WITHDRAW || actionType === AST_ACTIONS.IGNORE
+          ? (tc, modType, ctx) => {
+              if (!tc?.templateId) return false;
+              const { AbilityLookup } = require("./AbilityLookup");
+              return AbilityLookup.isSideProtectedFrom(tc.templateId, modType, {
+                room: context.room,
+                card: tc,
+                inGameType: tc.inGameType,
+                inGameAlignment: tc.inGameAlignment,
+                ...ctx,
+              });
+            }
+          : undefined,
     };
 
     if (actionType === AST_ACTIONS.NEGATE || actionType === AST_ACTIONS.INTERRUPT) {

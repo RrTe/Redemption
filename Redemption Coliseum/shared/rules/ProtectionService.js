@@ -607,6 +607,12 @@ class ProtectionService {
   static _matchesActionList(actionList, actionType, harm, context = {}) {
     if (!Array.isArray(actionList) || actionList.length === 0 || !actionType) return false;
     if (actionList.includes(actionType)) return true;
+    if (
+      (actionType === AST_ACTIONS.IGNORE && actionList.includes(AST_ACTIONS.WITHDRAW)) ||
+      (actionType === AST_ACTIONS.WITHDRAW && actionList.includes(AST_ACTIONS.IGNORE))
+    ) {
+      return true;
+    }
     if (actionList.includes("harm") && harm) return true;
     // REG v11.1.0 p. 58: "A negate effect interrupts all specified abilities..."
     // Protection from "negate" also blocks an opponent's "interrupt" targeting the ability.
@@ -926,6 +932,30 @@ class ProtectionService {
    */
   static explainProtection(targetCard, sourceCard, actionType = "", context = {}) {
     if (!targetCard) return { protected: false, reason: "", protectorCardId: "" };
+
+    // REG p. 32: "Cannot be ignored" means "protect character from withdraw effects" (ignore merged with withdraw).
+    if (actionType === AST_ACTIONS.WITHDRAW || actionType === AST_ACTIONS.IGNORE) {
+      const hasStaticMod =
+        Array.isArray(targetCard.modifiers) &&
+        targetCard.modifiers.some((m) => m && m.modifier_type === "cannot_be_ignored");
+      const hasGrantedMod =
+        Array.isArray(targetCard._grantedModifiers) &&
+        targetCard._grantedModifiers.some((gm) => {
+          if (!gm || gm.modifierType !== "cannot_be_ignored") return false;
+          return typeof gm.isConditionMet !== "function" || gm.isConditionMet(context?.room);
+        });
+      const hasSideMod =
+        typeof context?.sideProtectedResolver === "function" &&
+        context.sideProtectedResolver(targetCard, "cannot_be_ignored", { ...context, card: targetCard });
+      if (hasStaticMod || hasGrantedMod || hasSideMod) {
+        return {
+          protected: true,
+          reason: "cannot_be_ignored",
+          protectorCardId: String(targetCard.id || ""),
+          explicitlyProtectsAbility: false,
+        };
+      }
+    }
 
     const isImmune = Boolean(targetCard.isImmune);
     const isProtected = Boolean(targetCard.isProtected);

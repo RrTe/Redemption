@@ -21,6 +21,9 @@ export declare const AST_ACTIONS: {
   readonly RELEASE: "release";
   readonly RESCUE: "rescue";
   readonly WITHDRAW: "withdraw";
+  readonly IGNORE: "ignore";
+  readonly GAIN: "gain";
+  readonly PREVENT: "prevent";
   readonly CHOOSE_OPPONENT: "choose opponent";
   readonly PRESENT: "present";
   readonly BOUNCE: "bounce";

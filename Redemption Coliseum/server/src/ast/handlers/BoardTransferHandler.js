@@ -19,6 +19,7 @@ const logger = require("../../utils/logger");
 
 const ACTION_DEST = {
   [AST_ACTIONS.WITHDRAW]: ZONES.TERRITORY,
+  [AST_ACTIONS.IGNORE]: ZONES.TERRITORY,
   [AST_ACTIONS.CAPTURE]: ZONES.LAND_OF_BONDAGE,
   [AST_ACTIONS.RESERVE]: ZONES.RESERVE,
   [AST_ACTIONS.SET_ASIDE]: ZONES.TERRITORY,
@@ -253,7 +254,7 @@ class BoardTransferHandler {
       if (!moved) continue;
 
       processedIds.add(card.id);
-      if (action === AST_ACTIONS.WITHDRAW) {
+      if (action === AST_ACTIONS.WITHDRAW || action === AST_ACTIONS.IGNORE) {
         moved.isBanded = false;
         moved.bandedTo = "";
         moved.controllerId = destPlayer.sessionId;
@@ -365,7 +366,9 @@ class BoardTransferHandler {
     let playersToScan = TargetSelectionService._getPlayersToScan(room, actingPlayer, zoneOwner);
     const effectiveScope = hasAnyOf ? SelectorComposer.collectEffectiveScopes(targetDef, AST_SCOPES.IN_PLAY) : targetDef.scope;
     let zoneNames = TargetSelectionService.resolveZonesForAction(effectiveScope, action, targetDef);
-    if (action === AST_ACTIONS.WITHDRAW) zoneNames = zoneNames.filter((z) => z !== ZONES.TERRITORY);
+    if (action === AST_ACTIONS.WITHDRAW || action === AST_ACTIONS.IGNORE) {
+      zoneNames = zoneNames.filter((z) => z !== ZONES.TERRITORY);
+    }
 
     if (options.targetPileId && isAutoAllPileChoice) {
       const [chosenOwnerId, chosenZone] = String(options.targetPileId).split(":");
@@ -425,7 +428,7 @@ class BoardTransferHandler {
   /** @private */
   static _isRedundantTarget(card, action, actingPlayer) {
     if (!card) return true;
-    if (action === AST_ACTIONS.WITHDRAW && card.zone === ZONES.TERRITORY) return true;
+    if ((action === AST_ACTIONS.WITHDRAW || action === AST_ACTIONS.IGNORE) && card.zone === ZONES.TERRITORY) return true;
     if (action === AST_ACTIONS.RESERVE && card.zone === ZONES.RESERVE) return true;
     if (action === AST_ACTIONS.SET_ASIDE && TargetSelectionService.isCardSetAside(card)) return true;
     if (action === AST_ACTIONS.CAPTURE) {

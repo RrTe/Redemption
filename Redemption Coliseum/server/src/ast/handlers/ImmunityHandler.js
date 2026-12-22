@@ -110,6 +110,10 @@ class ImmunityHandler {
     }
 
     if (targets.length === 0) {
+      if (isDynamicAura) {
+        const { ProtectionStatusService } = require("../../services/ProtectionStatusService");
+        ProtectionStatusService.sync(room);
+      }
       logger.info("[ImmunityHandler] No eligible targets found to grant individual immunity/protect.");
       return {
         success: true,
@@ -170,6 +174,9 @@ class ImmunityHandler {
     if (battleRecalculateNeeded) {
       BattleService.recalculate(room);
     }
+
+    const { ProtectionStatusService } = require("../../services/ProtectionStatusService");
+    ProtectionStatusService.sync(room);
 
     const snapshot = {
       action: AST_ACTIONS.SET_IMMUNITY,

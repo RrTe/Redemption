@@ -251,6 +251,41 @@ class EffectMutationReapplier {
       }
     }
 
+    if (snapshot.preventionEntry) {
+      const { PreventService } = require("../services/PreventService");
+      if (PreventService.restoreEntry(room, snapshot.preventionEntry)) {
+        reapplied.preventionEntryId = snapshot.preventionEntry.id;
+        reapplied.preventionEntry = snapshot.preventionEntry;
+        appliedAny = true;
+      }
+    }
+
+    if (Array.isArray(snapshot.gainChanges) && snapshot.gainChanges.length > 0) {
+      let protSyncNeeded = false;
+      for (const chg of snapshot.gainChanges) {
+        const card = chg?.cardId ? room.cardLookup?.get(chg.cardId) : null;
+        if (!card || !chg._reapplyState) continue;
+        card._grantedModifiers = Array.isArray(chg._reapplyState._grantedModifiers)
+          ? chg._reapplyState._grantedModifiers.map((m) => ({ ...m }))
+          : undefined;
+        card._grantedEffects = Array.isArray(chg._reapplyState._grantedEffects)
+          ? chg._reapplyState._grantedEffects.map((g) => ({ ...g }))
+          : undefined;
+        card.inGameBrigade = chg._reapplyState.inGameBrigade || "";
+        card.Class = chg._reapplyState.Class || "";
+        card.inGameAlignment = chg._reapplyState.inGameAlignment || "";
+        if (Array.isArray(card._grantedModifiers) && card._grantedModifiers.some((m) => m?.modifierType === "cannot_be_ignored")) {
+          protSyncNeeded = true;
+        }
+        if (card.zone === ZONES.BATTLEFIELD) battlefieldAffected = true;
+        appliedAny = true;
+      }
+      if (protSyncNeeded) {
+        const { ProtectionStatusService } = require("../services/ProtectionStatusService");
+        ProtectionStatusService.sync(room);
+      }
+    }
+
     return {
       applied: appliedAny,
       snapshot: reapplied,

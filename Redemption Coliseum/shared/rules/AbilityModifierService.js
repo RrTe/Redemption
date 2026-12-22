@@ -12,6 +12,7 @@ const ABILITY_MODIFIER_TYPES = Object.freeze({
   CANNOT_BE_INTERRUPTED: "cannot_be_interrupted",
   CANNOT_BE_NEGATED: "cannot_be_negated",
   CANNOT_BE_PREVENTED: "cannot_be_prevented",
+  CANNOT_BE_IGNORED: "cannot_be_ignored",
 });
 
 const MODIFIER_BLOCK_REASONS = Object.freeze({
@@ -21,6 +22,7 @@ const MODIFIER_BLOCK_REASONS = Object.freeze({
   CANNOT_BE_NEGATED: "CANNOT_BE_NEGATED",
   CANNOT_BE_INTERRUPTED: "CANNOT_BE_INTERRUPTED",
   CANNOT_BE_PREVENTED: "CANNOT_BE_PREVENTED",
+  CANNOT_BE_IGNORED: "CANNOT_BE_IGNORED",
   CARD_OR_ABILITY_PROTECTED: "CARD_OR_ABILITY_PROTECTED",
 });
 
@@ -28,6 +30,7 @@ const PROTECTION_FLAG_BY_MODIFIER = Object.freeze({
   [ABILITY_MODIFIER_TYPES.CANNOT_BE_NEGATED]: "is_negatable",
   [ABILITY_MODIFIER_TYPES.CANNOT_BE_INTERRUPTED]: "is_interruptible",
   [ABILITY_MODIFIER_TYPES.CANNOT_BE_PREVENTED]: "is_preventable",
+  [ABILITY_MODIFIER_TYPES.CANNOT_BE_IGNORED]: "is_ignorable",
 });
 
 const CARD_WIDE_APPLIES_TO = new Set(["", "this_side", "this_card", "all_abilities"]);
@@ -94,6 +97,19 @@ class AbilityModifierService {
 
     if (Array.isArray(targetCard?.modifiers) && targetCard.modifiers.some(matchesCardWideMod)) {
       return true;
+    }
+
+    // Dynamic modifiers granted at runtime by GainHandler (REG gain/grant modifiers)
+    if (Array.isArray(targetCard?._grantedModifiers) && targetCard._grantedModifiers.length > 0) {
+      const hasGranted = targetCard._grantedModifiers.some((gm) => {
+        if (!gm || gm.modifierType !== modifierType) return false;
+        if (typeof gm.isConditionMet === "function" && !gm.isConditionMet(options.context?.room)) {
+          return false;
+        }
+        const applies = String(gm.appliesTo || "").toLowerCase().trim();
+        return ABILITY_OR_CARD_APPLIES_TO.has(applies) || applies === "target_cards";
+      });
+      if (hasGranted) return true;
     }
 
     // REG Clarifications (Cannot be Interrupted / Cannot be Negated):
@@ -275,11 +291,18 @@ class AbilityModifierService {
 
     // 4. Explicit Cannot be Prevented (blocks prevent & negate activated BEFORE the card was played, REG L714-716)
     const isPreventOrNegate =
-      actionType === AST_ACTIONS.NEGATE || actionType === "prevent";
+      actionType === AST_ACTIONS.NEGATE || actionType === AST_ACTIONS.PREVENT;
     if (
       isPreventOrNegate &&
       this.hasModifier(targetCard, targetAbility, ABILITY_MODIFIER_TYPES.CANNOT_BE_PREVENTED, modOpts)
     ) {
+      if (actionType === AST_ACTIONS.PREVENT) {
+        return {
+          affected: false,
+          targetable: true,
+          reason: MODIFIER_BLOCK_REASONS.CANNOT_BE_PREVENTED,
+        };
+      }
       const hasTiming =
         typeof sourcePlayedAtSeq === "number" &&
         typeof targetPlayedAtSeq === "number" &&
