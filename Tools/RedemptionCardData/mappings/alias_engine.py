@@ -18,9 +18,16 @@ def normalize_name(name: str) -> str:
     # Remove weird trailing periods or commas
     name = re.sub(r'[.,;:]+$', '', name)
     
-    # Harmonize brackets and parentheses: treat [] and () as equivalent spaces
-    # This helps matching New Covenant [Jeremiah] vs New Covenant (Jeremiah)
-    name = name.replace("[", " ").replace("]", " ").replace("(", " ").replace(")", " ")
+    # Harmonize brackets, parentheses, and internal commas as equivalent spaces.
+    # Ensures 'New Covenant [Jeremiah]' matches 'New Covenant (Jeremiah)' and
+    # 'Pharaoh, Ramses II' matches 'Pharaoh Ramses II' during exact lookup.
+    name = (
+        name.replace("[", " ")
+        .replace("]", " ")
+        .replace("(", " ")
+        .replace(")", " ")
+        .replace(",", " ")
+    )
     
     # Remove trailing stray integers that ORDIR uses for footnotes (e.g. "Daniel 27" -> "Daniel")
     name = re.sub(r'\s+\d+$', '', name)
@@ -53,10 +60,12 @@ def extract_all_raw_sets_from_card(card_data: dict) -> list[str]:
     Extracts all set strings assigned to the JSON card dict.
     Returns something like ["Pmo-P1", "P-2016", "Main"]
     """
-    raw_set_str = str(card_data.get("Set", ""))
-    
-    
-    parts = re.split(r"[\/,\s]+", raw_set_str)
+    raw_set_str = str(card_data.get("Set", "")).strip()
+
+    parts = [re.sub(r"[()\[\]]", "", p).strip() for p in re.split(r"[\/,\s]+", raw_set_str)]
+    if raw_set_str:
+        parts.append(raw_set_str)
+        parts.append(re.sub(r"\s+", " ", re.sub(r"[()\[\]]", "", raw_set_str)).strip())
     
     # We ALSO want to extract sets that are hidden in the card's Name property (e.g. "Barnabas (B)")
     raw_name = card_data.get("Name", "")

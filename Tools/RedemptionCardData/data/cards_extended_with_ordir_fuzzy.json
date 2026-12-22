@@ -3086,12 +3086,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -3208,10 +3208,10 @@
       },
       "CardSides": {
         "shared": {
-          "Gender": "male",
           "Classes": [
             "Warrior"
           ],
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -4561,12 +4561,6 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Good",
-          "Gender": "male",
-          "Brigades": [
-            "Blue"
-          ],
-          "Type": "Hero",
           "ORDIR": [
             "Duplicate Card",
             "Genesis 12-24 Character",
@@ -4574,7 +4568,13 @@
             "Patriarch",
             "Prophet"
           ],
+          "Type": "Hero",
+          "Alignment": "Good",
+          "Brigades": [
+            "Blue"
+          ],
           "SpecialAbility": "Hero starts as Abram.  After he makes a successful rescue, he becomes Abraham and can interrupt and prevent all special abilities on all Lost Soul cards except the Proverbs 22:14 Lost Souls card.",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -5261,13 +5261,13 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Territory",
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -5533,12 +5533,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -8651,10 +8651,10 @@
       },
       "CardSides": {
         "shared": {
-          "Gender": "male",
           "Classes": [
             "Warrior"
           ],
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -9049,12 +9049,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -9792,9 +9792,6 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Good",
-          "Gender": "male",
-          "Type": "Hero",
           "ORDIR": [
             "Church",
             "Disciple",
@@ -9804,7 +9801,10 @@
             "Martyr",
             "Missionary"
           ],
+          "Type": "Hero",
+          "Alignment": "Good",
           "SpecialAbility": "You may reveal a good Dominant from hand to negate characters (except disciples). You may convert this card to meek to negate Enhancements.",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -15586,12 +15586,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -15962,17 +15962,17 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
-          "Classes": [
-            "Warrior",
-            "Star"
-          ],
           "Brigades": [
             "Purple",
             "Red"
           ],
-          "Type": "Hero",
+          "Classes": [
+            "Warrior",
+            "Star"
+          ],
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -17144,14 +17144,14 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Assyrian Camp (LoC)",
-          "Classes": [
-            "Warrior"
-          ],
           "ORDIR": [
             "Assyrian",
             "Generic Character",
             "II Kings Card"
+          ],
+          "Name": "Assyrian Camp (LoC)",
+          "Classes": [
+            "Warrior"
           ],
           "IsCloud": false,
           "IsMeek": false
@@ -18594,10 +18594,10 @@
       },
       "CardSides": {
         "shared": {
-          "Gender": "male",
           "Classes": [
             "Warrior"
           ],
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -18673,12 +18673,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -21461,9 +21461,6 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Good",
-          "Gender": "male",
-          "Type": "Hero",
           "ORDIR": [
             "Church",
             "Disciple",
@@ -21473,6 +21470,9 @@
             "Martyr",
             "Missionary"
           ],
+          "Type": "Hero",
+          "Alignment": "Good",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -21890,13 +21890,13 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "female",
           "Classes": [
             "Territory",
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -23670,12 +23670,12 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Behemoth (RoJ AB)",
           "ORDIR": [
             "Animal",
             "Generic Character",
             "Job Card"
           ],
+          "Name": "Behemoth (RoJ AB)",
           "SpecialAbility": "Negate an opponent's card. Protect this character from capture. Cannot be prevented by a human Hero.",
           "IsCloud": false,
           "IsMeek": false
@@ -23732,15 +23732,15 @@
       },
       "CardSides": {
         "shared": {
-          "Strength": 1,
-          "Name": "Behemoth (RoJ)",
           "ORDIR": [
             "Animal",
             "Generic Character",
             "Job Card"
           ],
-          "SpecialAbility": "Negate an opponent's card. Protect this character from capture. Cannot be prevented by a human Hero.",
+          "Strength": 1,
           "Toughness": 6,
+          "Name": "Behemoth (RoJ)",
+          "SpecialAbility": "Negate an opponent's card. Protect this character from capture. Cannot be prevented by a human Hero.",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -26188,14 +26188,14 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Blood Avenger",
-          "Gender": "male",
           "ORDIR": [
             "Generic Character",
             "Numbers Card",
             "Wilderness Character"
           ],
+          "Name": "Blood Avenger",
           "SpecialAbility": "You may draw 2. If this character is discarded, you may discard a character of opposite alignment.",
+          "Gender": "male",
           "IsGeneric": true,
           "IsHuman": true,
           "IsCloud": false,
@@ -26767,12 +26767,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -33181,16 +33181,16 @@
       },
       "CardSides": {
         "shared": {
-          "Strength": 2,
-          "Name": "Captive Princes",
-          "Gender": "male",
           "ORDIR": [
             "Generic Character",
             "II Kings Card",
             "Royalty"
           ],
-          "SpecialAbility": "You may capture this character to opponent's Land of Bondage to look at opponent's hand or Reserve add a human of matching brigade to battle.",
+          "Strength": 2,
           "Toughness": 2,
+          "Name": "Captive Princes",
+          "SpecialAbility": "You may capture this character to opponent's Land of Bondage to look at opponent's hand or Reserve add a human of matching brigade to battle.",
+          "Gender": "male",
           "IsGeneric": true,
           "IsHuman": true,
           "IsCloud": false,
@@ -46018,10 +46018,35 @@
           "IsHuman": true,
           "IsCloud": true,
           "IsMeek": false,
+          "ORDIR": [
+            "Cloud Card",
+            "David in the Title or Scripture Verse",
+            "Duplicate Card",
+            "Giant Slayer",
+            "I Samuel Card",
+            "King",
+            "King of Israel",
+            "King or Queen of Judah",
+            "Musician",
+            "Prophet",
+            "Royalty"
+          ],
           "Gender": "male"
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Cloud Card",
+        "David in the Title or Scripture Verse",
+        "Duplicate Card",
+        "Giant Slayer",
+        "I Samuel Card",
+        "King",
+        "King of Israel",
+        "King or Queen of Judah",
+        "Musician",
+        "Prophet",
+        "Royalty"
+      ]
     },
     {
       "Id": "1088739206",
@@ -46064,10 +46089,35 @@
           "IsHuman": true,
           "IsCloud": true,
           "IsMeek": false,
+          "ORDIR": [
+            "Cloud Card",
+            "David in the Title or Scripture Verse",
+            "Duplicate Card",
+            "Giant Slayer",
+            "I Samuel Card",
+            "King",
+            "King of Israel",
+            "King or Queen of Judah",
+            "Musician",
+            "Prophet",
+            "Royalty"
+          ],
           "Gender": "male"
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Cloud Card",
+        "David in the Title or Scripture Verse",
+        "Duplicate Card",
+        "Giant Slayer",
+        "I Samuel Card",
+        "King",
+        "King of Israel",
+        "King or Queen of Judah",
+        "Musician",
+        "Prophet",
+        "Royalty"
+      ]
     },
     {
       "Id": "1329224722",
@@ -46301,14 +46351,14 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Warrior",
             "Cloud",
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": true
@@ -46401,14 +46451,14 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Warrior",
             "Cloud",
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": true
@@ -46501,18 +46551,18 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
+          "Brigades": [
+            "Purple",
+            "Red"
+          ],
           "Classes": [
             "Warrior",
             "Cloud",
             "Star"
           ],
-          "Brigades": [
-            "Purple",
-            "Red"
-          ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": true
@@ -48612,18 +48662,18 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Evil",
-          "Name": "Deafening Spirit (GoC)",
-          "Classes": [
-            "Territory"
-          ],
-          "Brigades": [
-            "Orange"
-          ],
           "ORDIR": [
             "Demon",
             "Generic Character",
             "Mark Card"
+          ],
+          "Name": "Deafening Spirit (GoC)",
+          "Alignment": "Evil",
+          "Brigades": [
+            "Orange"
+          ],
+          "Classes": [
+            "Territory"
           ],
           "SpecialAbility": "If put in play (or if played from a territory), negate a good card this turn. If it is an Enhancement, discard it. You may convert this Enhancement to an Evil Character.",
           "IsCloud": false,
@@ -56245,12 +56295,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -56402,15 +56452,15 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Edomite Camp (LoC)",
-          "Classes": [
-            "Warrior"
-          ],
           "ORDIR": [
             "Edomite",
             "Generic Character",
             "II Chronicles 17-20 Character",
             "II Chronicles Card"
+          ],
+          "Name": "Edomite Camp (LoC)",
+          "Classes": [
+            "Warrior"
           ],
           "IsCloud": false,
           "IsMeek": false
@@ -59108,17 +59158,17 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
-          "Classes": [
-            "Warrior",
-            "Star"
-          ],
           "Brigades": [
             "Gold",
             "Red"
           ],
-          "Type": "Hero",
+          "Classes": [
+            "Warrior",
+            "Star"
+          ],
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -59768,12 +59818,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -60532,17 +60582,17 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
-          "Classes": [
-            "Warrior",
-            "Star"
-          ],
           "Brigades": [
             "Gold",
             "Red"
           ],
-          "Type": "Hero",
+          "Classes": [
+            "Warrior",
+            "Star"
+          ],
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -62577,14 +62627,14 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Territory",
             "Cloud",
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": true
@@ -62660,13 +62710,13 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Territory",
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -72136,14 +72186,14 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Warrior",
             "Cloud",
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": true
@@ -72219,14 +72269,14 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Warrior",
             "Cloud",
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": true
@@ -73465,13 +73515,13 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Good",
-          "Name": "Fifth Seal (Justice Seekers) (RoJ AB)",
-          "Classes": [
-            "Territory"
-          ],
           "ORDIR": [
             "Revelation Card"
+          ],
+          "Name": "Fifth Seal (Justice Seekers) (RoJ AB)",
+          "Alignment": "Good",
+          "Classes": [
+            "Territory"
           ],
           "IsCloud": false,
           "IsMeek": false
@@ -73523,19 +73573,19 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Good",
-          "Strength": 5,
-          "Name": "Fifth Seal, Justice Seekers (RoJ)",
-          "Classes": [
-            "Territory"
-          ],
           "ORDIR": [
             "Gender",
             "Generic Character",
             "Martyr",
             "Revelation Card"
           ],
+          "Strength": 5,
           "Toughness": 5,
+          "Name": "Fifth Seal, Justice Seekers (RoJ)",
+          "Alignment": "Good",
+          "Classes": [
+            "Territory"
+          ],
           "IsCloud": false,
           "IsMeek": false
         },
@@ -73673,19 +73723,19 @@
       },
       "CardSides": {
         "shared": {
-          "Strength": 2,
-          "Name": "Fire Foxes",
-          "Brigades": [
-            "Black"
-          ],
           "ORDIR": [
             "Animal",
             "Gender",
             "Generic Character",
             "Judges Card"
           ],
-          "SpecialAbility": "Shuffle a Site. If opponent used a special ability to draw, exchange, or search this turn, protect Lost Souls from opponent. If used by Samson, remove a male and a female Evil Character from the game.",
+          "Strength": 2,
           "Toughness": 2,
+          "Name": "Fire Foxes",
+          "Brigades": [
+            "Black"
+          ],
+          "SpecialAbility": "Shuffle a Site. If opponent used a special ability to draw, exchange, or search this turn, protect Lost Souls from opponent. If used by Samson, remove a male and a female Evil Character from the game.",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -73731,16 +73781,16 @@
       },
       "CardSides": {
         "shared": {
-          "Strength": 2,
-          "Name": "Fire Foxes (CoW AB)",
           "ORDIR": [
             "Animal",
             "Gender",
             "Generic Character",
             "Judges Card"
           ],
-          "SpecialAbility": "Shuffle a Site. If opponent used a special ability to draw, exchange, or search this turn, protect Lost Souls from opponent. If used by Samson, remove a male and a female Evil Character from the game.",
+          "Strength": 2,
           "Toughness": 2,
+          "Name": "Fire Foxes (CoW AB)",
+          "SpecialAbility": "Shuffle a Site. If opponent used a special ability to draw, exchange, or search this turn, protect Lost Souls from opponent. If used by Samson, remove a male and a female Evil Character from the game.",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -74247,12 +74297,12 @@
       },
       "CardSides": {
         "shared": {
+          "ORDIR": [
+            "Revelation Card"
+          ],
           "Name": "First Seal (Conquer) (RoJ AB)",
           "Classes": [
             "Warrior"
-          ],
-          "ORDIR": [
-            "Revelation Card"
           ],
           "IsCloud": false,
           "IsMeek": false
@@ -74310,8 +74360,8 @@
       "CardSides": {
         "shared": {
           "Strength": 3,
-          "Name": "First Seal, Conquer (RoJ)",
           "Toughness": 1,
+          "Name": "First Seal, Conquer (RoJ)",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -75345,17 +75395,17 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Good",
-          "Strength": 6,
-          "Name": "Follower Token",
-          "Gender": "male",
-          "Brigades": [
-            "Clay"
-          ],
           "ORDIR": [
             "Token"
           ],
+          "Strength": 6,
           "Toughness": 8,
+          "Name": "Follower Token",
+          "Alignment": "Good",
+          "Brigades": [
+            "Clay"
+          ],
+          "Gender": "male",
           "IsGeneric": true,
           "IsHuman": true,
           "IsCloud": false,
@@ -78267,12 +78317,12 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Fourth Seal (Death) (RoJ AB)",
           "ORDIR": [
             "Duplicate Card",
             "Revelation Card",
             "Symbolic Character"
           ],
+          "Name": "Fourth Seal (Death) (RoJ AB)",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -78333,14 +78383,14 @@
       },
       "CardSides": {
         "shared": {
-          "Strength": 4,
-          "Name": "Fourth Seal, Death (RoJ)",
           "ORDIR": [
             "Duplicate Card",
             "Revelation Card",
             "Symbolic Character"
           ],
+          "Strength": 4,
           "Toughness": 1,
+          "Name": "Fourth Seal, Death (RoJ)",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -89894,17 +89944,17 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Good",
-          "Strength": 1,
-          "Name": "Heavenly Host Token",
-          "Gender": "male",
-          "Brigades": [
-            "Silver"
-          ],
           "ORDIR": [
             "Token"
           ],
+          "Strength": 1,
           "Toughness": 9,
+          "Name": "Heavenly Host Token",
+          "Alignment": "Good",
+          "Brigades": [
+            "Silver"
+          ],
+          "Gender": "male",
           "IsGeneric": true,
           "IsHuman": false,
           "IsCloud": false,
@@ -92934,17 +92984,17 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
-          "Classes": [
-            "Warrior",
-            "Star"
-          ],
           "Brigades": [
             "Purple",
             "Red"
           ],
-          "Type": "Hero",
+          "Classes": [
+            "Warrior",
+            "Star"
+          ],
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -93093,12 +93143,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -95172,14 +95222,14 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Good",
-          "Strength": 0,
-          "Name": "Hope",
           "ORDIR": [
             "Generic Character",
             "Symbolic Character"
           ],
+          "Strength": 0,
           "Toughness": 12,
+          "Name": "Hope",
+          "Alignment": "Good",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -100024,13 +100074,13 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Cloud",
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": true
@@ -101698,10 +101748,23 @@
           "IsHuman": true,
           "IsCloud": true,
           "IsMeek": false,
+          "ORDIR": [
+            "Cloud Card",
+            "Duplicate Card",
+            "Genesis Card",
+            "Patriarch",
+            "Prophet"
+          ],
           "Gender": "male"
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Cloud Card",
+        "Duplicate Card",
+        "Genesis Card",
+        "Patriarch",
+        "Prophet"
+      ]
     },
     {
       "Id": "1911685035",
@@ -101875,12 +101938,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -101949,14 +102012,14 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Warrior",
             "Cloud",
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": true
@@ -103575,13 +103638,13 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Territory",
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -103659,9 +103722,6 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Good",
-          "Gender": "male",
-          "Type": "Hero",
           "ORDIR": [
             "Church",
             "Disciple",
@@ -103671,6 +103731,9 @@
             "Martyr",
             "Missionary"
           ],
+          "Type": "Hero",
+          "Alignment": "Good",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -103994,12 +104057,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -104913,17 +104976,17 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
-          "Classes": [
-            "Warrior",
-            "Star"
-          ],
           "Brigades": [
             "Purple",
             "Red"
           ],
-          "Type": "Hero",
+          "Classes": [
+            "Warrior",
+            "Star"
+          ],
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -106216,13 +106279,13 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Territory",
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -106812,16 +106875,16 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Joab (CoW AB)",
-          "Gender": "male",
-          "Classes": [
-            "Warrior"
-          ],
           "ORDIR": [
             "Duplicate Card",
             "I Chronicles Card"
           ],
+          "Name": "Joab (CoW AB)",
+          "Classes": [
+            "Warrior"
+          ],
           "SpecialAbility": "Protect Joab from underdeck. After battle, you may discard a warrior class Evil Character. May band to an O.T. warrior class character matching Joab's brigade.",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -106874,18 +106937,18 @@
       },
       "CardSides": {
         "shared": {
-          "Strength": 11,
-          "Name": "Joab (CoW)",
-          "Gender": "male",
-          "Classes": [
-            "Warrior"
-          ],
           "ORDIR": [
             "Duplicate Card",
             "I Chronicles Card"
           ],
-          "SpecialAbility": "Protect Joab from underdeck. After battle, you may discard a warrior class Evil Character. May band to an O.T. warrior class character matching Joab's brigade.",
+          "Strength": 11,
           "Toughness": 10,
+          "Name": "Joab (CoW)",
+          "Classes": [
+            "Warrior"
+          ],
+          "SpecialAbility": "Protect Joab from underdeck. After battle, you may discard a warrior class Evil Character. May band to an O.T. warrior class character matching Joab's brigade.",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -107184,9 +107247,6 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Good",
-          "Gender": "female",
-          "Type": "Hero",
           "ORDIR": [
             "Church",
             "Duplicate Card",
@@ -107194,7 +107254,10 @@
             "Jerusalem Church",
             "Luke Card"
           ],
+          "Type": "Hero",
+          "Alignment": "Good",
           "SpecialAbility": "If blocked from hand, toss the next evil Enhancement played in battle. You may convert this card to meek to draw 2 (or take a good N.T. card from Reserve).",
+          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -107248,8 +107311,6 @@
       },
       "CardSides": {
         "shared": {
-          "Strength": 7,
-          "Gender": "male",
           "ORDIR": [
             "Duplicate Card",
             "II Chronicles Card",
@@ -107257,7 +107318,9 @@
             "King or Queen of Judah",
             "Royalty"
           ],
+          "Strength": 7,
           "Toughness": 7,
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -108534,12 +108597,28 @@
           "IsCloud": false,
           "IsMeek": false,
           "ORDIR": [
+            "Church",
+            "Disciple",
+            "Duplicate Card",
+            "Empty Tomb Hero",
+            "Jerusalem Church",
+            "Missionary",
+            "Prophet",
+            "Revelation Card",
             "Son of Zebedee"
           ],
           "Gender": "male"
         }
       },
       "ORDIR": [
+        "Church",
+        "Disciple",
+        "Duplicate Card",
+        "Empty Tomb Hero",
+        "Jerusalem Church",
+        "Missionary",
+        "Prophet",
+        "Revelation Card",
         "Son of Zebedee"
       ]
     },
@@ -108692,12 +108771,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -110014,12 +110093,6 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Good",
-          "Gender": "male",
-          "Classes": [
-            "Territory"
-          ],
-          "Type": "Hero",
           "ORDIR": [
             "Church",
             "Duplicate Card",
@@ -110028,7 +110101,13 @@
             "John Card",
             "Joseph in the Title or Scripture Verse"
           ],
+          "Type": "Hero",
+          "Alignment": "Good",
+          "Classes": [
+            "Territory"
+          ],
           "SpecialAbility": "If an opponent uses a search ability, you may bounce a character in a territory. If attacking, you may convert this card to meek to choose an evil human to block.",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -110316,15 +110395,15 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
-          "Classes": [
-            "Star"
-          ],
           "Brigades": [
             "Red"
           ],
-          "Type": "Hero",
+          "Classes": [
+            "Star"
+          ],
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -111155,17 +111234,17 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
-          "Classes": [
-            "Warrior",
-            "Star"
-          ],
           "Brigades": [
             "Purple",
             "Red"
           ],
-          "Type": "Hero",
+          "Classes": [
+            "Warrior",
+            "Star"
+          ],
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -111335,17 +111414,17 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
-          "Classes": [
-            "Warrior",
-            "Star"
-          ],
           "Brigades": [
             "Purple",
             "Red"
           ],
-          "Type": "Hero",
+          "Classes": [
+            "Warrior",
+            "Star"
+          ],
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -111735,12 +111814,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -112164,10 +112243,10 @@
       },
       "CardSides": {
         "shared": {
-          "Gender": "male",
           "Classes": [
             "Territory"
           ],
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -112386,14 +112465,14 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Judean Garrison (LoC)",
-          "Classes": [
-            "Warrior"
-          ],
           "ORDIR": [
             "Generic Character",
             "II Chronicles 17-20 Character",
             "II Chronicles Card"
+          ],
+          "Name": "Judean Garrison (LoC)",
+          "Classes": [
+            "Warrior"
           ],
           "IsCloud": false,
           "IsMeek": false
@@ -112915,12 +112994,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -113294,20 +113373,20 @@
       },
       "CardSides": {
         "shared": {
-          "Strength": 7,
-          "Name": "King Abijam",
-          "Gender": "male",
-          "Classes": [
-            "Warrior"
-          ],
           "ORDIR": [
             "Duplicate Card",
             "King",
             "King or Queen of Judah",
             "Royalty"
           ],
-          "SpecialAbility": "If you control a priest or Temple Artifact, negate Sites. If your rescue attempt is successful, take an opponent's Site. If blocking, decrease a Hero X/X.",
+          "Strength": 7,
           "Toughness": 3,
+          "Name": "King Abijam",
+          "Classes": [
+            "Warrior"
+          ],
+          "SpecialAbility": "If you control a priest or Temple Artifact, negate Sites. If your rescue attempt is successful, take an opponent's Site. If blocking, decrease a Hero X/X.",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -115863,19 +115942,19 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "King Jehu (FoM)",
-          "Gender": "male",
-          "Classes": [
-            "Warrior"
-          ],
           "ORDIR": [
             "II Kings Card",
             "King",
             "King of Israel",
             "Royalty"
           ],
-          "SpecialAbility": "You may exchange Jehu with a non-royal human in territory to discard an evil royal human. Once per battle, if Jehu uses an O.T. Enhancement, opponent must discard an evil card from hand or territory.",
           "Toughness": 6,
+          "Name": "King Jehu (FoM)",
+          "Classes": [
+            "Warrior"
+          ],
+          "SpecialAbility": "You may exchange Jehu with a non-royal human in territory to discard an evil royal human. Once per battle, if Jehu uses an O.T. Enhancement, opponent must discard an evil card from hand or territory.",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -117619,11 +117698,6 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "King Saul (CoW AB)",
-          "Gender": "male",
-          "Classes": [
-            "Warrior"
-          ],
           "ORDIR": [
             "I Samuel Card",
             "King",
@@ -117631,7 +117705,12 @@
             "King or Queen of Judah",
             "Royalty"
           ],
+          "Name": "King Saul (CoW AB)",
+          "Classes": [
+            "Warrior"
+          ],
           "SpecialAbility": "You may draw 1. May band to a I Samuel character matching King Saul's brigade, or you may toss the next evil Enhancement you play in battle. Cannot be interrupted.",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -117687,12 +117766,6 @@
       },
       "CardSides": {
         "shared": {
-          "Strength": 10,
-          "Name": "King Saul (CoW)",
-          "Gender": "male",
-          "Classes": [
-            "Warrior"
-          ],
           "ORDIR": [
             "I Samuel Card",
             "King",
@@ -117700,8 +117773,14 @@
             "King or Queen of Judah",
             "Royalty"
           ],
-          "SpecialAbility": "You may draw 1. May band to a I Samuel character matching King Saul's brigade, or you may toss the next evil Enhancement you play in battle. Cannot be interrupted.",
+          "Strength": 10,
           "Toughness": 10,
+          "Name": "King Saul (CoW)",
+          "Classes": [
+            "Warrior"
+          ],
+          "SpecialAbility": "You may draw 1. May band to a I Samuel character matching King Saul's brigade, or you may toss the next evil Enhancement you play in battle. Cannot be interrupted.",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -120869,12 +120948,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -121825,12 +121904,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -122075,12 +122154,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "female",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -123092,15 +123171,15 @@
       },
       "CardSides": {
         "shared": {
-          "Strength": 13,
-          "Name": "Leviathan (FoM)",
           "ORDIR": [
             "Animal",
             "Generic Character",
             "Job Card"
           ],
-          "SpecialAbility": "If your Job character blocks, you may take an evil Job card from Reserve. If your animal blocks, you may take an animal from deck. Protect Job animals from opponents' Dominants. Cannot be negated.",
+          "Strength": 13,
           "Toughness": 13,
+          "Name": "Leviathan (FoM)",
+          "SpecialAbility": "If your Job character blocks, you may take an evil Job card from Reserve. If your animal blocks, you may take an animal from deck. Protect Job animals from opponents' Dominants. Cannot be negated.",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -135788,12 +135867,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -136344,15 +136423,15 @@
       },
       "CardSides": {
         "shared": {
-          "Strength": 6,
-          "Name": "Man with Withered Hand (GoC)",
-          "Gender": "male",
           "ORDIR": [
             "Generic Character",
             "Luke Card"
           ],
-          "SpecialAbility": "You may reveal your hand. If you do, N.T. Enhancements used by this character cannot be negated.",
+          "Strength": 6,
           "Toughness": 6,
+          "Name": "Man with Withered Hand (GoC)",
+          "SpecialAbility": "You may reveal your hand. If you do, N.T. Enhancements used by this character cannot be negated.",
+          "Gender": "male",
           "IsGeneric": true,
           "IsHuman": true,
           "IsCloud": false,
@@ -136510,10 +136589,10 @@
       },
       "CardSides": {
         "shared": {
-          "Gender": "male",
           "Classes": [
             "Warrior"
           ],
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -137266,12 +137345,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "female",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -137821,13 +137900,13 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "female",
           "Classes": [
             "Territory",
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -137951,16 +138030,16 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "female",
+          "Brigades": [
+            "Red"
+          ],
           "Classes": [
             "Territory",
             "Star"
           ],
-          "Brigades": [
-            "Red"
-          ],
-          "Type": "Hero",
+          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -138027,9 +138106,6 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Good",
-          "Gender": "female",
-          "Type": "Hero",
           "ORDIR": [
             "Church",
             "Duplicate Card",
@@ -138037,6 +138113,9 @@
             "Luke Card",
             "Nativity Card"
           ],
+          "Type": "Hero",
+          "Alignment": "Good",
+          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -138094,9 +138173,6 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Good",
-          "Gender": "female",
-          "Type": "Hero",
           "ORDIR": [
             "Church",
             "Duplicate Card",
@@ -138104,7 +138180,10 @@
             "Jerusalem Church",
             "Mark Card"
           ],
+          "Type": "Hero",
+          "Alignment": "Good",
           "SpecialAbility": "If blocked from hand, good Gospel Enhancements cannot be negated. You may convert this card to meek to band to any number of empty tomb females.",
+          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -138158,9 +138237,6 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Good",
-          "Gender": "female",
-          "Type": "Hero",
           "ORDIR": [
             "Church",
             "Duplicate Card",
@@ -138168,7 +138244,10 @@
             "Jerusalem Church",
             "John Card"
           ],
+          "Type": "Hero",
+          "Alignment": "Good",
           "SpecialAbility": "If blocked from hand, you may take a good N.T. card from deck. You may convert this card to meek to negate characters (except empty tomb Heroes) and Enhancements.",
+          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -139095,18 +139174,18 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Good",
           "Strength": 6,
-          "Gender": "male",
-          "Classes": [
-            "Warrior",
-            "Star"
-          ],
+          "Type": "Hero",
+          "Alignment": "Good",
           "Brigades": [
             "Gold",
             "Red"
           ],
-          "Type": "Hero",
+          "Classes": [
+            "Warrior",
+            "Star"
+          ],
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -139283,9 +139362,9 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
           "Gender": "male",
-          "Type": "Hero",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -139563,10 +139642,6 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Good",
-          "Name": "Matthias (GoC)",
-          "Gender": "male",
-          "Type": "Hero",
           "ORDIR": [
             "Acts Card",
             "Church",
@@ -139575,6 +139650,10 @@
             "Martyr",
             "Missionary"
           ],
+          "Type": "Hero",
+          "Name": "Matthias (GoC)",
+          "Alignment": "Good",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -141685,12 +141764,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -144404,14 +144483,14 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Moabite Camp (LoC)",
-          "Classes": [
-            "Warrior"
-          ],
           "ORDIR": [
             "Generic Character",
             "II Kings Card",
             "Moabite"
+          ],
+          "Name": "Moabite Camp (LoC)",
+          "Classes": [
+            "Warrior"
           ],
           "IsCloud": false,
           "IsMeek": false
@@ -147346,20 +147425,20 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Evil",
-          "Strength": 8,
-          "Name": "Naaman (PoC)",
-          "Gender": "male",
-          "Classes": [
-            "Warrior"
-          ],
-          "Type": "Evil Character",
           "ORDIR": [
             "II Kings Card",
             "Syrian"
           ],
-          "SpecialAbility": "If Naaman is discarded, heal and convert him to a red Hero. Limit once. O.T. Enhancements used by Naaman cannot be negated.",
+          "Strength": 8,
+          "Type": "Evil Character",
           "Toughness": 7,
+          "Name": "Naaman (PoC)",
+          "Alignment": "Evil",
+          "Classes": [
+            "Warrior"
+          ],
+          "SpecialAbility": "If Naaman is discarded, heal and convert him to a red Hero. Limit once. O.T. Enhancements used by Naaman cannot be negated.",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -147749,13 +147828,13 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Territory",
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -147821,12 +147900,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -148600,20 +148679,20 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Evil",
-          "Name": "Nebuchadnezzar (PoC)",
-          "Gender": "male",
-          "Classes": [
-            "Warrior"
-          ],
-          "Type": "Evil Character",
           "ORDIR": [
             "Babylonian",
             "Daniel Card",
             "King",
             "Royalty"
           ],
+          "Type": "Evil Character",
+          "Name": "Nebuchadnezzar (PoC)",
+          "Alignment": "Evil",
+          "Classes": [
+            "Warrior"
+          ],
           "SpecialAbility": "If a Daniel Hero is in play, you may convert this character to a Hero after battle. May band to a Babylonian, or you may toss the next Enhancement played by opponent. Cannot be negated.",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -150313,12 +150392,12 @@
       },
       "CardSides": {
         "shared": {
-          "Gender": "male",
           "ORDIR": [
             "Duplicate Card",
             "Empty Tomb Hero",
             "Pharisee"
           ],
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -150820,16 +150899,16 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Evil",
-          "Name": "Ninevites",
-          "Gender": "male",
-          "Type": "Evil Character",
           "ORDIR": [
             "Assyrian",
             "Generic Character",
             "Jonah Card"
           ],
+          "Type": "Evil Character",
+          "Name": "Ninevites",
+          "Alignment": "Evil",
           "SpecialAbility": "You may exchange a card from hand with an O.T. Enhancement matching this card's brigade from Reserve. After battle, you may convert Ninevites to a Hero. Cannot be negated if a prophet is in play.",
+          "Gender": "male",
           "IsGeneric": true,
           "IsHuman": true,
           "IsCloud": false,
@@ -151473,13 +151552,13 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Cloud",
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": true
@@ -152486,13 +152565,13 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Territory",
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -158005,12 +158084,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -158164,12 +158243,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -158423,17 +158502,17 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Evil",
           "Strength": 2,
+          "Toughness": 2,
+          "Alignment": "Evil",
+          "Brigades": [
+            "Brown"
+          ],
           "Classes": [
             "Warrior",
             "Weapon"
           ],
-          "Brigades": [
-            "Brown"
-          ],
           "SpecialAbility": "You may draw 2 or discard an Artifact. If a Persian is in play, you may take an O.T. brown Enhancement from Reserve.",
-          "Toughness": 2,
           "IsCloud": false,
           "IsMeek": false
         },
@@ -159804,10 +159883,25 @@
           "IsHuman": true,
           "IsCloud": false,
           "IsMeek": false,
+          "ORDIR": [
+            "Duplicate Card",
+            "Egyptian",
+            "Exodus Card",
+            "King",
+            "Pharaoh",
+            "Royalty"
+          ],
           "Gender": "male"
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Duplicate Card",
+        "Egyptian",
+        "Exodus Card",
+        "King",
+        "Pharaoh",
+        "Royalty"
+      ]
     },
     {
       "Id": "-864201403",
@@ -160248,20 +160342,20 @@
       },
       "CardSides": {
         "shared": {
-          "Strength": 2,
-          "Name": "Pharaoh's Daughter (FoM)",
-          "Gender": "female",
-          "Classes": [
-            "Territory"
-          ],
           "ORDIR": [
             "Egyptian",
             "Exodus Card",
             "Generic Character",
             "Royalty"
           ],
-          "SpecialAbility": "You may take Moses from deck or Reserve. Your Exodus characters of matching alignment and Exodus Enhancements used by them cannot be prevented. Cannot be interrupted.",
+          "Strength": 2,
           "Toughness": 5,
+          "Name": "Pharaoh's Daughter (FoM)",
+          "Classes": [
+            "Territory"
+          ],
+          "SpecialAbility": "You may take Moses from deck or Reserve. Your Exodus characters of matching alignment and Exodus Enhancements used by them cannot be prevented. Cannot be interrupted.",
+          "Gender": "female",
           "IsGeneric": true,
           "IsHuman": true,
           "IsCloud": false,
@@ -161350,9 +161444,6 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Good",
-          "Gender": "male",
-          "Type": "Hero",
           "ORDIR": [
             "Church",
             "Disciple",
@@ -161362,6 +161453,9 @@
             "Martyr",
             "Missionary"
           ],
+          "Type": "Hero",
+          "Alignment": "Good",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -162358,14 +162452,14 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Philistine Garrison (LoC)",
-          "Classes": [
-            "Warrior"
-          ],
           "ORDIR": [
             "Generic Character",
             "I Samuel Card",
             "Philistine"
+          ],
+          "Name": "Philistine Garrison (LoC)",
+          "Classes": [
+            "Warrior"
           ],
           "IsCloud": false,
           "IsMeek": false
@@ -169788,15 +169882,15 @@
       },
       "CardSides": {
         "shared": {
-          "Strength": 5,
-          "Name": "Prisoner at Gaza",
-          "Gender": "male",
           "ORDIR": [
             "Generic Character",
             "Judges Card"
           ],
-          "SpecialAbility": "You may capture this character to opponent's Land of Bondage to take an O.T. card of matching brigade from Reserve and add your human of matching brigade to battle.",
+          "Strength": 5,
           "Toughness": 2,
+          "Name": "Prisoner at Gaza",
+          "SpecialAbility": "You may capture this character to opponent's Land of Bondage to take an O.T. card of matching brigade from Reserve and add your human of matching brigade to battle.",
+          "Gender": "male",
           "IsGeneric": true,
           "IsHuman": true,
           "IsCloud": false,
@@ -170579,17 +170673,17 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Evil",
-          "Strength": 2,
-          "Name": "Proselyte Token",
-          "Gender": "male",
-          "Brigades": [
-            "Gray"
-          ],
           "ORDIR": [
             "Token"
           ],
+          "Strength": 2,
           "Toughness": 2,
+          "Name": "Proselyte Token",
+          "Alignment": "Evil",
+          "Brigades": [
+            "Gray"
+          ],
+          "Gender": "male",
           "IsGeneric": true,
           "IsHuman": true,
           "IsCloud": false,
@@ -172789,17 +172883,17 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "female",
-          "Classes": [
-            "Cloud",
-            "Star"
-          ],
           "Brigades": [
             "Red",
             "White"
           ],
-          "Type": "Hero",
+          "Classes": [
+            "Cloud",
+            "Star"
+          ],
+          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": true
@@ -172902,13 +172996,13 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Raiders' Camp [2023 - Seasonal]",
-          "Classes": [
-            "Warrior"
-          ],
           "ORDIR": [
             "Generic Character",
             "I Samuel Card"
+          ],
+          "Name": "Raiders' Camp [2023 - Seasonal]",
+          "Classes": [
+            "Warrior"
           ],
           "IsCloud": false,
           "IsMeek": false
@@ -173361,12 +173455,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -174302,12 +174396,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "female",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -176318,13 +176412,13 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Territory",
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -178610,12 +178704,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "female",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -179819,12 +179913,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -180095,9 +180189,6 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Good",
-          "Gender": "female",
-          "Type": "Hero",
           "ORDIR": [
             "Church",
             "Duplicate Card",
@@ -180105,7 +180196,10 @@
             "Jerusalem Church",
             "Mark Card"
           ],
+          "Type": "Hero",
+          "Alignment": "Good",
           "SpecialAbility": "If blocked from hand, protect Lost Souls and this card from evil cards. Good Enhancements are regardless of protect abilities if you convert this card to meek.",
+          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -182495,11 +182589,11 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Evil",
           "Strength": 11,
-          "Gender": "male",
           "Type": "Evil Character",
           "Toughness": 10,
+          "Alignment": "Evil",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -182612,15 +182706,15 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Scapegoat (PoC)",
-          "Classes": [
-            "Territory"
-          ],
           "ORDIR": [
             "Animal",
             "Generic Character",
             "Leviticus Card",
             "Offering"
+          ],
+          "Name": "Scapegoat (PoC)",
+          "Classes": [
+            "Territory"
           ],
           "IsCloud": false,
           "IsMeek": false
@@ -183275,12 +183369,12 @@
       },
       "CardSides": {
         "shared": {
+          "ORDIR": [
+            "Revelation Card"
+          ],
           "Name": "Second Seal (War) (RoJ AB)",
           "Classes": [
             "Warrior"
-          ],
-          "ORDIR": [
-            "Revelation Card"
           ],
           "IsCloud": false,
           "IsMeek": false
@@ -183337,13 +183431,13 @@
       },
       "CardSides": {
         "shared": {
-          "Strength": 5,
-          "Name": "Second Seal, War (RoJ)",
           "ORDIR": [
             "Revelation Card",
             "Symbolic Character"
           ],
+          "Strength": 5,
           "Toughness": 2,
+          "Name": "Second Seal, War (RoJ)",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -185088,12 +185182,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -185562,13 +185656,13 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Territory",
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -187296,12 +187390,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -187525,12 +187619,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -187758,12 +187852,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -190651,12 +190745,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -191056,9 +191150,6 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Good",
-          "Gender": "male",
-          "Type": "Hero",
           "ORDIR": [
             "Church",
             "Disciple",
@@ -191068,6 +191159,9 @@
             "Martyr",
             "Missionary"
           ],
+          "Type": "Hero",
+          "Alignment": "Good",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -192193,10 +192287,10 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Sixth Seal (Terror) (RoJ AB)",
           "ORDIR": [
             "Revelation Card"
           ],
+          "Name": "Sixth Seal (Terror) (RoJ AB)",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -192256,8 +192350,8 @@
       "CardSides": {
         "shared": {
           "Strength": 6,
-          "Name": "Sixth Seal, Terror (RoJ)",
           "Toughness": 1,
+          "Name": "Sixth Seal, Terror (RoJ)",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -192484,15 +192578,15 @@
       },
       "CardSides": {
         "shared": {
-          "Strength": 1,
-          "Name": "Slaves in Egypt",
-          "Gender": "male",
           "ORDIR": [
             "Exodus Card",
             "Generic Character"
           ],
-          "SpecialAbility": "You may capture this character to opponent's Land of Bondage to take an Exodus Fortress from deck or Reserve and add an Exodus character to battle.",
+          "Strength": 1,
           "Toughness": 1,
+          "Name": "Slaves in Egypt",
+          "SpecialAbility": "You may capture this character to opponent's Land of Bondage to take an Exodus Fortress from deck or Reserve and add an Exodus character to battle.",
+          "Gender": "male",
           "IsGeneric": true,
           "IsHuman": true,
           "IsCloud": false,
@@ -193547,10 +193641,10 @@
       },
       "CardSides": {
         "shared": {
-          "Gender": "male",
           "Classes": [
             "Territory"
           ],
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -195239,10 +195333,15 @@
           "Toughness": 3,
           "SpecialAbility": "If your Disciple or N.T. gold Hero is alone and opposed during a rescue attempt, and you have fewer Redeemed Souls than opponent, you may discard your hand to rescue the Hero in battle.",
           "IsCloud": false,
-          "IsMeek": false
+          "IsMeek": false,
+          "ORDIR": [
+            "John Card"
+          ]
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "John Card"
+      ]
     },
     {
       "Id": "-1164908859",
@@ -200248,13 +200347,13 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Evil",
-          "Name": "Suicidal Swine Stampede (GoC)",
           "ORDIR": [
             "Animal",
             "Generic Character",
             "Luke Card"
           ],
+          "Name": "Suicidal Swine Stampede (GoC)",
+          "Alignment": "Evil",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -203379,12 +203478,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "female",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -205056,12 +205155,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -205558,9 +205657,6 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Good",
-          "Gender": "male",
-          "Type": "Hero",
           "ORDIR": [
             "Church",
             "Disciple",
@@ -205570,6 +205666,9 @@
             "Matthew Card",
             "Missionary"
           ],
+          "Type": "Hero",
+          "Alignment": "Good",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -207477,11 +207576,11 @@
       "CardSides": {
         "shared": {
           "Strength": 6,
-          "Gender": "male",
+          "Toughness": 5,
           "Classes": [
             "Warrior"
           ],
-          "Toughness": 5,
+          "Gender": "male",
           "IsHuman": true,
           "IsCloud": false,
           "IsMeek": false
@@ -207607,11 +207706,11 @@
       "CardSides": {
         "shared": {
           "Strength": 9,
-          "Gender": "male",
+          "Toughness": 10,
           "Classes": [
             "Warrior"
           ],
-          "Toughness": 10,
+          "Gender": "male",
           "IsHuman": true,
           "IsCloud": false,
           "IsMeek": false
@@ -210493,10 +210592,10 @@
       },
       "CardSides": {
         "shared": {
-          "Gender": "female",
           "ORDIR": [
             "John Card"
           ],
+          "Gender": "female",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -211562,12 +211661,12 @@
       },
       "CardSides": {
         "shared": {
-          "Strength": 0,
-          "Name": "The Great Fish",
           "ORDIR": [
             "Animal",
             "Jonah Card"
           ],
+          "Strength": 0,
+          "Name": "The Great Fish",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -212725,20 +212824,20 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Evil",
-          "Name": "The King of Nineveh",
-          "Gender": "male",
-          "Classes": [
-            "Warrior"
-          ],
-          "Type": "Evil Character",
           "ORDIR": [
             "Assyrian",
             "Jonah Card",
             "King",
             "Royalty"
           ],
+          "Type": "Evil Character",
+          "Name": "The King of Nineveh",
+          "Alignment": "Evil",
+          "Classes": [
+            "Warrior"
+          ],
           "SpecialAbility": "You may play Nineveh from deck. If opponent has board advantage, they must discard X cards from territory. If Jonah is in play, convert this character to a Hero after battle. Cannot be negated.",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -214840,11 +214939,11 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "The Prodigal Son (GoC)",
-          "Gender": "male",
           "ORDIR": [
             "Luke Card"
           ],
+          "Name": "The Prodigal Son (GoC)",
+          "Gender": "male",
           "IsGeneric": true,
           "IsHuman": true,
           "IsCloud": false,
@@ -215683,8 +215782,8 @@
       "CardSides": {
         "shared": {
           "Strength": 3,
-          "Gender": "male",
           "Toughness": 4,
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -220197,10 +220296,10 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Third Seal (Famine) (RoJ AB)",
           "ORDIR": [
             "Revelation Card"
           ],
+          "Name": "Third Seal (Famine) (RoJ AB)",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -220257,8 +220356,8 @@
       "CardSides": {
         "shared": {
           "Strength": 3,
-          "Name": "Third Seal, Famine (RoJ)",
           "Toughness": 2,
+          "Name": "Third Seal, Famine (RoJ)",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -220499,12 +220598,6 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Good",
-          "Gender": "male",
-          "Classes": [
-            "Territory"
-          ],
-          "Type": "Hero",
           "ORDIR": [
             "Church",
             "Disciple",
@@ -220514,6 +220607,12 @@
             "Martyr",
             "Missionary"
           ],
+          "Type": "Hero",
+          "Alignment": "Good",
+          "Classes": [
+            "Territory"
+          ],
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -227479,17 +227578,17 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Evil",
-          "Strength": 2,
-          "Name": "Violent Possessor Token",
-          "Gender": "male",
-          "Brigades": [
-            "Orange"
-          ],
           "ORDIR": [
             "Token"
           ],
+          "Strength": 2,
           "Toughness": 2,
+          "Name": "Violent Possessor Token",
+          "Alignment": "Evil",
+          "Brigades": [
+            "Orange"
+          ],
+          "Gender": "male",
           "IsGeneric": true,
           "IsHuman": false,
           "IsCloud": false,
@@ -230948,17 +231047,17 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Evil",
-          "Strength": 1,
-          "Name": "Wicked Spirit Token",
-          "Gender": "male",
-          "Brigades": [
-            "Orange"
-          ],
           "ORDIR": [
             "Token"
           ],
+          "Strength": 1,
           "Toughness": 3,
+          "Name": "Wicked Spirit Token",
+          "Alignment": "Evil",
+          "Brigades": [
+            "Orange"
+          ],
+          "Gender": "male",
           "IsGeneric": true,
           "IsHuman": false,
           "IsCloud": false,
@@ -231756,13 +231855,13 @@
       },
       "CardSides": {
         "shared": {
-          "Strength": 3,
-          "Name": "Wild Ox (LoC)",
           "ORDIR": [
             "Animal",
             "Generic Character",
             "Job Card"
           ],
+          "Strength": 3,
+          "Name": "Wild Ox (LoC)",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -232596,12 +232695,12 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Evil",
-          "Name": "Withered Plant (The Worm)",
           "ORDIR": [
             "Animal",
             "Jonah Card"
           ],
+          "Name": "Withered Plant (The Worm)",
+          "Alignment": "Evil",
           "IsCloud": false,
           "IsMeek": false
         },
@@ -235117,10 +235216,10 @@
       },
       "CardSides": {
         "shared": {
-          "Gender": "male",
           "Classes": [
             "Territory"
           ],
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -235446,12 +235545,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -236664,12 +236763,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -236738,12 +236837,12 @@
       },
       "CardSides": {
         "shared": {
+          "Type": "Hero",
           "Alignment": "Good",
-          "Gender": "male",
           "Classes": [
             "Star"
           ],
-          "Type": "Hero",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false
@@ -238338,16 +238437,16 @@
       },
       "CardSides": {
         "shared": {
-          "Name": "Joab, the General",
-          "Gender": "male",
-          "Classes": [
-            "Warrior"
-          ],
           "ORDIR": [
             "Duplicate Card",
             "II Samuel Card"
           ],
+          "Name": "Joab, the General",
+          "Classes": [
+            "Warrior"
+          ],
           "SpecialAbility": "You may draw 1 or discard an Enhancement of opposite alignment from a deck. While equipped, prevent the next Enhancement of opposite alignment played in battle.",
+          "Gender": "male",
           "IsGeneric": false,
           "IsHuman": true,
           "IsCloud": false,
@@ -245131,8 +245230,8 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Evil",
           "Name": "Rulers over Earth",
+          "Alignment": "Evil",
           "Classes": [
             "Warrior"
           ],
@@ -252627,8 +252726,8 @@
       },
       "CardSides": {
         "shared": {
-          "Alignment": "Evil",
           "Name": "Rulers over Earth [T2C AB]",
+          "Alignment": "Evil",
           "Classes": [
             "Warrior"
           ],
@@ -254476,10 +254575,15 @@
           "IsHuman": true,
           "IsCloud": false,
           "IsMeek": false,
+          "ORDIR": [
+            "Daniel Card"
+          ],
           "Gender": "male"
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Daniel Card"
+      ]
     },
     {
       "Id": "-1532310853",
@@ -254517,10 +254621,15 @@
           "IsHuman": true,
           "IsCloud": false,
           "IsMeek": false,
+          "ORDIR": [
+            "Daniel Card"
+          ],
           "Gender": "male"
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Daniel Card"
+      ]
     },
     {
       "Id": "-995519772",
@@ -254702,10 +254811,17 @@
           "IsHuman": true,
           "IsCloud": false,
           "IsMeek": false,
+          "ORDIR": [
+            "Daniel Card",
+            "Duplicate Card"
+          ],
           "Gender": "male"
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Daniel Card",
+        "Duplicate Card"
+      ]
     },
     {
       "Id": "-423220601",

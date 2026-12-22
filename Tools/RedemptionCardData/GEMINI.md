@@ -4,7 +4,7 @@
 - **Grammatik & Struktur:** Alle Fixes müssen auf allgemeinen sprachlichen Mustern, AST-Strukturen oder offiziellen REG/Judge-Regeln basieren, damit zukünftige unbekannte Kartentexte automatisch korrekt geparst werden.
 - **Karten nur in Tests:** Konkrete Kartennamen und IDs (z. B. High Priest's Plot, Oppressed LS) dürfen ausschließlich als Regression-Testfälle unter `tests/` verwendet werden.
 - **Quotaschonung:** Lies niemals große JSON/TXT-Dateien (`data/**`) komplett ein. Nutze für Datenanalysen immer kurze Python-Filter-Skripte.
-- **Git-Isolation:** Stage und committe niemals Dateien außerhalb von `Tools/RedemptionCardData/`, wenn Aufgaben dieses Projekt betreffen.
+- **Git- & Workspace-Isolation (Strikt):** Stage, committe, schreibe oder kopiere niemals Dateien außerhalb von `Tools/RedemptionCardData/` (insbesondere niemals Dateien nach `../../Redemption Coliseum/` kopieren oder dort verändern). Exporte verbleiben ausschließlich unter `data/dist/` innerhalb dieses Repositories; einziges erlaubtes externes Schreiben ist das Entfernen erledigter Einträge in `../../ast_bug_inbox.md` über den Inbox-Skill.
 - **Knappe Zwischenmeldungen:** Halte Zwischenberichte während der Ausführung auf maximal einen kurzen Satz (kein lautes Mitdenken in mehreren Absätzen zwischen Tool-Aufrufen); ausführliche Erklärungen gehören erst in die Abschlusszusammenfassung.
 
 # Projekt-Umgebung

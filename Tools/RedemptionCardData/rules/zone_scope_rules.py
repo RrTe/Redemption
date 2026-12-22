@@ -1382,3 +1382,197 @@ def sanitize_whole_hand_look_selection_mode(
                 tgt.count = None
                 changed = True
     return changed
+
+
+_OPPONENT_LAND_OF_BONDAGE_OR_TERRITORY_RE = re.compile(
+    r"\b(?:(?:an?\s+)?opponent['’]s|that\s+player['’]s)\s+(?:land\s+of\s+bondage|territory)\b",
+    re.IGNORECASE,
+)
+
+_DISCARD_FROM_HAND_RE = re.compile(
+    r"\bdiscard\s+(?:a|an|one|two|three|four|five|six|\d+|x)\s+cards?\s+from\s+(?:your\s+|their\s+|his\s+|her\s+)?hand\b",
+    re.IGNORECASE,
+)
+
+_RANDOM_CLAUSE_RE = re.compile(r"\b(?:at\s+random|randomly)\b", re.IGNORECASE)
+
+
+def sanitize_lost_soul_destinations(
+    side_logic: Any,
+    side_card_type: str,
+    raw_text_for_side: str,
+) -> bool:
+    """Maps Lost Soul ``give``/``exchange`` destinations from ``territory`` to ``land_of_bondage``.
+
+    Per Redemption rules, Lost Souls in play reside in a player's Land of Bondage.
+    When a Lost Soul ability gives itself (or any effect gives/exchanges a Lost Soul)
+    to an opponent's territory / Land of Bondage, ``destination`` must be
+    ``land_of_bondage`` and ``destination_owner`` must be ``opponent`` for opponent-owned
+    transfers.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        side_card_type: Canonical card type string for the side (e.g. 'Lost Soul').
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any effect destination, destination_owner, or target_type was updated.
+    """
+    is_lost_soul_side = (side_card_type or "").strip().lower() == "lost soul"
+    has_opp_dest_text = bool(
+        raw_text_for_side and _OPPONENT_LAND_OF_BONDAGE_OR_TERRITORY_RE.search(raw_text_for_side)
+    )
+    changed = False
+
+    for ab in getattr(side_logic, "abilities", []) or []:
+        for eff in getattr(ab, "effects", []) or []:
+            tgt = getattr(eff, "target", None)
+            if tgt is None:
+                continue
+
+            is_lost_soul_target = tgt.target_type == "lost_soul" or (
+                is_lost_soul_side
+                and tgt.selection_mode == SelectionMode.AUTOMATIC_SELF
+                and tgt.target_type in (None, "card")
+            )
+            if not is_lost_soul_target:
+                continue
+
+            if eff.action in (ActionVerb.GIVE, ActionVerb.PLACE) and eff.destination in (
+                Zone.TERRITORY,
+                Zone.LAND_OF_BONDAGE,
+            ):
+                if has_opp_dest_text:
+                    if eff.destination != Zone.LAND_OF_BONDAGE:
+                        eff.destination = Zone.LAND_OF_BONDAGE
+                        changed = True
+                    if getattr(eff, "destination_owner", None) != "opponent":
+                        eff.destination_owner = "opponent"
+                        changed = True
+                    if is_lost_soul_side and tgt.selection_mode == SelectionMode.AUTOMATIC_SELF and tgt.target_type in (None, "card"):
+                        tgt.target_type = "lost_soul"
+                        changed = True
+
+            elif eff.action == ActionVerb.EXCHANGE and eff.destination == Zone.TERRITORY:
+                eff.destination = Zone.LAND_OF_BONDAGE
+                changed = True
+                if tgt.zone_owner == "opponent" and has_opp_dest_text and getattr(eff, "destination_owner", None) is None:
+                    eff.destination_owner = "opponent"
+                    changed = True
+
+    return changed
+
+
+def sanitize_hand_discard_selection_mode(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Remaps ``automatic_self`` to manual selection on non-random discards from hand.
+
+    When card text instructs discarding card(s) from hand without ``at random``,
+    the owning player chooses which card(s) to discard, so ``selection_mode`` must
+    not remain ``automatic_self``.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any discard target selection_mode was updated.
+    """
+    if not raw_text_for_side or not _DISCARD_FROM_HAND_RE.search(raw_text_for_side):
+        return False
+    if _RANDOM_CLAUSE_RE.search(raw_text_for_side):
+        return False
+
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        for eff in getattr(ab, "effects", []) or []:
+            if eff.action != ActionVerb.DISCARD:
+                continue
+            tgt = getattr(eff, "target", None)
+            if tgt is None:
+                continue
+            if tgt.scope != [Zone.HAND]:
+                continue
+            if tgt.selection_mode == SelectionMode.AUTOMATIC_SELF:
+                if tgt.zone_owner == "opponent":
+                    tgt.selection_mode = SelectionMode.MANUAL_OPPONENT
+                else:
+                    tgt.selection_mode = SelectionMode.MANUAL_CONTROLLER
+                changed = True
+    return changed
+
+
+_NEGATE_OR_INTERRUPT_AND_RESCUE_LS_RE = re.compile(
+    r"\b(?:negate|interrupt)\s+and\s+rescue\s+(?:(?P<quant>an?|1|all|any)\s+)?lost\s+souls?\b",
+    re.IGNORECASE,
+)
+
+
+def sanitize_negate_and_rescue_lost_soul(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Re-targets compound ``negate/interrupt and rescue Lost Soul`` onto the same Lost Soul.
+
+    Legacy Stage 08 output defaulted step 1 (``negate``/``interrupt``) to an
+    automatic battle-wide target (``zone_owner='both'``, ``scope=['battle']``)
+    instead of targeting the same opponent Lost Soul that step 2 rescues.
+    Explicit ``interrupt the battle and rescue ...`` phrases are left untouched.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any ability step was updated.
+    """
+    if not raw_text_for_side:
+        return False
+    match = _NEGATE_OR_INTERRUPT_AND_RESCUE_LS_RE.search(raw_text_for_side)
+    if not match:
+        return False
+    is_all = (match.group("quant") or "").lower() == "all"
+
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        effects = getattr(ab, "effects", []) or []
+        if len(effects) < 2:
+            continue
+        eff1, eff2 = effects[0], effects[1]
+        if eff1.action not in (ActionVerb.NEGATE, ActionVerb.INTERRUPT):
+            continue
+        if eff2.action != ActionVerb.RESCUE:
+            continue
+        t1 = getattr(eff1, "target", None)
+        t2 = getattr(eff2, "target", None)
+        if t1 is None or t2 is None:
+            continue
+        if (
+            t1.selection_mode == SelectionMode.AUTOMATIC_ALL
+            and t1.scope == [Zone.BATTLE]
+            and t1.target_type is None
+            and t2.target_type == "lost_soul"
+            and t2.zone_owner == "opponent"
+            and Zone.LAND_OF_BONDAGE in (t2.scope or [])
+        ):
+            t1.selection_mode = SelectionMode.AUTOMATIC_ALL if is_all else SelectionMode.MANUAL_CONTROLLER
+            t1.zone_owner = "opponent"
+            t1.scope = [Zone.LAND_OF_BONDAGE]
+            t1.target_type = "lost_soul"
+            t1.alignment = "neutral"
+            t1.count = None if is_all else DynamicValue.from_int(1)
+            eff1.creates_context_scope = True
+
+            t2.selection_mode = SelectionMode.CHAINED_TARGET
+            t2.ref_step = eff1.step
+            t2.zone_owner = "opponent"
+            t2.scope = [Zone.LAND_OF_BONDAGE]
+            t2.target_type = "lost_soul"
+            t2.alignment = "neutral"
+            t2.count = None
+            eff2.destination = Zone.LAND_OF_REDEMPTION
+            eff2.dependency = "if_previous_successful"
+            changed = True
+    return changed

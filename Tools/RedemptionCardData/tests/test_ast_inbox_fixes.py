@@ -36,7 +36,9 @@ from rules.zone_scope_rules import (
     sanitize_add_to_battle_default_scope,
     sanitize_band_multi_zone_scope,
     sanitize_exclusive_zone_or_choice_group,
+    sanitize_hand_discard_selection_mode,
     sanitize_lone_battle_conditions,
+    sanitize_lost_soul_destinations,
     sanitize_plural_opponent_negate_and_search_modes,
     sanitize_whole_hand_look_selection_mode,
 )
@@ -588,12 +590,41 @@ class TestAstInboxFixes(unittest.TestCase):
         self.assertEqual(tgt.card_titles, [])
         self.assertEqual(tgt.target_card_ids, [])
 
-    def test_on_rescued_lost_soul_remaps_controller_to_opponent(self) -> None:
-        """Lost Soul 'If rescued, you may draw 1.' points draw owner to opponent (rescuer)."""
+    def test_on_rescued_lost_soul_keeps_controller_owner_and_optionality(self) -> None:
+        """Lost Soul 'If rescued, you may draw 1.' sets draw owner to controller and keeps is_optional."""
         side = CardSideLogic(
             abilities=[
                 Ability(
                     ability_id="rescued_draw_1",
+                    activation_mode=ActivationMode.TRIGGERED,
+                    trigger_event=TriggerEvent.ON_RESCUED,
+                    is_optional=False,
+                    effects=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.DRAW,
+                            effect_type="instant",
+                            destination=Zone.HAND,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_NEXT,
+                                zone_owner="opponent",
+                                scope=[Zone.DECK],
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        )
+                    ],
+                )
+            ]
+        )
+        self.assertTrue(sanitize_on_rescued_lost_soul_owner(side, "Lost Soul", "If rescued, you may draw 1."))
+        self.assertEqual(side.abilities[0].effects[0].target.zone_owner, "controller")
+        self.assertTrue(side.abilities[0].is_optional)
+
+        # Negative test: already controller and optional stays unchanged
+        keep_side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="rescued_draw_ok",
                     activation_mode=ActivationMode.TRIGGERED,
                     trigger_event=TriggerEvent.ON_RESCUED,
                     is_optional=True,
@@ -614,28 +645,64 @@ class TestAstInboxFixes(unittest.TestCase):
                 )
             ]
         )
-        self.assertTrue(sanitize_on_rescued_lost_soul_owner(side, "Lost Soul", "If rescued, you may draw 1."))
-        self.assertEqual(side.abilities[0].effects[0].target.zone_owner, "opponent")
+        self.assertFalse(
+            sanitize_on_rescued_lost_soul_owner(
+                keep_side,
+                "Lost Soul",
+                "If rescued, you may draw 1.",
+            )
+        )
+        self.assertEqual(keep_side.abilities[0].effects[0].target.zone_owner, "controller")
 
-        # Negative test: 'from your territory' keeps controller
-        keep_side = CardSideLogic(
+    def test_lost_soul_give_to_opponent_uses_land_of_bondage_and_owner(self) -> None:
+        """Lost Soul give to opponent's territory/Land of Bondage normalizes destination and owner."""
+        side = CardSideLogic(
             abilities=[
                 Ability(
-                    ability_id="rescued_search",
+                    ability_id="give_to_opponent_territory",
                     activation_mode=ActivationMode.TRIGGERED,
-                    trigger_event=TriggerEvent.ON_RESCUED,
-                    is_optional=True,
+                    trigger_event=TriggerEvent.ON_DRAWN,
                     effects=[
                         ActionEffect(
                             step=1,
-                            action=ActionVerb.SEARCH,
+                            action=ActionVerb.GIVE,
                             effect_type="instant",
-                            destination=Zone.HAND,
+                            destination=Zone.TERRITORY,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_SELF,
+                                zone_owner="controller",
+                                scope=[Zone.IN_PLAY, Zone.SET_ASIDE],
+                                target_type="card",
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        )
+                    ],
+                )
+            ]
+        )
+        raw = "If drawn, give this card to an opponent's territory."
+        self.assertTrue(sanitize_lost_soul_destinations(side, "Lost Soul", raw))
+        eff = side.abilities[0].effects[0]
+        self.assertEqual(eff.destination, Zone.LAND_OF_BONDAGE)
+        self.assertEqual(eff.destination_owner, "opponent")
+        self.assertEqual(eff.target.target_type, "lost_soul")
+
+        # Negative test: giving an evil character on a Lost Soul stays 'territory'
+        char_side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="give_canaanite",
+                    effects=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.GIVE,
+                            effect_type="instant",
+                            destination=Zone.TERRITORY,
                             target=TargetSelector(
                                 selection_mode=SelectionMode.MANUAL_CONTROLLER,
                                 zone_owner="controller",
-                                scope=[Zone.DISCARD_PILE],
-                                target_type="hero",
+                                scope=[Zone.HAND],
+                                target_type="evil_character",
                                 count=DynamicValue(fixed_value=1),
                             ),
                         )
@@ -644,13 +711,92 @@ class TestAstInboxFixes(unittest.TestCase):
             ]
         )
         self.assertFalse(
-            sanitize_on_rescued_lost_soul_owner(
-                keep_side,
+            sanitize_lost_soul_destinations(
+                char_side,
                 "Lost Soul",
-                "When this Lost Soul is rescued from your territory, you may search your discard pile for a Hero.",
+                "If attacked, give an evil Canaanite from hand to opponent's territory.",
             )
         )
-        self.assertEqual(keep_side.abilities[0].effects[0].target.zone_owner, "controller")
+        self.assertEqual(char_side.abilities[0].effects[0].destination, Zone.TERRITORY)
+
+    def test_lost_soul_exchange_maps_territory_to_land_of_bondage(self) -> None:
+        """Lost Soul exchange targeting opponent's territory maps destination to land_of_bondage."""
+        side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="exchange_with_lost_soul",
+                    is_optional=True,
+                    effects=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.EXCHANGE,
+                            effect_type="instant",
+                            destination=Zone.TERRITORY,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                                zone_owner="opponent",
+                                scope=[Zone.TERRITORY],
+                                target_type="lost_soul",
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        )
+                    ],
+                )
+            ]
+        )
+        raw = "During your turn, if you have not attacked, you may exchange this card with a different Lost Soul in opponent's territory."
+        self.assertTrue(sanitize_lost_soul_destinations(side, "Lost Soul", raw))
+        eff = side.abilities[0].effects[0]
+        self.assertEqual(eff.destination, Zone.LAND_OF_BONDAGE)
+        self.assertEqual(eff.destination_owner, "opponent")
+
+    def test_hand_discard_remaps_automatic_self_to_manual_controller(self) -> None:
+        """Non-random discard from hand remaps automatic_self to manual_controller."""
+        side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="discard_controller",
+                    effects=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.DISCARD,
+                            effect_type="instant",
+                            destination=Zone.DISCARD_PILE,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_SELF,
+                                zone_owner="controller",
+                                scope=[Zone.HAND],
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        )
+                    ],
+                )
+            ]
+        )
+        self.assertTrue(
+            sanitize_hand_discard_selection_mode(
+                side,
+                "On activation, each player with more than 6 cards in hand must discard a card from hand.",
+            )
+        )
+        self.assertEqual(
+            side.abilities[0].effects[0].target.selection_mode,
+            SelectionMode.MANUAL_CONTROLLER,
+        )
+
+        # Negative test: 'at random' discard is not rewritten
+        rand_side = side.model_copy(deep=True)
+        rand_side.abilities[0].effects[0].target.selection_mode = SelectionMode.AUTOMATIC_SELF
+        self.assertFalse(
+            sanitize_hand_discard_selection_mode(
+                rand_side,
+                "Discard 1 card from your hand at random.",
+            )
+        )
+        self.assertEqual(
+            rand_side.abilities[0].effects[0].target.selection_mode,
+            SelectionMode.AUTOMATIC_SELF,
+        )
 
     def test_band_multi_zone_expands_scope(self) -> None:
         """Single band effect listing multiple source zones includes all listed zones."""

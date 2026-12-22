@@ -68,7 +68,7 @@ class TestOrdirAndAstCleanup(unittest.TestCase):
         church_ids = {
             str(c["Id"]) for c in self.ext_cards if "Church" in (c.get("ORDIR") or [])
         }
-        self.assertEqual(len(church_ids), 196)
+        self.assertEqual(len(church_ids), 197)
         self.assertNotIn("907878343", church_ids)
 
         # Child of Jacob and Child of Leah include Dinah (-4093060)
@@ -92,6 +92,32 @@ class TestOrdirAndAstCleanup(unittest.TestCase):
         self.assertIn("-1159013848", token_ids)
         self.assertNotIn("-813097920", token_ids)
         self.assertNotIn("907878343", token_ids)
+
+    def test_comma_and_ab_set_reprint_ordir_mapping(self) -> None:
+        """Cards differing only by commas or '(AB)' set formatting match all ORDIR entries."""
+        expected_ramses = [
+            "Duplicate Card",
+            "Egyptian",
+            "Exodus Card",
+            "King",
+            "Pharaoh",
+            "Royalty",
+        ]
+        for cid in ("-422285470", "-1946607650", "1718830902"):
+            self.assertEqual(self.ext_by_id[cid]["ORDIR"], expected_ramses)
+
+        for cid in ("1030660614", "1088739206"):
+            ordir = self.ext_by_id[cid]["ORDIR"]
+            self.assertIn("King", ordir)
+            self.assertIn("King of Israel", ordir)
+            self.assertIn("Giant Slayer", ordir)
+            self.assertIn("Musician", ordir)
+            self.assertIn("Prophet", ordir)
+
+        self.assertIn("Patriarch", self.ext_by_id["685450880"]["ORDIR"])
+        self.assertIn("Prophet", self.ext_by_id["685450880"]["ORDIR"])
+        self.assertIn("Jerusalem Church", self.ext_by_id["-781658958"]["ORDIR"])
+        self.assertIn("Church", self.ext_by_id["-781658958"]["ORDIR"])
 
     def test_every_logic_identifier_matches_real_card_ordir(self) -> None:
         """100% of TargetSelector.identifiers in cards_logic.json exist on at least 1 card ORDIR."""

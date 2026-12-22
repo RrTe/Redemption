@@ -227,8 +227,8 @@ _ON_RESCUED_RESCUER_RE = re.compile(
     r"^\s*(?:if|when)\s+(?:this\s+lost\s+soul\s+is\s+)?rescued\s*,",
     re.IGNORECASE,
 )
-_ON_RESCUED_OWNER_EXCEPTION_RE = re.compile(
-    r"\b(?:from\s+your\s+territory|another\s+lost\s+soul)\b",
+_ON_RESCUED_MAY_DRAW_RE = re.compile(
+    r"\b(?:if|when)\s+(?:this\s+lost\s+soul\s+is\s+)?rescued\s*,\s*you\s+may\s+draw\b",
     re.IGNORECASE,
 )
 _RESCUER_BENEFIT_ACTIONS = frozenset({"draw", "take", "search", "play"})
@@ -239,12 +239,12 @@ def sanitize_on_rescued_lost_soul_owner(
     side_card_type: str,
     raw_text_for_side: str,
 ) -> bool:
-    """Remaps ``zone_owner='controller'`` to ``'opponent'`` on rescued Lost Souls.
+    """Ensures ``on_rescued`` Lost Soul draw abilities use ``zone_owner='controller'``.
 
-    On Lost Souls worded "If rescued, you may draw 1.", "you" refers to the
-    rescuer — i.e., ``zone_owner='opponent'`` relative to the Lost Soul's
-    previous controller — because ``rescuer`` is not a canonical ``zone_owner``
-    enum value. Excludes texts like "from your territory" or "another Lost Soul".
+    When a Lost Soul says "If rescued, you may draw X", the rules engine executes
+    the ability from the rescuing player's perspective, so the draw target must
+    belong to ``zone_owner='controller'`` (not ``'opponent'``) and optional
+    "you may draw" clauses must carry ``is_optional=True``.
 
     Args:
         side_logic: Validated CardSideLogic instance.
@@ -252,7 +252,7 @@ def sanitize_on_rescued_lost_soul_owner(
         raw_text_for_side: Combined raw ability text for the side.
 
     Returns:
-        True if any effect target zone_owner was updated, False otherwise.
+        True if any ability optionality or effect target zone_owner was updated.
     """
     if (side_card_type or "").strip().lower() != "lost soul":
         return False
@@ -260,23 +260,28 @@ def sanitize_on_rescued_lost_soul_owner(
         return False
     if not _ON_RESCUED_RESCUER_RE.search(raw_text_for_side):
         return False
-    if _ON_RESCUED_OWNER_EXCEPTION_RE.search(raw_text_for_side):
-        return False
 
+    is_may_draw = bool(_ON_RESCUED_MAY_DRAW_RE.search(raw_text_for_side))
     changed = False
     for ability in getattr(side_logic, "abilities", []) or []:
         trig = getattr(ability, "trigger_event", None)
         events = trig if isinstance(trig, list) else [trig]
         if TriggerEvent.ON_RESCUED not in events:
             continue
+        has_draw = False
         for eff in getattr(ability, "effects", []) or []:
             action_val = str(getattr(eff.action, "value", eff.action)).lower()
             if action_val not in _RESCUER_BENEFIT_ACTIONS:
                 continue
+            if action_val == "draw":
+                has_draw = True
             tgt = getattr(eff, "target", None)
             if tgt is None:
                 continue
-            if tgt.zone_owner == "controller":
-                tgt.zone_owner = "opponent"
+            if tgt.zone_owner == "opponent":
+                tgt.zone_owner = "controller"
                 changed = True
+        if is_may_draw and has_draw and not getattr(ability, "is_optional", False):
+            ability.is_optional = True
+            changed = True
     return changed

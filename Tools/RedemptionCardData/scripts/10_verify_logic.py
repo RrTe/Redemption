@@ -113,7 +113,10 @@ from rules.zone_scope_rules import (
     sanitize_each_hand_scope as _sanitize_each_hand_scope,
     sanitize_exclusive_zone_or_choice_group as _sanitize_exclusive_zone_or_choice_group,
     sanitize_explicit_territory_scope as _sanitize_explicit_territory_scope,
+    sanitize_hand_discard_selection_mode as _sanitize_hand_discard_selection_mode,
     sanitize_lone_battle_conditions as _sanitize_lone_battle_conditions,
+    sanitize_lost_soul_destinations as _sanitize_lost_soul_destinations,
+    sanitize_negate_and_rescue_lost_soul as _sanitize_negate_and_rescue_lost_soul,
     sanitize_plural_opponent_negate_and_search_modes as _sanitize_plural_opponent_negate_and_search_modes,
     sanitize_whole_hand_look_selection_mode as _sanitize_whole_hand_look_selection_mode,
 )
@@ -1036,6 +1039,9 @@ def verify_card_logic(
         _sanitize_causal_draw_trigger_source(side_logic, raw_text_for_side)
         _sanitize_opponent_uses_ability_trigger_subject(side_logic, raw_text_for_side)
         _sanitize_on_rescued_lost_soul_owner(side_logic, side_card_type, raw_text_for_side)
+        _sanitize_lost_soul_destinations(side_logic, side_card_type, raw_text_for_side)
+        _sanitize_negate_and_rescue_lost_soul(side_logic, raw_text_for_side)
+        _sanitize_hand_discard_selection_mode(side_logic, raw_text_for_side)
         _sanitize_band_multi_zone_scope(side_logic, raw_text_for_side)
         _sanitize_lone_battle_conditions(side_logic, raw_text_for_side)
         _sanitize_lost_soul_target_types(

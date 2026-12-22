@@ -38,6 +38,9 @@ BattleRestriction = Literal["rescue_attempt", "battle_challenge", "attack"]
 OPTIONAL_ACTORS = ("controller", "opponent", "both")
 OptionalActor = Literal["controller", "opponent", "both"]
 
+DESTINATION_OWNERS = ("controller", "opponent", "owner", "either", "both")
+DestinationOwner = Literal["controller", "opponent", "owner", "either", "both"]
+
 
 def _normalize_effect_action_value(v: Any) -> Any:
     """Normalizes action verb synonyms to canonical REG effect actions."""
@@ -90,6 +93,7 @@ class ActionEffect(BaseModel):
         target: Target selector defining the entities acted upon.
         protection_filter: Structured protection causes for protect/immune effects.
         destination: Target zone if this action moves cards.
+        destination_owner: Optional owner of the destination zone ('controller', 'opponent', etc.).
         destination_position: Placement in the target zone (top, bottom, etc.).
         target_phase: Target REG phase for 'begin a new phase' actions.
         battle_restriction: Optional restriction on restarted battle phase per REG.
@@ -108,6 +112,7 @@ class ActionEffect(BaseModel):
     target: Optional[TargetSelector] = None
     protection_filter: Optional[ProtectionFilter] = None
     destination: Optional[Zone] = None
+    destination_owner: Optional[DestinationOwner] = None
     destination_position: Literal["top", "bottom", "random", "as_is"] = "as_is"
     target_phase: Optional[TargetPhase] = None
     battle_restriction: Optional[BattleRestriction] = None

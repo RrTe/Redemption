@@ -185,7 +185,7 @@ FIRST_STRIKE_PATTERN = re.compile(
 
 # Compound action pattern: Negate/Interrupt and rescue a Lost Soul (e.g., Son of God)
 NEGATE_AND_RESCUE_PATTERN = re.compile(
-    r"^(?:you\s+may\s+|holder\s+may\s+)?(negate|interrupt(?:\s+the\s+battle)?)\s+and\s+rescue\s+(?:an?\s+|all\s+|any\s+)?lost\s+souls?\.?$",
+    r"^(?:you\s+may\s+|holder\s+may\s+)?(negate|interrupt(?:\s+the\s+battle)?)\s+and\s+rescue\s+(?:(an?|1|all|any)\s+)?lost\s+souls?\.?$",
     re.IGNORECASE,
 )
 
@@ -1418,7 +1418,43 @@ def parse_deterministic_clause(
     nr_match = NEGATE_AND_RESCUE_PATTERN.match(cleaned)
     if nr_match:
         first_word = nr_match.group(1).lower()
+        quant = (nr_match.group(2) or "").lower()
+        is_all = quant == "all"
         first_act = ActionVerb.NEGATE if "negate" in first_word else ActionVerb.INTERRUPT
+        if "battle" in first_word:
+            return Ability(
+                ability_id=f"ab_{ability_idx}_{first_act.value}_and_rescue",
+                activation_mode=activation_mode,
+                is_optional=is_optional,
+                conditions=conditions,
+                effects=[
+                    ActionEffect(
+                        step=1,
+                        action=first_act,
+                        effect_type="instant",
+                        target=TargetSelector(
+                            selection_mode=SelectionMode.AUTOMATIC_ALL,
+                            zone_owner="both",
+                            scope=[Zone.BATTLE],
+                            target_type=None,
+                        ),
+                    ),
+                    ActionEffect(
+                        step=2,
+                        action=ActionVerb.RESCUE,
+                        effect_type="instant",
+                        destination=Zone.LAND_OF_REDEMPTION,
+                        target=TargetSelector(
+                            selection_mode=SelectionMode.AUTOMATIC_ALL if is_all else SelectionMode.MANUAL_CONTROLLER,
+                            zone_owner="opponent",
+                            scope=[Zone.LAND_OF_BONDAGE],
+                            target_type="lost_soul",
+                            alignment="neutral",
+                            count=None if is_all else DynamicValue.from_int(1),
+                        ),
+                    ),
+                ],
+            )
         return Ability(
             ability_id=f"ab_{ability_idx}_{first_act.value}_and_rescue",
             activation_mode=activation_mode,
@@ -1429,11 +1465,14 @@ def parse_deterministic_clause(
                     step=1,
                     action=first_act,
                     effect_type="instant",
+                    creates_context_scope=True,
                     target=TargetSelector(
-                        selection_mode=SelectionMode.AUTOMATIC_ALL,
-                        zone_owner="both",
-                        scope=[Zone.BATTLE],
-                        target_type=None,
+                        selection_mode=SelectionMode.AUTOMATIC_ALL if is_all else SelectionMode.MANUAL_CONTROLLER,
+                        zone_owner="opponent",
+                        scope=[Zone.LAND_OF_BONDAGE],
+                        target_type="lost_soul",
+                        alignment="neutral",
+                        count=None if is_all else DynamicValue.from_int(1),
                     ),
                 ),
                 ActionEffect(
@@ -1441,13 +1480,14 @@ def parse_deterministic_clause(
                     action=ActionVerb.RESCUE,
                     effect_type="instant",
                     destination=Zone.LAND_OF_REDEMPTION,
+                    dependency="if_previous_successful",
                     target=TargetSelector(
-                        selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                        selection_mode=SelectionMode.CHAINED_TARGET,
+                        ref_step=1,
                         zone_owner="opponent",
                         scope=[Zone.LAND_OF_BONDAGE],
                         target_type="lost_soul",
                         alignment="neutral",
-                        count=DynamicValue.from_int(1),
                     ),
                 ),
             ],

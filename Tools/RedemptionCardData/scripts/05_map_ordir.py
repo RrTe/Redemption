@@ -90,11 +90,17 @@ def _extract_normalized_forms(name: str, card: dict) -> list[str]:
     blocks = re.findall(r'[\(\[](.*?)[\)\]]', name)
     content_to_strip = []
     card_raw_sets = extract_all_raw_sets_from_card(card)
+    card_raw_sets_norm = {
+        re.sub(r"\s+", " ", re.sub(r"[()\[\]]", "", s)).strip().lower()
+        for s in card_raw_sets
+        if s
+    }
 
     for block in blocks:
         b_clean = block.strip()
+        b_norm = re.sub(r"\s+", " ", re.sub(r"[()\[\]]", "", b_clean)).strip().lower()
         should_strip = False
-        if b_clean in card_raw_sets:
+        if b_clean in card_raw_sets or b_norm in card_raw_sets_norm:
             should_strip = True
         if not should_strip:
             parts = [p.strip() for p in b_clean.split(",")]
