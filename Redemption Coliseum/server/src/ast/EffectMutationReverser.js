@@ -276,7 +276,124 @@ class EffectMutationReverser {
       } else {
         card.counters.set("poison", chg.previousValue);
       }
+      if (chg.prevIsPoisoned !== undefined) card.isPoisoned = Boolean(chg.prevIsPoisoned);
       extraDetails.push(`restored poison counter on ${card.Name || card.id}`);
+    }
+
+    // 1d. Restore disease counter changes on Undo / Negate rollback
+    const diseaseChanges = Array.isArray(snapshot.diseaseChanges) ? snapshot.diseaseChanges : [];
+    for (let i = diseaseChanges.length - 1; i >= 0; i--) {
+      const chg = diseaseChanges[i];
+      const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+      if (!card || !card.counters) continue;
+      if ((chg.previousValue || 0) <= 0) {
+        if (typeof card.counters.delete === "function") card.counters.delete("disease");
+        else delete card.counters.disease;
+      } else if (typeof card.counters.set === "function") {
+        card.counters.set("disease", chg.previousValue);
+      } else {
+        card.counters.disease = chg.previousValue;
+      }
+      if (chg.prevIsDiseased !== undefined) card.isDiseased = Boolean(chg.prevIsDiseased);
+      extraDetails.push(`restored disease counter on ${card.Name || card.id}`);
+    }
+
+    // 1e. Restore paralyze counter and status changes on Undo / Negate rollback
+    const paralyzeChanges = Array.isArray(snapshot.paralyzeChanges) ? snapshot.paralyzeChanges : [];
+    for (let i = paralyzeChanges.length - 1; i >= 0; i--) {
+      const chg = paralyzeChanges[i];
+      const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+      if (!card) continue;
+      if (card.counters) {
+        if ((chg.previousValue || 0) <= 0) {
+          if (typeof card.counters.delete === "function") card.counters.delete("paralyze");
+          else delete card.counters.paralyze;
+        } else if (typeof card.counters.set === "function") {
+          card.counters.set("paralyze", chg.previousValue);
+        } else {
+          card.counters.paralyze = chg.previousValue;
+        }
+      }
+      if (chg.prevIsParalyzed !== undefined) card.isParalyzed = Boolean(chg.prevIsParalyzed);
+      if (chg.prevParalyzeRounds !== undefined) card.paralyzeRounds = Number(chg.prevParalyzeRounds || 0);
+      if (chg.prevParalyzePermanent !== undefined) card._paralyzePermanent = Boolean(chg.prevParalyzePermanent);
+      if (chg.prevParalyzeDuration !== undefined) card._paralyzeDuration = chg.prevParalyzeDuration || "";
+      extraDetails.push(`restored paralyze state on ${card.Name || card.id}`);
+    }
+
+    // 1f. Restore heal changes (counters, statuses, negative stat mods, aboutToBeDiscarded)
+    const healChanges = Array.isArray(snapshot.healChanges) ? snapshot.healChanges : [];
+    for (let i = healChanges.length - 1; i >= 0; i--) {
+      const chg = healChanges[i];
+      const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+      if (!card) continue;
+      if (card.counters && chg.prevCounters) {
+        for (const [key, val] of Object.entries(chg.prevCounters)) {
+          if (typeof card.counters.set === "function") card.counters.set(key, val);
+          else card.counters[key] = val;
+        }
+      }
+      if (chg.prevIsParalyzed !== undefined) card.isParalyzed = Boolean(chg.prevIsParalyzed);
+      if (chg.prevParalyzeRounds !== undefined) card.paralyzeRounds = Number(chg.prevParalyzeRounds || 0);
+      if (chg.prevParalyzePermanent !== undefined) card._paralyzePermanent = Boolean(chg.prevParalyzePermanent);
+      if (chg.prevParalyzeDuration !== undefined) card._paralyzeDuration = chg.prevParalyzeDuration || "";
+      if (chg.prevIsDiseased !== undefined) card.isDiseased = Boolean(chg.prevIsDiseased);
+      if (chg.prevIsPoisoned !== undefined) card.isPoisoned = Boolean(chg.prevIsPoisoned);
+      if (chg.prevIsSetAside !== undefined) card.isSetAside = Boolean(chg.prevIsSetAside);
+      if (chg.prevSetAsideRounds !== undefined) card.setAsideRounds = Number(chg.prevSetAsideRounds || 0);
+      if (chg.prevAboutToBeDiscarded !== undefined) card.aboutToBeDiscarded = Boolean(chg.prevAboutToBeDiscarded);
+      if (card.counters) {
+        if (chg.hadStrengthMod && chg.prevStrengthMod < 0) {
+          this._restoreCounterValue(card.counters, "strength_mod", chg.prevStrengthMod, true);
+        }
+        if (chg.hadToughnessMod && chg.prevToughnessMod < 0) {
+          this._restoreCounterValue(card.counters, "toughness_mod", chg.prevToughnessMod, true);
+        }
+      }
+      if (card.zone === ZONES.BATTLEFIELD) battlefieldAffected = true;
+      extraDetails.push(`reverted heal on ${card.Name || card.id}`);
+    }
+
+    // 1g. Restore First Strike flag changes
+    const firstStrikeChanges = Array.isArray(snapshot.firstStrikeChanges) ? snapshot.firstStrikeChanges : [];
+    for (let i = firstStrikeChanges.length - 1; i >= 0; i--) {
+      const chg = firstStrikeChanges[i];
+      const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+      if (!card) continue;
+      card.hasFirstStrike = Boolean(chg.prevHasFirstStrike);
+      card._firstStrikeDuration = chg.prevDuration || "";
+      if (card.zone === ZONES.BATTLEFIELD) battlefieldAffected = true;
+      extraDetails.push(`reverted first strike on ${card.Name || card.id}`);
+    }
+
+    // 1h. Restore capture state flag changes (e.g. from ReleaseHandler)
+    const captureStateChanges = Array.isArray(snapshot.captureStateChanges) ? snapshot.captureStateChanges : [];
+    for (let i = captureStateChanges.length - 1; i >= 0; i--) {
+      const chg = captureStateChanges[i];
+      const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+      if (!card) continue;
+      card.isCaptured = Boolean(chg.prevIsCaptured);
+    }
+
+    // 1i. Restore End the Battle phase, flags, and cleared Chronicle items
+    if (snapshot.endBattleState) {
+      const eb = snapshot.endBattleState;
+      if (eb.prevPhase) room.state.currentPhase = eb.prevPhase;
+      if (eb.prevLastBattleCardPlayerId !== undefined) {
+        room.state.lastBattleCardPlayerId = eb.prevLastBattleCardPlayerId;
+      }
+      if (room.state.battle && eb.prevBattle) {
+        Object.assign(room.state.battle, eb.prevBattle);
+      }
+      if (Array.isArray(eb.clearedChronicleItems) && eb.clearedChronicleItems.length > 0 && room.state.effectChronicle?.items) {
+        const { ChronicleRollbackService } = require("../services/ChronicleRollbackService");
+        for (const itemData of eb.clearedChronicleItems) {
+          if (!itemData || room.state.effectChronicle.items.some((x) => x?.id === itemData.id)) continue;
+          room.state.effectChronicle.items.push(ChronicleRollbackService.buildChronicleItem(itemData));
+        }
+      }
+      battlefieldAffected = true;
+      extraDetails.push("restored ended battle state");
     }
 
     // 2. Reverse stat counter modifications in reverse order

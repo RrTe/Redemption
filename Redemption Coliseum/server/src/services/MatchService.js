@@ -224,11 +224,13 @@ class MatchService {
 
       let returnedFromSetAside = false;
       let expiredFromPoison = false;
+      let expiredFromDisease = false;
       const hasSetAsideCounter = Boolean(card.counters?.has?.("setaside"));
 
       if (card.counters && card.counters.size > 0) {
         const keys = Array.from(card.counters.keys());
         for (const key of keys) {
+          if (key === "paralyze" && card._paralyzePermanent) continue;
           const val = card.counters.get(key);
           const newVal = val - 1;
           if (newVal <= 0) {
@@ -238,25 +240,35 @@ class MatchService {
               card.setAsideRounds = 0;
               returnedFromSetAside = true;
             } else if (key === "poison") {
+              card.isPoisoned = false;
               expiredFromPoison = true;
+            } else if (key === "disease") {
+              card.isDiseased = false;
+              expiredFromDisease = true;
+            } else if (key === "paralyze") {
+              card.isParalyzed = false;
+              card.paralyzeRounds = 0;
+              card._paralyzeDuration = "";
             }
           } else {
             card.counters.set(key, newVal);
             if (key === "setaside") {
               card.setAsideRounds = newVal;
+            } else if (key === "paralyze") {
+              card.paralyzeRounds = newVal;
             }
           }
         }
       }
 
-      // Discard character when final poison counter expires unless protected/immune (REG p. 76-77)
-      if (expiredFromPoison && !card.isProtected && !card.isImmune) {
+      // Discard character when final poison or disease counter expires unless protected/immune (REG p. 62-63, 76-77)
+      if ((expiredFromPoison || expiredFromDisease) && !card.isProtected && !card.isImmune) {
         const fromZone = card.zone;
-        const inPlayForPoison =
+        const inPlayForExpiry =
           fromZone === ZONES.TERRITORY ||
           fromZone === ZONES.BATTLEFIELD ||
           fromZone === ZONES.SET_ASIDE;
-        if (inPlayForPoison) {
+        if (inPlayForExpiry) {
           const ownerPlayer = room.state.players?.get(card.controllerId || card.originalOwnerId || card.ownerId);
           if (ownerPlayer) {
             cardService.moveCard(
@@ -273,7 +285,8 @@ class MatchService {
               { isAbilityAction: true },
             );
             if (typeof room.broadcastGameLog === "function") {
-              room.broadcastGameLog(`${card.Name || "Character"} expires from poison and is discarded.`);
+              const cause = expiredFromPoison ? "poison" : "disease";
+              room.broadcastGameLog(`${card.Name || "Character"} expires from ${cause} and is discarded.`);
             }
           }
         }

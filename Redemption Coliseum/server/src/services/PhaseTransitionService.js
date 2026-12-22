@@ -111,10 +111,14 @@ class PhaseTransitionService {
         const { RestrictService } = require("./RestrictService");
         const { PreventService } = require("./PreventService");
         const { GainHandler } = require("../ast/handlers/GainHandler");
+        const { FirstStrikeHandler } = require("../ast/handlers/FirstStrikeHandler");
+        const { ParalyzeHandler } = require("../ast/handlers/ParalyzeHandler");
         NegateSuppressionService.onTurnEnd(room);
         RestrictService.onTurnEnd(room);
         PreventService.onTurnEnd(room);
         GainHandler.expireGrantedModifiers(room, ["this_turn", "until_end_of_phase"]);
+        FirstStrikeHandler.expireFirstStrike(room, ["this_turn", "until_end_of_phase", "until_end_of_battle"]);
+        ParalyzeHandler.expireParalyzeEffects(room, ["this_turn", "until_end_of_phase", "until_end_of_battle"]);
       }
       if (state.round !== prevRound) {
         AbilityActivationTracker.resetRound(state);
@@ -131,6 +135,8 @@ class PhaseTransitionService {
         const { RestrictService } = require("./RestrictService");
         const { PreventService } = require("./PreventService");
         const { GainHandler } = require("../ast/handlers/GainHandler");
+        const { FirstStrikeHandler } = require("../ast/handlers/FirstStrikeHandler");
+        const { ParalyzeHandler } = require("../ast/handlers/ParalyzeHandler");
         const { NegateSuppressionService } = require("./NegateSuppressionService");
         const { NegateStatusService } = require("./NegateStatusService");
         const { ProtectionStatusService } = require("./ProtectionStatusService");
@@ -138,6 +144,8 @@ class PhaseTransitionService {
         RestrictService.onPhaseEnd(room);
         PreventService.onPhaseEnd(room);
         GainHandler.expireGrantedModifiers(room, ["until_end_of_phase"]);
+        FirstStrikeHandler.expireFirstStrike(room, ["until_end_of_phase", "until_end_of_battle"]);
+        ParalyzeHandler.expireParalyzeEffects(room, ["until_end_of_phase", "until_end_of_battle"]);
         NegateSuppressionService.onPhaseEnd(room);
         AbilityExecutionLedger.advancePhase(room);
         NegateStatusService.sync(room);

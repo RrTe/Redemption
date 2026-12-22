@@ -27,6 +27,13 @@ const { GainHandler } = require("./handlers/GainHandler");
 const { PreventHandler } = require("./handlers/PreventHandler");
 const { CreateTokenHandler } = require("./handlers/CreateTokenHandler");
 const { PoisonHandler } = require("./handlers/PoisonHandler");
+const { DiseaseHandler } = require("./handlers/DiseaseHandler");
+const { ParalyzeHandler } = require("./handlers/ParalyzeHandler");
+const { HealHandler } = require("./handlers/HealHandler");
+const { ReleaseHandler } = require("./handlers/ReleaseHandler");
+const { FirstStrikeHandler } = require("./handlers/FirstStrikeHandler");
+const { ResurrectHandler } = require("./handlers/ResurrectHandler");
+const { EndBattleHandler } = require("./handlers/EndBattleHandler");
 const { InterruptFrameService } = require("../services/InterruptFrameService");
 const { CardVisibilityService } = require("../services/CardVisibilityService");
 const logger = require("../utils/logger");
@@ -78,6 +85,13 @@ class AstEffectRunner {
     [AST_ACTIONS.RESTRICT]: RestrictHandler,
     [AST_ACTIONS.CREATE_TOKEN]: CreateTokenHandler,
     [AST_ACTIONS.POISON]: PoisonHandler,
+    [AST_ACTIONS.DISEASE]: DiseaseHandler,
+    [AST_ACTIONS.PARALYZE]: ParalyzeHandler,
+    [AST_ACTIONS.HEAL]: HealHandler,
+    [AST_ACTIONS.RELEASE]: ReleaseHandler,
+    [AST_ACTIONS.FIRST_STRIKE]: FirstStrikeHandler,
+    [AST_ACTIONS.RESURRECT]: ResurrectHandler,
+    [AST_ACTIONS.END_THE_BATTLE]: EndBattleHandler,
   };
 
   /**
@@ -117,7 +131,13 @@ class AstEffectRunner {
       Boolean(snap.preventionEntryId) ||
       (snap.gainChanges?.length || 0) > 0 ||
       (snap.createdTokens?.length || 0) > 0 ||
-      (snap.poisonChanges?.length || 0) > 0
+      (snap.poisonChanges?.length || 0) > 0 ||
+      (snap.diseaseChanges?.length || 0) > 0 ||
+      (snap.paralyzeChanges?.length || 0) > 0 ||
+      (snap.healChanges?.length || 0) > 0 ||
+      (snap.firstStrikeChanges?.length || 0) > 0 ||
+      (snap.captureStateChanges?.length || 0) > 0 ||
+      Boolean(snap.endBattleState)
     );
   }
 

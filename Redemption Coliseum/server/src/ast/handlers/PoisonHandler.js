@@ -78,20 +78,46 @@ class PoisonHandler {
         .map((id) => room.cardLookup?.get?.(id))
         .filter(Boolean);
     } else {
-      const eligible = TargetSelectionService.findEligibleTargets(room, player, targetDef, {
+      const eligible = TargetSelectionService.resolveEligibleTargets(room, player, targetDef, {
+        room,
+        actingPlayer: player,
         sourceCard,
-        action: AST_ACTIONS.POISON,
+        actionType: AST_ACTIONS.POISON,
       });
-      const eligibleCards = Array.isArray(eligible) ? eligible : (eligible?.cards || []);
-      if (isManual && eligibleCards.length > 0) {
+      const eligibleIds = eligible.eligibleCardIds || [];
+      if (isManual && eligibleIds.length > 0) {
+        const countInfo = parseTargetCount(targetDef, undefined, {
+          room,
+          player,
+          sourceCard,
+          eligibleCount: eligibleIds.length,
+          options,
+        });
         return {
           awaitingTargetSelection: true,
-          eligible: Array.isArray(eligible) ? { cards: eligibleCards, count: parseTargetCount(targetDef) } : eligible,
+          eligible: {
+            ...eligible,
+            selectionMode,
+            minTargets: countInfo.minCount,
+            maxTargets: countInfo.maxCount,
+            minCount: countInfo.minCount,
+            maxCount: countInfo.maxCount,
+            action: AST_ACTIONS.POISON,
+          },
         };
       }
-      const countSpec = parseTargetCount(targetDef);
-      const limit = countSpec?.max ?? countSpec?.exact ?? eligibleCards.length;
-      targets = eligibleCards.slice(0, Math.max(0, limit));
+      const countInfo = parseTargetCount(targetDef, undefined, {
+        room,
+        player,
+        sourceCard,
+        eligibleCount: eligibleIds.length,
+        options,
+      });
+      const limit = countInfo.isAll ? eligibleIds.length : countInfo.maxCount;
+      targets = eligibleIds
+        .slice(0, Math.max(0, limit))
+        .map((id) => room.cardLookup?.get?.(id))
+        .filter(Boolean);
     }
 
     const amount = resolvePoisonCounterAmount(effect);
@@ -105,9 +131,11 @@ class PoisonHandler {
       if (!target.counters) continue;
 
       const prevVal = Number(target.counters.get?.("poison") || 0);
+      const prevIsPoisoned = Boolean(target.isPoisoned);
       if (amount <= 0) {
         target.counters.delete("poison");
-        poisonChanges.push({ cardId: target.id, previousValue: prevVal, newValue: 0 });
+        target.isPoisoned = false;
+        poisonChanges.push({ cardId: target.id, previousValue: prevVal, newValue: 0, prevIsPoisoned, newIsPoisoned: false });
         affectedIds.push(target.id);
 
         const fromZone = target.zone;
@@ -139,7 +167,8 @@ class PoisonHandler {
         }
       } else {
         target.counters.set("poison", amount);
-        poisonChanges.push({ cardId: target.id, previousValue: prevVal, newValue: amount });
+        target.isPoisoned = true;
+        poisonChanges.push({ cardId: target.id, previousValue: prevVal, newValue: amount, prevIsPoisoned, newIsPoisoned: true });
         affectedIds.push(target.id);
       }
     }

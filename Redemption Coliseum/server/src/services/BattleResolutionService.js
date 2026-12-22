@@ -422,6 +422,10 @@ class BattleResolutionService {
         card.protectionReason = "";
         card._protection = null;
       }
+      if (card.hasFirstStrike && card._firstStrikeDuration !== "permanent") {
+        card.hasFirstStrike = false;
+        card._firstStrikeDuration = "";
+      }
     }
 
     let discardedCount = 0;

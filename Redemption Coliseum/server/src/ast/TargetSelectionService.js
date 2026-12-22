@@ -2063,6 +2063,9 @@ class TargetSelectionService {
     if (!hasExplicitScope && action === AST_ACTIONS.ACTIVATE_ARTIFACT) {
       return [ZONES.ARTIFACT, ZONES.HAND];
     }
+    if (!hasExplicitScope && action === AST_ACTIONS.RESURRECT) {
+      return [ZONES.DISCARD];
+    }
     if (!hasExplicitScope && (action === AST_ACTIONS.ADD_TO_BATTLE || action === AST_ACTIONS.BAND)) {
       return [ZONES.HAND, ZONES.TERRITORY];
     }
@@ -2092,10 +2095,14 @@ class TargetSelectionService {
       (normScopes.includes(AST_SCOPES.IN_PLAY) || normScopes.includes(AST_SCOPES.TERRITORY)) &&
       (SpecialTargetingRules.explicitlyTargetsLostSouls(targetDef) ||
         SpecialTargetingRules.explicitlyTargetsCaptured(targetDef, action) ||
+        action === AST_ACTIONS.RELEASE ||
         isNegateCardInPlay ||
         (isAllSelection && (!normType || normType === "card" || normType === "cards")))
     ) {
       zones.add(ZONES.LAND_OF_BONDAGE);
+    }
+    if (action === AST_ACTIONS.RELEASE && (normScopes.includes(AST_SCOPES.IN_PLAY) || normScopes.includes(AST_SCOPES.TERRITORY))) {
+      zones.add(ZONES.SET_ASIDE);
     }
 
     if (

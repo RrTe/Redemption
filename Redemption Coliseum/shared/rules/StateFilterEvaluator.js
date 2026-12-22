@@ -140,10 +140,18 @@ class StateFilterEvaluator {
           : card.zone === ZONES.ARTIFACT;
       case "converted":
         return Boolean(card.isConverted);
-      case "poisoned":
-        return Boolean(card.isPoisoned);
-      case "diseased":
-        return Boolean(card.isDiseased);
+      case "poisoned": {
+        const rawPoison = typeof card.counters?.get === "function" ? card.counters.get("poison") : card.counters?.poison;
+        return Boolean(card.isPoisoned || Number(rawPoison || 0) > 0);
+      }
+      case "diseased": {
+        const rawDisease = typeof card.counters?.get === "function" ? card.counters.get("disease") : card.counters?.disease;
+        return Boolean(card.isDiseased || Number(rawDisease || 0) > 0);
+      }
+      case "paralyzed": {
+        const rawParalyze = typeof card.counters?.get === "function" ? card.counters.get("paralyze") : card.counters?.paralyze;
+        return Boolean(card.isParalyzed || Number(rawParalyze || 0) > 0);
+      }
       case "revealed":
         return Boolean(card.isRevealed || card.zone === "revealed") ||
           Boolean(room?.state?.revealedCards?.some?.((c) => c.id === card.id)) ||

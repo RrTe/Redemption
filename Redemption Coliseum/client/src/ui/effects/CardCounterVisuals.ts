@@ -14,6 +14,7 @@ export class CardCounterVisuals {
   private paralyzeText: Phaser.GameObjects.Text;
   private setasideText: Phaser.GameObjects.Text;
   private poisonText: Phaser.GameObjects.Text;
+  private diseaseText: Phaser.GameObjects.Text;
   private negBadgeContainer: Phaser.GameObjects.Container;
   private statBadgeContainer: Phaser.GameObjects.Container;
   private statBadgeBg: Phaser.GameObjects.Graphics;
@@ -85,11 +86,25 @@ export class CardCounterVisuals {
       .setOrigin(0.5, 0.5)
       .setVisible(false);
 
+    // Disease counter text matching SA: X / P: X / PSN: X style in disease lime-amber
+    this.diseaseText = scene.add
+      .text(0, 0, "", {
+        fontFamily: "Georgia, serif",
+        fontSize: "14px",
+        color: "#bef264",
+        fontStyle: "bold",
+        stroke: "#000000",
+        strokeThickness: 4,
+      })
+      .setOrigin(0.5, 0.5)
+      .setVisible(false);
+
     // Attach to CardUI container
     this.cardUI.add([
       this.paralyzeText,
       this.setasideText,
       this.poisonText,
+      this.diseaseText,
       this.negBadgeContainer,
       this.statBadgeContainer,
     ]);
@@ -114,6 +129,11 @@ export class CardCounterVisuals {
           ? -height / 2 + 8 + fontSizeNum * 1.5
           : -height / 2 + 5 + fontSizeNum / 2,
       );
+    const diseaseStackIndex =
+      (this.paralyzeText.visible ? 1 : 0) + (this.poisonText.visible ? 1 : 0);
+    this.diseaseText
+      .setFontSize(fontSize)
+      .setY(-height / 2 + 5 + fontSizeNum / 2 + diseaseStackIndex * (fontSizeNum + 3));
 
     // Position stat badge in upper right corner of card
     const badgeX = width / 2 - 24;
@@ -126,6 +146,7 @@ export class CardCounterVisuals {
     if (this.paralyzeText.visible) this.cardUI.bringToTop(this.paralyzeText);
     if (this.setasideText.visible) this.cardUI.bringToTop(this.setasideText);
     if (this.poisonText.visible) this.cardUI.bringToTop(this.poisonText);
+    if (this.diseaseText.visible) this.cardUI.bringToTop(this.diseaseText);
     if (this.negBadgeContainer.visible) this.cardUI.bringToTop(this.negBadgeContainer);
     if (this.statBadgeContainer.visible) this.cardUI.bringToTop(this.statBadgeContainer);
   }
@@ -175,6 +196,20 @@ export class CardCounterVisuals {
       this.poisonText.setVisible(false);
     }
 
+    const diseaseValue = this.getCounter("disease");
+    if (diseaseValue > 0 && !this.cardUI.isCurrentlyFaceDown()) {
+      const fontSizeNum = Math.round(this.cardUI.height * 0.15);
+      const stackIdx = (paralyzeValue > 0 ? 1 : 0) + (poisonValue > 0 ? 1 : 0);
+      this.diseaseText
+        .setText(`DIS: ${diseaseValue}`)
+        .setFontSize(`${fontSizeNum}px`)
+        .setY(-this.cardUI.height / 2 + 5 + fontSizeNum / 2 + stackIdx * (fontSizeNum + 3))
+        .setVisible(true);
+      this.cardUI.bringToTop(this.diseaseText);
+    } else {
+      this.diseaseText.setVisible(false);
+    }
+
     this.visuals.updateParalyzeEffect(paralyzeValue > 0);
     this.visuals.updateSetAsideEffect(setasideValue > 0);
 
@@ -191,6 +226,7 @@ export class CardCounterVisuals {
     this.paralyzeText.setRotation(counterRotation);
     this.setasideText.setRotation(counterRotation);
     this.poisonText.setRotation(counterRotation);
+    this.diseaseText.setRotation(counterRotation);
     this.negBadgeContainer.setRotation(counterRotation);
     this.statBadgeContainer.setRotation(counterRotation);
   }

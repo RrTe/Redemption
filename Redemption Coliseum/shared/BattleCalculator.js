@@ -52,6 +52,57 @@ class BattleCalculator {
   }
 
   /**
+   * Determines whether a card currently has an active First Strike effect (REG v11.1.0 p. 47).
+   *
+   * @param {object} card Card instance.
+   * @returns {boolean} True if card has active First Strike.
+   */
+  static hasFirstStrike(card) {
+    if (!card) return false;
+    if (card.hasFirstStrike || card.firstStrike) return true;
+    if (this.getCounterModifier(card, "first_strike") > 0) return true;
+    if (
+      Array.isArray(card._grantedEffects) &&
+      card._grantedEffects.some((g) => String(g?.payload || "").toLowerCase().includes("first strike"))
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Evaluates whether a side qualifies to strike first in a mutual destruction state (REG p. 47):
+   * one or more characters on that side have active First Strike AND their combined effective
+   * strength is greater than or equal to the opposing side's toughness.
+   *
+   * @param {object} attackSide Side attempting First Strike.
+   * @param {object} defendSide Opposing side.
+   * @param {Array<object>} battlefield Active battlefield cards.
+   * @returns {boolean} True if this side meets First Strike conditions.
+   */
+  static sideQualifiesForFirstStrike(attackSide, defendSide, battlefield) {
+    if (!attackSide || !defendSide) return false;
+    const fsChars = (attackSide.characters || []).filter((c) => this.hasFirstStrike(c));
+    if (fsChars.length === 0) return false;
+    const bf = Array.isArray(battlefield) ? battlefield : [];
+    const protContext = bf.length > 0 ? { room: { state: { battlefield: bf } } } : {};
+    if (defendSide.characters.length === 0) return false;
+
+    const fsSideStrengthAgainst = (targetChar) =>
+      fsChars.reduce(
+        (sum, fsCard) =>
+          !ProtectionService.isProtected(targetChar, fsCard, "", protContext)
+            ? sum + this.getCardStats(fsCard).strength
+            : sum,
+        0
+      );
+
+    return defendSide.characters.every(
+      (defChar) => fsSideStrengthAgainst(defChar) >= defendSide.toughness
+    );
+  }
+
+  /**
    * Computes the effective strength and toughness for an individual card.
    *
    * @param {object} card Card instance.
@@ -291,9 +342,23 @@ class BattleCalculator {
       const allEvilsDefeated = postStep1Blocker.characters.every((c) => defeatedCharacterIds.has(c.id));
 
       if (allHeroesDefeated && allEvilsDefeated) {
-        outcome = BATTLE_RESOLUTION_OUTCOME.MUTUAL_DESTRUCTION;
-        stateReason = BATTLE_STATE_REASON.MUTUAL_DESTRUCTION;
-        rescueAttemptSuccessful = hadRescueAttempt && !rescueAlreadySucceeded;
+        const heroFirstStrike = this.sideQualifiesForFirstStrike(postStep1Rescuer, postStep1Blocker, activeBattlefield);
+        const evilFirstStrike = this.sideQualifiesForFirstStrike(postStep1Blocker, postStep1Rescuer, activeBattlefield);
+
+        if (heroFirstStrike && !evilFirstStrike) {
+          for (const h of postStep1Rescuer.characters) defeatedCharacterIds.delete(h.id);
+          outcome = BATTLE_RESOLUTION_OUTCOME.HERO_WINS;
+          stateReason = BATTLE_STATE_REASON.LOSING_NUMBERS;
+          rescueAttemptSuccessful = hadRescueAttempt && !rescueAlreadySucceeded;
+        } else if (evilFirstStrike && !heroFirstStrike) {
+          for (const ec of postStep1Blocker.characters) defeatedCharacterIds.delete(ec.id);
+          outcome = BATTLE_RESOLUTION_OUTCOME.EVIL_WINS;
+          stateReason = BATTLE_STATE_REASON.LOSING_NUMBERS;
+        } else {
+          outcome = BATTLE_RESOLUTION_OUTCOME.MUTUAL_DESTRUCTION;
+          stateReason = BATTLE_STATE_REASON.MUTUAL_DESTRUCTION;
+          rescueAttemptSuccessful = hadRescueAttempt && !rescueAlreadySucceeded;
+        }
       } else if (allEvilsDefeated && !allHeroesDefeated) {
         outcome = BATTLE_RESOLUTION_OUTCOME.HERO_WINS;
         stateReason = BATTLE_STATE_REASON.LOSING_NUMBERS;
@@ -408,8 +473,30 @@ class BattleCalculator {
       const rescuerDefeatsBlocker = rescuerOffensiveStrength >= blocker.toughness;
       const blockerDefeatsRescuer = blockerOffensiveStrength >= rescuer.toughness;
 
-      // 4a. Mutual Destruction (Both reach opposing toughness)
+      // 4a. Mutual Destruction (Both reach opposing toughness; check REG First Strike)
       if (rescuerDefeatsBlocker && blockerDefeatsRescuer) {
+        const heroFirstStrike = this.sideQualifiesForFirstStrike(rescuer, blocker, battlefield);
+        const evilFirstStrike = this.sideQualifiesForFirstStrike(blocker, rescuer, battlefield);
+
+        if (heroFirstStrike && !evilFirstStrike) {
+          return {
+            rescuer,
+            blocker,
+            initiativePlayerId: defenderPlayerId,
+            stateReason: BATTLE_STATE_REASON.LOSING_NUMBERS,
+            description: "Initiative: Blocker losing by First Strike",
+          };
+        }
+        if (evilFirstStrike && !heroFirstStrike) {
+          return {
+            rescuer,
+            blocker,
+            initiativePlayerId: activePlayerId,
+            stateReason: BATTLE_STATE_REASON.LOSING_NUMBERS,
+            description: "Initiative: Rescuer losing by First Strike",
+          };
+        }
+
         const nonLastPlayerId =
           lastBattleCardPlayerId === activePlayerId
             ? defenderPlayerId

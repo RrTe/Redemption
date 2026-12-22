@@ -653,6 +653,8 @@ class BattleService {
     const { RestrictService } = require("./RestrictService");
     const { PreventService } = require("./PreventService");
     const { GainHandler } = require("../ast/handlers/GainHandler");
+    const { FirstStrikeHandler } = require("../ast/handlers/FirstStrikeHandler");
+    const { ParalyzeHandler } = require("../ast/handlers/ParalyzeHandler");
     const { ProtectionStatusService } = require("./ProtectionStatusService");
     AbilityExecutionLedger.advanceBattle(roomOrState);
     InterruptFrameService.clearFrames(roomOrState);
@@ -660,6 +662,8 @@ class BattleService {
     RestrictService.onBattleEnd(roomOrState);
     PreventService.onBattleEnd(roomOrState);
     GainHandler.expireGrantedModifiers(roomOrState, ["until_end_of_battle"]);
+    FirstStrikeHandler.expireFirstStrike(roomOrState, ["until_end_of_battle"]);
+    ParalyzeHandler.expireParalyzeEffects(roomOrState, ["until_end_of_battle"]);
 
     const isArena = Boolean(state.isArenaMode ?? state.isSandboxMode);
 

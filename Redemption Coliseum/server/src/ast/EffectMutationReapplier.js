@@ -286,6 +286,88 @@ class EffectMutationReapplier {
       }
     }
 
+    // 8. Replay Sprint D2 status/combat mutations (disease, paralyze, first strike, capture state, poison)
+    if (Array.isArray(snapshot.diseaseChanges) && snapshot.diseaseChanges.length > 0) {
+      for (const chg of snapshot.diseaseChanges) {
+        const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+        if (!card || !card.counters) continue;
+        if ((chg.newValue || 0) <= 0) {
+          if (typeof card.counters.delete === "function") card.counters.delete("disease");
+          else delete card.counters.disease;
+        } else if (typeof card.counters.set === "function") {
+          card.counters.set("disease", chg.newValue);
+        } else {
+          card.counters.disease = chg.newValue;
+        }
+        if (chg.newIsDiseased !== undefined) card.isDiseased = Boolean(chg.newIsDiseased);
+        appliedAny = true;
+      }
+      reapplied.diseaseChanges = snapshot.diseaseChanges.map((c) => ({ ...c }));
+    }
+
+    if (Array.isArray(snapshot.poisonChanges) && snapshot.poisonChanges.length > 0) {
+      for (const chg of snapshot.poisonChanges) {
+        const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+        if (!card || !card.counters) continue;
+        if ((chg.newValue || 0) <= 0) {
+          if (typeof card.counters.delete === "function") card.counters.delete("poison");
+          else delete card.counters.poison;
+        } else if (typeof card.counters.set === "function") {
+          card.counters.set("poison", chg.newValue);
+        } else {
+          card.counters.poison = chg.newValue;
+        }
+        if (chg.newIsPoisoned !== undefined) card.isPoisoned = Boolean(chg.newIsPoisoned);
+        appliedAny = true;
+      }
+      reapplied.poisonChanges = snapshot.poisonChanges.map((c) => ({ ...c }));
+    }
+
+    if (Array.isArray(snapshot.paralyzeChanges) && snapshot.paralyzeChanges.length > 0) {
+      for (const chg of snapshot.paralyzeChanges) {
+        const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+        if (!card) continue;
+        if (card.counters) {
+          if ((chg.newValue || 0) <= 0) {
+            if (typeof card.counters.delete === "function") card.counters.delete("paralyze");
+            else delete card.counters.paralyze;
+          } else if (typeof card.counters.set === "function") {
+            card.counters.set("paralyze", chg.newValue);
+          } else {
+            card.counters.paralyze = chg.newValue;
+          }
+        }
+        if (chg.newIsParalyzed !== undefined) card.isParalyzed = Boolean(chg.newIsParalyzed);
+        if (chg.newParalyzeRounds !== undefined) card.paralyzeRounds = Number(chg.newParalyzeRounds || 0);
+        if (chg.newParalyzePermanent !== undefined) card._paralyzePermanent = Boolean(chg.newParalyzePermanent);
+        if (chg.newParalyzeDuration !== undefined) card._paralyzeDuration = chg.newParalyzeDuration || "";
+        appliedAny = true;
+      }
+      reapplied.paralyzeChanges = snapshot.paralyzeChanges.map((c) => ({ ...c }));
+    }
+
+    if (Array.isArray(snapshot.firstStrikeChanges) && snapshot.firstStrikeChanges.length > 0) {
+      for (const chg of snapshot.firstStrikeChanges) {
+        const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+        if (!card) continue;
+        card.hasFirstStrike = Boolean(chg.newHasFirstStrike);
+        card._firstStrikeDuration = chg.newDuration || "";
+        if (card.zone === ZONES.BATTLEFIELD) battlefieldAffected = true;
+        appliedAny = true;
+      }
+      reapplied.firstStrikeChanges = snapshot.firstStrikeChanges.map((c) => ({ ...c }));
+    }
+
+    if (Array.isArray(snapshot.captureStateChanges) && snapshot.captureStateChanges.length > 0) {
+      for (const chg of snapshot.captureStateChanges) {
+        const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+        if (!card) continue;
+        card.isCaptured = Boolean(chg.newIsCaptured);
+        appliedAny = true;
+      }
+      reapplied.captureStateChanges = snapshot.captureStateChanges.map((c) => ({ ...c }));
+    }
+
     return {
       applied: appliedAny,
       snapshot: reapplied,

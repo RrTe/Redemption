@@ -18,6 +18,11 @@ export declare const AST_ACTIONS: {
   readonly SET_IMMUNITY: "set_immunity";
   readonly PARALYZE: "paralyze";
   readonly POISON: "poison";
+  readonly DISEASE: "disease";
+  readonly HEAL: "heal";
+  readonly FIRST_STRIKE: "first strike";
+  readonly RESURRECT: "resurrect";
+  readonly END_THE_BATTLE: "end the battle";
   readonly RELEASE: "release";
   readonly RESCUE: "rescue";
   readonly WITHDRAW: "withdraw";

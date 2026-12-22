@@ -25076,6 +25076,7 @@
                   "any_of": []
                 },
                 "destination_position": "as_is",
+                "granted_ability": "Negate all non-weapon class special abilities except banding",
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -34901,9 +34902,7 @@
                     "set_aside"
                   ],
                   "target_type": "hero",
-                  "brigades": [
-                    "Green"
-                  ],
+                  "brigades": [],
                   "alignment": "good",
                   "classes": [],
                   "references": [],
@@ -34924,6 +34923,9 @@
                   }
                 },
                 "destination_position": "as_is",
+                "granted_brigades": [
+                  "Green"
+                ],
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -34957,9 +34959,7 @@
                     "set_aside"
                   ],
                   "target_type": "hero",
-                  "brigades": [
-                    "Red"
-                  ],
+                  "brigades": [],
                   "alignment": "good",
                   "classes": [],
                   "references": [],
@@ -34980,6 +34980,9 @@
                   }
                 },
                 "destination_position": "as_is",
+                "granted_brigades": [
+                  "Red"
+                ],
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -35013,9 +35016,7 @@
                     "set_aside"
                   ],
                   "target_type": "hero",
-                  "brigades": [
-                    "White"
-                  ],
+                  "brigades": [],
                   "alignment": "good",
                   "classes": [],
                   "references": [],
@@ -35036,6 +35037,9 @@
                   }
                 },
                 "destination_position": "as_is",
+                "granted_brigades": [
+                  "White"
+                ],
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -203627,6 +203631,9 @@
                   }
                 },
                 "destination_position": "as_is",
+                "granted_identifiers": [
+                  "High Priest"
+                ],
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "if_previous_successful"
@@ -203666,6 +203673,9 @@
                   }
                 },
                 "destination_position": "as_is",
+                "granted_identifiers": [
+                  "King of Judah"
+                ],
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "if_previous_successful"
@@ -228899,7 +228909,7 @@
             "effects": [
               {
                 "step": 2,
-                "action": "cannot be ignored",
+                "action": "gain",
                 "effect_type": "ongoing",
                 "duration": "permanent",
                 "target": {
@@ -229080,7 +229090,12 @@
                 "dependency": "always"
               }
             ],
-            "modifiers": []
+            "modifiers": [
+              {
+                "modifier_type": "cannot_be_ignored",
+                "applies_to": "target_cards"
+              }
+            ]
           }
         ]
       }
@@ -229742,6 +229757,7 @@
                   "any_of": []
                 },
                 "destination_position": "as_is",
+                "granted_ability": "count as a redeemed soul",
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -287577,6 +287593,7 @@
                   "any_of": []
                 },
                 "destination_position": "as_is",
+                "granted_ability": "Use as an enhancement or an Artifact",
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -287890,6 +287907,7 @@
                   "any_of": []
                 },
                 "destination_position": "as_is",
+                "granted_ability": "Use as an enhancement or an Artifact",
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -303270,7 +303288,7 @@
               },
               {
                 "step": 3,
-                "action": "cannot be ignored",
+                "action": "gain",
                 "effect_type": "ongoing",
                 "duration": "while_condition",
                 "target": {
@@ -303309,7 +303327,12 @@
                 "dependency": "always"
               }
             ],
-            "modifiers": []
+            "modifiers": [
+              {
+                "modifier_type": "cannot_be_ignored",
+                "applies_to": "target_cards"
+              }
+            ]
           }
         ]
       }
@@ -306021,6 +306044,7 @@
                   "ref_step": 1
                 },
                 "destination_position": "as_is",
+                "granted_ability": "is treated as a lost soul",
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -317128,6 +317152,7 @@
                   "any_of": []
                 },
                 "destination_position": "as_is",
+                "granted_ability": "divided by two",
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -336165,6 +336190,7 @@
                   "any_of": []
                 },
                 "destination_position": "as_is",
+                "granted_ability": "target Enoch as if he were a Lost Soul in opponent's Land of Bondage",
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -336372,6 +336398,7 @@
                   "any_of": []
                 },
                 "destination_position": "as_is",
+                "granted_ability": "target Enoch as if he were a Lost Soul in opponent's Land of Bondage",
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -357799,6 +357826,7 @@
                   }
                 },
                 "destination_position": "as_is",
+                "granted_ability": "gains the cumulative abilities (*/*) of each Hero he successfully blocks",
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -357880,6 +357908,7 @@
                   }
                 },
                 "destination_position": "as_is",
+                "granted_ability": "gains the cumulative abilities (*/*) of each Hero he successfully blocks",
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -357985,6 +358014,7 @@
                   }
                 },
                 "destination_position": "as_is",
+                "granted_ability": "is treated as a Lost Soul",
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "if_previous_successful"
@@ -386756,6 +386786,7 @@
                   }
                 },
                 "destination_position": "as_is",
+                "granted_ability": "first strike",
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -477174,9 +477205,7 @@
                   "brigades": [],
                   "classes": [],
                   "references": [],
-                  "identifiers": [
-                    "Persian"
-                  ],
+                  "identifiers": [],
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
@@ -477191,6 +477220,9 @@
                   "ref_step": 1
                 },
                 "destination_position": "as_is",
+                "granted_identifiers": [
+                  "Persian"
+                ],
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "if_previous_successful"
@@ -493589,7 +493621,7 @@
               },
               {
                 "step": 4,
-                "action": "cannot be ignored",
+                "action": "gain",
                 "effect_type": "ongoing",
                 "duration": "while_condition",
                 "target": {
@@ -493625,7 +493657,12 @@
                 "dependency": "always"
               }
             ],
-            "modifiers": []
+            "modifiers": [
+              {
+                "modifier_type": "cannot_be_ignored",
+                "applies_to": "target_cards"
+              }
+            ]
           }
         ]
       }
@@ -494806,6 +494843,7 @@
                   "ref_step": 1
                 },
                 "destination_position": "as_is",
+                "granted_ability": "Protect a N.T. Lost Soul from rescue",
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "if_previous_successful"
@@ -514759,6 +514797,7 @@
                   }
                 },
                 "destination_position": "as_is",
+                "granted_ability": "counts as two Lost Souls",
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -514827,6 +514866,7 @@
                   }
                 },
                 "destination_position": "as_is",
+                "granted_ability": "counts as two Lost Souls",
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -525181,7 +525221,7 @@
               },
               {
                 "step": 2,
-                "action": "cannot be ignored",
+                "action": "gain",
                 "effect_type": "ongoing",
                 "duration": "while_condition",
                 "target": {
@@ -525218,7 +525258,12 @@
                 "dependency": "always"
               }
             ],
-            "modifiers": []
+            "modifiers": [
+              {
+                "modifier_type": "cannot_be_ignored",
+                "applies_to": "target_cards"
+              }
+            ]
           }
         ]
       }
@@ -549241,6 +549286,7 @@
                   }
                 },
                 "destination_position": "as_is",
+                "granted_ability": "May band to a human.",
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "if_previous_successful"
@@ -553699,6 +553745,7 @@
                   "any_of": []
                 },
                 "destination_position": "as_is",
+                "granted_ability": "gain their strength (*/) and their special ability until the end of battle",
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -560045,6 +560092,7 @@
                   "ref_step": 1
                 },
                 "destination_position": "as_is",
+                "granted_ability": "Heal a Hero in play or place a demon in play beneath owner's draw pile.",
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "if_previous_successful"
@@ -604959,9 +605007,7 @@
                     "in_play"
                   ],
                   "target_type": "hero",
-                  "brigades": [
-                    "Clay"
-                  ],
+                  "brigades": [],
                   "alignment": "good",
                   "classes": [],
                   "references": [],
@@ -604980,6 +605026,9 @@
                   "ref_step": 1
                 },
                 "destination_position": "as_is",
+                "granted_brigades": [
+                  "Clay"
+                ],
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "if_previous_successful"
@@ -639530,9 +639579,7 @@
                     "set_aside"
                   ],
                   "target_type": "hero",
-                  "brigades": [
-                    "Clay"
-                  ],
+                  "brigades": [],
                   "alignment": "good",
                   "is_human": true,
                   "classes": [],
@@ -639555,6 +639602,9 @@
                   }
                 },
                 "destination_position": "as_is",
+                "granted_brigades": [
+                  "Clay"
+                ],
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -679499,14 +679549,10 @@
                     "set_aside"
                   ],
                   "target_type": "character",
-                  "brigades": [
-                    "Clay"
-                  ],
+                  "brigades": [],
                   "classes": [],
                   "references": [],
-                  "identifiers": [
-                    "Church"
-                  ],
+                  "identifiers": [],
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
@@ -679520,6 +679566,12 @@
                   "any_of": []
                 },
                 "destination_position": "as_is",
+                "granted_brigades": [
+                  "Clay"
+                ],
+                "granted_identifiers": [
+                  "Church"
+                ],
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -679636,14 +679688,10 @@
                     "set_aside"
                   ],
                   "target_type": "character",
-                  "brigades": [
-                    "Clay"
-                  ],
+                  "brigades": [],
                   "classes": [],
                   "references": [],
-                  "identifiers": [
-                    "Church"
-                  ],
+                  "identifiers": [],
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
@@ -679657,6 +679705,12 @@
                   "any_of": []
                 },
                 "destination_position": "as_is",
+                "granted_brigades": [
+                  "Clay"
+                ],
+                "granted_identifiers": [
+                  "Church"
+                ],
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -714602,6 +714656,9 @@
                   }
                 },
                 "destination_position": "as_is",
+                "granted_brigades": [
+                  "choice"
+                ],
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -732074,6 +732131,7 @@
                   "any_of": []
                 },
                 "destination_position": "as_is",
+                "granted_ability": "has initiative to play the first enhancement in battle",
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -738419,7 +738477,7 @@
             "effects": [
               {
                 "step": 1,
-                "action": "cannot be ignored",
+                "action": "gain",
                 "effect_type": "ongoing",
                 "duration": "permanent",
                 "target": {
@@ -738455,7 +738513,12 @@
                 "dependency": "always"
               }
             ],
-            "modifiers": []
+            "modifiers": [
+              {
+                "modifier_type": "cannot_be_ignored",
+                "applies_to": "target_cards"
+              }
+            ]
           },
           {
             "ability_id": "wolves_in_sheeps_clothing_protect_heretics",
