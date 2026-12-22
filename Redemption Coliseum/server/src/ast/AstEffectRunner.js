@@ -23,6 +23,8 @@ const { RescueHandler } = require("./handlers/RescueHandler");
 const { NegateHandler } = require("./handlers/NegateHandler");
 const { InterruptHandler } = require("./handlers/InterruptHandler");
 const { RestrictHandler } = require("./handlers/RestrictHandler");
+const { CreateTokenHandler } = require("./handlers/CreateTokenHandler");
+const { PoisonHandler } = require("./handlers/PoisonHandler");
 const { InterruptFrameService } = require("../services/InterruptFrameService");
 const { CardVisibilityService } = require("../services/CardVisibilityService");
 const logger = require("../utils/logger");
@@ -69,6 +71,8 @@ class AstEffectRunner {
     [AST_ACTIONS.NEGATE]: NegateHandler,
     [AST_ACTIONS.INTERRUPT]: InterruptHandler,
     [AST_ACTIONS.RESTRICT]: RestrictHandler,
+    [AST_ACTIONS.CREATE_TOKEN]: CreateTokenHandler,
+    [AST_ACTIONS.POISON]: PoisonHandler,
   };
 
   /**
@@ -104,7 +108,9 @@ class AstEffectRunner {
       (snap.negateRecord?.affectedExecs?.length || 0) > 0 ||
       Boolean(snap.negateRecord?.createdSuppressionId) ||
       Boolean(snap.interruptRecord?.frameId) ||
-      Boolean(snap.restrictionEntryId)
+      Boolean(snap.restrictionEntryId) ||
+      (snap.createdTokens?.length || 0) > 0 ||
+      (snap.poisonChanges?.length || 0) > 0
     );
   }
 

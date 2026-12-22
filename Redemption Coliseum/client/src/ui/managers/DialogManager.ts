@@ -80,7 +80,9 @@ export class DialogManager {
 
 
     const isInteractive =
-      message.possibleActions && message.possibleActions.length > 0;
+      message.actionType !== "view" &&
+      Array.isArray(message.possibleActions) &&
+      message.possibleActions.length > 0;
 
     CardDetailOverlay.hide();
     this.scene.game.events.emit("ui:modalDialogOpened");

@@ -17,6 +17,7 @@ import { ToastManager } from "../managers/ToastManager";
 import { UI_STRINGS } from "../../constants/uiStrings";
 import { GameEvents } from "../../constants/EventNames";
 import { CARD_DRAG_CONFIG } from "../config/visualConfig.js";
+import { isBoardPeekActive } from "../overlays/ModalBoardPeekHelper";
 
 const ATTACH_HOVER_DELAY = 700;
 
@@ -201,6 +202,9 @@ export class DragDropHandler {
   }
 
   private onDragStart(pointer: Phaser.Input.Pointer, gameObject: CardUI) {
+    if (isBoardPeekActive()) {
+      return;
+    }
     const targeting = this.scene.registry.get("targetingManager") as any;
     if (targeting?.isTargetingActive?.()) {
       return;

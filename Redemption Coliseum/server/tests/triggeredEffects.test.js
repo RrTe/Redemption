@@ -445,9 +445,11 @@ describe("Triggered Effects — Slice 1 (Dispatcher, Queue, Priority, Rollback) 
     const regEnh = makeCard({ id: "reg_enh", Name: "Normal Enh", Type: CARD_TYPES.GE, templateId: "tpl_reg_enh", controllerId: "p1", zone: ZONES.HAND });
     const rainbowSite = makeCard({ id: "reg_rsite", Name: "Rainbow Site", Type: CARD_TYPES.SITE, Brigade: "Rainbow", templateId: "tpl_reg_rainbow_site", controllerId: "p1", zone: ZONES.HAND });
 
+    state.currentPhase = PHASES.PREP;
     new MoveCardCommand(room, c1).execute({ from: ZONES.HAND, to: ZONES.TERRITORY, cardId: regHero.id });
     new MoveCardCommand(room, c1).execute({ from: ZONES.HAND, to: ZONES.TERRITORY, cardId: regEc.id });
-    new MoveCardCommand(room, c1).execute({ from: ZONES.HAND, to: ZONES.TERRITORY, cardId: regEnh.id });
+    const { moveCard: directMove } = require("../src/services/cardService");
+    directMove(p1, state, room.cardLookup, ZONES.HAND, ZONES.TERRITORY, regEnh.id, 1, null, "", "", { isAbilityAction: true });
     new MoveCardCommand(room, c1).execute({ from: ZONES.HAND, to: ZONES.TERRITORY, cardId: rainbowSite.id });
     expect(p1.hand.length).toBe(0);
 
@@ -493,7 +495,8 @@ describe("Triggered Effects — Slice 1 (Dispatcher, Queue, Priority, Rollback) 
     p1.deck.splice(p1.deck.indexOf(drawnHero), 1);
     p1.deck.unshift(drawnHero);
 
-    AstEffectRunner.runSingleEffect({ action: AST_ACTIONS.DRAW, count: 1, target: { scope: AST_SCOPES.DECK, zone_owner: AST_ZONE_OWNERS.CONTROLLER } }, { room, player: p1, item: { cardId: drawWatcher.id } });
+    const drawSource = makeCard({ id: "h_wd_src", Name: "Draw Source", Type: CARD_TYPES.ARTIFACT, controllerId: "p1", zone: ZONES.TERRITORY });
+    AstEffectRunner.runSingleEffect({ action: AST_ACTIONS.DRAW, count: 1, target: { scope: AST_SCOPES.DECK, zone_owner: AST_ZONE_OWNERS.CONTROLLER } }, { room, player: p1, item: { cardId: drawSource.id } });
     const movedDrawnHero = room.cardLookup.get(drawnHero.id);
     expect(movedDrawnHero.zone).toBe(ZONES.HAND);
     expect(drawWatcher.counters.get("strength_mod")).toBe(1);
@@ -502,7 +505,7 @@ describe("Triggered Effects — Slice 1 (Dispatcher, Queue, Priority, Rollback) 
     // Discard watcher + on_discarded self
     const discWatcher = makeCard({ id: "a_wd", Name: "Discard Watch", templateId: "tpl_w_disc", controllerId: "p1", zone: ZONES.TERRITORY });
     const discCard = makeCard({ id: "h_disc", Name: "Discarded Hero", Type: CARD_TYPES.HERO, templateId: "tpl_c_discd", controllerId: "p1", zone: ZONES.HAND });
-    AstEffectRunner.runSingleEffect({ action: AST_ACTIONS.DISCARD, count: 1, target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, scope: AST_SCOPES.HAND, zone_owner: AST_ZONE_OWNERS.CONTROLLER } }, { room, player: p1, item: { cardId: discWatcher.id }, options: { targetCardIds: [discCard.id] } });
+    AstEffectRunner.runSingleEffect({ action: AST_ACTIONS.DISCARD, count: 1, target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, scope: AST_SCOPES.HAND, zone_owner: AST_ZONE_OWNERS.CONTROLLER } }, { room, player: p1, item: { cardId: drawSource.id }, options: { targetCardIds: [discCard.id] } });
     expect(p1.hand.length).toBe(3); // drawnHero + 2 discard triggers
 
     // Fail-search still emits on_search
@@ -753,6 +756,7 @@ describe("Triggered Effects — Slice 1 (Dispatcher, Queue, Priority, Rollback) 
 
     // (b) Fortress with on_put_in_play played into Territory
     const handBeforeFortress = p1.hand.length;
+    state.currentPhase = PHASES.PREP;
     state.phase = "PREPARATION";
     new MoveCardCommand(room, c1).execute({
       cardId: fortress.id,
@@ -894,8 +898,9 @@ describe("Triggered Effects — Slice 1 (Dispatcher, Queue, Priority, Rollback) 
     });
     expect(blockedEligible.eligibleCardIds).toEqual([]);
 
-    // 2. Moving Storehouse out of Territory to Discard cleans up static protection
-    new MoveCardCommand(room, c1).execute({ from: ZONES.TERRITORY, to: ZONES.DISCARD, cardId: activeStorehouse.id });
+    // 2. Moving Storehouse out of Territory to Discard (effect-driven removal) cleans up static protection
+    const { moveCard } = require("../src/services/cardService");
+    moveCard(p1, state, room.cardLookup, ZONES.TERRITORY, ZONES.DISCARD, activeStorehouse.id, 1, null, "", "", { isAbilityAction: true });
     expect(ProtectionService.isZoneProtected(room, p1, ZONES.HAND, jobsFaith, AST_ACTIONS.DISCARD)).toBe(false);
 
     const openEligible = TargetSelectionService.resolveEligibleTargets(room, p2, jfDiscardTarget, {
@@ -905,8 +910,19 @@ describe("Triggered Effects — Slice 1 (Dispatcher, Queue, Priority, Rollback) 
     });
     expect(openEligible.eligibleCardIds).toEqual([p1Evil.id]);
 
-    // 3. Re-entering Territory re-activates static protection, and NegateHandler cleanly removes it
-    new MoveCardCommand(room, c1).execute({ from: ZONES.DISCARD, to: ZONES.TERRITORY, cardId: activeStorehouse.id });
+    // 3. Re-entering Territory (effect-driven play) re-activates static protection, and NegateHandler cleanly removes it
+    AstEffectRunner.runSingleEffect(
+      {
+        action: AST_ACTIONS.PLAY,
+        destination: "territory",
+        target: {
+          selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+          scope: [ZONES.DISCARD],
+          zone_owner: AST_ZONE_OWNERS.CONTROLLER,
+        },
+      },
+      { room, player: p1, item: { cardId: "resurrect_src" }, options: { targetCardIds: [activeStorehouse.id] } }
+    );
     expect(ProtectionService.isZoneProtected(room, p1, ZONES.HAND, jobsFaith, AST_ACTIONS.DISCARD)).toBe(true);
 
     const negSource = makeCard({ id: "neg_src", Name: "Negate Source", Type: CARD_TYPES.EC, Alignment: ALIGNMENTS.EVIL, controllerId: "p2", zone: ZONES.BATTLEFIELD });

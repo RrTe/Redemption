@@ -88,6 +88,8 @@ export const UI_STRINGS = Object.freeze({
   TOASTS: {
     DECK_EMPTY: "Deck is empty!",
     HAND_LIMIT: (current: number, max: number) => `Hand limit reached (${current}/${max})!`,
+    END_TURN_HAND_LIMIT: (current: number, limit: number) =>
+      `Discard down to ${limit} card(s) before ending your turn (${current}/${limit})!`,
     ZONE_SHUFFLED: (zoneName: string) => `${zoneName} shuffled.`,
     NO_UNDO_ACTIONS: "No actions to undo in the current phase.",
     PARALYZED_BATTLE_RESTRICTED: "Paralyzed cards cannot enter the Field of Battle!",
@@ -96,6 +98,10 @@ export const UI_STRINGS = Object.freeze({
     ABILITIES_MUST_RESOLVE: "Abilities must resolve first!",
     NO_INITIATIVE: "You do not have initiative!",
     ONLY_ENHANCEMENTS_IN_SI: "Only Enhancements in Special Initiative!",
+    HIDDEN_PILE_RESTRICTED: "Cannot view or search hidden piles without an active card effect!",
+    MANUAL_MOVE_RESTRICTED: "Cards can only be moved by a valid game action or active card effect!",
+    VIEW_ONLY_NO_MOVE: "Cannot move cards while viewing a pile without an active card effect!",
+    ARTIFACT_ACTIVATE_PHASE_ONLY: "Artifacts can only be toggled during your Preparation or Discard Phase!",
   },
   DIALOGS: {
     CONFIRM_DEFAULT_ACCEPT: "Accept",
@@ -174,5 +180,82 @@ export const UI_STRINGS = Object.freeze({
     BOT_SPEED_TOOLTIP: (levelLabel: string, delaySec: string) =>
       `Bot Action Speed: ${levelLabel} (${delaySec}s pause)`,
   },
+  CARD_STATUS: {
+    NEGATED: "Negated",
+    CONVERTED: (targetLabel: string) =>
+      targetLabel ? `Converted: ${targetLabel}` : "Converted",
+    PARALYZED: (count: number) => `Paralyzed (${count})`,
+    SET_ASIDE: (count: number) => `Set Aside (${count})`,
+    POISONED: (count: number) => (count > 1 ? `Poisoned (${count})` : "Poisoned"),
+    DISEASED: "Diseased",
+    MEEK: "Meek",
+    PROTECTED: "Protected",
+    NEG_BADGE: "NEG",
+    POISON_BADGE: (count: number) => (count > 1 ? `${count}` : ""),
+    TITLE_WITH_STATUS: (name: string, statuses: string[]) =>
+      statuses.length > 0 ? `${name} (${statuses.join(", ")})` : name,
+    HOVER_PREFIX: (statuses: string[]) => statuses.join(" • "),
+  },
+  POISON: {
+    RADIAL_TOOLTIP: "Poison Counter",
+    DIALOG_TITLE: "Poison Value",
+  },
+  VIEW_BOARD: {
+    BTN_SHOW_BOARD: "👁 View Board",
+    BTN_RETURN_DIALOG: "👁 Return to Dialog",
+    TOOLTIP_SHOW_BOARD: "Temporarily hide this dialog to inspect the board and hand",
+    TOOLTIP_RETURN_DIALOG: "Return to the open dialog (selections preserved)",
+  },
+  SOURCE_CARD_PREVIEW: {
+    LABEL: "Source Card",
+    TOOLTIP: "Hover or tap to inspect the triggering card",
+  },
+  CHRONICLE: {
+    TITLE: "Phase Inspector",
+    BTN_LIVE: "Live",
+    BTN_PREV_TOOLTIP: "Previous phase",
+    BTN_NEXT_TOOLTIP: "Next phase",
+    BTN_LIVE_TOOLTIP: "Return to current live phase",
+    SORT_NEWEST: "Newest First",
+    SORT_OLDEST: "Oldest First",
+    SORT_TOOLTIP: "Toggle chronological entry order",
+    TURN_LABEL: (turnNum: number, turnOwner: string, phaseName: string, phaseOwner?: string) => {
+      const ownerPart = turnOwner ? ` • ${turnOwner}` : "";
+      const phaseOwnerPart =
+        phaseOwner && phaseOwner !== turnOwner ? ` (${phaseOwner})` : "";
+      return `Turn ${turnNum}${ownerPart} • ${phaseName}${phaseOwnerPart}`;
+    },
+    EMPTY_SUPPORT: "No effects pending or resolved in this phase.",
+    EMPTY_TOURNAMENT: "No resolved effects in this phase.",
+    FOOTER_LIVE: "Chronicle Phase-Log (archived on next phase)",
+    FOOTER_ARCHIVE: "Viewing archived phase snapshot",
+  },
+  TARGETING: {
+    SUB_HINT_SINGLE: "Click a highlighted target",
+    SUB_HINT_MULTI: (min: number, max: number) =>
+      min === max ? `Click ${max} highlighted targets` : `Select ${min}–${max} highlighted targets`,
+    BTN_PASS_ALL: "Pass All",
+    SUB_OPTIONAL_COUNT: (remaining: number) =>
+      remaining > 1 ? `${remaining} triggers remaining in this chain` : "Optional effect",
+  },
+  PHASE_TOOLTIPS: Object.freeze({
+    ACTIVE_SUFFIX: " (Active Phase)",
+    LABELS: Object.freeze({
+      draw: "Draw Phase",
+      upkeep: "Upkeep Phase",
+      prep: "Preparation Phase",
+      battle: "Battle Phase",
+      discard: "Discard Phase",
+    }),
+    DESCRIPTIONS: Object.freeze({
+      draw: "Draw 3 cards and resolve Star cards and Lost Souls.",
+      upkeep: "Trigger start-of-turn abilities and tick down counters.",
+      prep: "Play characters, Sites, Fortresses, and activate Artifacts.",
+      battle: "Initiate a rescue attempt or battle challenge.",
+      discard: "Play territory cards, manage Artifacts, and discard to hand limit.",
+    }),
+    FORMAT: (name: string, description: string, isCurrent: boolean) =>
+      `${name}${isCurrent ? " (Active Phase)" : ""}\n${description}`,
+  }),
 });
 

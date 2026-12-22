@@ -41,6 +41,7 @@ class EffectChronicleService {
     }
 
     const chronicle = room.state.effectChronicle;
+    ChronicleHistoryService.syncPhaseMeta(room);
     if (typeof options.onComplete === "function") {
       room._chronicleOnComplete = options.onComplete;
     } else if (!options.preserveOnComplete && !chronicle.isResolving && chronicle.items.length === 0) {

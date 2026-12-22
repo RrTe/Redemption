@@ -1,5 +1,6 @@
 import { CardRepository } from "../../../../shared/CardRepository.js";
 import { CardDetailDomBuilder } from "./CardDetailDomBuilder.js";
+import { formatCardTitleWithStatuses } from "../utils/cardStatusFormatter.js";
 
 export interface CardDetailPositionOptions {
   globalX?: number;
@@ -68,7 +69,8 @@ export class CardDetailOverlay {
     const targetSrc = imageSrc || (imageFile ? `/assets/cards/${imageFile}.jpg` : "/assets/cards/cardback.jpg");
     b.setImageSource(targetSrc);
 
-    b.titleNode.textContent = card.Name || "Unknown Card";
+    const baseName = card.Name || "Unknown Card";
+    b.titleNode.textContent = formatCardTitleWithStatuses(baseName, rawData, repoCard);
 
     const str = card.Strength ?? "";
     const tough = card.Toughness ?? "";

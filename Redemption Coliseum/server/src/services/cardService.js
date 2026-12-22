@@ -653,8 +653,15 @@ function _moveCardById(
     `[MOVE_BY_ID] SPLICED & CLONED: Array '${effectiveFromZone}' length AFTER: ${actualFromArr.length}`,
   );
 
-  // Tokens dissolve completely when moved to Discard or Banish.
-  if (movedCard.isToken && (effectiveTo === ZONES.DISCARD || effectiveTo === ZONES.BANISH)) {
+  // Tokens dissolve completely when moved to hand, deck, discard, banish, or reserve (REG p. 126).
+  const TOKEN_DISSOLVE_ZONES = new Set([
+    ZONES.HAND,
+    ZONES.DECK,
+    ZONES.DISCARD,
+    ZONES.BANISH,
+    ZONES.RESERVE,
+  ]);
+  if (movedCard.isToken && TOKEN_DISSOLVE_ZONES.has(effectiveTo)) {
     const templateId = movedCard.templateId || movedCard.ImageFile;
     cardLookup.delete(cardId);
     if (state._clientViews) {
@@ -672,6 +679,16 @@ function _moveCardById(
       RestrictService.reevaluateRestrictions(state, { cardLookup });
     }
     return { movedCards: [movedCard], divertedCards: [], logEntry: `${actingPlayer.name} dissolves token {{${templateId}|${movedCard.Name}}}.` };
+  }
+
+  // Clear `isNegated` whenever a card leaves in-play zones
+  if (
+    movedCard.isNegated &&
+    effectiveTo !== ZONES.BATTLEFIELD &&
+    effectiveTo !== ZONES.TERRITORY &&
+    effectiveTo !== ZONES.LAND_OF_BONDAGE
+  ) {
+    movedCard.isNegated = false;
   }
 
   if (coords) {

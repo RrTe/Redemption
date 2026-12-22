@@ -55,6 +55,10 @@ class MatchService {
       room.broadcastGameLog(`Game started! ${firstPlayer.name} is the starting player.`);
     }
     room.state.currentPhase = PHASES.DRAW;
+    try {
+      const { ChronicleHistoryService } = require("./ChronicleHistoryService");
+      ChronicleHistoryService.syncPhaseMeta(room);
+    } catch (_e) {}
 
     logger.info(
       `[MatchService] Initialization complete. Starting player: ${startingClientId}, Round: 1, Phase: ${room.state.currentPhase}, Mode: ${isArena ? "Arena" : "Standard"}`,
@@ -115,6 +119,15 @@ class MatchService {
     }
 
     logger.info(`[GAME OVER] Winner: ${winnerId}, Loser: ${loserId || "unknown"}, Reason: ${reason}`);
+    try {
+      const { TelemetryService } = require("./TelemetryService");
+      TelemetryService.recordEvent(room, {
+        actor: winnerId || "",
+        action: "game_over",
+        targets: loserId ? [loserId] : [],
+        outcome: String(reason || "win"),
+      });
+    } catch (_e) {}
     if (typeof room.lock === "function") {
       room.lock();
     }
@@ -210,6 +223,7 @@ class MatchService {
       if (card.controllerId !== activePlayerId) continue;
 
       let returnedFromSetAside = false;
+      let expiredFromPoison = false;
       const hasSetAsideCounter = Boolean(card.counters?.has?.("setaside"));
 
       if (card.counters && card.counters.size > 0) {
@@ -223,11 +237,43 @@ class MatchService {
               card.isSetAside = false;
               card.setAsideRounds = 0;
               returnedFromSetAside = true;
+            } else if (key === "poison") {
+              expiredFromPoison = true;
             }
           } else {
             card.counters.set(key, newVal);
             if (key === "setaside") {
               card.setAsideRounds = newVal;
+            }
+          }
+        }
+      }
+
+      // Discard character when final poison counter expires unless protected/immune (REG p. 76-77)
+      if (expiredFromPoison && !card.isProtected && !card.isImmune) {
+        const fromZone = card.zone;
+        const inPlayForPoison =
+          fromZone === ZONES.TERRITORY ||
+          fromZone === ZONES.BATTLEFIELD ||
+          fromZone === ZONES.SET_ASIDE;
+        if (inPlayForPoison) {
+          const ownerPlayer = room.state.players?.get(card.controllerId || card.originalOwnerId || card.ownerId);
+          if (ownerPlayer) {
+            cardService.moveCard(
+              ownerPlayer,
+              room.state,
+              room.cardLookup,
+              fromZone,
+              ZONES.DISCARD,
+              card.id,
+              1,
+              { targetPlayerId: card.originalOwnerId || ownerPlayer.sessionId },
+              "",
+              "",
+              { isAbilityAction: true },
+            );
+            if (typeof room.broadcastGameLog === "function") {
+              room.broadcastGameLog(`${card.Name || "Character"} expires from poison and is discarded.`);
             }
           }
         }

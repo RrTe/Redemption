@@ -4,6 +4,7 @@ import type { SoundManager } from "../../managers/SoundManager";
 
 export interface TargetingHUDConfig {
   promptText: string;
+  subText?: string;
   minTargets: number;
   maxTargets: number;
   canCancel: boolean;
@@ -20,6 +21,7 @@ export class TargetingHUD {
   private scene: Phaser.Scene;
   private container: Phaser.GameObjects.Container | null = null;
   private promptTextObj: Phaser.GameObjects.Text | null = null;
+  private subTextObj: Phaser.GameObjects.Text | null = null;
   private counterTextObj: Phaser.GameObjects.Text | null = null;
   private confirmBtn: Phaser.GameObjects.Container | null = null;
   private cancelBtn: Phaser.GameObjects.Container | null = null;
@@ -95,8 +97,8 @@ export class TargetingHUD {
     this.container = this.scene.add.container(cx, -60);
     this.container.setDepth(1500);
 
-    const bannerW = Math.min(680, this.scene.scale.width - 40);
-    const bannerH = 50;
+    const bannerW = Math.min(720, this.scene.scale.width - 40);
+    const bannerH = 58;
 
     // 1. Dark glassmorphism background panel with double gold border
     const bg = this.scene.add.graphics();
@@ -107,13 +109,22 @@ export class TargetingHUD {
     bg.lineStyle(1, 0xd4af37, 0.35);
     bg.strokeRoundedRect(-bannerW / 2 + 3, -bannerH / 2 + 3, bannerW - 6, bannerH - 6, 8);
 
-    // 2. Prompt instruction text
+    // 2. Prompt instruction text + subtle sub-text hint
     this.promptTextObj = this.scene.add
-      .text(-bannerW / 2 + 18, 0, "", {
-        fontSize: "15px",
+      .text(-bannerW / 2 + 18, -8, "", {
+        fontSize: "14px",
         fontFamily: "'Segoe UI', 'Trebuchet MS', Arial, sans-serif",
-        color: "#ffffff",
+        color: "#ffd700",
         fontStyle: "bold",
+        wordWrap: { width: bannerW - 240 },
+      })
+      .setOrigin(0, 0.5);
+
+    this.subTextObj = this.scene.add
+      .text(-bannerW / 2 + 18, 12, "", {
+        fontSize: "11px",
+        fontFamily: "'Segoe UI', 'Trebuchet MS', Arial, sans-serif",
+        color: "#94a3b8",
         wordWrap: { width: bannerW - 240 },
       })
       .setOrigin(0, 0.5);
@@ -170,13 +181,18 @@ export class TargetingHUD {
     );
 
     btnContainer.add([this.confirmBtn, this.cancelBtn]);
-    this.container.add([bg, this.promptTextObj, this.counterTextObj, btnContainer]);
+    this.container.add([bg, this.promptTextObj, this.subTextObj, this.counterTextObj, btnContainer]);
   }
 
   private updateContent(): void {
     if (!this.currentConfig || !this.promptTextObj || !this.counterTextObj) return;
 
     this.promptTextObj.setText(this.currentConfig.promptText);
+    if (this.subTextObj) {
+      this.subTextObj.setText(this.currentConfig.subText || "");
+      this.subTextObj.setVisible(Boolean(this.currentConfig.subText));
+      this.promptTextObj.setY(this.currentConfig.subText ? -8 : 0);
+    }
 
     if (this.currentConfig.maxTargets > 1) {
       this.counterTextObj.setText(`Selected: ${this.currentSelectedCount}`);

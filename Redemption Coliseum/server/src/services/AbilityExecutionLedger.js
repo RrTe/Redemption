@@ -217,6 +217,11 @@ class AbilityExecutionLedger {
       });
     }
 
+    try {
+      const { NegateStatusService } = require("./NegateStatusService");
+      NegateStatusService.sync(room);
+    } catch (_e) {}
+
     return { prevStatus, prevStepReverted };
   }
 
@@ -391,6 +396,10 @@ class AbilityExecutionLedger {
   static advancePhase(roomOrState) {
     const store = this.ensureStore(roomOrState);
     if (store) store.phaseEpoch++;
+    try {
+      const { NegateStatusService } = require("./NegateStatusService");
+      NegateStatusService.sync(roomOrState);
+    } catch (_e) {}
   }
 
   /**
@@ -416,6 +425,10 @@ class AbilityExecutionLedger {
     if (delta.op === "ADD" && delta.execId) {
       const idx = store.entries.findIndex((e) => e.execId === delta.execId);
       if (idx !== -1) store.entries.splice(idx, 1);
+      try {
+        const { NegateStatusService } = require("./NegateStatusService");
+        NegateStatusService.sync(room);
+      } catch (_e) {}
       return;
     }
 
@@ -429,6 +442,10 @@ class AbilityExecutionLedger {
           if (step) step.reverted = Boolean(prevVal);
         }
       }
+      try {
+        const { NegateStatusService } = require("./NegateStatusService");
+        NegateStatusService.sync(room);
+      } catch (_e) {}
     }
   }
 

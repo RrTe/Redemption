@@ -270,6 +270,59 @@ test("BasicTurnPolicy Battle Rescue Attempt prefers territory heroes, skips para
     oppPlayer: { land_of_bondage: [oppSoul] },
   });
   assert.equal(policy.decideRescueAttemptAction(alreadyAttackedState, BOT_ID), null);
+
+  // Skip hopeless Rescue Attempt when opponent has an active EC that defeats the Hero cleanly.
+  const oppWithBigEc = makeState({
+    currentPhase: PHASES.BATTLE,
+    botPlayer: {
+      territory: [
+        makeCard({ id: "h_weak", Type: CARD_TYPES.HERO, Alignment: "Good", Strength: "2", Toughness: "2", Brigade: "Blue", zone: ZONES.TERRITORY }),
+      ],
+      hand: [],
+    },
+    oppPlayer: {
+      territory: [
+        makeCard({
+          id: "ec_giant",
+          Type: CARD_TYPES.EC,
+          Alignment: "Evil",
+          Strength: "9",
+          Toughness: "9",
+          controllerId: OPP_ID,
+          zone: ZONES.TERRITORY,
+        }),
+      ],
+      [ZONES.LAND_OF_BONDAGE]: [makeCard({ id: "opp_ls", Type: CARD_TYPES.LOST_SOUL, Alignment: "Neutral", controllerId: OPP_ID, zone: ZONES.LAND_OF_BONDAGE })],
+    },
+  });
+  assert.equal(policy.decideRescueAttemptAction(oppWithBigEc, BOT_ID), null);
+
+  // Risk-free Battle Challenge allows attacking even against a stronger EC.
+  const challengeWithBigEc = makeState({
+    currentPhase: PHASES.BATTLE,
+    battle: { rescueAttemptOccurred: false, battleType: BATTLE_TYPES.BATTLE_CHALLENGE },
+    botPlayer: {
+      territory: [
+        makeCard({ id: "h_weak", Type: CARD_TYPES.HERO, Alignment: "Good", Strength: "2", Toughness: "2", Brigade: "Blue", zone: ZONES.TERRITORY }),
+      ],
+      hand: [],
+    },
+    oppPlayer: {
+      territory: [
+        makeCard({
+          id: "ec_giant",
+          Type: CARD_TYPES.EC,
+          Alignment: "Evil",
+          Strength: "9",
+          Toughness: "9",
+          controllerId: OPP_ID,
+          zone: ZONES.TERRITORY,
+        }),
+      ],
+      [ZONES.LAND_OF_BONDAGE]: [makeCard({ id: "opp_ls", Type: CARD_TYPES.LOST_SOUL, Alignment: "Neutral", controllerId: OPP_ID, zone: ZONES.LAND_OF_BONDAGE })],
+    },
+  });
+  assert.equal(policy.decideRescueAttemptAction(challengeWithBigEc, BOT_ID)?.payload.cardId, "h_weak");
 });
 
 test("BasicTurnPolicy Battle Block picks strongest legal Evil Character on UNBLOCKED attack", () => {
@@ -438,10 +491,10 @@ test("BasicTurnPolicy Discard Phase trims hand above MAX_HAND_SIZE without disca
   });
   assert.equal(policy.decideDiscardAction(lsGuardState, BOT_ID)?.payload.cardId, "ee_orphan");
 
-  // Within MAX_HAND_SIZE -> no discard needed.
+  // Within end-of-turn hand limit (8) -> no discard needed.
   const legalHandState = makeState({
     currentPhase: PHASES.DISCARD,
-    botPlayer: { hand: overLimitHand.slice(0, MAX_HAND_SIZE) },
+    botPlayer: { hand: overLimitHand.slice(0, 8) },
   });
   assert.equal(policy.decideDiscardAction(legalHandState, BOT_ID), null);
 });
@@ -559,7 +612,7 @@ test("BasicTurnPolicy Prep plays useful Support cards & activates Artifacts with
     Alignment: "Good",
   });
 
-  // 1. Useful Covenant plays before generic Hero in Prep.
+  // 1. Useful Covenant activates in the Artifact zone (not Territory) before generic Hero in Prep.
   const covFirst = policy.decidePrepAction(
     makeState({
       currentPhase: PHASES.PREP,
@@ -568,7 +621,7 @@ test("BasicTurnPolicy Prep plays useful Support cards & activates Artifacts with
     BOT_ID,
   );
   assert.equal(covFirst?.payload.cardId, "cov_1");
-  assert.equal(covFirst?.payload.to, ZONES.TERRITORY);
+  assert.equal(covFirst?.payload.to, ZONES.ARTIFACT);
 
   // 2. Artifact in hand activates to artifact_pile when none is active.
   const activateArt = policy.decidePrepAction(

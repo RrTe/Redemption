@@ -5,9 +5,15 @@ import { type TypedRoom } from "../gameUI.js";
 import { PreviewManager } from "../managers/PreviewManager.js";
 import { type AnimationManager } from "../managers/AnimationManager.js";
 import { type GameNetworkManager } from "../../network/GameNetworkManager.js";
-import { type MenuFactory } from "../factories/MenuFactory.js";
+import { type MenuFactory, isArtifactTurnFlipAllowedInStandardMode } from "../factories/MenuFactory.js";
+import { ToastManager } from "../managers/ToastManager.js";
 import { RadialMenu } from "../components/RadialMenu.js";
 import { ViewportManager } from "../managers/ViewportManager.js";
+import { isBoardPeekActive } from "../overlays/ModalBoardPeekHelper.js";
+import { TooltipManager } from "../managers/TooltipManager.js";
+import { CardRepository } from "../../../../shared/CardRepository.js";
+import { UI_STRINGS } from "../../constants/uiStrings.js";
+import { getActiveCardStatusLabels } from "../utils/cardStatusFormatter.js";
 import { log } from "../../utils/logger.js";
 import { CARD_DRAG_CONFIG, INTERACTION_CONFIG } from "../config/visualConfig.js";
 
@@ -72,9 +78,12 @@ export class CardInteractionHandler {
     pointer: Phaser.Input.Pointer,
     card: CardUI,
     onClose: () => void,
-  ): RadialMenu {
+  ): RadialMenu | null {
     this.clearHover();
     const menuConfigs = this.menuFactory.getActionsForCard(card);
+    if (menuConfigs.length === 0) {
+      return null;
+    }
     const isCompact = ViewportManager.isTouchPrimary() || ViewportManager.isCompactMode();
     const radius = ViewportManager.vmin(isCompact ? 16 : 8);
     const iconSize = ViewportManager.vmin(isCompact ? 12.5 : 8.3);
@@ -88,6 +97,21 @@ export class CardInteractionHandler {
   }
 
   public handleFlip(card: CardUI) {
+    const isArena = Boolean(
+      (this.room?.state as any)?.isArenaMode ?? (this.room?.state as any)?.isSandboxMode,
+    );
+    if (
+      !isArena &&
+      !isArtifactTurnFlipAllowedInStandardMode(
+        card.cardData,
+        card.currentZone,
+        this.room?.state,
+        this.room.sessionId,
+      )
+    ) {
+      ToastManager.show(UI_STRINGS.TOASTS.ARTIFACT_ACTIVATE_PHASE_ONLY, "warning");
+      return;
+    }
     log("Input", `Flip requested for card ${card.cardData.id}`);
     this.networkManager.sendUpdateCardState({
       cardId: card.cardData.id,
@@ -99,6 +123,21 @@ export class CardInteractionHandler {
    * Handles the logic for toggling face-down state (Double Click).
    */
   public handleFaceDownToggle(card: CardUI) {
+    const isArena = Boolean(
+      (this.room?.state as any)?.isArenaMode ?? (this.room?.state as any)?.isSandboxMode,
+    );
+    if (
+      !isArena &&
+      !isArtifactTurnFlipAllowedInStandardMode(
+        card.cardData,
+        card.currentZone,
+        this.room?.state,
+        this.room.sessionId,
+      )
+    ) {
+      ToastManager.show(UI_STRINGS.TOASTS.ARTIFACT_ACTIVATE_PHASE_ONLY, "warning");
+      return;
+    }
     log("Input", `Face-down toggle requested for card ${card.cardData.id}`);
     this.networkManager.sendUpdateCardState({
       cardId: card.cardData.id,
@@ -112,6 +151,18 @@ export class CardInteractionHandler {
       pointer.getDistance() > INTERACTION_CONFIG.TAP_MOVE_THRESHOLD_PX ||
       card.isBeingDragged
     ) {
+      return;
+    }
+
+    // While peeking at the board through a hidden modal, allow zoom inspection only
+    if (isBoardPeekActive()) {
+      if (pointer.leftButtonReleased() || pointer.wasTouch) {
+        if (this.currentHoveredCard === card) {
+          this.clearHover();
+        } else {
+          this.handleHoverIn(card);
+        }
+      }
       return;
     }
 
@@ -181,7 +232,7 @@ export class CardInteractionHandler {
 
   private isCardHoverBlocked(card: CardUI): boolean {
     return Boolean(
-      PreviewManager.isModalDialogActive(this.scene) ||
+      (!isBoardPeekActive() && PreviewManager.isModalDialogActive(this.scene)) ||
         card.isBeingDragged ||
         card.getData(CARD_DRAG_CONFIG.DATA_KEYS.WAITING_FOR_OVERLAY) ||
         card.getData(CARD_DRAG_CONFIG.DATA_KEYS.WAITING_FOR_SERVER_DROP) ||
@@ -203,6 +254,28 @@ export class CardInteractionHandler {
 
     const isTouch = ViewportManager.isTouchPrimary();
     this.previewManager.show(card, this.room.sessionId, isTouch);
+
+    if (!isTouch && !card.isCurrentlyFaceDown()) {
+      const id = (card.cardData as any)?.templateId || card.cardData?.ImageFile || card.cardData?.Name;
+      const repoCard = id ? CardRepository.get(id) : undefined;
+      const statuses = getActiveCardStatusLabels(card.cardData, repoCard);
+      if (statuses.length > 0) {
+        const canvasRect = this.scene.game.canvas?.getBoundingClientRect?.();
+        if (canvasRect) {
+          const mat = card.getWorldTransformMatrix();
+          const sx = canvasRect.width / (this.scene.scale.width || 1);
+          const sy = canvasRect.height / (this.scene.scale.height || 1);
+          const halfH = (card.height * card.scaleY) / 2;
+          TooltipManager.show(
+            canvasRect.left + mat.tx * sx,
+            canvasRect.top + (mat.ty - halfH) * sy,
+            UI_STRINGS.CARD_STATUS.HOVER_PREFIX(statuses),
+            "top",
+            card.height * card.scaleY * sy,
+          );
+        }
+      }
+    }
 
     const isMyHandCard =
       card.currentZone === ZONES.HAND &&
@@ -249,6 +322,7 @@ export class CardInteractionHandler {
     if (this.currentHoveredCard === card) {
       this.currentHoveredCard = null;
       this.previewManager.hide(card);
+      TooltipManager.hide();
     }
   }
 

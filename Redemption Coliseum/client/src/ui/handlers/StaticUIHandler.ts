@@ -3,6 +3,7 @@ import { type TypedRoom } from "../gameUI.js";
 import { type ElementManager } from "../managers/ElementManager.js";
 import { type DomUIManager } from "../managers/GameDomManager.js"; // ✨ NEU
 import { CardDetailOverlay } from "../overlays/CardDetailOverlay.js";
+import { isBoardPeekActive } from "../overlays/ModalBoardPeekHelper.js";
 import { log } from "../../utils/logger.js";
 import { CLIENT_MESSAGES } from "../../../../shared/protocolConstants.js";
 import type { SettingsManager } from "../../managers/SettingsManager.js";
@@ -43,6 +44,7 @@ export class StaticUIHandler {
     }
 
     this.scene.events.on("settings_button_clicked", () => {
+      if (isBoardPeekActive()) return;
       this.playClick();
       CardDetailOverlay.hide();
       const liveState = this.room?.state as any;
@@ -58,17 +60,20 @@ export class StaticUIHandler {
     });
 
     this.scene.events.on("save_button_clicked", () => {
+      if (isBoardPeekActive()) return;
       this.playClick();
       log("UI", "Requesting save game from server...");
       this.room.send("requestSaveGame", {});
     });
 
     this.scene.events.on("help_button_clicked", () => {
+      if (isBoardPeekActive()) return;
       this.playClick();
       this.domUIManager.toggleHelp(); // ✨ NEU: Delegation an DomUIManager
     });
 
     concedeButton.on("pointerdown", () => {
+      if (isBoardPeekActive()) return;
       this.playClick();
       if (window.confirm("Are you sure you want to concede the game?")) {
         this.room.send("concede", {});

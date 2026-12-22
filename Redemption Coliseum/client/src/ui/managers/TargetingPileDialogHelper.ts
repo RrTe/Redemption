@@ -32,6 +32,7 @@ export interface PileSelectionDialogOptions {
   minTargets: number;
   maxTargets: number;
   preSelectedCardIds?: string[];
+  sourceCard?: any;
   onOpen: () => void;
   onComplete: (selectedIds: string[]) => void;
   onCancel: () => void;
@@ -194,6 +195,7 @@ export function launchPileSelectionDialog(
     cards: orderedCards,
     eligibleCardIds: options.eligibleCardIds,
     preSelectedCardIds: options.preSelectedCardIds,
+    sourceCard: options.sourceCard,
     room,
     showCloseButton: options.showCloseButton,
     confirmButtonLabel: options.isReadOnly ? undefined : "Confirm",

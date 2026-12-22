@@ -334,6 +334,7 @@ export class GameLoadingScene extends BaseLoadingScene {
     this.load.image("icon_turn", "assets/ui/icons/icon_turn.png");
     this.load.image("icon_flip", "assets/ui/icons/icon_flip.png");
     this.load.image("icon_paralyze", "assets/ui/icons/icon_paralyze.png");
+    this.load.image("icon_poison", "assets/ui/icons/icon_poison.png");
     this.load.image("icon_manual", "assets/ui/icons/icon_manual.png");
     this.load.image("icon_convert", "assets/ui/icons/icon_convert.png");
     this.load.image("icon_setaside", "assets/ui/icons/icon_setaside.png");

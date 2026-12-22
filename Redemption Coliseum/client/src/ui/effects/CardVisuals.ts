@@ -68,6 +68,11 @@ export class CardVisuals {
   private setAsideEffect: CardSetAsideEffect;
   private targetBorderEffect: TargetBorderEffect;
 
+  // Negated Effect (static photo-negative PostFX or Canvas tint fallback)
+  private isNegatedVisualActive: boolean = false;
+  private negateColorMatrixFx: any = null;
+  private negateTintApplied: boolean = false;
+
   constructor(scene: Phaser.Scene, cardUI: CardUI) {
     this.scene = scene;
     this.cardUI = cardUI;
@@ -224,11 +229,21 @@ export class CardVisuals {
     if (this.cardUI.isSetAside) {
       this.applyLiquidShader(true);
     }
+    this.updateNegatedEffect(Boolean(this.cardUI.cardData?.isNegated) && !this.cardUI.isCurrentlyFaceDown());
   }
 
   /** Setzt das Vorderseiten-Bild nach dem Laden. */
   public setFrontImage(key: string) {
-    if (this.cardFrontImage) this.cardFrontImage.destroy();
+    if (this.cardFrontImage) {
+      if (this.negateColorMatrixFx && this.cardFrontImage.postFX?.remove) {
+        try {
+          this.cardFrontImage.postFX.remove(this.negateColorMatrixFx);
+        } catch (_e) {}
+      }
+      this.negateColorMatrixFx = null;
+      this.negateTintApplied = false;
+      this.cardFrontImage.destroy();
+    }
     this.cardFrontImage = this.scene.add.image(0, 0, key);
     this.cardFrontImage.setDisplaySize(this.cardUI.width, this.cardUI.height);
     if (this.currentTint !== undefined) {
@@ -282,6 +297,66 @@ export class CardVisuals {
     this.cardBackImage?.setAlpha(alpha);
   }
 
+  /**
+   * Applies or removes the static photo-negative effect on the card front image.
+   * Uses WebGL `postFX.addColorMatrix()` (grayscale + neutral luminance inversion:
+   * `inv = 0.90`, `b = 0.95` with no blue cast) and falls back to `setTint(0x999999)` on Canvas.
+   */
+  public updateNegatedEffect(isNegated: boolean): void {
+    const active = Boolean(isNegated);
+    const img = this.cardFrontImage;
+
+    if (!active) {
+      if (this.negateColorMatrixFx && img?.postFX?.remove) {
+        try {
+          img.postFX.remove(this.negateColorMatrixFx);
+        } catch (_e) {}
+      }
+      this.negateColorMatrixFx = null;
+      if (this.negateTintApplied) {
+        this.negateTintApplied = false;
+        if (this.currentTint === undefined) {
+          img?.clearTint();
+        } else {
+          img?.setTint(this.currentTint);
+        }
+      }
+      this.isNegatedVisualActive = false;
+      return;
+    }
+
+    if (!img) {
+      this.isNegatedVisualActive = true;
+      return;
+    }
+
+    if (this.scene.renderer.type === Phaser.WEBGL && img.postFX?.addColorMatrix) {
+      if (!this.negateColorMatrixFx) {
+        const cm = img.postFX.addColorMatrix();
+        cm.grayscale(1.0, false);
+        const inv = 0.90;
+        const b = 0.95;
+        cm.multiply([
+          -inv, 0, 0, b, 0,
+          0, -inv, 0, b, 0,
+          0, 0, -inv, b, 0,
+          0, 0, 0, 1, 0,
+        ], true);
+        this.negateColorMatrixFx = cm;
+      }
+      if (this.negateTintApplied) {
+        this.negateTintApplied = false;
+        if (this.currentTint === undefined) img.clearTint();
+        else img.setTint(this.currentTint);
+      }
+    } else {
+      img.setTint(0x999999);
+      this.negateTintApplied = true;
+    }
+
+    this.isNegatedVisualActive = true;
+  }
+
   /** Wendet den GLSL-Flüssigkeits-Shader auf die Karten-Texturen an oder entfernt ihn. */
   public applyLiquidShader(active: boolean) {
     if (this.scene.renderer.type !== Phaser.WEBGL) return;
@@ -307,7 +382,11 @@ export class CardVisuals {
   public setTint(color: number | undefined) {
     this.currentTint = color;
     if (color === undefined) {
-      this.cardFrontImage?.clearTint();
+      if (this.negateTintApplied) {
+        this.cardFrontImage?.setTint(0x999999);
+      } else {
+        this.cardFrontImage?.clearTint();
+      }
       this.cardBackImage?.clearTint();
     } else {
       this.cardFrontImage?.setTint(color);
@@ -840,6 +919,7 @@ export class CardVisuals {
   }
 
   public destroy() {
+    this.updateNegatedEffect(false);
     this.removeParalyzeEmitters();
     this.setAsideEffect.destroy();
     if (this.targetBorderEffect) this.targetBorderEffect.destroy();

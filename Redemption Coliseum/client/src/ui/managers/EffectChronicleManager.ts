@@ -336,8 +336,55 @@ export class EffectChronicleManager {
     // 2. Update visual icon & badge count (retains visibility when either pending or history exists)
     this.effect.updateState(items.length, history.length);
 
-    // 3. Update flyout drawer with pending and phase history
-    this.flyout.updateItems(items, history, isSupport);
+    // 3. Update flyout drawer with pending, phase history, archived phases, and live phase metadata
+    const archivedPhases: any[] = [];
+    if (chronicle.phaseHistory) {
+      chronicle.phaseHistory.forEach((snap: any) => {
+        const snapItems: ChronicleItemData[] = [];
+        if (snap.items) {
+          snap.items.forEach((it: any, idx: number) => {
+            snapItems.push({
+              id: it.id,
+              cardId: it.cardId,
+              templateId: it.templateId,
+              controllerId: it.controllerId,
+              actionType: it.actionType,
+              title: it.title,
+              description: it.description,
+              effectLabel: it.effectLabel,
+              resultSummary: it.resultSummary,
+              effectStepIndex: it.effectStepIndex,
+              status: it.status as any,
+              order: it.order || idx + 1,
+              abilityId: it.abilityId,
+              isOptional: it.isOptional ?? false,
+            });
+          });
+        }
+        archivedPhases.push({
+          id: snap.id,
+          turnNumber: snap.turnNumber || 1,
+          turnOwnerName: snap.turnOwnerName || "",
+          phaseOwnerName: snap.phaseOwnerName || "",
+          phaseName: snap.phaseName || "Phase",
+          items: snapItems,
+        });
+      });
+    }
+
+    const activePlayerObj = this.room.state?.activePlayer
+      ? this.room.state.players?.get(this.room.state.activePlayer)
+      : undefined;
+    const rawPhase = String(this.room.state?.currentPhase || "");
+    const fallbackPhaseName = rawPhase ? rawPhase.charAt(0).toUpperCase() + rawPhase.slice(1) : "Phase";
+    const liveMeta = {
+      turnNumber: chronicle.turnNumber || activePlayerObj?.turn || 1,
+      turnOwnerName: chronicle.turnOwnerName || activePlayerObj?.name || "",
+      phaseOwnerName: chronicle.phaseOwnerName || activePlayerObj?.name || "",
+      phaseName: chronicle.phaseName || fallbackPhaseName,
+    };
+
+    this.flyout.updateItems(items, history, isSupport, archivedPhases, liveMeta);
 
     // 4. Update next phase button lock
     this.onPhaseLockCallback?.(items.length > 0);

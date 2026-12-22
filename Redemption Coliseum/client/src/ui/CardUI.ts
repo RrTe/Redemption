@@ -378,5 +378,6 @@ export class CardUI extends Phaser.GameObjects.Container {
   private onUpdate() {
     if (!this.active) return;
     this.visuals.syncBadgeRotation();
+    this.counterVisuals.syncRotation();
   }
 }

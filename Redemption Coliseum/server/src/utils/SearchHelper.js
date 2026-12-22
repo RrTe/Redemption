@@ -96,10 +96,32 @@ class SearchHelper {
   }
 
   /**
+   * Determines whether a pile may be opened for read-only viewing in Standard Mode.
+   * Open piles (Discard, Banish, Land of Redemption) and the player's own Reserve are viewable;
+   * hidden zones (Deck, opponent's Hand, opponent's Reserve) require an active card effect.
+   */
+  static isPileViewableInStandardMode(zone, requestingPlayerId, targetOwnerId) {
+    if (zone === ZONES.DISCARD || zone === ZONES.BANISH || zone === ZONES.LAND_OF_REDEMPTION) {
+      return true;
+    }
+    if (zone === ZONES.RESERVE && targetOwnerId === requestingPlayerId) {
+      return true;
+    }
+    return false;
+  }
+
+  /**
    * Generates possible target zones for the SelectionDialog.
+   * In Standard Mode, manual pile viewing never exposes move buttons.
    * In round 1, no target actions are allowed when taking cards out of the reserve.
    */
   static getPossibleActions(fromZone, roomState = null) {
+    if (roomState) {
+      const isArena = Boolean(roomState.isArenaMode ?? roomState.isSandboxMode);
+      if (!isArena) {
+        return [];
+      }
+    }
     if (fromZone === ZONES.RESERVE && roomState) {
       const isFirstRound =
         roomState.round !== undefined && roomState.round !== null

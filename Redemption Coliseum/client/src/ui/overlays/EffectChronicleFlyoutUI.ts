@@ -1,11 +1,23 @@
 // client/src/ui/overlays/EffectChronicleFlyoutUI.ts
-import { type ChronicleItemData } from "../../../../shared/types";
+import {
+  type ChronicleItemData,
+  type PhaseChronicleSnapshotData,
+} from "../../../../shared/types";
 import { CardDetailOverlay } from "./CardDetailOverlay";
 import { CardRepository } from "../../../../shared/CardRepository.js";
+import { UI_STRINGS } from "../../constants/uiStrings";
+
+export interface ChronicleLivePhaseMeta {
+  turnNumber: number;
+  turnOwnerName: string;
+  phaseOwnerName: string;
+  phaseName: string;
+}
 
 /**
  * Slide-out DOM Drawer representing the Effect Chronicle as a passive Phase Inspector.
- * Displays Phase History (resolved) and Pending Queue (triggers) with unified card zoom.
+ * Supports browsing archived phases across all turns, jumping back to Live,
+ * and toggling entry order (`Newest First` / `Oldest First`, default `Newest First`).
  */
 export class EffectChronicleFlyoutUI {
   private container: HTMLDivElement | null = null;
@@ -13,7 +25,27 @@ export class EffectChronicleFlyoutUI {
   private drawer: HTMLDivElement | null = null;
   private listElement: HTMLDivElement | null = null;
   private badgeElement: HTMLSpanElement | null = null;
+  private phaseLabelElement: HTMLDivElement | null = null;
+  private prevBtn: HTMLButtonElement | null = null;
+  private nextBtn: HTMLButtonElement | null = null;
+  private liveBtn: HTMLButtonElement | null = null;
+  private sortBtn: HTMLButtonElement | null = null;
+  private footerElement: HTMLDivElement | null = null;
   private isDrawerOpen: boolean = false;
+
+  private sortNewestFirst: boolean = true;
+  /** null = Live current phase; otherwise 0-based index into `archivedPhases`. */
+  private viewedArchiveIndex: number | null = null;
+  private lastPendingItems: ChronicleItemData[] = [];
+  private lastHistoryItems: ChronicleItemData[] = [];
+  private lastArchivedPhases: PhaseChronicleSnapshotData[] = [];
+  private lastLiveMeta: ChronicleLivePhaseMeta = {
+    turnNumber: 1,
+    turnOwnerName: "",
+    phaseOwnerName: "",
+    phaseName: "Phase",
+  };
+  private lastIsInGameSupport: boolean = true;
 
   constructor() {
     this._createDOM();
@@ -47,42 +79,112 @@ export class EffectChronicleFlyoutUI {
   }
 
   /**
-   * Updates the displayed items in the inspector.
+   * Updates the displayed items, phase archive snapshots, and live phase metadata.
    * In Tournament mode (isInGameSupport=false), pending queue is strictly hidden.
    */
   public updateItems(
     pendingItems: ChronicleItemData[],
     historyItems: ChronicleItemData[],
-    isInGameSupport: boolean
+    isInGameSupport: boolean,
+    archivedPhases: PhaseChronicleSnapshotData[] = [],
+    liveMeta?: ChronicleLivePhaseMeta,
   ): void {
+    this.lastPendingItems = pendingItems;
+    this.lastHistoryItems = historyItems;
+    this.lastIsInGameSupport = isInGameSupport;
+    this.lastArchivedPhases = archivedPhases;
+    if (liveMeta) this.lastLiveMeta = liveMeta;
+
+    if (
+      this.viewedArchiveIndex !== null &&
+      this.viewedArchiveIndex >= this.lastArchivedPhases.length
+    ) {
+      this.viewedArchiveIndex = null;
+    }
+
+    this._renderCurrentView();
+  }
+
+  private _renderCurrentView(): void {
     if (!this.listElement || !this.badgeElement) return;
 
-    const visibleItemsCount = (isInGameSupport ? pendingItems.length : 0) + historyItems.length;
+    const archiveLen = this.lastArchivedPhases.length;
+    const isLive = this.viewedArchiveIndex === null;
+    const activeArchive =
+      !isLive && this.viewedArchiveIndex !== null
+        ? this.lastArchivedPhases[this.viewedArchiveIndex]
+        : null;
+
+    // Header navigation label & buttons
+    if (this.phaseLabelElement) {
+      const meta = activeArchive || this.lastLiveMeta;
+      this.phaseLabelElement.textContent = UI_STRINGS.CHRONICLE.TURN_LABEL(
+        meta.turnNumber || 1,
+        meta.turnOwnerName || "",
+        meta.phaseName || "Phase",
+        meta.phaseOwnerName || "",
+      );
+      this.phaseLabelElement.title = this.phaseLabelElement.textContent;
+    }
+
+    if (this.prevBtn) {
+      const canPrev = isLive ? archiveLen > 0 : (this.viewedArchiveIndex ?? 0) > 0;
+      this.prevBtn.disabled = !canPrev;
+      this.prevBtn.style.opacity = canPrev ? "1" : "0.35";
+      this.prevBtn.style.cursor = canPrev ? "pointer" : "default";
+    }
+    if (this.nextBtn) {
+      const canNext = !isLive;
+      this.nextBtn.disabled = !canNext;
+      this.nextBtn.style.opacity = canNext ? "1" : "0.35";
+      this.nextBtn.style.cursor = canNext ? "pointer" : "default";
+    }
+    if (this.liveBtn) {
+      this.liveBtn.style.display = isLive ? "none" : "inline-block";
+    }
+    if (this.sortBtn) {
+      this.sortBtn.textContent = this.sortNewestFirst
+        ? UI_STRINGS.CHRONICLE.SORT_NEWEST
+        : UI_STRINGS.CHRONICLE.SORT_OLDEST;
+    }
+    if (this.footerElement) {
+      this.footerElement.textContent = isLive
+        ? UI_STRINGS.CHRONICLE.FOOTER_LIVE
+        : UI_STRINGS.CHRONICLE.FOOTER_ARCHIVE;
+    }
+
+    const pendingItems = isLive ? this.lastPendingItems : [];
+    const rawHistory = activeArchive ? activeArchive.items || [] : this.lastHistoryItems;
+    const orderedHistory = this.sortNewestFirst ? [...rawHistory].reverse() : [...rawHistory];
+    const orderedPending = this.sortNewestFirst ? [...pendingItems] : [...pendingItems];
+
+    const visibleItemsCount =
+      (this.lastIsInGameSupport ? orderedPending.length : 0) + orderedHistory.length;
     this.badgeElement.textContent = String(visibleItemsCount);
     this.listElement.innerHTML = "";
 
     if (visibleItemsCount === 0) {
       const emptyMsg = document.createElement("div");
       emptyMsg.style.cssText = "color:#94a3b8;text-align:center;padding:30px 10px;font-style:italic;";
-      emptyMsg.textContent = isInGameSupport
-        ? "No effects pending or resolved in this phase."
-        : "No resolved effects in this phase.";
+      emptyMsg.textContent = this.lastIsInGameSupport
+        ? UI_STRINGS.CHRONICLE.EMPTY_SUPPORT
+        : UI_STRINGS.CHRONICLE.EMPTY_TOURNAMENT;
       this.listElement.appendChild(emptyMsg);
       return;
     }
 
-    // 1. Pending Queue (visible only when In-Game Support is enabled)
-    if (isInGameSupport && pendingItems.length > 0) {
-      this._appendSectionHeader("Pending Triggers", "#f59e0b", pendingItems.length);
-      pendingItems.forEach((item, index) => {
+    // 1. Pending Queue (live only, visible when In-Game Support is enabled)
+    if (this.lastIsInGameSupport && orderedPending.length > 0) {
+      this._appendSectionHeader("Pending Triggers", "#f59e0b", orderedPending.length);
+      orderedPending.forEach((item, index) => {
         this.listElement?.appendChild(this._createItemRow(item, index === 0, false));
       });
     }
 
-    // 2. Phase History (always visible as immutable tournament log)
-    if (historyItems.length > 0) {
-      this._appendSectionHeader("Phase History", "#10b981", historyItems.length);
-      historyItems.forEach((item) => {
+    // 2. Phase History (always visible)
+    if (orderedHistory.length > 0) {
+      this._appendSectionHeader("Phase History", "#10b981", orderedHistory.length);
+      orderedHistory.forEach((item) => {
         this.listElement?.appendChild(this._createItemRow(item, false, true));
       });
     }
@@ -192,7 +294,7 @@ export class EffectChronicleFlyoutUI {
     titleArea.style.cssText = "display:flex;align-items:center;gap:8px;";
     const title = document.createElement("span");
     title.style.cssText = "font-weight:bold;color:#f8fafc;font-size:15px;";
-    title.textContent = "Phase Inspector";
+    title.textContent = UI_STRINGS.CHRONICLE.TITLE;
     this.badgeElement = document.createElement("span");
     this.badgeElement.style.cssText = "background:#d4af37;color:#0f172a;font-weight:bold;font-size:11px;border-radius:10px;padding:1px 6px;";
     this.badgeElement.textContent = "0";
@@ -208,18 +310,104 @@ export class EffectChronicleFlyoutUI {
     header.appendChild(titleArea);
     header.appendChild(closeBtn);
 
+    // Phase Navigation Bar (◀ | Turn X • Player • Phase | Live | ▶ | Sort)
+    const navBar = document.createElement("div");
+    navBar.style.cssText = "display:flex;flex-direction:column;gap:6px;padding:8px 12px;background:#1e293b;border-bottom:1px solid #334155;";
+
+    const navTopRow = document.createElement("div");
+    navTopRow.style.cssText = "display:flex;align-items:center;gap:6px;";
+
+    const navBtnStyle = "background:#0f172a;border:1px solid #d4af37;color:#e9cd45;border-radius:5px;padding:2px 8px;font-size:12px;font-weight:bold;cursor:pointer;";
+    this.prevBtn = document.createElement("button");
+    this.prevBtn.type = "button";
+    this.prevBtn.textContent = "◀";
+    this.prevBtn.title = UI_STRINGS.CHRONICLE.BTN_PREV_TOOLTIP;
+    this.prevBtn.style.cssText = navBtnStyle;
+    this.prevBtn.onclick = (e) => {
+      e.stopPropagation();
+      if (this.viewedArchiveIndex === null) {
+        if (this.lastArchivedPhases.length > 0) {
+          this.viewedArchiveIndex = this.lastArchivedPhases.length - 1;
+        }
+      } else if (this.viewedArchiveIndex > 0) {
+        this.viewedArchiveIndex -= 1;
+      }
+      this._renderCurrentView();
+    };
+
+    this.phaseLabelElement = document.createElement("div");
+    this.phaseLabelElement.style.cssText = "flex:1;min-width:0;text-align:center;color:#e9cd45;font-size:12px;font-weight:bold;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+    this.phaseLabelElement.textContent = UI_STRINGS.CHRONICLE.TURN_LABEL(1, "", "Phase");
+
+    this.nextBtn = document.createElement("button");
+    this.nextBtn.type = "button";
+    this.nextBtn.textContent = "▶";
+    this.nextBtn.title = UI_STRINGS.CHRONICLE.BTN_NEXT_TOOLTIP;
+    this.nextBtn.style.cssText = navBtnStyle;
+    this.nextBtn.onclick = (e) => {
+      e.stopPropagation();
+      if (this.viewedArchiveIndex !== null) {
+        if (this.viewedArchiveIndex < this.lastArchivedPhases.length - 1) {
+          this.viewedArchiveIndex += 1;
+        } else {
+          this.viewedArchiveIndex = null;
+        }
+      }
+      this._renderCurrentView();
+    };
+
+    this._shield(this.prevBtn);
+    this._shield(this.nextBtn);
+    navTopRow.appendChild(this.prevBtn);
+    navTopRow.appendChild(this.phaseLabelElement);
+    navTopRow.appendChild(this.nextBtn);
+
+    const navBottomRow = document.createElement("div");
+    navBottomRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;";
+
+    this.liveBtn = document.createElement("button");
+    this.liveBtn.type = "button";
+    this.liveBtn.textContent = UI_STRINGS.CHRONICLE.BTN_LIVE;
+    this.liveBtn.title = UI_STRINGS.CHRONICLE.BTN_LIVE_TOOLTIP;
+    this.liveBtn.style.cssText = "display:none;background:#166534;border:1px solid #22c55e;color:#f8fafc;border-radius:4px;padding:2px 8px;font-size:11px;font-weight:bold;cursor:pointer;";
+    this.liveBtn.onclick = (e) => {
+      e.stopPropagation();
+      this.viewedArchiveIndex = null;
+      this._renderCurrentView();
+    };
+
+    this.sortBtn = document.createElement("button");
+    this.sortBtn.type = "button";
+    this.sortBtn.textContent = UI_STRINGS.CHRONICLE.SORT_NEWEST;
+    this.sortBtn.title = UI_STRINGS.CHRONICLE.SORT_TOOLTIP;
+    this.sortBtn.style.cssText = "margin-left:auto;background:#334155;border:1px solid #475569;color:#e2e8f0;border-radius:4px;padding:2px 8px;font-size:11px;font-weight:bold;cursor:pointer;";
+    this.sortBtn.onclick = (e) => {
+      e.stopPropagation();
+      this.sortNewestFirst = !this.sortNewestFirst;
+      this._renderCurrentView();
+    };
+
+    this._shield(this.liveBtn);
+    this._shield(this.sortBtn);
+    navBottomRow.appendChild(this.liveBtn);
+    navBottomRow.appendChild(this.sortBtn);
+
+    navBar.appendChild(navTopRow);
+    navBar.appendChild(navBottomRow);
+
     // List Container
     this.listElement = document.createElement("div");
     this.listElement.style.cssText = "flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;";
 
     // Passive Footer Note
-    const footer = document.createElement("div");
-    footer.style.cssText = "padding:10px 16px;border-top:1px solid #334155;background:#0b1120;color:#64748b;font-size:11px;text-align:center;font-style:italic;";
-    footer.textContent = "Chronicle Phase-Log (purges on next phase)";
+    this.footerElement = document.createElement("div");
+    this.footerElement.style.cssText = "padding:10px 16px;border-top:1px solid #334155;background:#0b1120;color:#64748b;font-size:11px;text-align:center;font-style:italic;";
+    this.footerElement.textContent = UI_STRINGS.CHRONICLE.FOOTER_LIVE;
 
     this.drawer.appendChild(header);
+    this.drawer.appendChild(navBar);
     this.drawer.appendChild(this.listElement);
-    this.drawer.appendChild(footer);
+    this.drawer.appendChild(this.footerElement);
 
     this.container.appendChild(this.backdrop);
     this.container.appendChild(this.drawer);

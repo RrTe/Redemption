@@ -16,5 +16,6 @@ export const EVIL_BRIGADES: readonly string[];
 
 export const MANAGED_TERRITORY_TYPES: typeof ManagedTerritoryTypesJs;
 export const MAX_HAND_SIZE: number;
+export const DEFAULT_END_TURN_HAND_SIZE: number;
 export const STANDARD_WIN_SOULS: number;
 

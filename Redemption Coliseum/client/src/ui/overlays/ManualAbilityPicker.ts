@@ -1,5 +1,12 @@
 // client/src/ui/overlays/ManualAbilityPicker.ts
 import { UI_STRINGS } from "../../constants/uiStrings";
+import {
+  attachSourceCardPreview,
+  attachViewBoardToggle,
+  resetZoomOverlays,
+  type SourceCardPreviewHandle,
+  type ViewBoardToggleHandle,
+} from "./ModalBoardPeekHelper";
 
 export interface ManualAbilityOption {
   abilityId: string;
@@ -15,7 +22,14 @@ const OVERLAY_ID = "manual-ability-picker-overlay";
  * for a face-up card in play (e.g., an open Artifact).
  */
 export class ManualAbilityPicker {
+  private static peekHandle: ViewBoardToggleHandle | null = null;
+  private static sourcePreviewHandle: SourceCardPreviewHandle | null = null;
+
   public static hide(): void {
+    this.peekHandle?.destroy();
+    this.peekHandle = null;
+    this.sourcePreviewHandle?.destroy();
+    this.sourcePreviewHandle = null;
     const existing = document.getElementById(OVERLAY_ID);
     if (existing) existing.remove();
   }
@@ -25,8 +39,10 @@ export class ManualAbilityPicker {
     options: ManualAbilityOption[],
     onSelect: (option: ManualAbilityOption) => void,
     onCancel?: () => void,
+    sourceCard?: any,
   ): void {
     this.hide();
+    resetZoomOverlays();
     if (!options.length) return;
 
     const backdrop = document.createElement("div");
@@ -139,5 +155,14 @@ export class ManualAbilityPicker {
     });
     backdrop.appendChild(panel);
     document.body.appendChild(backdrop);
+    this.sourcePreviewHandle = sourceCard ? attachSourceCardPreview(OVERLAY_ID, sourceCard) : null;
+    this.peekHandle = attachViewBoardToggle({
+      id: OVERLAY_ID,
+      onToggle: (peeking) => {
+        backdrop.style.visibility = peeking ? "hidden" : "visible";
+        backdrop.style.pointerEvents = peeking ? "none" : "auto";
+        this.sourcePreviewHandle?.setVisible(!peeking);
+      },
+    });
   }
 }

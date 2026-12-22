@@ -6,6 +6,10 @@ import type {
   RespondOptionalAbilityMessage,
 } from "../../../shared/messages.js";
 import { AST_MESSAGES } from "../../../shared/astConstants.js";
+import {
+  CHRONICLE_ACTIONS,
+  CHRONICLE_MESSAGES,
+} from "../../../shared/effectChronicleConstants.js";
 import { CLIENT_MESSAGES } from "../../../shared/protocolConstants.js";
 import type { SelectedCardInfo } from "../scenes/SelectionDialogScene.js";
 import { log } from "../utils/logger.js";
@@ -153,5 +157,12 @@ export class GameMessageSender {
   public sendPassInitiative(): void {
     log("Network", "Sending 'passInitiative' message.");
     this.room.send(CLIENT_MESSAGES.PASS_INITIATIVE, {});
+  }
+
+  public sendPassAllChronicleItems(): void {
+    log("Network", "Sending 'resolveChronicleItem' (pass_all) message.");
+    this.room.send(CHRONICLE_MESSAGES.RESOLVE_ITEM, {
+      action: CHRONICLE_ACTIONS.PASS_ALL,
+    });
   }
 }

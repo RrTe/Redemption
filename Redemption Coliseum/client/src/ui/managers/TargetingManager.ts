@@ -28,6 +28,7 @@ import {
   findStateCardById,
   resolvePositionedSourceCard,
 } from "./TargetingArrowHelper";
+import { UI_STRINGS } from "../../constants/uiStrings";
 import { log } from "../../utils/logger";
 
 const POINTER_TARGET_ID = "__active_pointer_branch__";
@@ -151,6 +152,12 @@ export class TargetingManager {
       const isReadOnlyInspection =
         (request.eligibleCardIds || []).length === 0 && (request.maxTargets ?? 1) === 0;
       const maxSelectionTargets = request.maxTargets ?? 1;
+      let pileSourceCardId = request.sourceCardId;
+      if (!pileSourceCardId && request.itemId && this.room.state?.effectChronicle?.items) {
+        const chronItem = this.room.state.effectChronicle.items.find((i) => i.id === request.itemId);
+        if (chronItem) pileSourceCardId = chronItem.cardId;
+      }
+      const pileSourceCard = pileSourceCardId ? findStateCardById(this.room, pileSourceCardId) : undefined;
 
       launchPileSelectionDialog(this.scene, this.room, {
         title: request.promptText || `Select card from ${primaryZone}`,
@@ -161,6 +168,7 @@ export class TargetingManager {
         isReadOnly: isReadOnlyInspection,
         minTargets: request.minTargets ?? 1,
         maxTargets: maxSelectionTargets,
+        sourceCard: pileSourceCard,
         onOpen: () => {
           this.isPileSelectionOpen = true;
         },
@@ -196,16 +204,22 @@ export class TargetingManager {
       isMultiTarget ||
       isOptionalUpTo ||
       Boolean(request.canCancel) ||
+      Boolean(request.promptText) ||
       request.targetZone === ZONES.HAND ||
       hasEligibleHandCard ||
       request.targetType === "pile";
 
     this.scene.input.keyboard?.on("keydown-ESC", this.handleEscKey, this);
     if (shouldShowHUD) {
+      const resolvedMin = request.minTargets ?? (isOptionalUpTo ? 0 : 1);
+      const subText = isMultiTarget
+        ? UI_STRINGS.TARGETING.SUB_HINT_MULTI(resolvedMin, maxTargets)
+        : UI_STRINGS.TARGETING.SUB_HINT_SINGLE;
       this.scene.input.keyboard?.on("keydown-ENTER", this.handleEnterKey, this);
       this.hud.show({
         promptText: request.promptText || "Select target(s)",
-        minTargets: request.minTargets ?? (isOptionalUpTo ? 0 : 1),
+        subText,
+        minTargets: resolvedMin,
         maxTargets,
         canCancel: Boolean(request.canCancel || isOptionalUpTo),
         onConfirm: () => this.confirmSelection(),
@@ -392,6 +406,13 @@ export class TargetingManager {
       ? 0
       : (maxTargets === 1 ? 1 : maxSelectableFromPile);
 
+    let hybridSourceCardId = request.sourceCardId;
+    if (!hybridSourceCardId && request.itemId && this.room.state?.effectChronicle?.items) {
+      const chronItem = this.room.state.effectChronicle.items.find((i) => i.id === request.itemId);
+      if (chronItem) hybridSourceCardId = chronItem.cardId;
+    }
+    const hybridSourceCard = hybridSourceCardId ? findStateCardById(this.room, hybridSourceCardId) : undefined;
+
     launchPileSelectionDialog(this.scene, this.room, {
       title,
       cardsToPresent: cardsInPile,
@@ -402,6 +423,7 @@ export class TargetingManager {
       minTargets: minForDialog,
       maxTargets: maxForDialog,
       preSelectedCardIds: preSelectedInPile.length > 0 ? preSelectedInPile : undefined,
+      sourceCard: hybridSourceCard,
       onOpen: () => {
         this.isPileSelectionOpen = true;
       },

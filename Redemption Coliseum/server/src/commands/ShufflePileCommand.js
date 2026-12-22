@@ -5,6 +5,14 @@ const logger = require("../utils/logger");
 
 class ShufflePileCommand extends BaseCommand {
   execute(message) {
+    const isArena = Boolean(this.state.isArenaMode ?? this.state.isSandboxMode);
+    if (!isArena) {
+      this.client.send("gameToast", {
+        message: "Cannot shuffle piles manually in Standard Mode!",
+        type: "warning",
+      });
+      return;
+    }
     const player = this.state.players.get(this.client.sessionId);
     const zone = message.zone;
 

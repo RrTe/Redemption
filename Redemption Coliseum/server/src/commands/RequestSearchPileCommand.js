@@ -15,6 +15,15 @@ class RequestSearchPileCommand extends BaseCommand {
 
     // ✨ WICHTIG: targetOwnerId muss absolut eindeutig sein
     const targetOwnerId = targetPlayerId || this.client.sessionId;
+    const isArena = Boolean(this.state.isArenaMode ?? this.state.isSandboxMode);
+
+    if (!isArena && !SearchHelper.isPileViewableInStandardMode(zone, this.client.sessionId, targetOwnerId)) {
+      this.client.send("gameToast", {
+        message: "Cannot view or search hidden piles without an active card effect!",
+        type: "warning",
+      });
+      return;
+    }
 
     const busyCheck = SearchHelper.isBusy(
       requestingPlayer,
@@ -59,7 +68,7 @@ class RequestSearchPileCommand extends BaseCommand {
     SearchHelper.setupContext(requestingPlayer, this.state, {
       zone,
       cards: pileToSearch,
-      isInteractive: true,
+      isInteractive: isArena,
       originalOwnerId: targetPlayer.sessionId,
       actionTakerId: this.client.sessionId,
     });
@@ -67,15 +76,15 @@ class RequestSearchPileCommand extends BaseCommand {
     const isOpponent = targetPlayer.sessionId !== this.client.sessionId;
     const zoneName = getZoneDisplayName(zone, isOpponent);
     this.room.broadcastGameLog(
-      `${this.client.userData.playerName} is searching ${zoneName}.`,
+      `${this.client.userData.playerName} is ${isArena ? "searching" : "viewing"} ${zoneName}.`,
     );
 
     // Send result to the requesting client
     this.client.send("presentPileSearchResult", {
       cards: Array.from(pileToSearch).map((c) => c.toJSON()),
       zone: zone,
-      actionType: "search",
-      possibleActions: SearchHelper.getPossibleActions(zone, this.state),
+      actionType: isArena ? "search" : "view",
+      possibleActions: isArena ? SearchHelper.getPossibleActions(zone, this.state) : [],
     });
   }
 }

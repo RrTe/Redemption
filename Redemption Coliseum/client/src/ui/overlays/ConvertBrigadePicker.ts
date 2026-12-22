@@ -6,6 +6,13 @@ import {
   GOOD_BRIGADES,
 } from "../../../../shared/card-constants.js";
 import { UI_STRINGS } from "../../constants/uiStrings";
+import {
+  attachSourceCardPreview,
+  attachViewBoardToggle,
+  resetZoomOverlays,
+  type SourceCardPreviewHandle,
+  type ViewBoardToggleHandle,
+} from "./ModalBoardPeekHelper";
 
 export interface ConvertCardLike {
   Name?: string;
@@ -119,7 +126,14 @@ export function resolveConvertTarget(cardData: ConvertCardLike): ConvertTargetDe
  * Lightweight DOM modal for manual/interactive card conversion brigade selection (REG p. 35-36).
  */
 export class ConvertBrigadePicker {
+  private static peekHandle: ViewBoardToggleHandle | null = null;
+  private static sourcePreviewHandle: SourceCardPreviewHandle | null = null;
+
   public static hide(): void {
+    this.peekHandle?.destroy();
+    this.peekHandle = null;
+    this.sourcePreviewHandle?.destroy();
+    this.sourcePreviewHandle = null;
     const existing = document.getElementById(OVERLAY_ID);
     if (existing) existing.remove();
   }
@@ -130,6 +144,7 @@ export class ConvertBrigadePicker {
     onCancel?: () => void,
   ): void {
     this.hide();
+    resetZoomOverlays();
     const descriptor = resolveConvertTarget(cardData);
     const cardName = cardData.Name || UI_STRINGS.CONVERT.DEFAULT_CARD_NAME;
     const targetTypeLabel =
@@ -331,5 +346,14 @@ export class ConvertBrigadePicker {
     });
     backdrop.appendChild(panel);
     document.body.appendChild(backdrop);
+    this.sourcePreviewHandle = attachSourceCardPreview(OVERLAY_ID, cardData);
+    this.peekHandle = attachViewBoardToggle({
+      id: OVERLAY_ID,
+      onToggle: (peeking) => {
+        backdrop.style.visibility = peeking ? "hidden" : "visible";
+        backdrop.style.pointerEvents = peeking ? "none" : "auto";
+        this.sourcePreviewHandle?.setVisible(!peeking);
+      },
+    });
   }
 }

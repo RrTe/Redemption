@@ -64,7 +64,7 @@ describe("cardService (moveCard)", () => {
     player[ZONES.DISCARD].push(player[ZONES.DECK].pop());
     c2.zone = ZONES.DISCARD;
 
-    moveCard(player, state, cardLookup, ZONES.DISCARD, ZONES.HAND, "c2");
+    moveCard(player, state, cardLookup, ZONES.DISCARD, ZONES.HAND, "c2", 1, null, "", "", { isAbilityAction: true });
 
     expect(player[ZONES.HAND].length).toBe(1);
     expect(player[ZONES.DISCARD].length).toBe(0);
@@ -101,7 +101,7 @@ describe("cardService (moveCard)", () => {
     state._clientViews = new Map();
     state._clientViews.set("p1", mockView);
 
-    moveCard(player, state, cardLookup, ZONES.DECK, ZONES.DISCARD, "c1");
+    moveCard(player, state, cardLookup, ZONES.DECK, ZONES.DISCARD, "c1", 1, null, "", "", { isAbilityAction: true });
 
     expect(player[ZONES.DECK].length).toBe(1);
     expect(player[ZONES.DISCARD].length).toBe(1);
@@ -135,7 +135,12 @@ describe("cardService (moveCard)", () => {
         cardLookup,
         ZONES.RESERVE,
         ZONES.HAND,
-        "r1"
+        "r1",
+        1,
+        null,
+        "",
+        "",
+        { isAbilityAction: true }
       );
 
       expect(result.movedCards.length).toBe(0);
@@ -152,7 +157,12 @@ describe("cardService (moveCard)", () => {
         cardLookup,
         ZONES.DECK,
         ZONES.RESERVE,
-        "c1"
+        "c1",
+        1,
+        null,
+        "",
+        "",
+        { isAbilityAction: true }
       );
 
       expect(result.movedCards.length).toBe(1);
@@ -170,7 +180,12 @@ describe("cardService (moveCard)", () => {
         cardLookup,
         ZONES.RESERVE,
         ZONES.HAND,
-        "r1"
+        "r1",
+        1,
+        null,
+        "",
+        "",
+        { isAbilityAction: true }
       );
 
       expect(result.movedCards.length).toBe(1);
@@ -270,7 +285,7 @@ describe("cardService (moveCard)", () => {
       expect(player[ZONES.LAND_OF_BONDAGE].length).toBe(1);
 
       // Versuch 3: Lost Soul aus Land of Bondage in eigenen Discard-Stapel -> gültig
-      const resDiscard = moveCard(player, state, cardLookup, ZONES.LAND_OF_BONDAGE, ZONES.DISCARD, "ls_1");
+      const resDiscard = moveCard(player, state, cardLookup, ZONES.LAND_OF_BONDAGE, ZONES.DISCARD, "ls_1", 1, null, "", "", { isAbilityAction: true });
       expect(resDiscard.movedCards.length).toBe(1);
       expect(player[ZONES.DISCARD].length).toBe(1);
     });
@@ -301,7 +316,7 @@ describe("cardService (moveCard)", () => {
       expect(player[ZONES.DECK].length).toBe(2);
 
       // Discard Lost Soul from Deck
-      const result = moveCard(player, state, cardLookup, ZONES.DECK, ZONES.DISCARD, "ls_deck");
+      const result = moveCard(player, state, cardLookup, ZONES.DECK, ZONES.DISCARD, "ls_deck", 1, null, "", "", { isAbilityAction: true });
 
       // Verify diversion
       expect(result.divertedCards.length).toBe(1);
@@ -337,7 +352,7 @@ describe("cardService (moveCard)", () => {
       cardLookup.set(lsOpponent.id, lsOpponent);
 
       // Player 1 triggers discard of Player 2's top deck card
-      const result = moveCard(player, state, cardLookup, ZONES.DECK, ZONES.DISCARD, "ls_p2");
+      const result = moveCard(player, state, cardLookup, ZONES.DECK, ZONES.DISCARD, "ls_p2", 1, null, "", "", { isAbilityAction: true });
 
       expect(result.divertedCards.length).toBe(1);
       expect(opponent[ZONES.LAND_OF_BONDAGE].length).toBe(1);
@@ -367,7 +382,7 @@ describe("cardService (moveCard)", () => {
       player[ZONES.LAND_OF_REDEMPTION].push(redCard);
       cardLookup.set(redCard.id, redCard);
 
-      const res = moveCard(player, state, cardLookup, ZONES.LAND_OF_REDEMPTION, ZONES.HAND, "red_1");
+      const res = moveCard(player, state, cardLookup, ZONES.LAND_OF_REDEMPTION, ZONES.HAND, "red_1", 1, null, "", "", { isAbilityAction: true });
       expect(res.movedCards.length).toBe(1);
       expect(player[ZONES.HAND].length).toBe(1);
       expect(player[ZONES.LAND_OF_REDEMPTION].length).toBe(0);

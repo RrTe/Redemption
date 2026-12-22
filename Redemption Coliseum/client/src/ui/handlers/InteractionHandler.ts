@@ -13,6 +13,7 @@ import { type CardInteractionHandler } from "./CardInteractionHandler.js";
 import { type PileInteractionHandler } from "./PileInteractionHandler.js";
 import { type TokenManager } from "../managers/TokenManager.js";
 import { ViewportManager } from "../managers/ViewportManager.js";
+import { isBoardPeekActive } from "../overlays/ModalBoardPeekHelper.js";
 import { INTERACTION_CONFIG } from "../config/visualConfig.js";
 
 /**
@@ -115,6 +116,9 @@ export class InteractionHandler {
       if (!hasCardOrPile) this.cardInteractionHandler.clearHover();
     }
 
+    // Block gameplay right-click / token creation while peeking at the board through a modal
+    if (isBoardPeekActive()) return;
+
     // ✨ Empty board interaction (Tokens)
     if (!hasCardOrPile && !this.dragDropHandler.isDragging) {
       const isTargetZone = (go: any) =>
@@ -180,7 +184,7 @@ export class InteractionHandler {
     pointer: Phaser.Input.Pointer,
     gameObject: Phaser.GameObjects.GameObject,
   ) {
-    if (this.activeMenu || this.menuClosedThisPointerDown) return;
+    if (this.activeMenu || this.menuClosedThisPointerDown || isBoardPeekActive()) return;
 
     if (pointer.rightButtonDown()) {
       this.openContextMenu(pointer, gameObject);

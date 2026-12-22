@@ -1,4 +1,5 @@
 const logger = require("../utils/logger");
+const { TelemetryService } = require("../services/TelemetryService");
 
 class CommandDispatcher {
   constructor(room) {
@@ -24,6 +25,13 @@ class CommandDispatcher {
       try {
         const cmd = new CommandClass(this.room, client);
         cmd.execute(message);
+        TelemetryService.recordEvent(this.room, {
+          actor: client?.sessionId || "",
+          action: type,
+          cardId: message?.cardId || cmd.cardId || "",
+          targets: message?.selectedCardIds || (message?.targetCardId ? [message.targetCardId] : []),
+          outcome: cmd.canUndo ? "ok" : "done",
+        });
         if (cmd.canUndo && this.room.undoManager) {
           this.room.undoManager.push(cmd);
           logger.info(`[CommandDispatcher] Command '${type}' pushed to undoManager.`);

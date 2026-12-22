@@ -247,6 +247,38 @@ class EffectMutationReverser {
       }
     }
 
+    // 1b. Remove tokens created by `create a token` snapshots on Undo / Negate rollback
+    const createdTokens = Array.isArray(snapshot.createdTokens) ? snapshot.createdTokens : [];
+    for (let i = createdTokens.length - 1; i >= 0; i--) {
+      const tok = createdTokens[i];
+      if (!tok || !tok.cardId) continue;
+      const tokCard = room.cardLookup?.get?.(tok.cardId);
+      const tokZone = tokCard?.zone || tok.zone;
+      const tokOwner = tok.ownerId ? room.state.players?.get?.(tok.ownerId) : actingPlayer;
+      const tokColl = tokZone === ZONES.BATTLEFIELD ? room.state.battlefield : tokOwner?.[tokZone];
+      if (tokColl && typeof tokColl.findIndex === "function") {
+        const idx = tokColl.findIndex((c) => c && c.id === tok.cardId);
+        if (idx !== -1) tokColl.splice(idx, 1);
+      }
+      room.cardLookup?.delete?.(tok.cardId);
+      if (tokZone === ZONES.BATTLEFIELD) battlefieldAffected = true;
+      extraDetails.push(`removed token ${tok.name || tok.cardId}`);
+    }
+
+    // 1c. Restore poison counter changes on Undo / Negate rollback
+    const poisonChanges = Array.isArray(snapshot.poisonChanges) ? snapshot.poisonChanges : [];
+    for (let i = poisonChanges.length - 1; i >= 0; i--) {
+      const chg = poisonChanges[i];
+      const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+      if (!card || !card.counters) continue;
+      if ((chg.previousValue || 0) <= 0) {
+        card.counters.delete("poison");
+      } else {
+        card.counters.set("poison", chg.previousValue);
+      }
+      extraDetails.push(`restored poison counter on ${card.Name || card.id}`);
+    }
+
     // 2. Reverse stat counter modifications in reverse order
     const mods = Array.isArray(snapshot.modifications) ? snapshot.modifications : [];
     for (let i = mods.length - 1; i >= 0; i--) {

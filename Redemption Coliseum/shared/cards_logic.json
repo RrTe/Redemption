@@ -138031,38 +138031,6 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "both",
-                  "scope": [
-                    "battle"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              },
-              {
-                "step": 2,
-                "action": "rescue",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
                   "selection_mode": "manual_controller",
                   "zone_owner": "opponent",
                   "scope": [
@@ -138089,11 +138057,46 @@
                     "fixed_value": 1
                   }
                 },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "rescue",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "chained_target",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "land_of_bondage"
+                  ],
+                  "target_type": "lost_soul",
+                  "brigades": [],
+                  "alignment": "neutral",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "ref_step": 1
+                },
                 "destination": "land_of_redemption",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
-                "dependency": "always"
+                "dependency": "if_previous_successful"
               }
             ],
             "modifiers": []
@@ -138132,38 +138135,6 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "both",
-                  "scope": [
-                    "battle"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              },
-              {
-                "step": 2,
-                "action": "rescue",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
                   "selection_mode": "manual_controller",
                   "zone_owner": "opponent",
                   "scope": [
@@ -138190,11 +138161,46 @@
                     "fixed_value": 1
                   }
                 },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "rescue",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "chained_target",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "land_of_bondage"
+                  ],
+                  "target_type": "lost_soul",
+                  "brigades": [],
+                  "alignment": "neutral",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "ref_step": 1
+                },
                 "destination": "land_of_redemption",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
-                "dependency": "always"
+                "dependency": "if_previous_successful"
               }
             ],
             "modifiers": []
@@ -138233,38 +138239,6 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "both",
-                  "scope": [
-                    "battle"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              },
-              {
-                "step": 2,
-                "action": "rescue",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
                   "selection_mode": "manual_controller",
                   "zone_owner": "opponent",
                   "scope": [
@@ -138291,11 +138265,46 @@
                     "fixed_value": 1
                   }
                 },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "rescue",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "chained_target",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "land_of_bondage"
+                  ],
+                  "target_type": "lost_soul",
+                  "brigades": [],
+                  "alignment": "neutral",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "ref_step": 1
+                },
                 "destination": "land_of_redemption",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
-                "dependency": "always"
+                "dependency": "if_previous_successful"
               }
             ],
             "modifiers": []
@@ -138334,38 +138343,6 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "both",
-                  "scope": [
-                    "battle"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              },
-              {
-                "step": 2,
-                "action": "rescue",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
                   "selection_mode": "manual_controller",
                   "zone_owner": "opponent",
                   "scope": [
@@ -138392,11 +138369,46 @@
                     "fixed_value": 1
                   }
                 },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "rescue",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "chained_target",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "land_of_bondage"
+                  ],
+                  "target_type": "lost_soul",
+                  "brigades": [],
+                  "alignment": "neutral",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "ref_step": 1
+                },
                 "destination": "land_of_redemption",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
-                "dependency": "always"
+                "dependency": "if_previous_successful"
               }
             ],
             "modifiers": []
@@ -138435,38 +138447,6 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "both",
-                  "scope": [
-                    "battle"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              },
-              {
-                "step": 2,
-                "action": "rescue",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
                   "selection_mode": "manual_controller",
                   "zone_owner": "opponent",
                   "scope": [
@@ -138493,11 +138473,46 @@
                     "fixed_value": 1
                   }
                 },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "rescue",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "chained_target",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "land_of_bondage"
+                  ],
+                  "target_type": "lost_soul",
+                  "brigades": [],
+                  "alignment": "neutral",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "ref_step": 1
+                },
                 "destination": "land_of_redemption",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
-                "dependency": "always"
+                "dependency": "if_previous_successful"
               }
             ],
             "modifiers": []
@@ -138536,38 +138551,6 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "both",
-                  "scope": [
-                    "battle"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              },
-              {
-                "step": 2,
-                "action": "rescue",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
                   "selection_mode": "manual_controller",
                   "zone_owner": "opponent",
                   "scope": [
@@ -138594,11 +138577,46 @@
                     "fixed_value": 1
                   }
                 },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "rescue",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "chained_target",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "land_of_bondage"
+                  ],
+                  "target_type": "lost_soul",
+                  "brigades": [],
+                  "alignment": "neutral",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "ref_step": 1
+                },
                 "destination": "land_of_redemption",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
-                "dependency": "always"
+                "dependency": "if_previous_successful"
               }
             ],
             "modifiers": []
@@ -138637,38 +138655,6 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "both",
-                  "scope": [
-                    "battle"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              },
-              {
-                "step": 2,
-                "action": "rescue",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
                   "selection_mode": "manual_controller",
                   "zone_owner": "opponent",
                   "scope": [
@@ -138695,11 +138681,46 @@
                     "fixed_value": 1
                   }
                 },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "rescue",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "chained_target",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "land_of_bondage"
+                  ],
+                  "target_type": "lost_soul",
+                  "brigades": [],
+                  "alignment": "neutral",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "ref_step": 1
+                },
                 "destination": "land_of_redemption",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
-                "dependency": "always"
+                "dependency": "if_previous_successful"
               }
             ],
             "modifiers": []
@@ -138738,38 +138759,6 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "both",
-                  "scope": [
-                    "battle"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              },
-              {
-                "step": 2,
-                "action": "rescue",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
                   "selection_mode": "manual_controller",
                   "zone_owner": "opponent",
                   "scope": [
@@ -138796,11 +138785,46 @@
                     "fixed_value": 1
                   }
                 },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "rescue",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "chained_target",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "land_of_bondage"
+                  ],
+                  "target_type": "lost_soul",
+                  "brigades": [],
+                  "alignment": "neutral",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "ref_step": 1
+                },
                 "destination": "land_of_redemption",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
-                "dependency": "always"
+                "dependency": "if_previous_successful"
               }
             ],
             "modifiers": []
@@ -138839,38 +138863,6 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "both",
-                  "scope": [
-                    "battle"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              },
-              {
-                "step": 2,
-                "action": "rescue",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
                   "selection_mode": "manual_controller",
                   "zone_owner": "opponent",
                   "scope": [
@@ -138897,11 +138889,46 @@
                     "fixed_value": 1
                   }
                 },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "rescue",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "chained_target",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "land_of_bondage"
+                  ],
+                  "target_type": "lost_soul",
+                  "brigades": [],
+                  "alignment": "neutral",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "ref_step": 1
+                },
                 "destination": "land_of_redemption",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
-                "dependency": "always"
+                "dependency": "if_previous_successful"
               }
             ],
             "modifiers": []
@@ -138940,38 +138967,6 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "both",
-                  "scope": [
-                    "battle"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              },
-              {
-                "step": 2,
-                "action": "rescue",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
                   "selection_mode": "manual_controller",
                   "zone_owner": "opponent",
                   "scope": [
@@ -138998,11 +138993,46 @@
                     "fixed_value": 1
                   }
                 },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "rescue",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "chained_target",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "land_of_bondage"
+                  ],
+                  "target_type": "lost_soul",
+                  "brigades": [],
+                  "alignment": "neutral",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "ref_step": 1
+                },
                 "destination": "land_of_redemption",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
-                "dependency": "always"
+                "dependency": "if_previous_successful"
               }
             ],
             "modifiers": []
@@ -139041,38 +139071,6 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "both",
-                  "scope": [
-                    "battle"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              },
-              {
-                "step": 2,
-                "action": "rescue",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
                   "selection_mode": "manual_controller",
                   "zone_owner": "opponent",
                   "scope": [
@@ -139099,11 +139097,46 @@
                     "fixed_value": 1
                   }
                 },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "rescue",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "chained_target",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "land_of_bondage"
+                  ],
+                  "target_type": "lost_soul",
+                  "brigades": [],
+                  "alignment": "neutral",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "ref_step": 1
+                },
                 "destination": "land_of_redemption",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
-                "dependency": "always"
+                "dependency": "if_previous_successful"
               }
             ],
             "modifiers": []
@@ -139142,38 +139175,6 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "both",
-                  "scope": [
-                    "battle"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              },
-              {
-                "step": 2,
-                "action": "rescue",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
                   "selection_mode": "manual_controller",
                   "zone_owner": "opponent",
                   "scope": [
@@ -139200,11 +139201,46 @@
                     "fixed_value": 1
                   }
                 },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "rescue",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "chained_target",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "land_of_bondage"
+                  ],
+                  "target_type": "lost_soul",
+                  "brigades": [],
+                  "alignment": "neutral",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "ref_step": 1
+                },
                 "destination": "land_of_redemption",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
-                "dependency": "always"
+                "dependency": "if_previous_successful"
               }
             ],
             "modifiers": []
@@ -139243,38 +139279,6 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "both",
-                  "scope": [
-                    "battle"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              },
-              {
-                "step": 2,
-                "action": "rescue",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
                   "selection_mode": "manual_controller",
                   "zone_owner": "opponent",
                   "scope": [
@@ -139301,11 +139305,46 @@
                     "fixed_value": 1
                   }
                 },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "rescue",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "chained_target",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "land_of_bondage"
+                  ],
+                  "target_type": "lost_soul",
+                  "brigades": [],
+                  "alignment": "neutral",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "ref_step": 1
+                },
                 "destination": "land_of_redemption",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
-                "dependency": "always"
+                "dependency": "if_previous_successful"
               }
             ],
             "modifiers": []
@@ -139344,38 +139383,6 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "both",
-                  "scope": [
-                    "battle"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              },
-              {
-                "step": 2,
-                "action": "rescue",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
                   "selection_mode": "manual_controller",
                   "zone_owner": "opponent",
                   "scope": [
@@ -139402,11 +139409,46 @@
                     "fixed_value": 1
                   }
                 },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "rescue",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "chained_target",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "land_of_bondage"
+                  ],
+                  "target_type": "lost_soul",
+                  "brigades": [],
+                  "alignment": "neutral",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "ref_step": 1
+                },
                 "destination": "land_of_redemption",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
-                "dependency": "always"
+                "dependency": "if_previous_successful"
               }
             ],
             "modifiers": []
@@ -139445,38 +139487,6 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "both",
-                  "scope": [
-                    "battle"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              },
-              {
-                "step": 2,
-                "action": "rescue",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
                   "selection_mode": "manual_controller",
                   "zone_owner": "opponent",
                   "scope": [
@@ -139503,11 +139513,46 @@
                     "fixed_value": 1
                   }
                 },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "rescue",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "chained_target",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "land_of_bondage"
+                  ],
+                  "target_type": "lost_soul",
+                  "brigades": [],
+                  "alignment": "neutral",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "ref_step": 1
+                },
                 "destination": "land_of_redemption",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
-                "dependency": "always"
+                "dependency": "if_previous_successful"
               }
             ],
             "modifiers": []
@@ -139546,38 +139591,6 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "both",
-                  "scope": [
-                    "battle"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              },
-              {
-                "step": 2,
-                "action": "rescue",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
                   "selection_mode": "manual_controller",
                   "zone_owner": "opponent",
                   "scope": [
@@ -139604,11 +139617,46 @@
                     "fixed_value": 1
                   }
                 },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "rescue",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "chained_target",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "land_of_bondage"
+                  ],
+                  "target_type": "lost_soul",
+                  "brigades": [],
+                  "alignment": "neutral",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "ref_step": 1
+                },
                 "destination": "land_of_redemption",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
-                "dependency": "always"
+                "dependency": "if_previous_successful"
               }
             ],
             "modifiers": []
@@ -139647,38 +139695,6 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "both",
-                  "scope": [
-                    "battle"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              },
-              {
-                "step": 2,
-                "action": "rescue",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
                   "selection_mode": "manual_controller",
                   "zone_owner": "opponent",
                   "scope": [
@@ -139705,11 +139721,46 @@
                     "fixed_value": 1
                   }
                 },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "rescue",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "chained_target",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "land_of_bondage"
+                  ],
+                  "target_type": "lost_soul",
+                  "brigades": [],
+                  "alignment": "neutral",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "ref_step": 1
+                },
                 "destination": "land_of_redemption",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
-                "dependency": "always"
+                "dependency": "if_previous_successful"
               }
             ],
             "modifiers": []
@@ -181015,38 +181066,6 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "both",
-                  "scope": [
-                    "battle"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              },
-              {
-                "step": 2,
-                "action": "rescue",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
                   "selection_mode": "manual_controller",
                   "zone_owner": "opponent",
                   "scope": [
@@ -181073,11 +181092,46 @@
                     "fixed_value": 1
                   }
                 },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "rescue",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "chained_target",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "land_of_bondage"
+                  ],
+                  "target_type": "lost_soul",
+                  "brigades": [],
+                  "alignment": "neutral",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "ref_step": 1
+                },
                 "destination": "land_of_redemption",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
-                "dependency": "always"
+                "dependency": "if_previous_successful"
               }
             ],
             "modifiers": []
@@ -186087,38 +186141,6 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "both",
-                  "scope": [
-                    "battle"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "destination_position": "as_is",
-                "creates_context_scope": false,
-                "is_optional": false,
-                "dependency": "always"
-              },
-              {
-                "step": 2,
-                "action": "rescue",
-                "effect_type": "instant",
-                "duration": "instant",
-                "target": {
                   "selection_mode": "manual_controller",
                   "zone_owner": "opponent",
                   "scope": [
@@ -186145,11 +186167,46 @@
                     "fixed_value": 1
                   }
                 },
+                "destination_position": "as_is",
+                "creates_context_scope": true,
+                "is_optional": false,
+                "dependency": "always"
+              },
+              {
+                "step": 2,
+                "action": "rescue",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "chained_target",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "land_of_bondage"
+                  ],
+                  "target_type": "lost_soul",
+                  "brigades": [],
+                  "alignment": "neutral",
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "ref_step": 1
+                },
                 "destination": "land_of_redemption",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
-                "dependency": "always"
+                "dependency": "if_previous_successful"
               }
             ],
             "modifiers": []
@@ -306033,7 +306090,7 @@
                 "effect_type": "instant",
                 "duration": "instant",
                 "target": {
-                  "selection_mode": "automatic_self",
+                  "selection_mode": "manual_controller",
                   "zone_owner": "controller",
                   "scope": [
                     "hand"
@@ -367057,7 +367114,8 @@
                   "any_of": [],
                   "ref_step": 1
                 },
-                "destination": "territory",
+                "destination": "land_of_bondage",
+                "destination_owner": "opponent",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
@@ -382654,7 +382712,8 @@
                   "any_of": [],
                   "ref_step": 1
                 },
-                "destination": "territory",
+                "destination": "land_of_bondage",
+                "destination_owner": "opponent",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
@@ -382803,7 +382862,8 @@
                   "any_of": [],
                   "ref_step": 1
                 },
-                "destination": "territory",
+                "destination": "land_of_bondage",
+                "destination_owner": "opponent",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
@@ -501864,7 +501924,8 @@
                   "ability_text_contains": [],
                   "any_of": []
                 },
-                "destination": "territory",
+                "destination": "land_of_bondage",
+                "destination_owner": "opponent",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
@@ -503615,7 +503676,7 @@
                     "fixed_value": 1
                   }
                 },
-                "destination": "territory",
+                "destination": "land_of_bondage",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
@@ -503908,7 +503969,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "automatic_next",
-                  "zone_owner": "opponent",
+                  "zone_owner": "controller",
                   "scope": [
                     "deck"
                   ],
@@ -503976,7 +504037,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "automatic_next",
-                  "zone_owner": "opponent",
+                  "zone_owner": "controller",
                   "scope": [
                     "deck"
                   ],
@@ -504145,7 +504206,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "automatic_next",
-                  "zone_owner": "opponent",
+                  "zone_owner": "controller",
                   "scope": [
                     "deck"
                   ],
@@ -504213,7 +504274,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "automatic_next",
-                  "zone_owner": "opponent",
+                  "zone_owner": "controller",
                   "scope": [
                     "deck"
                   ],
@@ -505217,7 +505278,8 @@
                     "fixed_value": 1
                   }
                 },
-                "destination": "territory",
+                "destination": "land_of_bondage",
+                "destination_owner": "opponent",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
@@ -505287,7 +505349,8 @@
                     "fixed_value": 1
                   }
                 },
-                "destination": "territory",
+                "destination": "land_of_bondage",
+                "destination_owner": "opponent",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
@@ -505337,7 +505400,7 @@
                     "in_play",
                     "set_aside"
                   ],
-                  "target_type": "card",
+                  "target_type": "lost_soul",
                   "brigades": [],
                   "classes": [],
                   "references": [],
@@ -505357,7 +505420,8 @@
                     "fixed_value": 1
                   }
                 },
-                "destination": "territory",
+                "destination": "land_of_bondage",
+                "destination_owner": "opponent",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
@@ -510513,7 +510577,8 @@
                     "fixed_value": 1
                   }
                 },
-                "destination": "territory",
+                "destination": "land_of_bondage",
+                "destination_owner": "opponent",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
@@ -510610,7 +510675,8 @@
                     "fixed_value": 1
                   }
                 },
-                "destination": "territory",
+                "destination": "land_of_bondage",
+                "destination_owner": "opponent",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
@@ -510713,7 +510779,8 @@
                     "fixed_value": 1
                   }
                 },
-                "destination": "territory",
+                "destination": "land_of_bondage",
+                "destination_owner": "opponent",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
@@ -511500,7 +511567,8 @@
                     "fixed_value": 1
                   }
                 },
-                "destination": "territory",
+                "destination": "land_of_bondage",
+                "destination_owner": "opponent",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
@@ -511959,6 +512027,7 @@
                   "any_of": []
                 },
                 "destination": "land_of_bondage",
+                "destination_owner": "opponent",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
@@ -516180,7 +516249,7 @@
                     "in_play",
                     "set_aside"
                   ],
-                  "target_type": "card",
+                  "target_type": "lost_soul",
                   "brigades": [],
                   "classes": [],
                   "references": [],
@@ -516200,7 +516269,8 @@
                     "fixed_value": 1
                   }
                 },
-                "destination": "territory",
+                "destination": "land_of_bondage",
+                "destination_owner": "opponent",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
@@ -546904,7 +546974,8 @@
                     "fixed_value": 1
                   }
                 },
-                "destination": "territory",
+                "destination": "land_of_bondage",
+                "destination_owner": "opponent",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
@@ -546942,7 +547013,7 @@
                     "fixed_value": 1
                   }
                 },
-                "destination": "territory",
+                "destination": "land_of_bondage",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
@@ -602266,7 +602337,8 @@
                   "ability_text_contains": [],
                   "any_of": []
                 },
-                "destination": "territory",
+                "destination": "land_of_bondage",
+                "destination_owner": "opponent",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,
@@ -732315,6 +732387,7 @@
                   "ref_step": 1
                 },
                 "destination": "land_of_bondage",
+                "destination_owner": "opponent",
                 "destination_position": "as_is",
                 "creates_context_scope": false,
                 "is_optional": false,

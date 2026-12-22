@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { CardUI } from "../CardUI";
 import { CardDetailOverlay } from "../overlays/CardDetailOverlay";
+import { isBoardPeekActive } from "../overlays/ModalBoardPeekHelper";
 import { ViewportManager } from "./ViewportManager";
 import { CARD_PREVIEW_CONFIG } from "../config/visualConfig.js";
 
@@ -54,6 +55,7 @@ export class PreviewManager {
   }
 
   private isBackgroundSuppressed(): boolean {
+    if (isBoardPeekActive()) return false;
     return this.scene?.scene?.key === "CardGame" && PreviewManager.isModalDialogActive(this.scene);
   }
 

@@ -10,6 +10,7 @@ import { AbilityPromptBanner } from "../components/AbilityPromptBanner";
 import type { CardUI } from "../CardUI";
 import { CardDetailOverlay } from "../overlays/CardDetailOverlay";
 import { TooltipManager } from "./TooltipManager";
+import { UI_STRINGS } from "../../constants/uiStrings";
 import { log } from "../../utils/logger";
 
 /**
@@ -139,16 +140,38 @@ export class AbilityPromptManager {
     };
 
     const isHelpEnabled = this.settingsManager?.isInGameSupportEnabled() ?? true;
+    const room = this.scene.registry?.get("room") as any;
+    const chronicleItems: any[] = room?.state?.effectChronicle?.items
+      ? Array.from(room.state.effectChronicle.items)
+      : [];
+    const mySessionId = room?.sessionId || "";
+    const remainingOptionalCount = chronicleItems.filter(
+      (it: any) =>
+        it &&
+        (it.isOptional || it.id === msg.itemId) &&
+        (!mySessionId || !it.controllerId || it.controllerId === mySessionId),
+    ).length;
+    const hasPassAllChain = remainingOptionalCount > 1 && msg.allowDecline !== false;
 
-    // 2. Branch according to In-Game Help setting
-    if (isHelpEnabled || (msg.choices && msg.choices.length > 1) || msg.allowDecline === false) {
+    const onPassAllAction = hasPassAllChain
+      ? () => {
+          this.isAbilityDialogOpen = false;
+          this.activePromptMsg = null;
+          this.cleanupHighlight();
+          this.networkManager.sendPassAllChronicleItems();
+        }
+      : undefined;
+
+    const hasMultipleChoices = Boolean(msg.choices && msg.choices.length > 1);
+
+    // 2. Prefer compact HUD banner for simple yes/no effect decisions; keep modal for multi-choice or mandatory
+    if (hasMultipleChoices || msg.allowDecline === false) {
       const cardData = cardUI?.cardData || {
         cardId: msg.cardId,
         ImageFile: msg.cardImageFile,
         Name: msg.cardTitle,
       };
 
-      const hasMultipleChoices = Boolean(msg.choices && msg.choices.length > 1);
       const dialogMessage =
         msg.promptText ||
         (hasMultipleChoices
@@ -178,14 +201,20 @@ export class AbilityPromptManager {
       this.isAbilityDialogOpen = true;
       this.scene.scene.launch("ConfirmationDialogScene", dialogData);
     } else {
-      // Pro mode: Non-intrusive floating top HUD banner without full-screen dimming
+      // Compact non-intrusive top HUD banner with subtle sub-text and optional Pass All button
+      const subText = isHelpEnabled
+        ? UI_STRINGS.TARGETING.SUB_OPTIONAL_COUNT(Math.max(1, remainingOptionalCount))
+        : (remainingOptionalCount > 1 ? UI_STRINGS.TARGETING.SUB_OPTIONAL_COUNT(remainingOptionalCount) : "");
       this.banner.show({
         cardTitle: msg.cardTitle || "Ability",
         promptText: msg.promptText || "Activate optional ability?",
+        subText,
         confirmLabel: "Activate",
         declineLabel: "Pass",
+        passAllLabel: UI_STRINGS.TARGETING.BTN_PASS_ALL,
         onConfirm: onConfirmAction,
         onDecline: onDeclineAction,
+        onPassAll: onPassAllAction,
       });
     }
   }

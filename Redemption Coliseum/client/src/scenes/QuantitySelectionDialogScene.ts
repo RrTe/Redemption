@@ -1,6 +1,10 @@
 import Phaser from "phaser";
 
 import { ViewportManager } from "../ui/managers/ViewportManager";
+import {
+  attachPhaserSceneViewBoardToggle,
+  resetZoomOverlays,
+} from "../ui/overlays/ModalBoardPeekHelper";
 
 export interface QuantitySelectionDialogData {
   title: string;
@@ -28,9 +32,11 @@ export class QuantitySelectionDialogScene extends Phaser.Scene {
     this.dialogData = data;
     this.count = data.minCount ?? 1;
     this.position = "top";
+    resetZoomOverlays(this);
   }
 
   create() {
+    attachPhaserSceneViewBoardToggle(this, "QuantitySelectionDialogScene");
     const width = 400;
     const height = 350;
     const cx = this.scale.width / 2;

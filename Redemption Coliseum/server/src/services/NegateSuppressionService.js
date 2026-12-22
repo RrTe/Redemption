@@ -7,6 +7,7 @@ const { BattleService } = require("./BattleService");
 const { AbilityLookup } = require("../ast/AbilityLookup");
 const { ConditionEvaluator } = require("../ast/ConditionEvaluator");
 const { EffectMutationReverser } = require("../ast/EffectMutationReverser");
+const { NegateStatusService } = require("./NegateStatusService");
 const logger = require("../utils/logger");
 
 const SUPPRESSION_DURATIONS = Object.freeze({
@@ -190,6 +191,7 @@ class NegateSuppressionService {
     logger.debug(
       `[NegateSuppressionService] Registered ${sup.suppressionId} (duration=${sup.duration}, source=${sup.sourceCardId}, condMet=${sup.conditionMet}).`
     );
+    NegateStatusService.sync(room);
     return sup;
   }
 
@@ -229,6 +231,7 @@ class NegateSuppressionService {
       });
     }
 
+    NegateStatusService.sync(room);
     return {
       removed: true,
       restoredExecIds: restoreRes.reactivatedExecIds,
@@ -264,6 +267,7 @@ class NegateSuppressionService {
       restoredSnapshots: restoreRes.snapshots,
     });
 
+    NegateStatusService.sync(room);
     return {
       paused: true,
       restoredExecIds: restoreRes.reactivatedExecIds,
@@ -318,6 +322,7 @@ class NegateSuppressionService {
       suppressedExecIds,
     });
 
+    NegateStatusService.sync(room);
     return { resumed: true, suppressedExecIds, battlefieldAffected };
   }
 
@@ -593,6 +598,7 @@ class NegateSuppressionService {
           this._restoreSuppressedOngoing(room, { ...sup, suppressedExecIds: delta.extraSuppressedExecIds }, { skipUndo: true });
         }
       }
+      NegateStatusService.sync(room);
       return;
     }
 
@@ -607,6 +613,7 @@ class NegateSuppressionService {
       } else {
         store.entries.push(restored);
       }
+      NegateStatusService.sync(room);
       return;
     }
 
@@ -616,6 +623,7 @@ class NegateSuppressionService {
       }
       const sup = store.entries.find((e) => e && e.suppressionId === delta.suppressionId);
       if (sup) sup.pausedByInterrupt = false;
+      NegateStatusService.sync(room);
       return;
     }
 
@@ -627,6 +635,7 @@ class NegateSuppressionService {
           this._restoreSuppressedOngoing(room, { ...sup, suppressedExecIds: delta.suppressedExecIds }, { skipUndo: true });
         }
       }
+      NegateStatusService.sync(room);
       return;
     }
 
@@ -638,6 +647,7 @@ class NegateSuppressionService {
         this._restoreSuppressedOngoing(room, { ...sup, suppressedExecIds: delta.suppressedExecIds }, { skipUndo: true, keepTrackedIds: true });
       }
     }
+    NegateStatusService.sync(room);
   }
 
   /** @private */

@@ -1,6 +1,6 @@
 import { ZONES } from "../../../shared/zones.js";
 import { STANDARD_WIN_SOULS } from "../../../shared/card-constants.js";
-import { BATTLE_STATE_REASON } from "../../../shared/battleConstants.js";
+import { BATTLE_STATE_REASON, BATTLE_TYPES } from "../../../shared/battleConstants.js";
 import { BattleCalculator } from "../../../shared/BattleCalculator.js";
 import { CombatClassifier } from "../../../shared/rules/CombatClassifier.js";
 import {
@@ -648,6 +648,108 @@ export class BattleTacticsPolicy {
         ? `Activate ${orderedCardIds.length} card(s) in draw step '${step}'`
         : `Pass draw step '${step}'`,
     };
+  }
+
+  /**
+   * Determines whether a Rescue Attempt with `candidate` is viable against the opponent's
+   * open Evil Characters (including the bot's matching Good Enhancements in hand).
+   * Returns `false` only when the Hero loses cleanly with no battle ability and no
+   * saving Enhancement/trade (except during a risk-free `Battle Challenge`).
+   *
+   * @param {{ card: object }} candidate Hero rescue candidate.
+   * @param {object} state RoomState snapshot.
+   * @param {string} mySessionId Bot session ID.
+   * @returns {boolean} True when the rescue attempt should be declared.
+   */
+  shouldAttemptRescue(candidate, state, mySessionId) {
+    if (!candidate?.card || !state || !mySessionId) return false;
+    if (state.battle?.battleType === BATTLE_TYPES.BATTLE_CHALLENGE) return true;
+
+    const opponent = getOpponent(state, mySessionId);
+    if (!opponent) return true;
+
+    const oppEcs = toCardArray(opponent[ZONES.TERRITORY]).filter(
+      (c) => CombatClassifier.isEvilCharacter(c) && !c.isParalyzed && !c.isSetAside,
+    );
+    if (oppEcs.length === 0) return true;
+
+    // If the Hero itself has a meaningful battle ability, attacking is worthwhile.
+    if (this._hasStrongBlockAbility(candidate.card)) return true;
+
+    oppEcs.sort((a, b) => getStatSummary(b).total - getStatSummary(a).total);
+    const strongestEc = cloneCardForSim(oppEcs[0], {
+      controllerId: opponent.sessionId,
+      zone: ZONES.BATTLEFIELD,
+    });
+    const heroSim = cloneCardForSim(candidate.card, {
+      controllerId: mySessionId,
+      zone: ZONES.BATTLEFIELD,
+    });
+    const bf1v1 = [heroSim, strongestEc];
+    const resolution = BattleCalculator.resolveOutcome({
+      battlefield: bf1v1,
+      activePlayerId: mySessionId,
+      defenderPlayerId: opponent.sessionId,
+      blockOccurred: true,
+      rescueAttemptOccurred: true,
+    });
+
+    if (
+      resolution.outcome === BATTLE_RESOLUTION_OUTCOME.HERO_WINS ||
+      resolution.outcome === BATTLE_RESOLUTION_OUTCOME.MUTUAL_DESTRUCTION ||
+      resolution.outcome === BATTLE_RESOLUTION_OUTCOME.STALEMATE
+    ) {
+      return true;
+    }
+
+    // Check matching Good Enhancements in hand for a swing, trade, or strong battle effect.
+    const myPlayer = getPlayer(state, mySessionId);
+    const matchingHandEnhs = toCardArray(myPlayer?.[ZONES.HAND]).filter(
+      (enh) =>
+        CombatClassifier.isGoodEnhancement(enh) &&
+        CombatClassifier.canEnhancementMatchCharacter(enh, candidate.card),
+    );
+    if (matchingHandEnhs.length === 0) return false;
+
+    const simState1v1 = {
+      ...state,
+      activePlayer: mySessionId,
+      currentPhase: PHASES.BATTLE,
+      battlefield: bf1v1,
+      battle: {
+        ...(state.battle || {}),
+        blockOccurred: true,
+        lastCardPlayedPlayerId: opponent.sessionId,
+        initiativePlayerId: mySessionId,
+      },
+    };
+    const basePos1v1 = evaluateBattlePosition(bf1v1, simState1v1, mySessionId, {
+      lastBattleCardPlayerId: opponent.sessionId,
+      blockOccurred: true,
+    });
+    const minValueScore = BATTLE_TACTICS_WEIGHTS.VALUE_EFFECT_BONUS;
+    const attackerStalemateRank =
+      BATTLE_TACTICS_WEIGHTS.ATTACKER_OUTCOME_RANKS[BATTLE_RESOLUTION_OUTCOME.STALEMATE] ?? 2;
+
+    for (const enh of matchingHandEnhs) {
+      const { simPos } = simulateEnhancementPlay(
+        enh,
+        simState1v1,
+        mySessionId,
+        this.astLookup,
+        basePos1v1,
+      );
+      if (simPos.rank >= attackerStalemateRank) {
+        return true;
+      }
+      const enhProfile = this.astLookup.getCardBattleProfile(enh);
+      const { strongEffectScore } = this._scoreEnhancementAstEffects(enhProfile, false, true);
+      if (strongEffectScore >= minValueScore) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   /** @private */

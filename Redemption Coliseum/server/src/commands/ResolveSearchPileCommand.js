@@ -35,6 +35,19 @@ class ResolveSearchPileCommand extends BaseCommand {
       return;
     }
 
+    const isArena = Boolean(this.state.isArenaMode ?? this.state.isSandboxMode);
+    if (!isArena && !wasInteractive && Array.isArray(selectedCards) && selectedCards.length > 0) {
+      this.client.send("gameToast", {
+        message: "Cannot move cards while viewing a pile without an active card effect!",
+        type: "warning",
+      });
+      SearchHelper.resetContext(player, this.state);
+      this.state.revealedCards.clear();
+      this.state.revealedSelectedCardIds.clear();
+      this.room.broadcast("revealedCardsCleared", {});
+      return;
+    }
+
     // Validate card selection against context
     const validSelectedCards = selectedCards.filter((s) =>
       player.searchContext.cards.some((c) => c.id === s.id),
@@ -108,10 +121,13 @@ class ResolveSearchPileCommand extends BaseCommand {
       const successfulHandMoves = successfullyMovedCards.filter((s) => s.effectiveZone === ZONES.HAND);
 
       if (toZone === ZONES.HAND && attemptedHandMoves.length > successfulHandMoves.length) {
-        this.client.send("gameToast", {
-          message: `Hand limit reached (${MAX_HAND_SIZE}/${MAX_HAND_SIZE})!`,
-          type: "warning",
-        });
+        const destHandLen = player?.[ZONES.HAND]?.length ?? 0;
+        if (destHandLen >= MAX_HAND_SIZE) {
+          this.client.send("gameToast", {
+            message: `Hand limit reached (${destHandLen}/${MAX_HAND_SIZE})!`,
+            type: "warning",
+          });
+        }
       }
 
       // Log für Auswahl aus Dialog (Zuerst anzeigen)

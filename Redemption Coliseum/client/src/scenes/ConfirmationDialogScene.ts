@@ -4,6 +4,10 @@ import { SoundManager } from "../managers/SoundManager";
 import { PreviewManager } from "../ui/managers/PreviewManager";
 import { CardDetailOverlay } from "../ui/overlays/CardDetailOverlay";
 import { UI_STRINGS } from "../constants/uiStrings";
+import {
+  attachPhaserSceneViewBoardToggle,
+  resetZoomOverlays,
+} from "../ui/overlays/ModalBoardPeekHelper";
 
 export interface ConfirmationDialogDestinationOption {
   destination: string;
@@ -58,8 +62,7 @@ export class ConfirmationDialogScene extends Phaser.Scene {
     this.dialogData = data;
     this.soundManager = this.registry.get("soundManager");
     this.previewManager = new PreviewManager(this);
-    CardDetailOverlay.hide();
-    this.game?.events?.emit("ui:modalDialogOpened");
+    resetZoomOverlays(this);
     this.events.once("shutdown", () => {
       this.previewManager?.hide();
       this.game.events.off("viewport-changed", this.onResize, this);
@@ -68,6 +71,7 @@ export class ConfirmationDialogScene extends Phaser.Scene {
 
   create() {
     this.game.events.on("viewport-changed", this.onResize, this);
+    attachPhaserSceneViewBoardToggle(this, "ConfirmationDialogScene");
 
     const hasCard = Boolean(this.dialogData.cardImageFile);
     const hasChoices = Boolean(this.dialogData.choices && this.dialogData.choices.length > 0);

@@ -3,6 +3,17 @@ import { ActionIcon } from "./ActionIcon";
 import type { ActionIconConfig } from "../types";
 import { ViewportManager } from "../managers/ViewportManager";
 
+export function computeRadialMenuRadius(
+  baseRadius: number,
+  itemCount: number,
+  targetSize: number,
+): number {
+  if (itemCount <= 1) return baseRadius;
+  const minArcSpacing = targetSize * 1.18;
+  const dynamicRadius = Math.ceil((itemCount * minArcSpacing) / (2 * Math.PI));
+  return Math.max(baseRadius, dynamicRadius);
+}
+
 export class RadialMenu {
   private icons: ActionIcon[] = [];
   private pulseAmplitude = 0.1;
@@ -51,29 +62,35 @@ export class RadialMenu {
       ? customTargetSize 
       : ViewportManager.vmin(isCompact ? 12.5 : 8.3);
 
+    // Dynamic radius scales outward for larger menus so icons never overlap, while keeping small menus compact
+    const effectiveRadius = computeRadialMenuRadius(radius, configs.length, targetSize);
+    const margin = effectiveRadius + targetSize / 2;
+    this.centerX = Phaser.Math.Clamp(centerX, margin, Math.max(margin, this.scene.scale.width - margin));
+    this.centerY = Phaser.Math.Clamp(centerY, margin, Math.max(margin, this.scene.scale.height - margin));
+
     configs.forEach((config, index) => {
       const angle = index * angleStep - Math.PI / 2;
 
-      const targetX = Math.round(centerX + radius * Math.cos(angle));
-      const targetY = Math.round(centerY + radius * Math.sin(angle));
+      const targetX = Math.round(this.centerX + effectiveRadius * Math.cos(angle));
+      const targetY = Math.round(this.centerY + effectiveRadius * Math.sin(angle));
 
       const texture = this.scene.textures.get(config.iconKey);
       const frame = texture.getSourceImage();
-      // ✨ FIX: Skaliere basierend auf der größten Seite (Breite oder Höhe),
-      // damit alle Icons in die Box passen und gleich groß wirken.
-      const maxDim = Math.max(frame.width, frame.height);
-
+      const maxDim = Math.max(frame.width || 1, frame.height || 1);
+      const displayW = Math.max(1, Math.round((frame.width / maxDim) * targetSize));
+      const displayH = Math.max(1, Math.round((frame.height / maxDim) * targetSize));
       const baseScale = targetSize / maxDim;
       const overshootScale = baseScale * 1.3;
 
       const icon = new ActionIcon(
         this.scene,
-        centerX,
-        centerY,
+        this.centerX,
+        this.centerY,
         config,
         baseScale,
         index * 10,
         this,
+        { width: displayW, height: displayH },
       );
       icon.setScale(0);
       this.icons.push(icon);

@@ -70,6 +70,7 @@ export class HUDManager {
       if (!icon) return;
 
       const isCurrentPhase = phase === currentPhase;
+      icon.setData("isCurrentPhase", isCurrentPhase);
 
       const layoutData = this.layout.phaseIcons[phase];
       const baseSize = layoutData ? layoutData.size : 32;

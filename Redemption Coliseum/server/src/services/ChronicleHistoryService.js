@@ -1,13 +1,43 @@
 // server/src/services/ChronicleHistoryService.js
-const { ChronicleItem } = require("../state/EffectChronicleState");
+const { ChronicleItem, PhaseChronicleSnapshot } = require("../state/EffectChronicleState");
 const { CHRONICLE_STATUS } = require("../../../shared/effectChronicleConstants");
 const logger = require("../utils/logger");
 
+const MAX_PHASE_ARCHIVE_SNAPSHOTS = 60;
+
+function formatPhaseDisplayName(rawPhase) {
+  const s = String(rawPhase || "").trim();
+  if (!s) return "Phase";
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 /**
  * Service managing Phase-Log history records for resolved and passed Chronicle items.
- * Enforces card-prefixed effect logging and phase reset purges.
+ * Enforces card-prefixed effect logging, per-phase archiving, and phase reset purges.
  */
 class ChronicleHistoryService {
+  /**
+   * Synchronizes the current turn/phase metadata onto `room.state.effectChronicle`.
+   *
+   * @param {import('../rooms/GameRoom').GameRoom} room
+   */
+  static syncPhaseMeta(room) {
+    const state = room?.state;
+    const chronicle = state?.effectChronicle;
+    if (!chronicle) return;
+
+    const activePlayer = state.activePlayer ? state.players?.get?.(state.activePlayer) : null;
+    const turnOwnerName = activePlayer?.name || "";
+    const priorityPlayer = chronicle.priorityPlayerId
+      ? state.players?.get?.(chronicle.priorityPlayerId)
+      : null;
+
+    chronicle.turnNumber = Number(activePlayer?.turn || state.round || 1);
+    chronicle.turnOwnerName = turnOwnerName;
+    chronicle.phaseOwnerName = priorityPlayer?.name || turnOwnerName;
+    chronicle.phaseName = formatPhaseDisplayName(state.currentPhase);
+  }
+
   /**
    * Records a resolved or passed chronicle item into phase history.
    *
@@ -71,15 +101,49 @@ class ChronicleHistoryService {
   }
 
   /**
-   * Purges all recorded items from the current phase history and phase effect registry on phase transition.
+   * Archives the current phase's history snapshot and clears active phase history on phase transition.
    *
    * @param {import('../rooms/GameRoom').GameRoom} room
+   * @param {object} [metaOverride] Optional metadata captured before advancing phase.
    */
-  static purgeHistory(room) {
+  static purgeHistory(room, metaOverride = null) {
     const chronicle = room?.state?.effectChronicle;
     if (chronicle && chronicle.history && chronicle.history.length > 0) {
+      if (chronicle.phaseHistory) {
+        const snapshot = new PhaseChronicleSnapshot({
+          id: `phase_${Date.now()}_${chronicle.phaseHistory.length + 1}`,
+          turnNumber: metaOverride?.turnNumber ?? chronicle.turnNumber ?? 1,
+          turnOwnerName: metaOverride?.turnOwnerName ?? chronicle.turnOwnerName ?? "",
+          phaseOwnerName: metaOverride?.phaseOwnerName ?? chronicle.phaseOwnerName ?? "",
+          phaseName: metaOverride?.phaseName ?? chronicle.phaseName ?? "Phase",
+        });
+        chronicle.history.forEach((entry) => {
+          snapshot.items.push(
+            new ChronicleItem({
+              id: entry.id || "",
+              cardId: entry.cardId || "",
+              templateId: entry.templateId || "",
+              controllerId: entry.controllerId || "",
+              actionType: entry.actionType || "",
+              title: entry.title || "Card",
+              description: entry.description || "",
+              effectLabel: entry.effectLabel || "",
+              resultSummary: entry.resultSummary || "",
+              effectStepIndex: typeof entry.effectStepIndex === "number" ? entry.effectStepIndex : -1,
+              status: entry.status || CHRONICLE_STATUS.COMPLETED,
+              order: entry.order || 1,
+              abilityId: entry.abilityId || "",
+              isOptional: Boolean(entry.isOptional),
+            })
+          );
+        });
+        chronicle.phaseHistory.push(snapshot);
+        if (chronicle.phaseHistory.length > MAX_PHASE_ARCHIVE_SNAPSHOTS) {
+          chronicle.phaseHistory.splice(0, chronicle.phaseHistory.length - MAX_PHASE_ARCHIVE_SNAPSHOTS);
+        }
+      }
       logger.info(
-        `[ChronicleHistoryService] Purging ${chronicle.history.length} items from phase history.`
+        `[ChronicleHistoryService] Archiving & purging ${chronicle.history.length} items from phase history.`
       );
       chronicle.history.splice(0, chronicle.history.length);
     }

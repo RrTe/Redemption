@@ -10,6 +10,14 @@ const logger = require("../utils/logger");
 
 class DiscardFromDeckCommand extends BaseCommand {
   execute(message) {
+    const isArena = Boolean(this.state.isArenaMode ?? this.state.isSandboxMode);
+    if (!isArena) {
+      this.client.send("gameToast", {
+        message: "Cannot discard from deck manually in Standard Mode!",
+        type: "warning",
+      });
+      return;
+    }
     const { count, position, targetPlayerId } = message;
     const actingPlayer = this.state.players.get(this.client.sessionId);
     const targetPlayer = this.state.players.get(

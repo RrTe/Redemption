@@ -295,6 +295,7 @@ export class CardRenderer {
       // Setze den Winkel nur bei der Erstellung, um Konflikte mit Tweens zu vermeiden.
       cardUI.setAngle(normalizedTargetAngle);
       cardUI.currentZone = cardData.zone;
+      cardUI.visuals.updateNegatedEffect(Boolean(cardData.isNegated) && !isFaceDown);
     } else {
       // ✨ DEIN PLAN: Logge die Wiederverwendung und den Zustand des bestehenden Objekts
       log(
@@ -388,6 +389,7 @@ export class CardRenderer {
         this.scene.children.bringToTop(cardUI);
       }
       cardUI.updateFaceDownStatus(isFaceDown);
+      cardUI.visuals.updateNegatedEffect(Boolean(cardData.isNegated) && !isFaceDown);
       cardUI.visuals.updateBadge();
       cardUI.updateCounters(); // ✨ NEU: Counter-Anzeige aktualisieren
       cardUI.currentZone = cardData.zone; // ✨ NEU: Aktualisiere unseren Zonen-Speicher

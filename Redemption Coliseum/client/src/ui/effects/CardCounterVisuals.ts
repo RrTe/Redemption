@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import type { CardUI } from "../CardUI";
 import type { CardVisuals } from "./CardVisuals";
+import { UI_STRINGS } from "../../constants/uiStrings";
 
 /**
  * Manages visual counter badges and modified stat indicators on a card.
@@ -12,6 +13,8 @@ export class CardCounterVisuals {
   private visuals: CardVisuals;
   private paralyzeText: Phaser.GameObjects.Text;
   private setasideText: Phaser.GameObjects.Text;
+  private poisonText: Phaser.GameObjects.Text;
+  private negBadgeContainer: Phaser.GameObjects.Container;
   private statBadgeContainer: Phaser.GameObjects.Container;
   private statBadgeBg: Phaser.GameObjects.Graphics;
   private statBadgeText: Phaser.GameObjects.Text;
@@ -32,12 +35,12 @@ export class CardCounterVisuals {
 
     this.paralyzeText = scene.add
       .text(0, 0, "", textStyle)
-      .setOrigin(0.5, 0)
+      .setOrigin(0.5, 0.5)
       .setVisible(false);
 
     this.setasideText = scene.add
       .text(0, 0, "", textStyle)
-      .setOrigin(0.5, 1)
+      .setOrigin(0.5, 0.5)
       .setVisible(false);
 
     // Stat modification badge (e.g. "(7/9)")
@@ -54,25 +57,76 @@ export class CardCounterVisuals {
 
     this.statBadgeContainer.add([this.statBadgeBg, this.statBadgeText]);
 
+    // Negated status pill (compact monochrome badge complementing photo-negative FX)
+    this.negBadgeContainer = scene.add.container(0, 0).setVisible(false);
+    const negBg = scene.add.graphics();
+    negBg.fillStyle(0x0f172a, 0.92);
+    negBg.fillRoundedRect(-20, -9, 40, 18, 4);
+    negBg.lineStyle(1.5, 0xf8fafc, 0.9);
+    negBg.strokeRoundedRect(-20, -9, 40, 18, 4);
+    const negTxt = scene.add.text(0, 0, UI_STRINGS.CARD_STATUS.NEG_BADGE, {
+      fontFamily: "Arial, sans-serif",
+      fontSize: "10px",
+      color: "#f8fafc",
+      fontStyle: "bold",
+    }).setOrigin(0.5);
+    this.negBadgeContainer.add([negBg, negTxt]);
+
+    // Poison counter text matching SA: X / P: X style in poison green
+    this.poisonText = scene.add
+      .text(0, 0, "", {
+        fontFamily: "Georgia, serif",
+        fontSize: "14px",
+        color: "#4ade80",
+        fontStyle: "bold",
+        stroke: "#000000",
+        strokeThickness: 4,
+      })
+      .setOrigin(0.5, 0.5)
+      .setVisible(false);
+
     // Attach to CardUI container
-    this.cardUI.add([this.paralyzeText, this.setasideText, this.statBadgeContainer]);
+    this.cardUI.add([
+      this.paralyzeText,
+      this.setasideText,
+      this.poisonText,
+      this.negBadgeContainer,
+      this.statBadgeContainer,
+    ]);
   }
 
   public onUpdateSize() {
     const width = this.cardUI.width;
     const height = this.cardUI.height;
-    const fontSize = `${Math.round(height * 0.15)}px`;
+    const fontSizeNum = Math.round(height * 0.15);
+    const fontSize = `${fontSizeNum}px`;
 
-    this.paralyzeText.setFontSize(fontSize).setY(-height / 2 + 5);
-    this.setasideText.setFontSize(fontSize).setY(height / 2 - 5);
+    this.paralyzeText
+      .setFontSize(fontSize)
+      .setY(-height / 2 + 5 + fontSizeNum / 2);
+    this.setasideText
+      .setFontSize(fontSize)
+      .setY(height / 2 - 5 - fontSizeNum / 2);
+    this.poisonText
+      .setFontSize(fontSize)
+      .setY(
+        this.paralyzeText.visible
+          ? -height / 2 + 8 + fontSizeNum * 1.5
+          : -height / 2 + 5 + fontSizeNum / 2,
+      );
 
     // Position stat badge in upper right corner of card
     const badgeX = width / 2 - 24;
     const badgeY = -height / 2 + 16;
     this.statBadgeContainer.setPosition(badgeX, badgeY);
 
+    // Position NEG pill bottom-center (or slightly above SA text if both active)
+    this.negBadgeContainer.setPosition(0, height / 2 - 14);
+
     if (this.paralyzeText.visible) this.cardUI.bringToTop(this.paralyzeText);
     if (this.setasideText.visible) this.cardUI.bringToTop(this.setasideText);
+    if (this.poisonText.visible) this.cardUI.bringToTop(this.poisonText);
+    if (this.negBadgeContainer.visible) this.cardUI.bringToTop(this.negBadgeContainer);
     if (this.statBadgeContainer.visible) this.cardUI.bringToTop(this.statBadgeContainer);
   }
 
@@ -95,10 +149,50 @@ export class CardCounterVisuals {
       this.setasideText.setVisible(false);
     }
 
+    const isNegated = Boolean((this.cardUI.cardData as any)?.isNegated) && !this.cardUI.isCurrentlyFaceDown();
+    if (isNegated) {
+      this.negBadgeContainer.setPosition(0, setasideValue > 0 ? this.cardUI.height / 2 - 34 : this.cardUI.height / 2 - 14);
+      this.negBadgeContainer.setVisible(true);
+      this.cardUI.bringToTop(this.negBadgeContainer);
+    } else {
+      this.negBadgeContainer.setVisible(false);
+    }
+
+    const poisonValue = this.getCounter("poison");
+    if (poisonValue > 0 && !this.cardUI.isCurrentlyFaceDown()) {
+      const fontSizeNum = Math.round(this.cardUI.height * 0.15);
+      this.poisonText
+        .setText(`PSN: ${poisonValue}`)
+        .setFontSize(`${fontSizeNum}px`)
+        .setY(
+          paralyzeValue > 0
+            ? -this.cardUI.height / 2 + 8 + fontSizeNum * 1.5
+            : -this.cardUI.height / 2 + 5 + fontSizeNum / 2,
+        )
+        .setVisible(true);
+      this.cardUI.bringToTop(this.poisonText);
+    } else {
+      this.poisonText.setVisible(false);
+    }
+
     this.visuals.updateParalyzeEffect(paralyzeValue > 0);
     this.visuals.updateSetAsideEffect(setasideValue > 0);
 
     this._updateStatBadge();
+    this.syncRotation();
+  }
+
+  /**
+   * Counter-rotates all status and counter badges so their text always stays
+   * upright and readable regardless of card rotation (e.g. 180° opponent cards).
+   */
+  public syncRotation(): void {
+    const counterRotation = -this.cardUI.rotation;
+    this.paralyzeText.setRotation(counterRotation);
+    this.setasideText.setRotation(counterRotation);
+    this.poisonText.setRotation(counterRotation);
+    this.negBadgeContainer.setRotation(counterRotation);
+    this.statBadgeContainer.setRotation(counterRotation);
   }
 
   /**

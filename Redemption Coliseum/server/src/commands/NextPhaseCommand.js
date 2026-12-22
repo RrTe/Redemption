@@ -2,6 +2,8 @@ const { BaseCommand } = require("./BaseCommand");
 const { DRAW_STEPS, PHASES } = require("../../../shared/phases");
 const { SERVER_MESSAGES } = require("../../../shared/protocolConstants");
 const { PhaseTransitionService } = require("../services/PhaseTransitionService");
+const { getEffectiveEndTurnHandLimit } = require("../../../shared/rules/HandSizeEvaluator");
+const { AbilityLookup } = require("../ast/AbilityLookup");
 const logger = require("../utils/logger");
 
 /**
@@ -49,6 +51,22 @@ class NextPhaseCommand extends BaseCommand {
           "[NextPhaseCommand] Blocked nextPhase: Special Initiative is active.",
         );
         return;
+      }
+
+      if (this.state.currentPhase === PHASES.DISCARD) {
+        const endTurnLimit = getEffectiveEndTurnHandLimit(this.state, player, {
+          resolveAbilities: (tplId, ctx) => AbilityLookup.resolveAbilities(tplId, ctx),
+        });
+        const currentHandSize = player.hand?.length ?? 0;
+        if (currentHandSize > endTurnLimit) {
+          const msg = `Discard down to ${endTurnLimit} card(s) before ending your turn (${currentHandSize}/${endTurnLimit})!`;
+          logger.warn(`[NextPhaseCommand] Blocked end-of-turn for '${player.name}': ${msg}`);
+          this.client.send(SERVER_MESSAGES.GAME_TOAST, {
+            message: msg,
+            type: "warning",
+          });
+          return;
+        }
       }
     }
 

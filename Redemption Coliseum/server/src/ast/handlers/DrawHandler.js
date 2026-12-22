@@ -109,7 +109,11 @@ class DrawHandler {
         ZONES.DECK,
         destination,
         0,
-        count
+        count,
+        null,
+        "",
+        "",
+        { isAbilityAction: true }
       );
 
       const movedCards = result?.movedCards || [];

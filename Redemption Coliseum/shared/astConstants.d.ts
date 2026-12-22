@@ -17,6 +17,7 @@ export declare const AST_ACTIONS: {
   readonly PROTECT: "protect";
   readonly SET_IMMUNITY: "set_immunity";
   readonly PARALYZE: "paralyze";
+  readonly POISON: "poison";
   readonly RELEASE: "release";
   readonly RESCUE: "rescue";
   readonly WITHDRAW: "withdraw";
@@ -36,6 +37,8 @@ export declare const AST_ACTIONS: {
   readonly DEACTIVATE: "deactivate";
   readonly BEGIN_A_NEW_PHASE: "begin a new phase";
   readonly RESTRICT: "restrict";
+  readonly CREATE_TOKEN: "create a token";
+  readonly CHANGE_HAND_SIZE: "change hand size";
 };
 
 export declare const MAX_INSTANT_ACTIVATIONS_PER_CARD_PER_TURN: 4;

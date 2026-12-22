@@ -8,6 +8,14 @@ const logger = require("../utils/logger");
 
 class RequestLookAtCardsCommand extends BaseCommand {
   execute(message) {
+    const isArena = Boolean(this.state.isArenaMode ?? this.state.isSandboxMode);
+    if (!isArena) {
+      this.client.send("gameToast", {
+        message: "Cannot look at hidden piles without an active card effect!",
+        type: "warning",
+      });
+      return;
+    }
     const requestingPlayer = this.state.players.get(this.client.sessionId);
     const { zone, targetPlayerId, count, position = "top" } = message;
     const targetOwnerId = targetPlayerId || this.client.sessionId;

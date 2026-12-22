@@ -54,6 +54,7 @@ class Card extends Schema {
     this.isImmune = false; // Boolean: true if card has active immunity
     this.isProtected = false; // Boolean: true if card has active protection
     this.protectionReason = ""; // String: Description or category of protection
+    this.isNegated = false; // Boolean: true if card is currently negated
     this.hasManualAbility = false; // Boolean: true if active/shared side has non-star manually_triggered ability
   }
 }
@@ -106,6 +107,7 @@ type("string")(Card.prototype, "bandedTo");
 type("boolean")(Card.prototype, "isImmune");
 type("boolean")(Card.prototype, "isProtected");
 type("string")(Card.prototype, "protectionReason");
+type("boolean")(Card.prototype, "isNegated");
 type("boolean")(Card.prototype, "hasManualAbility");
 
 module.exports = { Card };

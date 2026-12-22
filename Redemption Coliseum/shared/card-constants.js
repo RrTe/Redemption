@@ -78,6 +78,12 @@ export const MANAGED_TERRITORY_TYPES = [
 export const MAX_HAND_SIZE = 16;
 
 /**
+ * Standard end-of-turn maximum hand size before Change Hand Size modifiers (REG p. 46).
+ * @readonly
+ */
+export const DEFAULT_END_TURN_HAND_SIZE = 8;
+
+/**
  * Number of Redeemed Souls required to win a Standard (Type I) game.
  * @readonly
  */

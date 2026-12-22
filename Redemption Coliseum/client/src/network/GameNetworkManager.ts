@@ -188,6 +188,7 @@ export class GameNetworkManager {
   public sendRespondOptionalAbility(payload: RespondOptionalAbilityMessage) { this.sender.sendRespondOptionalAbility(payload); }
   public sendRespondPhaseTransition(accept: boolean) { this.sender.sendRespondPhaseTransition(accept); }
   public sendPassInitiative() { this.sender.sendPassInitiative(); }
+  public sendPassAllChronicleItems() { this.sender.sendPassAllChronicleItems(); }
 
   public destroy(): void {
     log("Network", `[NetworkManager ${this.instanceId}] Destroying...`);

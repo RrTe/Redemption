@@ -4,6 +4,7 @@ import { BATTLE_STATE_REASON, BATTLE_TYPES } from "../../../shared/battleConstan
 import { CombatClassifier } from "../../../shared/rules/CombatClassifier.js";
 import { MovementRules } from "../../../shared/rules/MovementRules.js";
 import { BATTLE_RESOLUTION_OUTCOME, BATTLE_TACTICS_WEIGHTS, BOT_MESSAGES, POLICY_WEIGHTS } from "../config.js";
+import { getEffectiveEndTurnHandLimit } from "../../../shared/rules/HandSizeEvaluator.js";
 import { getDefaultAstMetadataLookup } from "./AstMetadataLookup.js";
 import { BattleTacticsPolicy } from "./BattleTacticsPolicy.js";
 import { resolveDifficultyProfile, sampleDifficultyNoise } from "./DifficultyProfile.js";
@@ -246,11 +247,16 @@ export class BasicTurnPolicy {
     });
     if (candidates.length === 0) return null;
 
-    for (const candidate of candidates) {
+    const viableCandidates = candidates.filter((candidate) =>
+      this.battleTactics.shouldAttemptRescue(candidate, state, mySessionId),
+    );
+    if (viableCandidates.length === 0) return null;
+
+    for (const candidate of viableCandidates) {
       candidate.score = this.battleTactics.scoreRescueCandidate(candidate, state, mySessionId);
     }
 
-    candidates.sort(
+    viableCandidates.sort(
       (a, b) =>
         b.score - a.score ||
         b.strength - a.strength ||
@@ -258,7 +264,7 @@ export class BasicTurnPolicy {
         String(a.card.id).localeCompare(String(b.card.id)),
     );
 
-    const best = candidates[0];
+    const best = viableCandidates[0];
     return buildMoveAction({
       state,
       fromZone: best.fromZone,
@@ -398,7 +404,19 @@ export class BasicTurnPolicy {
     if (!myPlayer) return null;
 
     const hand = toCardArray(myPlayer[ZONES.HAND]);
-    if (hand.length <= MAX_HAND_SIZE) return null;
+    const astLookup = getDefaultAstMetadataLookup();
+    const endTurnLimit = getEffectiveEndTurnHandLimit(state, mySessionId, {
+      resolveAbilities: (tplId) => {
+        const raw = astLookup?.getCard?.(tplId) || astLookup?.cardsLogic?.[tplId];
+        if (!raw) return [];
+        const out = [];
+        for (const side of Object.values(raw.sides || {})) {
+          if (Array.isArray(side?.abilities)) out.push(...side.abilities);
+        }
+        return out;
+      },
+    });
+    if (hand.length <= endTurnLimit) return null;
 
     const ownedCharacters = [...toCardArray(myPlayer[ZONES.TERRITORY]), ...hand].filter(
       (c) => CombatClassifier.isHero(c) || CombatClassifier.isEvilCharacter(c),
@@ -441,7 +459,7 @@ export class BasicTurnPolicy {
       toZone: ZONES.DISCARD,
       card: chosen.card,
       coords: { targetPlayerId: chosen.targetPlayerId },
-      reason: `Discard '${chosen.card.Name || chosen.card.id}' to meet hand limit (${hand.length}/${MAX_HAND_SIZE})`,
+      reason: `Discard '${chosen.card.Name || chosen.card.id}' to meet end-of-turn hand limit (${hand.length}/${endTurnLimit})`,
     });
   }
 

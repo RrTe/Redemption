@@ -6,6 +6,7 @@ import { DEBUG } from "../../utils/logger";
 import { SidebarButton } from "../components/SidebarButton";
 import { TooltipManager } from "../managers/TooltipManager";
 import { createHighlightOverlay } from "./HighlightOverlayFactory";
+import { UI_STRINGS } from "../../constants/uiStrings";
 
 export class StaticElementFactory {
   private scene: Phaser.Scene;
@@ -267,7 +268,29 @@ export class StaticElementFactory {
         .setOrigin(0.5)
         .setAlpha(1)
         .setVisible(true)
-        .setDepth(10);
+        .setDepth(10)
+        .setInteractive();
+
+      icon.setData("phase", phase);
+      icon.setData("isCurrentPhase", false);
+
+      icon.on("pointerover", () => {
+        const bounds = icon.getBounds();
+        const isCurrent = Boolean(icon.getData("isCurrentPhase"));
+        const labels = UI_STRINGS.PHASE_TOOLTIPS.LABELS as Record<string, string>;
+        const descriptions = UI_STRINGS.PHASE_TOOLTIPS.DESCRIPTIONS as Record<string, string>;
+        const name = labels[phase];
+        const description = descriptions[phase];
+        const tooltipText =
+          name && description
+            ? UI_STRINGS.PHASE_TOOLTIPS.FORMAT(name, description, isCurrent)
+            : `phase_${phase}`;
+        TooltipManager.show(bounds.centerX, bounds.top, tooltipText, "top", bounds.height);
+      });
+      icon.on("pointerout", () => {
+        TooltipManager.hide();
+      });
+
       phaseIcons[phase] = icon;
     });
     return phaseIcons;

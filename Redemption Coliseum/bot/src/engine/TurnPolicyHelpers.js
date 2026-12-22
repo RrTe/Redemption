@@ -18,7 +18,6 @@ const SUPPORT_TERRITORY_TYPES = new Set([
   CARD_TYPES.FORTRESS.toLowerCase(),
   CARD_TYPES.SITE.toLowerCase(),
   CARD_TYPES.ARTIFACT.toLowerCase(),
-  "covenant",
 ]);
 const SUPPORT_VALUE_ACTIONS = new Set([
   AST_ACTIONS.DRAW,
@@ -166,9 +165,11 @@ export function isSupportedTerritorySupportCard(card) {
     : String(typeValue).toLowerCase();
   const isCovenantOrCurse = typeText.includes("covenant") || typeText.includes("curse");
   if (
+    isCovenantOrCurse ||
     MovementRules.isLostSoul(card) ||
     CombatClassifier.isDominant(card) ||
-    (!isCovenantOrCurse && (CombatClassifier.isGoodEnhancement(card) || CombatClassifier.isEvilEnhancement(card))) ||
+    CombatClassifier.isGoodEnhancement(card) ||
+    CombatClassifier.isEvilEnhancement(card) ||
     CombatClassifier.isHero(card) ||
     CombatClassifier.isEvilCharacter(card)
   ) {
@@ -178,15 +179,31 @@ export function isSupportedTerritorySupportCard(card) {
 }
 
 /**
- * Checks whether a card is a non-character Artifact card.
+ * Checks whether a card is a non-character Artifact card (including Covenants and Curses,
+ * which are only playable as Artifacts outside of battle per REG p. 36–37).
  *
  * @param {object} card Card snapshot.
- * @returns {boolean} True when card is an Artifact.
+ * @returns {boolean} True when card is an Artifact, Covenant, or Curse.
  */
 export function isArtifactCard(card) {
-  if (!isSupportedTerritorySupportCard(card)) return false;
-  const typeText = String(card.inGameType || card.Type || "").toLowerCase();
-  return typeText.includes(CARD_TYPES.ARTIFACT.toLowerCase());
+  if (!card) return false;
+  if (
+    MovementRules.isLostSoul(card) ||
+    CombatClassifier.isDominant(card) ||
+    CombatClassifier.isHero(card) ||
+    CombatClassifier.isEvilCharacter(card)
+  ) {
+    return false;
+  }
+  const typeValue = card.inGameType || card.Type || "";
+  const typeText = Array.isArray(typeValue)
+    ? typeValue.join(" ").toLowerCase()
+    : String(typeValue).toLowerCase();
+  return (
+    typeText.includes(CARD_TYPES.ARTIFACT.toLowerCase()) ||
+    typeText.includes("covenant") ||
+    typeText.includes("curse")
+  );
 }
 
 /**

@@ -123,7 +123,13 @@ class PhaseTransitionService {
         PhasePlayTracker.resetPhase(room);
         SearchTracker.resetPhase(room);
         const { RestrictService } = require("./RestrictService");
+        const { NegateSuppressionService } = require("./NegateSuppressionService");
+        const { NegateStatusService } = require("./NegateStatusService");
+        const { AbilityExecutionLedger } = require("./AbilityExecutionLedger");
         RestrictService.onPhaseEnd(room);
+        NegateSuppressionService.onPhaseEnd(room);
+        AbilityExecutionLedger.advancePhase(room);
+        NegateStatusService.sync(room);
         state.phaseHoldPlayerId = "";
         room._heldPhaseTransition = null;
       }
@@ -132,7 +138,9 @@ class PhaseTransitionService {
       if (room.undoManager) {
         room.undoManager.clear();
       }
+      const { ChronicleHistoryService } = require("./ChronicleHistoryService");
       EffectChronicleService.purgeHistory(room);
+      ChronicleHistoryService.syncPhaseMeta(room);
 
       // Decrement upkeep counters
       if (state.currentPhase === PHASES.UPKEEP) {

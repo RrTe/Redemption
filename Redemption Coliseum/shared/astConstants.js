@@ -20,6 +20,7 @@ export const AST_ACTIONS = /** @type {const} */ ({
   PROTECT: "protect",
   SET_IMMUNITY: "set_immunity",
   PARALYZE: "paralyze",
+  POISON: "poison",
   RELEASE: "release",
   RESCUE: "rescue",
   WITHDRAW: "withdraw",
@@ -42,6 +43,8 @@ export const AST_ACTIONS = /** @type {const} */ ({
   DEACTIVATE: "deactivate",
   BEGIN_A_NEW_PHASE: "begin a new phase",
   RESTRICT: "restrict",
+  CREATE_TOKEN: "create a token",
+  CHANGE_HAND_SIZE: "change hand size",
 });
 
 /**

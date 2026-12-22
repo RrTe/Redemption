@@ -1,14 +1,18 @@
 // client/src/ui/components/AbilityPromptBanner.ts
 import Phaser from "phaser";
 import { SoundManager } from "../../managers/SoundManager";
+import { UI_STRINGS } from "../../constants/uiStrings";
 
 export interface AbilityPromptBannerConfig {
   cardTitle: string;
   promptText: string;
+  subText?: string;
   confirmLabel?: string;
   declineLabel?: string;
+  passAllLabel?: string;
   onConfirm: () => void;
   onDecline: () => void;
+  onPassAll?: () => void;
 }
 
 /**
@@ -85,8 +89,8 @@ export class AbilityPromptBanner {
     this.container = this.scene.add.container(cx, -60);
     this.container.setDepth(1500);
 
-    const bannerW = Math.min(680, this.scene.scale.width - 40);
-    const bannerH = 50;
+    const bannerW = Math.min(760, this.scene.scale.width - 40);
+    const bannerH = 62;
 
     // 1. Dark glassmorphism background with gold double border
     const bg = this.scene.add.graphics();
@@ -97,24 +101,34 @@ export class AbilityPromptBanner {
     bg.lineStyle(1, 0xd4af37, 0.35);
     bg.strokeRoundedRect(-bannerW / 2 + 3, -bannerH / 2 + 3, bannerW - 6, bannerH - 6, 8);
 
-    // 2. Prompt text with card name in gold
+    // 2. Prompt text with card name in gold + subtle sub-text line
     const fullText = `${config.cardTitle}: ${config.promptText}`;
     const promptText = this.scene.add
-      .text(-bannerW / 2 + 18, 0, fullText, {
-        fontSize: "15px",
+      .text(-bannerW / 2 + 18, -8, fullText, {
+        fontSize: "14px",
         fontFamily: "'Segoe UI', 'Trebuchet MS', Arial, sans-serif",
         fontStyle: "bold",
         color: "#ffd700",
-        wordWrap: { width: bannerW - 220 },
+        wordWrap: { width: bannerW - 295 },
       })
       .setOrigin(0, 0.5)
       .setName("promptText");
 
+    const subText = this.scene.add
+      .text(-bannerW / 2 + 18, 14, config.subText || "", {
+        fontSize: "11px",
+        fontFamily: "'Segoe UI', 'Trebuchet MS', Arial, sans-serif",
+        color: "#94a3b8",
+        wordWrap: { width: bannerW - 295 },
+      })
+      .setOrigin(0, 0.5)
+      .setName("subText");
+
     // 3. Confirm button (emerald green with gold border)
     const confirmBtn = this.createButton(
-      bannerW / 2 - 125,
+      bannerW / 2 - 210,
       0,
-      85,
+      82,
       32,
       config.confirmLabel || "Activate",
       0x166534,
@@ -130,7 +144,7 @@ export class AbilityPromptBanner {
 
     // 4. Decline button (slate gray with gold border, matching HUD)
     const declineBtn = this.createButton(
-      bannerW / 2 - 38,
+      bannerW / 2 - 125,
       0,
       70,
       32,
@@ -146,14 +160,58 @@ export class AbilityPromptBanner {
       }
     ).setName("declineBtn");
 
-    this.container.add([bg, promptText, confirmBtn, declineBtn]);
+    // 5. Pass All button (visible only for multi-trigger optional chains)
+    const passAllBtn = this.createButton(
+      bannerW / 2 - 44,
+      0,
+      78,
+      32,
+      config.passAllLabel || UI_STRINGS.TARGETING.BTN_PASS_ALL,
+      0x475569,
+      0x64748b,
+      () => {
+        this.soundManager?.playSound("UI_CLICK");
+        const action = this.currentConfig?.onPassAll;
+        this.currentConfig = null;
+        this.hide();
+        action?.();
+      }
+    ).setName("passAllBtn");
+    passAllBtn.setVisible(Boolean(config.onPassAll));
+
+    this.container.add([bg, promptText, subText, confirmBtn, declineBtn, passAllBtn]);
+    this._syncButtonPositions(bannerW, Boolean(config.onPassAll));
+  }
+
+  private _syncButtonPositions(bannerW: number, showPassAll: boolean): void {
+    if (!this.container) return;
+    const confirmBtn = this.container.getByName("confirmBtn") as Phaser.GameObjects.Container | null;
+    const declineBtn = this.container.getByName("declineBtn") as Phaser.GameObjects.Container | null;
+    const passAllBtn = this.container.getByName("passAllBtn") as Phaser.GameObjects.Container | null;
+    if (showPassAll) {
+      confirmBtn?.setX(bannerW / 2 - 210);
+      declineBtn?.setX(bannerW / 2 - 125);
+      passAllBtn?.setX(bannerW / 2 - 44);
+      passAllBtn?.setVisible(true);
+    } else {
+      confirmBtn?.setX(bannerW / 2 - 125);
+      declineBtn?.setX(bannerW / 2 - 44);
+      passAllBtn?.setVisible(false);
+    }
   }
 
   private updateBanner(config: AbilityPromptBannerConfig): void {
     if (!this.container) return;
+    const bannerW = Math.min(760, this.scene.scale.width - 40);
     const txt = this.container.getByName("promptText") as Phaser.GameObjects.Text;
     if (txt) {
       txt.setText(`${config.cardTitle}: ${config.promptText}`);
+    }
+
+    const sub = this.container.getByName("subText") as Phaser.GameObjects.Text;
+    if (sub) {
+      sub.setText(config.subText || "");
+      sub.setVisible(Boolean(config.subText));
     }
 
     const confirmBtn = this.container.getByName("confirmBtn") as Phaser.GameObjects.Container;
@@ -171,6 +229,16 @@ export class AbilityPromptBanner {
         declineLabel.setText(config.declineLabel || "Pass");
       }
     }
+
+    const passAllBtn = this.container.getByName("passAllBtn") as Phaser.GameObjects.Container;
+    if (passAllBtn) {
+      const passAllLabel = passAllBtn.getByName("btnLabel") as Phaser.GameObjects.Text;
+      if (passAllLabel) {
+        passAllLabel.setText(config.passAllLabel || UI_STRINGS.TARGETING.BTN_PASS_ALL);
+      }
+    }
+
+    this._syncButtonPositions(bannerW, Boolean(config.onPassAll));
   }
 
   private createButton(

@@ -16,6 +16,11 @@ import { filterConfigData } from "../ui/config/filter_config";
 import { MAX_HAND_SIZE } from "../../../shared/card-constants";
 import { ToastManager } from "../ui/managers/ToastManager";
 import { UI_STRINGS } from "../constants/uiStrings";
+import {
+  attachPhaserSceneViewBoardToggle,
+  attachSourceCardPreview,
+  resetZoomOverlays,
+} from "../ui/overlays/ModalBoardPeekHelper";
 
 // CARDS_PER_PAGE is now calculated dynamically based on screen height
 export interface SelectionAction {
@@ -42,6 +47,7 @@ export interface SelectionDialogData {
   maxSelectableCount?: number;
   autoReplaceOnMax?: boolean;
   preSelectedCardIds?: string[];
+  sourceCard?: any;
   hideFilters?: boolean;
   hidePlayerLabels?: boolean;
   confirmButtonLabel?: string;
@@ -77,8 +83,7 @@ export class SelectionDialogScene extends Phaser.Scene {
   }
 
   init(data: SelectionDialogData) {
-    CardDetailOverlay.hide();
-    this.game?.events?.emit("ui:modalDialogOpened");
+    resetZoomOverlays(this);
     if (!this.cache.json.exists("filterConfig")) {
       this.cache.json.add("filterConfig", filterConfigData);
     }
@@ -119,6 +124,17 @@ export class SelectionDialogScene extends Phaser.Scene {
     }
 
     this.scene.bringToTop();
+    const sourcePreview = this.dialogData.sourceCard
+      ? attachSourceCardPreview("SelectionDialogScene", this.dialogData.sourceCard)
+      : null;
+    if (sourcePreview) {
+      const cleanupSource = () => sourcePreview.destroy();
+      this.events.once("shutdown", cleanupSource);
+      this.events.once("destroy", cleanupSource);
+    }
+    attachPhaserSceneViewBoardToggle(this, "SelectionDialogScene", {
+      onPeekChange: (peeking) => sourcePreview?.setVisible(!peeking),
+    });
 
     const hasPlayerZoneButtons =
       this.dialogData.isInteractive &&
@@ -440,9 +456,10 @@ export class SelectionDialogScene extends Phaser.Scene {
 
     if (this.selectedCards.has(id) && !this.dialogData.confirmButtonLabel) {
       const card = selectedStates.find((c: any) => c.id === id);
-      if (!this.isLostSoul(card) && nonLostSoulHandCount === handLimits.myFreeSlots && handLimits.myFreeSlots > 0) {
+      const myHandSize = this.room?.state?.players?.get(this.room.sessionId)?.hand?.length ?? 0;
+      if (!this.isLostSoul(card) && myHandSize + nonLostSoulHandCount > MAX_HAND_SIZE) {
         ToastManager.show(
-          UI_STRINGS.TOASTS.HAND_LIMIT(MAX_HAND_SIZE, MAX_HAND_SIZE),
+          UI_STRINGS.TOASTS.HAND_LIMIT(myHandSize, MAX_HAND_SIZE),
           "info",
         );
       }

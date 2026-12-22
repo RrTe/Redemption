@@ -29,14 +29,20 @@ class PlayLegalityHelper {
 
     const dest = String(effect?.destination || "").toLowerCase().trim();
     if (dest === "battle" || dest === "battlefield") return ZONES.BATTLEFIELD;
+    if (dest === "artifact") return ZONES.ARTIFACT;
     if (dest === "territory") return ZONES.TERRITORY;
     if (dest === "land_of_bondage") return ZONES.LAND_OF_BONDAGE;
 
+    const typeText = String(card?.inGameType || card?.Type || "").toLowerCase();
+    const isCovenantOrCurse = typeText.includes("covenant") || typeText.includes("curse");
     const isEnhancement = CombatRules.isGoodEnhancement(card) || CombatRules.isEvilEnhancement(card);
     if (isEnhancement && room?.state?.currentPhase === PHASES.BATTLE && player) {
       if (this.findMatchingBattleCharacter(card, room, player)) {
         return ZONES.BATTLEFIELD;
       }
+    }
+    if (isCovenantOrCurse) {
+      return ZONES.ARTIFACT;
     }
     return ZONES.TERRITORY;
   }
@@ -141,7 +147,13 @@ class PlayLegalityHelper {
 
     const typeText = String(card.inGameType || card.Type || "").toLowerCase();
     const isCovenantOrCurse = typeText.includes("covenant") || typeText.includes("curse");
-    if (toZone === ZONES.TERRITORY && isEnh && !isCovenantOrCurse && !isArena) {
+    if (toZone === ZONES.TERRITORY && isCovenantOrCurse && !isArena) {
+      return {
+        valid: false,
+        reason: "Covenants and Curses can only be played as Artifacts outside of battle!",
+      };
+    }
+    if (toZone === ZONES.TERRITORY && isEnh && !isArena) {
       const isWeapon = SideAttributeEvaluator.matchesClasses(card, ["Weapon"]);
       const isTerritoryClass = SideAttributeEvaluator.matchesClasses(card, ["Territory"]);
       const host = this.findMatchingTerritoryCharacter(card, player);

@@ -169,9 +169,17 @@ export class MovementRules {
    */
   static handLimitRule(ctx) {
     if (ctx.toZone === ZONES.HAND) {
+      const alreadyInTargetHand =
+        ctx.fromZone === ZONES.HAND &&
+        ctx.cardControllerId &&
+        ctx.targetPlayerId &&
+        ctx.cardControllerId === ctx.targetPlayerId;
+      if (alreadyInTargetHand) return { valid: true };
+
       const targetPlayer = ctx.state?.players?.get ? ctx.state.players.get(ctx.targetPlayerId) : ctx.state?.players?.[ctx.targetPlayerId];
-      if (targetPlayer && targetPlayer[ZONES.HAND]?.length >= MAX_HAND_SIZE) {
-        return { valid: false, error: `Hand limit reached (${MAX_HAND_SIZE}/${MAX_HAND_SIZE})!` };
+      const currentLen = targetPlayer?.[ZONES.HAND]?.length ?? 0;
+      if (targetPlayer && currentLen >= MAX_HAND_SIZE) {
+        return { valid: false, error: `Hand limit reached (${currentLen}/${MAX_HAND_SIZE})!` };
       }
     }
     return { valid: true };
@@ -216,6 +224,73 @@ export class MovementRules {
   }
 
   /**
+   * Standard-Mode manual transition guard (REG p. 88–90):
+   * Cards may only be moved by a regular game action or an active card effect.
+   * Effect-driven moves (`options.isAbilityAction`), Undo, and Arena Mode are exempt.
+   *
+   * @param {object} ctx
+   * @returns {{ valid: boolean, error?: string }}
+   */
+  static manualAllowedTransitionRule(ctx) {
+    const isArena = Boolean(ctx.isArena ?? (ctx.state?.isArenaMode ?? ctx.state?.isSandboxMode));
+    if (isArena || ctx.options?.isAbilityAction || ctx.options?.isUndo) return { valid: true };
+    if (ctx.fromZone === ctx.toZone) return { valid: true };
+
+    const card = ctx.effectiveCard || ctx.card;
+    const state = ctx.state;
+    const actingPlayerId = ctx.options?.actingPlayerId || ctx.cardControllerId || ctx.targetPlayerId || "";
+    const isOwnTurn = !state?.activePlayer || !actingPlayerId || state.activePlayer === actingPlayerId;
+
+    if (ctx.fromZone === ZONES.HAND) {
+      if (
+        ctx.toZone === ZONES.TERRITORY ||
+        ctx.toZone === ZONES.ARTIFACT ||
+        ctx.toZone === ZONES.BATTLEFIELD ||
+        ctx.toZone === ZONES.LAND_OF_BONDAGE
+      ) {
+        return { valid: true };
+      }
+      if (ctx.toZone === ZONES.DISCARD) {
+        if (this.isLostSoul(card)) return { valid: true };
+        if (state?.currentPhase && (!isOwnTurn || state.currentPhase !== PHASES.DISCARD)) {
+          return {
+            valid: false,
+            error: "Cards can only be discarded manually during your Discard Phase!",
+          };
+        }
+        return { valid: true };
+      }
+      return {
+        valid: false,
+        error: "Cards can only be moved by a valid game action or active card effect!",
+      };
+    }
+
+    if (ctx.fromZone === ZONES.TERRITORY && ctx.toZone === ZONES.BATTLEFIELD) {
+      return { valid: true };
+    }
+
+    if (ctx.fromZone === ZONES.DECK && ctx.toZone === ZONES.HAND) {
+      if (state?.currentPhase) {
+        const isDrawPhase = state.currentPhase === PHASES.DRAW;
+        const roundOk = state.round === undefined || state.round === null || state.round >= 2;
+        if (!isOwnTurn || !isDrawPhase || !roundOk) {
+          return {
+            valid: false,
+            error: "Cards can only be drawn during your Draw Phase starting Turn 2!",
+          };
+        }
+      }
+      return { valid: true };
+    }
+
+    return {
+      valid: false,
+      error: "Cards can only be moved by a valid game action or active card effect!",
+    };
+  }
+
+  /**
    * Prevents manual backward moves from in-play/discard/banish back into hand or deck
    * in Standard Mode (effects and Undo remain allowed).
    *
@@ -251,12 +326,21 @@ export class MovementRules {
     const isCharacter = CombatClassifier.isHero(card) || CombatClassifier.isEvilCharacter(card);
     const isFortress = _isFortressCard(card);
     const isSite = _isSiteCard(card);
-    const isArtifact = String(card.inGameType || card.Type || "").toLowerCase().includes("artifact");
+    const isCovenantOrCurse = _isCovenantOrCurse(card);
+    const isArtifact =
+      String(card.inGameType || card.Type || "").toLowerCase().includes("artifact") ||
+      isCovenantOrCurse;
     const isEnh =
-      (CombatClassifier.isGoodEnhancement(card) || CombatClassifier.isEvilEnhancement(card)) &&
-      !_isCovenantOrCurse(card);
+      CombatClassifier.isGoodEnhancement(card) || CombatClassifier.isEvilEnhancement(card);
     const isTerritoryClass = _hasClassToken(card, "territory");
     const isWeaponClass = _hasClassToken(card, "weapon");
+
+    if (ctx.toZone === ZONES.TERRITORY && isCovenantOrCurse) {
+      return {
+        valid: false,
+        error: "Covenants and Curses can only be played as Artifacts outside of battle!",
+      };
+    }
 
     const needsPrepOrDiscard =
       (ctx.toZone === ZONES.TERRITORY && (isCharacter || isFortress || isSite || (isEnh && isTerritoryClass))) ||
@@ -303,6 +387,9 @@ export class MovementRules {
 
     const backwardRes = this.noBackwardMoveRule(ctx);
     if (!backwardRes.valid) return backwardRes;
+
+    const transitionRes = this.manualAllowedTransitionRule(ctx);
+    if (!transitionRes.valid) return transitionRes;
 
     const phaseEnhRes = this.manualPhaseAndTerritoryEnhRule(ctx);
     if (!phaseEnhRes.valid) return phaseEnhRes;

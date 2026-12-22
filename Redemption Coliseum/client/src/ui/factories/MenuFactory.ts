@@ -7,10 +7,71 @@ import { CardDetailOverlay } from "../overlays/CardDetailOverlay.js";
 import { ManualAbilityPicker, type ManualAbilityOption } from "../overlays/ManualAbilityPicker.js";
 import { ConvertBrigadePicker, isCharacterForConvert } from "../overlays/ConvertBrigadePicker.js";
 import { ZONES, type Zone } from "../../../../shared/zones.js";
+import { PHASES } from "../../../../shared/phases.js";
 import { CLIENT_MESSAGES, SERVER_MESSAGES } from "../../../../shared/protocolConstants.js";
 import { UI_STRINGS } from "../../constants/uiStrings.js";
 import type { QuantitySelectionDialogData } from "../../scenes/QuantitySelectionDialogScene.js";
 import { log } from "../../utils/logger";
+
+const POISON_BADGE_TEXTURE_KEY = "icon_poison_badge";
+
+/**
+ * Resolves the radial menu icon key for Poison, generating a crisp green
+ * poison-vial/droplet canvas texture when `icon_poison` is absent from assets.
+ */
+function ensurePoisonIconKey(scene: Phaser.Scene): string {
+  if (scene.textures.exists("icon_poison")) return "icon_poison";
+  if (scene.textures.exists(POISON_BADGE_TEXTURE_KEY)) return POISON_BADGE_TEXTURE_KEY;
+
+  const size = 96;
+  const tex = scene.textures.createCanvas(POISON_BADGE_TEXTURE_KEY, size, size);
+  const ctx = tex?.getContext();
+  if (ctx) {
+    const cx = size / 2;
+    const cy = size / 2;
+    // Coliseum dark medallion with gold ring
+    ctx.beginPath();
+    ctx.arc(cx, cy, 42, 0, Math.PI * 2);
+    ctx.fillStyle = "#0f172a";
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "#d4af37";
+    ctx.stroke();
+
+    // Inner subtle emerald glow
+    ctx.beginPath();
+    ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(22, 163, 74, 0.22)";
+    ctx.fill();
+
+    // Green poison droplet silhouette
+    ctx.beginPath();
+    ctx.moveTo(cx, 20);
+    ctx.bezierCurveTo(cx + 16, 40, cx + 22, 50, cx + 22, 60);
+    ctx.arc(cx, 60, 22, 0, Math.PI, false);
+    ctx.bezierCurveTo(cx - 22, 50, cx - 16, 40, cx, 20);
+    ctx.closePath();
+
+    const grad = ctx.createLinearGradient(cx, 20, cx, 82);
+    grad.addColorStop(0, "#86efac");
+    grad.addColorStop(0.55, "#22c55e");
+    grad.addColorStop(1, "#14532d");
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "#dcfce7";
+    ctx.stroke();
+
+    // Gloss highlight on droplet
+    ctx.beginPath();
+    ctx.ellipse(cx - 7, 56, 4, 8, -0.3, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.48)";
+    ctx.fill();
+
+    tex?.refresh();
+  }
+  return POISON_BADGE_TEXTURE_KEY;
+}
 
 const MANUAL_IN_PLAY_ZONES = new Set<string>([
   ZONES.ARTIFACT,
@@ -19,6 +80,50 @@ const MANUAL_IN_PLAY_ZONES = new Set<string>([
   ZONES.LAND_OF_BONDAGE,
   ZONES.SET_ASIDE,
 ]);
+
+const STANDARD_OPEN_PILE_ZONES = new Set<string>([
+  ZONES.DISCARD,
+  ZONES.BANISH,
+  ZONES.LAND_OF_REDEMPTION,
+]);
+
+const ARTIFACT_TOGGLE_PHASES = new Set<string>([
+  PHASES.PREP,
+  PHASES.DISCARD,
+]);
+
+/**
+ * Pure filter determining whether a pile may be opened for read-only viewing
+ * in Standard Mode (open piles + own Reserve only).
+ */
+export function isPileViewableInStandardMode(
+  zone: string,
+  sessionId: string,
+  targetPlayerId?: string,
+): boolean {
+  if (STANDARD_OPEN_PILE_ZONES.has(zone)) return true;
+  if (zone === ZONES.RESERVE) {
+    return !targetPlayerId || targetPlayerId === sessionId;
+  }
+  return false;
+}
+
+/**
+ * Pure filter determining whether an Artifact card may be toggled (face-down / flipped)
+ * manually in Standard Mode (own card in Artifact pile during own Prep/Discard phase).
+ */
+export function isArtifactTurnFlipAllowedInStandardMode(
+  cardData: { controllerId?: string } | null | undefined,
+  currentZone: string,
+  state: { activePlayer?: string; currentPhase?: string } | null | undefined,
+  sessionId: string,
+): boolean {
+  if (!cardData || !state || !sessionId) return false;
+  if (currentZone !== ZONES.ARTIFACT) return false;
+  if (cardData.controllerId !== sessionId) return false;
+  if (state.activePlayer !== sessionId) return false;
+  return ARTIFACT_TOGGLE_PHASES.has(String(state.currentPhase || ""));
+}
 
 /**
  * Pure filter determining whether the radial menu should expose `activate_ability`.
@@ -62,7 +167,7 @@ export class MenuFactory {
   private room: TypedRoom;
   private networkManager: GameNetworkManager;
   private _manualAbilityListenerBound = false;
-  private _pendingManualAbilityCard: { id: string; name: string } | null = null;
+  private _pendingManualAbilityCard: { id: string; name: string; cardData?: any } | null = null;
 
   constructor(
     scene: Phaser.Scene,
@@ -78,6 +183,16 @@ export class MenuFactory {
     zone: Zone,
     targetPlayerId?: string,
   ): ActionIconConfig[] {
+    const isArena = Boolean(
+      (this.room?.state as any)?.isArenaMode ?? (this.room?.state as any)?.isSandboxMode,
+    );
+    if (!isArena) {
+      if (!isPileViewableInStandardMode(zone, this.room?.sessionId || "", targetPlayerId)) {
+        return [];
+      }
+      return [this._createViewAction(zone, targetPlayerId)];
+    }
+
     const menuConfigs: ActionIconConfig[] = [];
 
     menuConfigs.push(this._createSearchAction(zone, targetPlayerId));
@@ -96,6 +211,62 @@ export class MenuFactory {
   }
 
   public getActionsForCard(card: CardUI): ActionIconConfig[] {
+    const isArena = Boolean(
+      (this.room?.state as any)?.isArenaMode ?? (this.room?.state as any)?.isSandboxMode,
+    );
+    if (!isArena) {
+      const menuConfigs: ActionIconConfig[] = [];
+      if (
+        canShowManualAbilityAction(
+          card.cardData,
+          card.currentZone,
+          this.room.sessionId,
+          false,
+          this.scene.textures.exists("icon_manual"),
+        )
+      ) {
+        menuConfigs.push({
+          iconKey: "icon_manual",
+          actionKey: "activate_ability",
+          callback: () => {
+            this._requestAndActivateManualAbility(card);
+          },
+        });
+      }
+      if (
+        isArtifactTurnFlipAllowedInStandardMode(
+          card.cardData,
+          card.currentZone,
+          this.room?.state,
+          this.room.sessionId,
+        )
+      ) {
+        menuConfigs.push(
+          {
+            iconKey: "icon_turn",
+            actionKey: "turn",
+            callback: () => {
+              this.room.send("updateCardState", {
+                cardId: card.cardData.id,
+                updates: { isFaceDown: !card.cardData.isFaceDown },
+              });
+            },
+          },
+          {
+            iconKey: "icon_flip",
+            actionKey: "flip",
+            callback: () => {
+              this.room.send("updateCardState", {
+                cardId: card.cardData.id,
+                updates: { isFlipped: !card.cardData.isFlipped },
+              });
+            },
+          },
+        );
+      }
+      return menuConfigs;
+    }
+
     const menuConfigs: ActionIconConfig[] = [
       {
         iconKey: "icon_turn",
@@ -126,6 +297,13 @@ export class MenuFactory {
         },
       },
       {
+        iconKey: ensurePoisonIconKey(this.scene),
+        actionKey: "poison",
+        callback: () => {
+          this.openCounterDialog(card, "poison", UI_STRINGS.POISON.DIALOG_TITLE);
+        },
+      },
+      {
         iconKey: "icon_setaside",
         actionKey: "setaside",
         callback: () => {
@@ -133,9 +311,6 @@ export class MenuFactory {
         },
       },
     ];
-    const isArena = Boolean(
-      (this.room?.state as any)?.isArenaMode ?? (this.room?.state as any)?.isSandboxMode,
-    );
     if (
       canShowConvertAction(
         card.cardData,
@@ -148,23 +323,6 @@ export class MenuFactory {
         actionKey: "convert",
         callback: () => {
           this._openConvertBrigadePicker(card);
-        },
-      });
-    }
-    if (
-      canShowManualAbilityAction(
-        card.cardData,
-        card.currentZone,
-        this.room.sessionId,
-        isArena,
-        this.scene.textures.exists("icon_manual"),
-      )
-    ) {
-      menuConfigs.unshift({
-        iconKey: "icon_manual",
-        actionKey: "activate_ability",
-        callback: () => {
-          this._requestAndActivateManualAbility(card);
         },
       });
     }
@@ -191,7 +349,7 @@ export class MenuFactory {
   private _requestAndActivateManualAbility(card: CardUI): void {
     const cardId = card.cardData.id;
     const cardName = card.cardData.Name || "Card";
-    this._pendingManualAbilityCard = { id: cardId, name: cardName };
+    this._pendingManualAbilityCard = { id: cardId, name: cardName, cardData: card.cardData };
     if (!this._manualAbilityListenerBound) {
       this._manualAbilityListenerBound = true;
       this.room.onMessage(
@@ -217,17 +375,40 @@ export class MenuFactory {
             return;
           }
           CardDetailOverlay.hide();
-          ManualAbilityPicker.show(pending.name, options, (chosen) => {
-            this.room.send(CLIENT_MESSAGES.ACTIVATE_ABILITY, {
-              cardId: pending.id,
-              abilityId: chosen.abilityId,
-              choiceGroup: chosen.choiceGroup,
-            });
-          });
+          ManualAbilityPicker.show(
+            pending.name,
+            options,
+            (chosen) => {
+              this.room.send(CLIENT_MESSAGES.ACTIVATE_ABILITY, {
+                cardId: pending.id,
+                abilityId: chosen.abilityId,
+                choiceGroup: chosen.choiceGroup,
+              });
+            },
+            undefined,
+            pending.cardData,
+          );
         },
       );
     }
     this.room.send(CLIENT_MESSAGES.REQUEST_MANUAL_ABILITIES, { cardId });
+  }
+
+  private _createViewAction(
+    zone: Zone,
+    targetPlayerId?: string,
+  ): ActionIconConfig {
+    return {
+      iconKey: "icon_look",
+      actionKey: "view",
+      callback: () => {
+        log(
+          "Input",
+          `[RadialMenu] Action 'view' triggered for ${zone} of ${targetPlayerId}`,
+        );
+        this.networkManager.sendRequestSearchPile(zone, targetPlayerId);
+      },
+    };
   }
 
   private _createSearchAction(

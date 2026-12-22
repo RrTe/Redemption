@@ -25,6 +25,9 @@ export interface CardState extends CardData {
   inGameType: string;
   inGameAlignment: string;
   inGameBrigade?: string;
+  isProtected?: boolean;
+  protectionReason?: string;
+  isNegated?: boolean;
   hasManualAbility?: boolean;
   availableActions: ArraySchema<CardAction>; // ✨ NEU: Liste der erlaubten Aktionen für diese Karte
   toJSON(): any; // ✨ KORREKTUR: Füge die toJSON-Methode hinzu, die von Colyseus-Objekten bereitgestellt wird.
@@ -74,9 +77,23 @@ export interface ChronicleItemData {
   isOptional?: boolean;
 }
 
+export interface PhaseChronicleSnapshotData {
+  id: string;
+  turnNumber: number;
+  turnOwnerName: string;
+  phaseOwnerName: string;
+  phaseName: string;
+  items: ChronicleItemData[];
+}
+
 export interface EffectChronicleStateData {
   items: ArraySchema<ChronicleItemData>;
   history: ArraySchema<ChronicleItemData>;
+  phaseHistory?: ArraySchema<PhaseChronicleSnapshotData>;
+  turnNumber?: number;
+  turnOwnerName?: string;
+  phaseOwnerName?: string;
+  phaseName?: string;
   priorityPlayerId: string;
   isResolving: boolean;
   onChange?: (changes: any) => void;

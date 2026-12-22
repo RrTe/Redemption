@@ -120,6 +120,12 @@ export class PileInteractionHandler {
 
     // 3. Create Menu
     const menuConfigs = this.menuFactory.getActionsForPile(zone, targetId);
+    if (menuConfigs.length === 0) {
+      if (!isArena) {
+        ToastManager.show(UI_STRINGS.TOASTS.HIDDEN_PILE_RESTRICTED, "warning");
+      }
+      return null;
+    }
     
     const isCompact = ViewportManager.isTouchPrimary() || ViewportManager.isCompactMode();
     const isLowHeight = ViewportManager.isLowHeightProfile();
