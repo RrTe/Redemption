@@ -12,13 +12,18 @@ if str(ROOT_DIR) not in sys.path:
 if str(ROOT_DIR / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT_DIR / "scripts"))
 
-from models.enums import ActionVerb, ActivationMode, ConditionType, SelectionMode, StateFilter, TriggerEvent, Zone
+from models.enums import ActionVerb, ActivationMode, ConditionType, ModifierType, SelectionMode, StateFilter, TriggerEvent, Zone
 from models.logic.ability import Ability
 from models.logic.action_effect import ActionEffect
 from models.logic.card_logic import CardSideLogic
 from models.logic.condition_expression import ConditionExpression
 from models.logic.dynamic_value import DynamicValue
+from models.logic.modifier import Modifier
 from models.logic.target_selector import TargetSelector
+from rules.effect_payload_rules import (
+    sanitize_cannot_be_ignored_actions,
+    sanitize_gain_effect_payloads,
+)
 from rules.target_type_rules import (
     sanitize_book_card_reference_targets,
     sanitize_collapsed_or_character_any_of,
@@ -888,6 +893,160 @@ class TestAstInboxFixes(unittest.TestCase):
         tgt = side.abilities[0].effects[0].target
         self.assertEqual(tgt.selection_mode, SelectionMode.RANDOM)
         self.assertEqual(tgt.count.fixed_value, 2)
+
+    def test_cannot_be_ignored_action_converted_to_modifier(self) -> None:
+        """Legacy action='cannot be ignored' becomes action='gain' with cannot_be_ignored modifier."""
+        side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="heretics_cannot_be_ignored",
+                    activation_mode=ActivationMode.STATIC,
+                    effects=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.CANNOT_BE_IGNORED,
+                            effect_type="ongoing",
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_ALL,
+                                zone_owner="controller",
+                                scope=[Zone.IN_PLAY, Zone.SET_ASIDE],
+                                target_type="evil_character",
+                                alignment="evil",
+                                identifiers=["Heretic"],
+                            ),
+                        )
+                    ],
+                )
+            ]
+        )
+        self.assertTrue(sanitize_cannot_be_ignored_actions(side))
+        ab = side.abilities[0]
+        self.assertEqual(ab.effects[0].action, ActionVerb.GAIN)
+        self.assertEqual(ab.effects[0].effect_type, "ongoing")
+        self.assertEqual(len(ab.modifiers), 1)
+        self.assertEqual(ab.modifiers[0].modifier_type, ModifierType.CANNOT_BE_IGNORED)
+        self.assertEqual(ab.modifiers[0].applies_to, "target_cards")
+
+        # Idempotent on second run.
+        self.assertFalse(sanitize_cannot_be_ignored_actions(side))
+        self.assertEqual(len(ab.modifiers), 1)
+
+    def test_gain_brigade_and_identifier_moved_to_granted_fields(self) -> None:
+        """Brigade and identifier grants leaked into target selectors move to granted_* fields."""
+        side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="faithful_leaders_gain",
+                    effects=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.GAIN,
+                            effect_type="ongoing",
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_ALL,
+                                zone_owner="controller",
+                                scope=[Zone.IN_PLAY],
+                                target_type="character",
+                                brigades=["Clay"],
+                                identifiers=["Church"],
+                            ),
+                        )
+                    ],
+                )
+            ]
+        )
+        raw = "If an Evil Character is converted, it gains clay brigade and the same church identifier as this Hero."
+        self.assertTrue(sanitize_gain_effect_payloads(side, raw))
+        eff = side.abilities[0].effects[0]
+        self.assertEqual(eff.granted_brigades, ["Clay"])
+        self.assertEqual(eff.granted_identifiers, ["Church"])
+        self.assertEqual(eff.target.brigades, [])
+        self.assertEqual(eff.target.identifiers, [])
+
+    def test_gain_quoted_traits_distributed_across_steps(self) -> None:
+        """Quoted traits in 'gains \"A\" and \"B\"' populate granted_identifiers across bare gain steps."""
+        side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="place_and_grant_traits",
+                    effects=[
+                        ActionEffect(step=2, action=ActionVerb.GAIN, effect_type="ongoing"),
+                        ActionEffect(step=3, action=ActionVerb.GAIN, effect_type="ongoing"),
+                    ],
+                )
+            ]
+        )
+        raw = 'Place on your male human Hero: He gains “High Priest” and “King of Judah”.'
+        self.assertTrue(sanitize_gain_effect_payloads(side, raw))
+        self.assertEqual(side.abilities[0].effects[0].granted_identifiers, ["High Priest"])
+        self.assertEqual(side.abilities[0].effects[1].granted_identifiers, ["King of Judah"])
+
+    def test_gain_ability_clauses_extract_full_text(self) -> None:
+        """Ability grants preserve abbreviations like N.T. and apostrophes inside quotes."""
+        side_nt = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="grant_protect",
+                    effects=[ActionEffect(step=1, action=ActionVerb.GAIN, effect_type="ongoing")],
+                )
+            ]
+        )
+        self.assertTrue(
+            sanitize_gain_effect_payloads(
+                side_nt,
+                "That heretic gains the ability, Protect a N.T. Lost Soul from rescue.",
+            )
+        )
+        self.assertEqual(
+            side_nt.abilities[0].effects[0].granted_ability,
+            "Protect a N.T. Lost Soul from rescue",
+        )
+
+        side_apos = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="grant_quoted_ability",
+                    effects=[ActionEffect(step=1, action=ActionVerb.GAIN, effect_type="ongoing")],
+                )
+            ]
+        )
+        self.assertTrue(
+            sanitize_gain_effect_payloads(
+                side_apos,
+                "That Hero gains the ability, 'Heal a Hero in play or place a demon in play beneath owner's draw pile.'",
+            )
+        )
+        self.assertEqual(
+            side_apos.abilities[0].effects[0].granted_ability,
+            "Heal a Hero in play or place a demon in play beneath owner's draw pile.",
+        )
+
+    def test_gain_stat_mod_and_modifier_abilities_untouched(self) -> None:
+        """Gain effects with modifiers or stat mods must not be populated with granted_* fields."""
+        side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="persians_cannot_be_ignored",
+                    modifiers=[Modifier(modifier_type=ModifierType.CANNOT_BE_IGNORED, applies_to="target_cards")],
+                    effects=[ActionEffect(step=1, action=ActionVerb.GAIN, effect_type="ongoing")],
+                ),
+                Ability(
+                    ability_id="stat_gain",
+                    effects=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.GAIN,
+                            effect_type="ongoing",
+                            strength_mod=2,
+                            toughness_mod=2,
+                        )
+                    ],
+                ),
+            ]
+        )
+        self.assertFalse(sanitize_gain_effect_payloads(side, "Persians cannot be ignored. Hero gains 2/2."))
+        self.assertIsNone(side.abilities[0].effects[0].granted_ability)
+        self.assertIsNone(side.abilities[1].effects[0].granted_ability)
 
 
 if __name__ == "__main__":

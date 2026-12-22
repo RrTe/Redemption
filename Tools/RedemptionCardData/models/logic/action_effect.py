@@ -100,6 +100,11 @@ class ActionEffect(BaseModel):
         resumes_previous_phase: True when a restarted phase resumes the prior phase after ending.
         strength_mod: Fixed signed integer or DynamicValue modifier to strength.
         toughness_mod: Fixed signed integer or DynamicValue modifier to toughness.
+        granted_brigades: Brigades granted by a 'gain' effect (e.g. ['Clay'], ['choice']).
+        granted_classes: Card classes granted by a 'gain' effect.
+        granted_identifiers: Identifiers/traits granted by a 'gain' effect.
+        granted_alignment: Alignment granted by a 'gain' effect ('good', 'evil', 'neutral').
+        granted_ability: Granted ability or rule text for non-modifier 'gain' effects.
         creates_context_scope: True if look/reveal opens a temporary context.
         is_optional: True if the decision maker for this specific step may decline it.
         optional_by: Explicit decision maker ('controller', 'opponent', or 'both') when is_optional is True.
@@ -119,6 +124,11 @@ class ActionEffect(BaseModel):
     resumes_previous_phase: Optional[bool] = None
     strength_mod: Optional[Union[int, DynamicValue]] = None
     toughness_mod: Optional[Union[int, DynamicValue]] = None
+    granted_brigades: Optional[list[str]] = None
+    granted_classes: Optional[list[str]] = None
+    granted_identifiers: Optional[list[str]] = None
+    granted_alignment: Optional[str] = None
+    granted_ability: Optional[str] = None
     creates_context_scope: bool = False
     is_optional: bool = False
     optional_by: Optional[OptionalActor] = None

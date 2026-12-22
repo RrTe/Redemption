@@ -77,6 +77,10 @@ from rules.constants import (
     UNMIGRATED_LAMB_ICON_TOKENS as _UNMIGRATED_LAMB_ICON_TOKENS,
     UNMIGRATED_ROYAL_TOKENS as _UNMIGRATED_ROYAL_TOKENS,
 )
+from rules.effect_payload_rules import (
+    sanitize_cannot_be_ignored_actions as _sanitize_cannot_be_ignored_actions,
+    sanitize_gain_effect_payloads as _sanitize_gain_effect_payloads,
+)
 from rules.target_type_rules import (
     audit_generic_card_target_types as _audit_generic_card_target_types,
     sanitize_book_card_reference_targets as _sanitize_book_card_reference_targets,
@@ -1061,6 +1065,12 @@ def verify_card_logic(
         _sanitize_add_to_battle_default_scope(side_logic, raw_text_for_side)
         _sanitize_convert_to_meek(side_logic, raw_text_for_side)
         _sanitize_collapsed_or_character_any_of(side_logic, raw_text_for_side)
+        _sanitize_cannot_be_ignored_actions(side_logic)
+        _sanitize_gain_effect_payloads(
+            side_logic,
+            raw_text_for_side,
+            star_raw_text=(raw_abilities or {}).get("star", ""),
+        )
         has_explicit_star_ab = any(
             ability.is_star or ability.ability_id.lower().startswith("star_")
             for ability in side_logic.abilities
