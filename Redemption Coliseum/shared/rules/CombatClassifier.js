@@ -148,11 +148,55 @@ export class CombatClassifier {
 
   static canEnhancementMatchCharacter(enhancementCard, characterCard) {
     if (!enhancementCard || !characterCard) return false;
+    // REG v11.1.0 Use Other Enhancements: allows non-matching brigades of the SAME alignment
+    if (this._matchesUseOtherEnhancements(characterCard, enhancementCard)) return true;
     const enhBrigades = this.getBrigades(enhancementCard);
     const charBrigades = this.getBrigades(characterCard);
     if (enhBrigades.length === 0 || charBrigades.length === 0) return true;
     if (enhBrigades.includes("multi") || enhBrigades.length > 1) return true;
     return enhBrigades.some((b) => charBrigades.includes(b));
+  }
+
+  /**
+   * Checks whether `characterCard` has an active `use other enhancements` grant permitting
+   * `enhancementCard` (REG forbids crossing alignment via Use Other Enhancements).
+   *
+   * @param {object} characterCard Target character card.
+   * @param {object} enhancementCard Enhancement being played or checked.
+   * @returns {boolean} True if permitted by an active grant.
+   */
+  static _matchesUseOtherEnhancements(characterCard, enhancementCard) {
+    const grants = characterCard?._useOtherEnhancements;
+    if (!Array.isArray(grants) || grants.length === 0) return false;
+    const enhIsGood = this.isGoodEnhancement(enhancementCard);
+    const enhIsEvil = this.isEvilEnhancement(enhancementCard);
+    const charIsGood = this.isHero(characterCard);
+    const charIsEvil = this.isEvilCharacter(characterCard);
+    if ((enhIsGood && charIsEvil && !charIsGood) || (enhIsEvil && charIsGood && !charIsEvil)) {
+      return false;
+    }
+
+    const enhBrigades = this.getBrigades(enhancementCard);
+    const enhText = `${enhancementCard.Name || ""} ${enhancementCard.Class || ""} ${enhancementCard.Reference || ""} ${enhancementCard.Identifier || ""}`.toLowerCase();
+
+    return grants.some((grant) => {
+      if (!grant) return false;
+      if (grant.any === true) return true;
+      if (Array.isArray(grant.brigades) && grant.brigades.length > 0) {
+        const lower = grant.brigades.map((b) => String(b).toLowerCase());
+        if (lower.includes("any") || enhBrigades.some((b) => lower.includes(b))) return true;
+      }
+      if (Array.isArray(grant.classes) && grant.classes.length > 0) {
+        if (grant.classes.some((cl) => enhText.includes(String(cl).toLowerCase()))) return true;
+      }
+      if (Array.isArray(grant.references) && grant.references.length > 0) {
+        if (grant.references.some((ref) => enhText.includes(String(ref).toLowerCase()))) return true;
+      }
+      if (Array.isArray(grant.identifiers) && grant.identifiers.length > 0) {
+        if (grant.identifiers.some((id) => enhText.includes(String(id).toLowerCase()))) return true;
+      }
+      return false;
+    });
   }
 }
 

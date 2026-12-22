@@ -368,6 +368,143 @@ class EffectMutationReapplier {
       reapplied.captureStateChanges = snapshot.captureStateChanges.map((c) => ({ ...c }));
     }
 
+    // 9. Replay Sprint D3 mutations (deactivatedArtifacts, siteAccess, useOtherEnhancements, taunt, sideBattle, hold, copy, redirect, phase, nested)
+    if (Array.isArray(snapshot.deactivatedArtifacts) && snapshot.deactivatedArtifacts.length > 0) {
+      for (const entry of snapshot.deactivatedArtifacts) {
+        const card = entry?.cardId ? room.cardLookup?.get?.(entry.cardId) : null;
+        if (!card) continue;
+        card.isFaceUp = entry._reapplyIsFaceUp !== undefined ? Boolean(entry._reapplyIsFaceUp) : false;
+        card.isFaceDown = entry._reapplyIsFaceDown !== undefined ? Boolean(entry._reapplyIsFaceDown) : true;
+        appliedAny = true;
+      }
+      reapplied.deactivatedArtifacts = snapshot.deactivatedArtifacts.map((e) => ({ ...e }));
+    }
+
+    if (Array.isArray(snapshot.siteAccessChanges) && snapshot.siteAccessChanges.length > 0) {
+      for (const chg of snapshot.siteAccessChanges) {
+        const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+        if (!card) continue;
+        card.hasSiteAccess = Boolean(chg.newHasSiteAccess);
+        card._siteAccess = chg.newSiteAccess ? { ...chg.newSiteAccess } : null;
+        if (card.zone === ZONES.BATTLEFIELD) battlefieldAffected = true;
+        appliedAny = true;
+      }
+      reapplied.siteAccessChanges = snapshot.siteAccessChanges.map((c) => ({ ...c }));
+    }
+    if (snapshot.stateSiteAccessChange) {
+      room.state._activeSiteAccess = snapshot.stateSiteAccessChange.newValue
+        ? { ...snapshot.stateSiteAccessChange.newValue }
+        : null;
+      reapplied.stateSiteAccessChange = { ...snapshot.stateSiteAccessChange };
+      battlefieldAffected = true;
+      appliedAny = true;
+    }
+
+    if (Array.isArray(snapshot.useOtherEnhancementsChanges) && snapshot.useOtherEnhancementsChanges.length > 0) {
+      for (const chg of snapshot.useOtherEnhancementsChanges) {
+        const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+        if (!card) continue;
+        card._useOtherEnhancements = Array.isArray(chg.newEntries)
+          ? chg.newEntries.map((e) => ({ ...e }))
+          : undefined;
+        appliedAny = true;
+      }
+      reapplied.useOtherEnhancementsChanges = snapshot.useOtherEnhancementsChanges.map((c) => ({ ...c }));
+    }
+
+    if (Array.isArray(snapshot.tauntChanges) && snapshot.tauntChanges.length > 0) {
+      for (const chg of snapshot.tauntChanges) {
+        const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+        if (!card) continue;
+        card.isTaunted = Boolean(chg.newIsTaunted);
+        card._taunt = chg.newTaunt ? { ...chg.newTaunt } : null;
+        appliedAny = true;
+      }
+      reapplied.tauntChanges = snapshot.tauntChanges.map((c) => ({ ...c }));
+    }
+
+    if (snapshot.sideBattleState) {
+      const sb = snapshot.sideBattleState;
+      room.state._lastSideBattle = sb.newLastSideBattle ? { ...sb.newLastSideBattle } : null;
+      for (const chg of sb.loserChanges || []) {
+        const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+        if (card) card.sideBattleLoser = Boolean(chg.newValue);
+      }
+      reapplied.sideBattleState = { ...sb };
+      battlefieldAffected = true;
+      appliedAny = true;
+    }
+
+    if (Array.isArray(snapshot.holdChanges) && snapshot.holdChanges.length > 0) {
+      for (const chg of snapshot.holdChanges) {
+        const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+        if (!card) continue;
+        card.heldBy = chg.newHeldBy ?? null;
+        card.attachedTo = chg.newAttachedTo ?? null;
+        card.isHeld = Boolean(chg.newIsHeld);
+        if (chg.newIsFaceDown !== undefined) card.isFaceDown = Boolean(chg.newIsFaceDown);
+        if (chg.newIsFaceUp !== undefined) card.isFaceUp = Boolean(chg.newIsFaceUp);
+        appliedAny = true;
+      }
+      reapplied.holdChanges = snapshot.holdChanges.map((c) => ({ ...c }));
+    }
+
+    if (Array.isArray(snapshot.copyChanges) && snapshot.copyChanges.length > 0) {
+      for (const chg of snapshot.copyChanges) {
+        const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+        if (!card) continue;
+        card._copiedAbilities = Array.isArray(chg.newCopiedAbilities)
+          ? chg.newCopiedAbilities.map((e) => ({ ...e }))
+          : undefined;
+        if (chg.copiedAttributes) {
+          card.inGameBrigade = chg.newBrigade || "";
+          if (chg.newStrength !== undefined) card.Strength = chg.newStrength;
+          if (chg.newToughness !== undefined) card.Toughness = chg.newToughness;
+          if (card.zone === ZONES.BATTLEFIELD) battlefieldAffected = true;
+        }
+        appliedAny = true;
+      }
+      reapplied.copyChanges = snapshot.copyChanges.map((c) => ({ ...c }));
+    }
+
+    if (snapshot.redirectRecord) {
+      const rr = snapshot.redirectRecord;
+      const targetItem = room.state.effectChronicle?.items?.find?.((it) => it?.id === rr.itemId);
+      if (targetItem) {
+        targetItem._redirectedByPlayerId = rr.newRedirectedBy || "";
+        targetItem._redirectedTargetIds = Array.isArray(rr.newRedirectedTargets)
+          ? [...rr.newRedirectedTargets]
+          : undefined;
+        appliedAny = true;
+      }
+      reapplied.redirectRecord = { ...rr };
+    }
+
+    if (snapshot.phaseChangeState) {
+      const pc = snapshot.phaseChangeState;
+      room.state.currentPhase = pc.newPhase;
+      room.state._battleRestriction = pc.newBattleRestriction || "";
+      room.state._pendingBeginNewPhase = pc.newPendingBeginNewPhase
+        ? { ...pc.newPendingBeginNewPhase }
+        : null;
+      reapplied.phaseChangeState = { ...pc };
+      battlefieldAffected = true;
+      appliedAny = true;
+    }
+
+    for (const key of ["repeatedSnapshots", "copiedSnapshots", "activatedSnapshots"]) {
+      const list = Array.isArray(snapshot[key]) ? snapshot[key] : [];
+      if (list.length === 0) continue;
+      const replayedList = [];
+      for (const childSnap of list) {
+        const res = this.reapplySnapshot(room, childSnap, actingPlayer, options);
+        if (res.snapshot) replayedList.push(res.snapshot);
+        if (res.applied) appliedAny = true;
+        if (res.battlefieldAffected) battlefieldAffected = true;
+      }
+      reapplied[key] = replayedList;
+    }
+
     return {
       applied: appliedAny,
       snapshot: reapplied,
@@ -395,7 +532,8 @@ class EffectMutationReapplier {
       if (!card) continue;
 
       const targetZone = move._reapplyToZone || move.toZone;
-      if (!targetZone || card.zone === targetZone) continue;
+      const isControllerChange = Boolean(move._reapplyToControllerId && card.controllerId !== move._reapplyToControllerId);
+      if (!targetZone || (card.zone === targetZone && !isControllerChange)) continue;
       if (options.requireCurrentZoneMatch && move.fromZone && card.zone !== move.fromZone) continue;
 
       const fromZone = card.zone;

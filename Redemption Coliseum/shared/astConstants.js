@@ -48,11 +48,22 @@ export const AST_ACTIONS = /** @type {const} */ ({
   EXCHANGE: "exchange",
   CONVERT: "convert",
   ACTIVATE_ARTIFACT: "activate an artifact",
+  ACTIVATE_AN_ABILITY: "activate an ability",
   DEACTIVATE: "deactivate",
   BEGIN_A_NEW_PHASE: "begin a new phase",
   RESTRICT: "restrict",
   CREATE_TOKEN: "create a token",
   CHANGE_HAND_SIZE: "change hand size",
+  SITE_ACCESS: "site access",
+  USE_OTHER_ENHANCEMENTS: "use other enhancements",
+  TAUNT: "taunt",
+  SIDE_BATTLE: "side battle",
+  COPY: "copy",
+  REDIRECT: "redirect",
+  EQUIP: "equip",
+  TOSS: "toss",
+  HOLD: "hold",
+  TRANSFER: "transfer",
 });
 
 /**

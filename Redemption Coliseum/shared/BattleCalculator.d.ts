@@ -50,6 +50,7 @@ export interface BattleResolutionResult {
 export declare class BattleCalculator {
   static parseStat(val: string | number | undefined | null): number;
   static getCounterModifier(card: any, statKey: string): number;
+  static hasSiteAccess(card: any, state?: any | null): boolean;
   static getCardStats(card: any): { strength: number; toughness: number };
   static isCharacter(card: any): boolean;
   static calculateSide(battlefield: any[], sidePlayerId: string): BattleSideStats;

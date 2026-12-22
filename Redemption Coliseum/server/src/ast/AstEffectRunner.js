@@ -34,6 +34,20 @@ const { ReleaseHandler } = require("./handlers/ReleaseHandler");
 const { FirstStrikeHandler } = require("./handlers/FirstStrikeHandler");
 const { ResurrectHandler } = require("./handlers/ResurrectHandler");
 const { EndBattleHandler } = require("./handlers/EndBattleHandler");
+const { SiteAccessHandler } = require("./handlers/SiteAccessHandler");
+const { UseOtherEnhancementsHandler } = require("./handlers/UseOtherEnhancementsHandler");
+const { TauntHandler } = require("./handlers/TauntHandler");
+const { SideBattleHandler } = require("./handlers/SideBattleHandler");
+const { RepeatHandler } = require("./handlers/RepeatHandler");
+const { CopyHandler } = require("./handlers/CopyHandler");
+const { ActivateAbilityHandler } = require("./handlers/ActivateAbilityHandler");
+const { RedirectHandler } = require("./handlers/RedirectHandler");
+const { EquipHandler } = require("./handlers/EquipHandler");
+const { TossHandler } = require("./handlers/TossHandler");
+const { HoldHandler } = require("./handlers/HoldHandler");
+const { TransferHandler } = require("./handlers/TransferHandler");
+const { DeactivateHandler } = require("./handlers/DeactivateHandler");
+const { BeginNewPhaseHandler } = require("./handlers/BeginNewPhaseHandler");
 const { InterruptFrameService } = require("../services/InterruptFrameService");
 const { CardVisibilityService } = require("../services/CardVisibilityService");
 const logger = require("../utils/logger");
@@ -92,6 +106,20 @@ class AstEffectRunner {
     [AST_ACTIONS.FIRST_STRIKE]: FirstStrikeHandler,
     [AST_ACTIONS.RESURRECT]: ResurrectHandler,
     [AST_ACTIONS.END_THE_BATTLE]: EndBattleHandler,
+    [AST_ACTIONS.SITE_ACCESS]: SiteAccessHandler,
+    [AST_ACTIONS.USE_OTHER_ENHANCEMENTS]: UseOtherEnhancementsHandler,
+    [AST_ACTIONS.TAUNT]: TauntHandler,
+    [AST_ACTIONS.SIDE_BATTLE]: SideBattleHandler,
+    [AST_ACTIONS.REPEAT]: RepeatHandler,
+    [AST_ACTIONS.COPY]: CopyHandler,
+    [AST_ACTIONS.ACTIVATE_AN_ABILITY]: ActivateAbilityHandler,
+    [AST_ACTIONS.REDIRECT]: RedirectHandler,
+    [AST_ACTIONS.EQUIP]: EquipHandler,
+    [AST_ACTIONS.TOSS]: TossHandler,
+    [AST_ACTIONS.HOLD]: HoldHandler,
+    [AST_ACTIONS.TRANSFER]: TransferHandler,
+    [AST_ACTIONS.DEACTIVATE]: DeactivateHandler,
+    [AST_ACTIONS.BEGIN_A_NEW_PHASE]: BeginNewPhaseHandler,
   };
 
   /**
@@ -137,7 +165,20 @@ class AstEffectRunner {
       (snap.healChanges?.length || 0) > 0 ||
       (snap.firstStrikeChanges?.length || 0) > 0 ||
       (snap.captureStateChanges?.length || 0) > 0 ||
-      Boolean(snap.endBattleState)
+      Boolean(snap.endBattleState) ||
+      (snap.siteAccessChanges?.length || 0) > 0 ||
+      Boolean(snap.stateSiteAccessChange) ||
+      (snap.useOtherEnhancementsChanges?.length || 0) > 0 ||
+      (snap.tauntChanges?.length || 0) > 0 ||
+      Boolean(snap.sideBattleState) ||
+      (snap.repeatedSnapshots?.length || 0) > 0 ||
+      (snap.copyChanges?.length || 0) > 0 ||
+      (snap.activatedSnapshots?.length || 0) > 0 ||
+      Boolean(snap.redirectRecord) ||
+      (snap.attachmentChanges?.length || 0) > 0 ||
+      (snap.holdChanges?.length || 0) > 0 ||
+      (snap.deactivatedArtifacts?.length || 0) > 0 ||
+      Boolean(snap.phaseChangeState)
     );
   }
 

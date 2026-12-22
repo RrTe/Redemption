@@ -426,6 +426,18 @@ class BattleResolutionService {
         card.hasFirstStrike = false;
         card._firstStrikeDuration = "";
       }
+      if (card._siteAccess && card._siteAccess.duration === "until_end_of_battle") {
+        card.hasSiteAccess = false;
+        card._siteAccess = null;
+      }
+      if (card._taunt && card._taunt.duration === "until_end_of_battle") {
+        card.isTaunted = false;
+        card._taunt = null;
+      }
+      if (Array.isArray(card._useOtherEnhancements)) {
+        const kept = card._useOtherEnhancements.filter((e) => e && e.duration !== "until_end_of_battle");
+        card._useOtherEnhancements = kept.length > 0 ? kept : undefined;
+      }
     }
 
     let discardedCount = 0;

@@ -39,14 +39,28 @@ export declare const AST_ACTIONS: {
   readonly TAKE: "take";
   readonly SHUFFLE: "shuffle";
   readonly CAPTURE: "capture";
+  readonly GIVE: "give";
   readonly RESERVE: "reserve";
   readonly SET_ASIDE: "set-aside";
   readonly EXCHANGE: "exchange";
+  readonly CONVERT: "convert";
+  readonly ACTIVATE_ARTIFACT: "activate an artifact";
+  readonly ACTIVATE_AN_ABILITY: "activate an ability";
   readonly DEACTIVATE: "deactivate";
   readonly BEGIN_A_NEW_PHASE: "begin a new phase";
   readonly RESTRICT: "restrict";
   readonly CREATE_TOKEN: "create a token";
   readonly CHANGE_HAND_SIZE: "change hand size";
+  readonly SITE_ACCESS: "site access";
+  readonly USE_OTHER_ENHANCEMENTS: "use other enhancements";
+  readonly TAUNT: "taunt";
+  readonly SIDE_BATTLE: "side battle";
+  readonly COPY: "copy";
+  readonly REDIRECT: "redirect";
+  readonly EQUIP: "equip";
+  readonly TOSS: "toss";
+  readonly HOLD: "hold";
+  readonly TRANSFER: "transfer";
 };
 
 export declare const MAX_INSTANT_ACTIVATIONS_PER_CARD_PER_TURN: 4;

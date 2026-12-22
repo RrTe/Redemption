@@ -52,6 +52,19 @@ class BattleCalculator {
   }
 
   /**
+   * Determines whether a Hero or active battle state grants Site Access (REG v11.1.0 Site Access).
+   *
+   * @param {object} card Hero card instance (or null to check room-level access only).
+   * @param {object|null} [state=null] Optional RoomState schema.
+   * @returns {boolean} True if Site Access is active.
+   */
+  static hasSiteAccess(card, state = null) {
+    if (state && state._activeSiteAccess) return true;
+    if (!card) return false;
+    return Boolean(card.hasSiteAccess || card._siteAccess);
+  }
+
+  /**
    * Determines whether a card currently has an active First Strike effect (REG v11.1.0 p. 47).
    *
    * @param {object} card Card instance.

@@ -396,6 +396,112 @@ class EffectMutationReverser {
       extraDetails.push("restored ended battle state");
     }
 
+    // 1j. Sprint D3: Site Access, Use Other Enhancements, Taunt, Side Battle, Repeat, Copy, Activate, Redirect, Hold, Phase
+    const siteAccessChanges = Array.isArray(snapshot.siteAccessChanges) ? snapshot.siteAccessChanges : [];
+    for (let i = siteAccessChanges.length - 1; i >= 0; i--) {
+      const chg = siteAccessChanges[i];
+      const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+      if (!card) continue;
+      card.hasSiteAccess = Boolean(chg.prevHasSiteAccess);
+      card._siteAccess = chg.prevSiteAccess ? { ...chg.prevSiteAccess } : null;
+      if (card.zone === ZONES.BATTLEFIELD) battlefieldAffected = true;
+    }
+    if (snapshot.stateSiteAccessChange) {
+      room.state._activeSiteAccess = snapshot.stateSiteAccessChange.prevValue
+        ? { ...snapshot.stateSiteAccessChange.prevValue }
+        : null;
+      battlefieldAffected = true;
+    }
+
+    const uoeChanges = Array.isArray(snapshot.useOtherEnhancementsChanges) ? snapshot.useOtherEnhancementsChanges : [];
+    for (let i = uoeChanges.length - 1; i >= 0; i--) {
+      const chg = uoeChanges[i];
+      const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+      if (!card) continue;
+      card._useOtherEnhancements = Array.isArray(chg.prevEntries)
+        ? chg.prevEntries.map((e) => ({ ...e }))
+        : undefined;
+    }
+
+    const tauntChanges = Array.isArray(snapshot.tauntChanges) ? snapshot.tauntChanges : [];
+    for (let i = tauntChanges.length - 1; i >= 0; i--) {
+      const chg = tauntChanges[i];
+      const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+      if (!card) continue;
+      card.isTaunted = Boolean(chg.prevIsTaunted);
+      card._taunt = chg.prevTaunt ? { ...chg.prevTaunt } : null;
+    }
+
+    if (snapshot.sideBattleState) {
+      const sb = snapshot.sideBattleState;
+      room.state._lastSideBattle = sb.prevLastSideBattle ? { ...sb.prevLastSideBattle } : null;
+      for (const chg of sb.loserChanges || []) {
+        const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+        if (card) card.sideBattleLoser = Boolean(chg.prevValue);
+      }
+      battlefieldAffected = true;
+    }
+
+    const holdChanges = Array.isArray(snapshot.holdChanges) ? snapshot.holdChanges : [];
+    for (let i = holdChanges.length - 1; i >= 0; i--) {
+      const chg = holdChanges[i];
+      const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+      if (!card) continue;
+      card.heldBy = chg.prevHeldBy ?? null;
+      card.attachedTo = chg.prevAttachedTo ?? null;
+      card.isHeld = Boolean(chg.prevIsHeld);
+      if (chg.prevIsFaceDown !== undefined) card.isFaceDown = Boolean(chg.prevIsFaceDown);
+      if (chg.prevIsFaceUp !== undefined) card.isFaceUp = Boolean(chg.prevIsFaceUp);
+    }
+
+    if (snapshot.redirectRecord) {
+      const rr = snapshot.redirectRecord;
+      const targetItem = room.state.effectChronicle?.items?.find?.((it) => it?.id === rr.itemId);
+      if (targetItem) {
+        targetItem._redirectedByPlayerId = rr.prevRedirectedBy || "";
+        targetItem._redirectedTargetIds = Array.isArray(rr.prevRedirectedTargets)
+          ? [...rr.prevRedirectedTargets]
+          : undefined;
+      }
+    }
+
+    if (snapshot.phaseChangeState) {
+      const pc = snapshot.phaseChangeState;
+      room.state.currentPhase = pc.prevPhase;
+      room.state._battleRestriction = pc.prevBattleRestriction || "";
+      room.state._pendingBeginNewPhase = pc.prevPendingBeginNewPhase
+        ? { ...pc.prevPendingBeginNewPhase }
+        : null;
+      battlefieldAffected = true;
+    }
+
+    const nestedKeys = ["repeatedSnapshots", "copiedSnapshots", "activatedSnapshots"];
+    for (const key of nestedKeys) {
+      const list = Array.isArray(snapshot[key]) ? snapshot[key] : [];
+      for (let i = list.length - 1; i >= 0; i--) {
+        const subRes = this.revertSnapshot(room, list[i], actingPlayer, { ...options, actionFilter: null });
+        reversedMovements.push(...subRes.reversedMovements);
+        extraDetails.push(...subRes.extraDetails);
+        if (subRes.battlefieldAffected) battlefieldAffected = true;
+      }
+    }
+
+    const copyChanges = Array.isArray(snapshot.copyChanges) ? snapshot.copyChanges : [];
+    for (let i = copyChanges.length - 1; i >= 0; i--) {
+      const chg = copyChanges[i];
+      const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+      if (!card) continue;
+      card._copiedAbilities = Array.isArray(chg.prevCopiedAbilities)
+        ? chg.prevCopiedAbilities.map((e) => ({ ...e }))
+        : undefined;
+      if (chg.copiedAttributes) {
+        card.inGameBrigade = chg.prevBrigade || "";
+        if (chg.prevStrength !== undefined) card.Strength = chg.prevStrength;
+        if (chg.prevToughness !== undefined) card.Toughness = chg.prevToughness;
+        if (card.zone === ZONES.BATTLEFIELD) battlefieldAffected = true;
+      }
+    }
+
     // 2. Reverse stat counter modifications in reverse order
     const mods = Array.isArray(snapshot.modifications) ? snapshot.modifications : [];
     for (let i = mods.length - 1; i >= 0; i--) {

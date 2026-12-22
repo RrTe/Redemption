@@ -90,13 +90,21 @@ class PhaseTransitionService {
       const prevPhase = state.currentPhase;
       const prevRound = state.round;
 
-      // Delegate phase calculation to room phaseService
-      result = room.phaseService.advancePhase(
-        state,
-        player,
-        room.clients,
-        room.cardLookup,
-      );
+      // Delegate phase calculation to room phaseService (honor pending Begin a New Phase request)
+      if (state._pendingBeginNewPhase && prevPhase === PHASES.BATTLE) {
+        const pendingPhase = state._pendingBeginNewPhase;
+        state._pendingBeginNewPhase = null;
+        state.currentPhase = pendingPhase.targetPhase;
+        state._battleRestriction = pendingPhase.battleRestriction || "";
+        result = { movedCards: [], logEntry: `Beginning new ${pendingPhase.targetPhase} phase.` };
+      } else {
+        result = room.phaseService.advancePhase(
+          state,
+          player,
+          room.clients,
+          room.cardLookup,
+        );
+      }
 
       const isNewTurn =
         state.activePlayer !== prevActivePlayer ||
@@ -113,12 +121,20 @@ class PhaseTransitionService {
         const { GainHandler } = require("../ast/handlers/GainHandler");
         const { FirstStrikeHandler } = require("../ast/handlers/FirstStrikeHandler");
         const { ParalyzeHandler } = require("../ast/handlers/ParalyzeHandler");
+        const { SiteAccessHandler } = require("../ast/handlers/SiteAccessHandler");
+        const { UseOtherEnhancementsHandler } = require("../ast/handlers/UseOtherEnhancementsHandler");
+        const { TauntHandler } = require("../ast/handlers/TauntHandler");
+        const { CopyHandler } = require("../ast/handlers/CopyHandler");
         NegateSuppressionService.onTurnEnd(room);
         RestrictService.onTurnEnd(room);
         PreventService.onTurnEnd(room);
         GainHandler.expireGrantedModifiers(room, ["this_turn", "until_end_of_phase"]);
         FirstStrikeHandler.expireFirstStrike(room, ["this_turn", "until_end_of_phase", "until_end_of_battle"]);
         ParalyzeHandler.expireParalyzeEffects(room, ["this_turn", "until_end_of_phase", "until_end_of_battle"]);
+        SiteAccessHandler.expireSiteAccess(room, ["this_turn", "until_end_of_phase", "until_end_of_battle"]);
+        UseOtherEnhancementsHandler.expireEffects(room, ["this_turn", "until_end_of_phase", "until_end_of_battle"]);
+        TauntHandler.expireTauntEffects(room, ["this_turn", "until_end_of_phase", "until_end_of_battle"]);
+        CopyHandler.expireCopyEffects(room, ["this_turn", "until_end_of_phase", "until_end_of_battle"]);
       }
       if (state.round !== prevRound) {
         AbilityActivationTracker.resetRound(state);
@@ -137,6 +153,10 @@ class PhaseTransitionService {
         const { GainHandler } = require("../ast/handlers/GainHandler");
         const { FirstStrikeHandler } = require("../ast/handlers/FirstStrikeHandler");
         const { ParalyzeHandler } = require("../ast/handlers/ParalyzeHandler");
+        const { SiteAccessHandler } = require("../ast/handlers/SiteAccessHandler");
+        const { UseOtherEnhancementsHandler } = require("../ast/handlers/UseOtherEnhancementsHandler");
+        const { TauntHandler } = require("../ast/handlers/TauntHandler");
+        const { CopyHandler } = require("../ast/handlers/CopyHandler");
         const { NegateSuppressionService } = require("./NegateSuppressionService");
         const { NegateStatusService } = require("./NegateStatusService");
         const { ProtectionStatusService } = require("./ProtectionStatusService");
@@ -146,6 +166,10 @@ class PhaseTransitionService {
         GainHandler.expireGrantedModifiers(room, ["until_end_of_phase"]);
         FirstStrikeHandler.expireFirstStrike(room, ["until_end_of_phase", "until_end_of_battle"]);
         ParalyzeHandler.expireParalyzeEffects(room, ["until_end_of_phase", "until_end_of_battle"]);
+        SiteAccessHandler.expireSiteAccess(room, ["until_end_of_phase", "until_end_of_battle"]);
+        UseOtherEnhancementsHandler.expireEffects(room, ["until_end_of_phase", "until_end_of_battle"]);
+        TauntHandler.expireTauntEffects(room, ["until_end_of_phase", "until_end_of_battle"]);
+        CopyHandler.expireCopyEffects(room, ["until_end_of_phase", "until_end_of_battle"]);
         NegateSuppressionService.onPhaseEnd(room);
         AbilityExecutionLedger.advancePhase(room);
         NegateStatusService.sync(room);

@@ -337,6 +337,7 @@ export class BasicTurnPolicy {
 
     pool.sort(
       (a, b) =>
+        Number(Boolean(b.card?.isTaunted)) - Number(Boolean(a.card?.isTaunted)) ||
         b.score - a.score ||
         b.outcomeRank - a.outcomeRank ||
         b.strength - a.strength ||
