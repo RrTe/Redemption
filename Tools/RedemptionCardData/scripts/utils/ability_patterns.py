@@ -188,13 +188,19 @@ def extract_modifiers_from_text(text: str) -> Tuple[str, List[Modifier]]:
     instead_match = INSTEAD_PATTERN.search(cleaned)
     if instead_match:
         trig, action = instead_match.groups()
+        base_rp = ReplacementParams(
+            trigger_event=trig.strip().lower(),
+            replace_with_action=action.strip().lower()
+        )
+        try:
+            from rules.replacement_rules import enrich_replacement_params
+            enriched_rp = enrich_replacement_params(text, base_rp) or base_rp
+        except ImportError:
+            enriched_rp = base_rp
         modifiers.append(Modifier(
             modifier_type=ModifierType.INSTEAD,
             applies_to="this_ability",
-            replacement_params=ReplacementParams(
-                trigger_event=trig.strip().lower(),
-                replace_with_action=action.strip().lower()
-            )
+            replacement_params=enriched_rp,
         ))
         cleaned = INSTEAD_PATTERN.sub("", cleaned).strip()
 

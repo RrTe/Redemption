@@ -81,6 +81,9 @@ from rules.effect_payload_rules import (
     sanitize_cannot_be_ignored_actions as _sanitize_cannot_be_ignored_actions,
     sanitize_gain_effect_payloads as _sanitize_gain_effect_payloads,
 )
+from rules.replacement_rules import (
+    sanitize_instead_modifiers as _sanitize_instead_modifiers,
+)
 from rules.target_type_rules import (
     audit_generic_card_target_types as _audit_generic_card_target_types,
     sanitize_book_card_reference_targets as _sanitize_book_card_reference_targets,
@@ -1098,6 +1101,12 @@ def verify_card_logic(
         _sanitize_gain_effect_payloads(
             side_logic,
             raw_text_for_side,
+            star_raw_text=(raw_abilities or {}).get("star", ""),
+        )
+        _sanitize_instead_modifiers(
+            side_logic,
+            raw_text_for_side,
+            card_name=str(card_name or card_data.get("card_name") or ""),
             star_raw_text=(raw_abilities or {}).get("star", ""),
         )
         has_explicit_star_ab = any(

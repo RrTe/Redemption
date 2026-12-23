@@ -4,7 +4,13 @@ from .relative_filter import RelativeFilter, RelativeRefStep
 from .target_selector import TargetSelector, TargetSelectorBranch
 from .condition_expression import ConditionExpression
 from .action_effect import ActionEffect
-from .modifier import Modifier, LimitParams, ReplacementParams
+from .modifier import (
+    Modifier,
+    LimitParams,
+    ReplacementParams,
+    ReplacementCondition,
+    ReplacementTarget,
+)
 from .ability import Ability
 from .card_logic import CardSideLogic, CardLogic
 
@@ -21,6 +27,8 @@ __all__ = [
     "Modifier",
     "LimitParams",
     "ReplacementParams",
+    "ReplacementCondition",
+    "ReplacementTarget",
     "Ability",
     "CardSideLogic",
     "CardLogic",
