@@ -542,27 +542,27 @@ def _normalize_selector_payload(data: Any, *, is_branch: bool = False) -> Any:
 
     if clean_brigades or (not is_branch and raw_brigades):
         data["brigades"] = clean_brigades
-    elif is_branch and "brigades" in data and not data["brigades"]:
+    elif is_branch and "brigades" in data:
         data.pop("brigades")
 
     if clean_idents or (not is_branch and raw_idents):
         data["identifiers"] = clean_idents
-    elif is_branch and "identifiers" in data and not data["identifiers"]:
+    elif is_branch and "identifiers" in data:
         data.pop("identifiers")
 
     if clean_titles or (not is_branch and raw_titles):
         data["card_titles"] = clean_titles
-    elif is_branch and "card_titles" in data and not data["card_titles"]:
+    elif is_branch and "card_titles" in data:
         data.pop("card_titles")
 
     if clean_filters or (not is_branch and has_filters_key):
         data["stat_filters"] = clean_filters
-    elif is_branch and "stat_filters" in data and not data["stat_filters"]:
+    elif is_branch and "stat_filters" in data:
         data.pop("stat_filters")
 
     if clean_ab_text or (not is_branch and has_ab_text_key):
         data["ability_text_contains"] = clean_ab_text
-    elif is_branch and "ability_text_contains" in data and not data["ability_text_contains"]:
+    elif is_branch and "ability_text_contains" in data:
         data.pop("ability_text_contains")
 
     if "used_by" in data and isinstance(data["used_by"], str):

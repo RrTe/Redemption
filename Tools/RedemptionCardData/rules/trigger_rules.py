@@ -285,3 +285,50 @@ def sanitize_on_rescued_lost_soul_owner(
             ability.is_optional = True
             changed = True
     return changed
+
+
+_ANY_DRAW_WORD_RE = re.compile(r"\b(?:draws?|drawn|drawing)\b", re.IGNORECASE)
+_DRAW_TRIGGER_EVENTS = frozenset({
+    TriggerEvent.ON_DRAW,
+    TriggerEvent.WOULD_DRAW,
+    TriggerEvent.ON_DRAWN,
+})
+
+
+def sanitize_spurious_draw_trigger(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Clears hallucinated draw triggers when raw text contains no draw keyword.
+
+    Why: Models occasionally map verbs such as 'withdraw' (or self-return clauses
+    modeled with action='withdraw') to ``trigger_event='on_draw'`` even when the
+    card text never mentions drawing a card. Converting state-gated clauses to
+    ``static`` (or ``immediate`` without conditions) prevents spurious triggers
+    on unrelated player draws.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if at least one ability trigger was cleared and normalized.
+    """
+    if not raw_text_for_side or _ANY_DRAW_WORD_RE.search(raw_text_for_side):
+        return False
+
+    changed = False
+    for ability in getattr(side_logic, "abilities", []) or []:
+        if getattr(ability, "activation_mode", None) != ActivationMode.TRIGGERED:
+            continue
+        trig = getattr(ability, "trigger_event", None)
+        events = trig if isinstance(trig, list) else ([trig] if trig is not None else [])
+        if not events or not all(ev in _DRAW_TRIGGER_EVENTS for ev in events):
+            continue
+        ability.trigger_event = None
+        ability.trigger_subject = None
+        ability.trigger_source = None
+        has_conditions = bool(getattr(ability, "conditions", None))
+        ability.activation_mode = ActivationMode.STATIC if has_conditions else ActivationMode.IMMEDIATE
+        changed = True
+    return changed

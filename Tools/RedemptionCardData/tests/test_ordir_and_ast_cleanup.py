@@ -64,11 +64,11 @@ class TestOrdirAndAstCleanup(unittest.TestCase):
         self.assertIn("-1623333406", zeb_ids)
         self.assertEqual(len(zeb_ids), 8)
 
-        # Church super-tag present on all city-church cards, absent on dynamic Fortress
+        # Church super-tag present on all city-church cards (incl. 2 Elders of Jerusalem reprint variants)
         church_ids = {
             str(c["Id"]) for c in self.ext_cards if "Church" in (c.get("ORDIR") or [])
         }
-        self.assertEqual(len(church_ids), 197)
+        self.assertEqual(len(church_ids), 199)
         self.assertNotIn("907878343", church_ids)
 
         # Child of Jacob and Child of Leah include Dinah (-4093060)

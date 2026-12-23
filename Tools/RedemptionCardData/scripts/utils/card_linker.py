@@ -234,7 +234,11 @@ def link_side_logic_targets(side_logic: Any, linker: CardLinker) -> None:
 
 
 def normalize_chained_targets(side_logic: Any) -> List[str]:
-    """Ensures chained targets have valid ref_step or self-corrects unambiguous ones.
+    """Ensures chained targets have valid ref_step and inherit non-controller zone_owner.
+
+    Why: Follow-up steps created with ``selection_mode='chained_target'`` often
+    omit ``zone_owner``, causing TargetSelector's default ``'controller'`` to
+    override an opponent/either/both owner established by the referenced step.
 
     Args:
         side_logic: CardSideLogic instance.
@@ -244,16 +248,29 @@ def normalize_chained_targets(side_logic: Any) -> List[str]:
     """
     from models.enums.selection_mode import SelectionMode
 
+    non_controller_owners = ("either", "opponent", "both", "target_player")
     ambiguous: List[str] = []
     for ab in getattr(side_logic, "abilities", []):
         target_source_steps: List[int] = []
         prior_steps: List[int] = []
+        step_targets: Dict[int, Any] = {}
 
         for c in getattr(ab, "costs", []):
             c_step = getattr(c, "step", 1)
-            prior_steps.append(c_step)
-            if getattr(c, "target", None):
+            c_tgt = getattr(c, "target", None)
+            c_mode = getattr(c_tgt, "selection_mode", None)
+            c_mode_val = c_mode.value if hasattr(c_mode, "value") else str(c_mode)
+            if c_tgt and c_mode_val == "chained_target":
+                resolved_ref = getattr(c_tgt, "ref_step", None)
+                ref_tgt = step_targets.get(resolved_ref) if resolved_ref is not None else None
+                ref_owner = getattr(ref_tgt, "zone_owner", None)
+                if ref_owner in non_controller_owners and getattr(c_tgt, "zone_owner", None) == "controller":
+                    c_tgt.zone_owner = ref_owner
+                step_targets[c_step] = c_tgt
+            elif c_tgt:
                 target_source_steps.append(c_step)
+                step_targets[c_step] = c_tgt
+            prior_steps.append(c_step)
 
         for eff in getattr(ab, "effects", []):
             tgt = getattr(eff, "target", None)
@@ -277,8 +294,17 @@ def normalize_chained_targets(side_logic: Any) -> List[str]:
                         ambiguous.append(
                             f"Step {step} uses chained_target without valid ref_step among candidate steps {target_source_steps or prior_steps}"
                         )
+                # Inherit non-controller zone_owner from the referenced step so
+                # default 'controller' does not block targeting an opponent's card.
+                resolved_ref = getattr(tgt, "ref_step", None)
+                ref_tgt = step_targets.get(resolved_ref) if resolved_ref is not None else None
+                ref_owner = getattr(ref_tgt, "zone_owner", None)
+                if ref_owner in non_controller_owners and getattr(tgt, "zone_owner", None) == "controller":
+                    tgt.zone_owner = ref_owner
+                step_targets[step] = tgt
             elif tgt:
                 target_source_steps.append(step)
+                step_targets[step] = tgt
 
             prior_steps.append(step)
 

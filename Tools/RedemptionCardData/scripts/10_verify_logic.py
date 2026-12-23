@@ -86,16 +86,23 @@ from rules.target_type_rules import (
     sanitize_book_card_reference_targets as _sanitize_book_card_reference_targets,
     sanitize_collapsed_or_character_any_of as _sanitize_collapsed_or_character_any_of,
     sanitize_convert_to_meek as _sanitize_convert_to_meek,
+    sanitize_exclude_scope_and_owner as _sanitize_exclude_scope_and_owner,
     sanitize_generic_card_target_types as _sanitize_generic_card_target_types,
     sanitize_lost_soul_target_types as _sanitize_lost_soul_target_types,
     sanitize_missing_scripture_references as _sanitize_missing_scripture_references,
     sanitize_site_alignment as _sanitize_site_alignment,
     sanitize_site_or_fortress_any_of as _sanitize_site_or_fortress_any_of,
+    sanitize_unique_generic_qualifier as _sanitize_unique_generic_qualifier,
+)
+from rules.reprint_rules import (
+    sync_reprint_abilities as _sync_reprint_abilities,
+    sync_reprint_ordir as _sync_reprint_ordir,
 )
 from rules.trigger_rules import (
     sanitize_causal_draw_trigger_source as _sanitize_causal_draw_trigger_source,
     sanitize_on_rescued_lost_soul_owner as _sanitize_on_rescued_lost_soul_owner,
     sanitize_opponent_uses_ability_trigger_subject as _sanitize_opponent_uses_ability_trigger_subject,
+    sanitize_spurious_draw_trigger as _sanitize_spurious_draw_trigger,
 )
 from rules.zone_scope_rules import (
     BAND_ZONE_RESTRICTION_RE as _BAND_ZONE_RESTRICTION_RE,
@@ -114,14 +121,21 @@ from rules.zone_scope_rules import (
     sanitize_a_or_b_zone_scope as _sanitize_a_or_b_zone_scope,
     sanitize_add_to_battle_default_scope as _sanitize_add_to_battle_default_scope,
     sanitize_band_multi_zone_scope as _sanitize_band_multi_zone_scope,
+    sanitize_context_scope_references as _sanitize_context_scope_references,
+    sanitize_create_token_indefinite_owner as _sanitize_create_token_indefinite_owner,
     sanitize_each_hand_scope as _sanitize_each_hand_scope,
     sanitize_exclusive_zone_or_choice_group as _sanitize_exclusive_zone_or_choice_group,
     sanitize_explicit_territory_scope as _sanitize_explicit_territory_scope,
     sanitize_hand_discard_selection_mode as _sanitize_hand_discard_selection_mode,
     sanitize_lone_battle_conditions as _sanitize_lone_battle_conditions,
     sanitize_lost_soul_destinations as _sanitize_lost_soul_destinations,
+    sanitize_merge_redundant_multi_zone_steps as _sanitize_merge_redundant_multi_zone_steps,
     sanitize_negate_and_rescue_lost_soul as _sanitize_negate_and_rescue_lost_soul,
+    sanitize_opponent_deck_play_destination_owner as _sanitize_opponent_deck_play_destination_owner,
+    sanitize_opponent_hand_advantage_conditions as _sanitize_opponent_hand_advantage_conditions,
     sanitize_plural_opponent_negate_and_search_modes as _sanitize_plural_opponent_negate_and_search_modes,
+    sanitize_restrict_spurious_attached_to_self as _sanitize_restrict_spurious_attached_to_self,
+    sanitize_self_card_target_type as _sanitize_self_card_target_type,
     sanitize_whole_hand_look_selection_mode as _sanitize_whole_hand_look_selection_mode,
 )
 from fact_matrix import extract_ast_facts, verify_fact_matrix
@@ -1038,8 +1052,10 @@ def verify_card_logic(
 
         normalize_chained_targets(side_logic)
         _sanitize_a_or_b_zone_scope(side_logic, raw_text_for_side)
+        _sanitize_context_scope_references(side_logic, raw_text_for_side)
         _sanitize_each_hand_scope(side_logic, raw_text_for_side)
         _sanitize_explicit_territory_scope(side_logic, raw_text_for_side)
+        _sanitize_spurious_draw_trigger(side_logic, raw_text_for_side)
         _sanitize_causal_draw_trigger_source(side_logic, raw_text_for_side)
         _sanitize_opponent_uses_ability_trigger_subject(side_logic, raw_text_for_side)
         _sanitize_on_rescued_lost_soul_owner(side_logic, side_card_type, raw_text_for_side)
@@ -1048,12 +1064,14 @@ def verify_card_logic(
         _sanitize_hand_discard_selection_mode(side_logic, raw_text_for_side)
         _sanitize_band_multi_zone_scope(side_logic, raw_text_for_side)
         _sanitize_lone_battle_conditions(side_logic, raw_text_for_side)
+        _sanitize_opponent_hand_advantage_conditions(side_logic, raw_text_for_side)
         _sanitize_lost_soul_target_types(
             side_logic,
             raw_text_for_side,
             star_raw_text=(raw_abilities or {}).get("star", ""),
         )
         _sanitize_book_card_reference_targets(side_logic, raw_text_for_side)
+        _sanitize_unique_generic_qualifier(side_logic, raw_text_for_side)
         _repair_missing_ordir_family_identifiers(side_logic, raw_text_for_side)
         _sanitize_generic_card_target_types(side_logic, raw_text_for_side)
         _sanitize_site_alignment(side_logic)
@@ -1065,6 +1083,17 @@ def verify_card_logic(
         _sanitize_add_to_battle_default_scope(side_logic, raw_text_for_side)
         _sanitize_convert_to_meek(side_logic, raw_text_for_side)
         _sanitize_collapsed_or_character_any_of(side_logic, raw_text_for_side)
+        _sanitize_opponent_deck_play_destination_owner(side_logic, raw_text_for_side)
+        _sanitize_create_token_indefinite_owner(side_logic, raw_text_for_side)
+        _sanitize_restrict_spurious_attached_to_self(side_logic, raw_text_for_side)
+        _sanitize_self_card_target_type(
+            side_logic,
+            side_card_type,
+            str(card_name or card_data.get("card_name") or ""),
+            raw_text_for_side,
+        )
+        _sanitize_merge_redundant_multi_zone_steps(side_logic)
+        _sanitize_exclude_scope_and_owner(side_logic, raw_text_for_side)
         _sanitize_cannot_be_ignored_actions(side_logic)
         _sanitize_gain_effect_payloads(
             side_logic,
@@ -1576,7 +1605,13 @@ def run_logic_verifier(export_dist: bool = True) -> None:
     if CARDS_EXT_FILE.exists():
         print(f"Loading extended cards for ID linking from: {CARDS_EXT_FILE}")
         with CARDS_EXT_FILE.open("r", encoding="utf-8") as f:
-            ext_cards = json.load(f).get("cards", [])
+            ext_payload = json.load(f)
+            ext_cards = ext_payload.get("cards", [])
+            ordir_sync_stats = _sync_reprint_ordir(ext_cards)
+            if ordir_sync_stats["ordir_inherited_cards"]:
+                print(
+                    f"Reprint ORDIR sync enriched {ordir_sync_stats['ordir_inherited_cards']} card(s)."
+                )
             linker = CardLinker(ext_cards)
             for c in ext_cards:
                 cid = str(c.get("Id", "")).strip()
@@ -1681,7 +1716,9 @@ def run_logic_verifier(export_dist: bool = True) -> None:
                 id_to_raw_abilities[cid] = sm
             print(f"CardLinker initialized with {len(linker._index)} cards.")
     else:
+        ext_payload = {"cards": []}
         ext_cards = []
+        ordir_sync_stats = {"ordir_inherited_cards": 0, "ordir_inherited_ids": []}
 
     print(f"Loading raw card abilities from: {INPUT_FILE}")
     with INPUT_FILE.open("r", encoding="utf-8") as f:
@@ -1773,6 +1810,16 @@ def run_logic_verifier(export_dist: bool = True) -> None:
             clean_cards += 1
             verified_distribution_map[card_id] = entry_payload
 
+    ability_sync_stats = _sync_reprint_abilities(
+        verified_distribution_map,
+        ext_cards,
+        excluded_ids=set(issue_report.keys()),
+    )
+    if ability_sync_stats["abilities_inherited_cards"]:
+        print(
+            f"Reprint ability sync enriched {ability_sync_stats['abilities_inherited_cards']} card(s)."
+        )
+
     if export_dist:
         # Ensure output dist directory exists
         OUTPUT_LOGIC_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -1785,10 +1832,12 @@ def run_logic_verifier(export_dist: bool = True) -> None:
         # Export canonical card type hierarchy (types, groups, IS-A inheritance)
         export_card_hierarchy(OUTPUT_HIERARCHY_FILE)
 
-        # Bundle complete production card databases into dist/
+        # Bundle complete production card databases into dist/ (with reprint-synced ORDIR)
         dist_dir = OUTPUT_LOGIC_FILE.parent
         if CARDS_EXT_FILE.exists():
-            shutil.copy2(CARDS_EXT_FILE, dist_dir / "cards_extended_with_ordir_fuzzy.json")
+            ext_out_path = dist_dir / "cards_extended_with_ordir_fuzzy.json"
+            with ext_out_path.open("w", encoding="utf-8") as ext_out:
+                json.dump(ext_payload, ext_out, indent=2, ensure_ascii=False)
         raw_carddata = BASE_DIR / "data" / "carddata.json"
         if raw_carddata.exists():
             shutil.copy2(raw_carddata, dist_dir / "carddata.json")
@@ -1839,6 +1888,8 @@ def run_logic_verifier(export_dist: bool = True) -> None:
           f"missing_stars={len(coverage_audit['missing_star_abilities'])}, "
           f"shared_vs_top={len(coverage_audit['shared_vs_top_deviations'])}, "
           f"unresolved_titles={len(coverage_audit['unresolved_card_titles'])}\n"
+          f" - Reprint Sync:           ordir_inherited={ordir_sync_stats['ordir_inherited_cards']}, "
+          f"abilities_inherited={ability_sync_stats['abilities_inherited_cards']}\n"
           f" - Production File Export: {OUTPUT_LOGIC_FILE}\n"
           f" - AST Constants Export:   {OUTPUT_CONSTANTS_FILE}\n"
           f" - Card Hierarchy Export:  {OUTPUT_HIERARCHY_FILE}")

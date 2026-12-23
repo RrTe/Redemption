@@ -383,6 +383,7 @@ def parse_colon_clause(
                     optional_by="controller" if step_is_optional else None,
                     target=TargetSelector(
                         selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                        zone_owner=owner_str,
                         scope=[Zone.CONTEXT_SCOPE],
                         count=act_cnt,
                     ),
@@ -399,6 +400,7 @@ def parse_colon_clause(
                     optional_by="controller" if step_is_optional else None,
                     target=TargetSelector(
                         selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                        zone_owner=owner_str,
                         scope=[Zone.CONTEXT_SCOPE],
                         count=act_cnt,
                     ),
@@ -416,6 +418,7 @@ def parse_colon_clause(
                     optional_by="controller" if step_is_optional else None,
                     target=TargetSelector(
                         selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                        zone_owner=owner_str,
                         scope=[Zone.CONTEXT_SCOPE],
                         count=act_cnt,
                     ),
@@ -432,6 +435,7 @@ def parse_colon_clause(
                 destination_position="bottom",
                 target=TargetSelector(
                     selection_mode=SelectionMode.CONTEXT_REMAINDER,
+                    zone_owner=owner_str,
                     scope=[Zone.CONTEXT_SCOPE],
                     count=None,
                 ),
@@ -529,6 +533,7 @@ def _parse_single_action_effects_raw(
                     destination_position=sec_pos,
                     target=TargetSelector(
                         selection_mode=SelectionMode.CHAINED_TARGET,
+                        zone_owner=step1_sel.zone_owner,
                         scope=list(step1_sel.scope),
                         ref_step=1,
                     ),

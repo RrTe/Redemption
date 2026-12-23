@@ -14337,7 +14337,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -15475,7 +15475,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -18376,7 +18376,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "battle"
                   ],
@@ -18716,9 +18716,7 @@
                       "classes": null,
                       "testament": null,
                       "references": null,
-                      "identifiers": [
-                        "Characters"
-                      ],
+                      "identifiers": null,
                       "card_titles": null,
                       "target_card_ids": null,
                       "stat_filters": null,
@@ -22001,7 +21999,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -22318,7 +22316,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -30387,7 +30385,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "opponent",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -34619,7 +34617,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -34868,7 +34866,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -37000,7 +36998,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -37265,7 +37263,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -38865,7 +38863,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "battle"
                   ],
@@ -39029,7 +39027,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -40330,10 +40328,7 @@
                         "deck"
                       ],
                       "target_type": "card",
-                      "is_cloud": true,
-                      "identifiers": [
-                        "Cloud"
-                      ]
+                      "is_cloud": true
                     }
                   ],
                   "count": {
@@ -40469,10 +40464,7 @@
                         "deck"
                       ],
                       "target_type": "card",
-                      "is_cloud": true,
-                      "identifiers": [
-                        "Cloud"
-                      ]
+                      "is_cloud": true
                     }
                   ],
                   "count": {
@@ -48574,7 +48566,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play"
                   ],
@@ -48965,7 +48957,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "both",
                   "scope": [
                     "battle"
                   ],
@@ -49123,7 +49115,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "both",
                   "scope": [
                     "in_play"
                   ],
@@ -59746,7 +59738,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -60761,7 +60753,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "battle"
                   ],
@@ -61055,7 +61047,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -63820,7 +63812,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "battle"
                   ],
@@ -64557,7 +64549,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -64785,7 +64777,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -67399,7 +67391,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -67648,7 +67640,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -69410,7 +69402,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -69638,7 +69630,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -72122,7 +72114,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "battle"
                   ],
@@ -72729,7 +72721,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play"
                   ],
@@ -74358,7 +74350,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -80371,9 +80363,7 @@
                       "references": [
                         "Genesis"
                       ],
-                      "identifiers": [
-                        "Genesis Card"
-                      ],
+                      "identifiers": null,
                       "card_titles": null,
                       "target_card_ids": null,
                       "stat_filters": null,
@@ -81462,7 +81452,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "battle"
                   ],
@@ -83112,7 +83102,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -90426,7 +90416,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -100467,7 +100457,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -103408,7 +103398,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -103636,7 +103626,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -108617,7 +108607,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -112976,7 +112966,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -114545,7 +114535,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "battle"
                   ],
@@ -118051,7 +118041,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -125472,7 +125462,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play"
                   ],
@@ -128022,7 +128012,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -132364,7 +132354,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play"
                   ],
@@ -132528,7 +132518,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -132763,7 +132753,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -139104,7 +139094,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -141602,7 +141592,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -142164,9 +142154,7 @@
                       "classes": null,
                       "testament": null,
                       "references": null,
-                      "identifiers": [
-                        "Gospel"
-                      ],
+                      "identifiers": null,
                       "card_titles": null,
                       "target_card_ids": null,
                       "stat_filters": null,
@@ -142631,7 +142619,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -145381,7 +145369,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "battle"
                   ],
@@ -146148,7 +146136,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "context_scope"
                   ],
@@ -146434,7 +146422,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "context_scope"
                   ],
@@ -146500,7 +146488,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "context_remainder",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "context_scope"
                   ],
@@ -147071,7 +147059,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -147675,7 +147663,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "battle"
                   ],
@@ -148120,7 +148108,9 @@
                   "target_card_ids": [],
                   "stat_filters": [],
                   "exclude_self": false,
-                  "state_filters": [],
+                  "state_filters": [
+                    "lone"
+                  ],
                   "relative_filters": [],
                   "targets_abilities": false,
                   "ability_target_actions": [],
@@ -149871,7 +149861,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "both",
                   "scope": [
                     "in_play"
                   ],
@@ -153111,9 +153101,7 @@
                       "references": [
                         "Daniel"
                       ],
-                      "identifiers": [
-                        "Daniel Card"
-                      ],
+                      "identifiers": null,
                       "card_titles": null,
                       "target_card_ids": null,
                       "stat_filters": null,
@@ -154702,9 +154690,7 @@
                       "references": [
                         "Genesis"
                       ],
-                      "identifiers": [
-                        "Genesis Card"
-                      ],
+                      "identifiers": null,
                       "card_titles": null,
                       "target_card_ids": null,
                       "stat_filters": null,
@@ -155087,7 +155073,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -156204,7 +156190,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "battle"
                   ],
@@ -162172,7 +162158,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "battle"
                   ],
@@ -166569,7 +166555,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -166801,7 +166787,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -172148,7 +172134,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "context_scope"
                   ],
@@ -178169,7 +178155,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -185255,7 +185241,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "battle"
                   ],
@@ -187299,7 +187285,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "controller",
+                  "zone_owner": "opponent",
                   "scope": [
                     "context_scope"
                   ],
@@ -187992,7 +187978,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "battle"
                   ],
@@ -188570,7 +188556,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "opponent",
                   "scope": [
                     "battle"
                   ],
@@ -188769,7 +188755,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "opponent",
                   "scope": [
                     "battle"
                   ],
@@ -188968,7 +188954,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "opponent",
                   "scope": [
                     "battle"
                   ],
@@ -189131,7 +189117,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "context_remainder",
-                  "zone_owner": "controller",
+                  "zone_owner": "opponent",
                   "scope": [
                     "context_scope"
                   ],
@@ -189422,7 +189408,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "context_remainder",
-                  "zone_owner": "controller",
+                  "zone_owner": "opponent",
                   "scope": [
                     "context_scope"
                   ],
@@ -190379,7 +190365,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -192893,7 +192879,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -193771,7 +193757,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "battle"
                   ],
@@ -194592,7 +194578,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -198085,7 +198071,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -199812,7 +199798,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -201994,7 +201980,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -203561,7 +203547,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -205865,7 +205851,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "controller",
+                  "zone_owner": "opponent",
                   "scope": [
                     "context_scope"
                   ],
@@ -209510,7 +209496,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "context_scope"
                   ],
@@ -210652,7 +210638,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -211574,7 +211560,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -212752,7 +212738,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "opponent",
                   "scope": [
                     "battle"
                   ],
@@ -213547,7 +213533,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -217029,7 +217015,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "context_scope"
                   ],
@@ -218171,7 +218157,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -219093,7 +219079,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -224230,7 +224216,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "context_scope"
                   ],
@@ -229651,7 +229637,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "controller",
+                  "zone_owner": "opponent",
                   "scope": [
                     "context_scope"
                   ],
@@ -230350,6 +230336,250 @@
                   "used_by": null,
                   "exclude": null,
                   "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "count": {
+                    "fixed_value": 1,
+                    "min_value": null,
+                    "max_value": null,
+                    "dynamic": null
+                  },
+                  "ref_step": null
+                },
+                "protection_filter": null,
+                "destination": "discard_pile",
+                "destination_owner": null,
+                "destination_position": "as_is",
+                "target_phase": null,
+                "battle_restriction": null,
+                "resumes_previous_phase": null,
+                "strength_mod": null,
+                "toughness_mod": null,
+                "granted_brigades": null,
+                "granted_classes": null,
+                "granted_identifiers": null,
+                "granted_alignment": null,
+                "granted_ability": null,
+                "creates_context_scope": false,
+                "is_optional": false,
+                "optional_by": null,
+                "dependency": "always"
+              }
+            ],
+            "modifiers": [],
+            "choice_group": null
+          }
+        ]
+      }
+    }
+  },
+  "-2068502549": {
+    "card_identifier": "-2068502549",
+    "sides": {
+      "top": {
+        "gender": null,
+        "is_generic": null,
+        "is_human": null,
+        "is_gospel": null,
+        "is_cloud": null,
+        "is_star": null,
+        "is_meek": null,
+        "classes": [],
+        "modifiers": [
+          {
+            "modifier_type": "cannot_be_negated",
+            "applies_to": "this_side",
+            "limit_params": null,
+            "replacement_params": null
+          }
+        ],
+        "abilities": [
+          {
+            "ability_id": "ab_1_take",
+            "is_star": false,
+            "activation_mode": "immediate",
+            "is_optional": true,
+            "is_preventable": true,
+            "is_interruptible": true,
+            "is_negatable": false,
+            "trigger_event": null,
+            "trigger_subject": null,
+            "trigger_source": null,
+            "conditions": [],
+            "costs": [],
+            "effects": [
+              {
+                "step": 1,
+                "action": "take",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "manual_controller",
+                  "zone_owner": "controller",
+                  "scope": [
+                    "deck",
+                    "reserve_pile"
+                  ],
+                  "target_type": "card",
+                  "brigades": [
+                    "Purple"
+                  ],
+                  "alignment": null,
+                  "gender": null,
+                  "is_generic": null,
+                  "is_human": null,
+                  "is_gospel": null,
+                  "is_cloud": null,
+                  "is_star": null,
+                  "is_meek": null,
+                  "is_dual_icon": null,
+                  "classes": [
+                    "Weapon"
+                  ],
+                  "testament": null,
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "used_by": null,
+                  "exclude": null,
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "count": {
+                    "fixed_value": 1,
+                    "min_value": null,
+                    "max_value": null,
+                    "dynamic": null
+                  },
+                  "ref_step": null
+                },
+                "protection_filter": null,
+                "destination": "hand",
+                "destination_owner": null,
+                "destination_position": "as_is",
+                "target_phase": null,
+                "battle_restriction": null,
+                "resumes_previous_phase": null,
+                "strength_mod": null,
+                "toughness_mod": null,
+                "granted_brigades": null,
+                "granted_classes": null,
+                "granted_identifiers": null,
+                "granted_alignment": null,
+                "granted_ability": null,
+                "creates_context_scope": false,
+                "is_optional": false,
+                "optional_by": null,
+                "dependency": "always"
+              }
+            ],
+            "modifiers": [],
+            "choice_group": null
+          },
+          {
+            "ability_id": "ab_2_discard",
+            "is_star": false,
+            "activation_mode": "immediate",
+            "is_optional": false,
+            "is_preventable": true,
+            "is_interruptible": true,
+            "is_negatable": false,
+            "trigger_event": null,
+            "trigger_subject": null,
+            "trigger_source": null,
+            "conditions": [
+              {
+                "condition_type": "zone_check",
+                "selector": {
+                  "selection_mode": "automatic_self",
+                  "zone_owner": "controller",
+                  "scope": [
+                    "battle"
+                  ],
+                  "target_type": null,
+                  "brigades": [],
+                  "alignment": null,
+                  "gender": null,
+                  "is_generic": null,
+                  "is_human": null,
+                  "is_gospel": null,
+                  "is_cloud": null,
+                  "is_star": null,
+                  "is_meek": null,
+                  "is_dual_icon": null,
+                  "classes": [],
+                  "testament": null,
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [
+                    "lone"
+                  ],
+                  "relative_filters": [],
+                  "used_by": null,
+                  "exclude": null,
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": [],
+                  "count": null,
+                  "ref_step": null
+                },
+                "operator": ">=",
+                "value": 1
+              }
+            ],
+            "costs": [],
+            "effects": [
+              {
+                "step": 1,
+                "action": "discard",
+                "effect_type": "instant",
+                "duration": "instant",
+                "target": {
+                  "selection_mode": "manual_controller",
+                  "zone_owner": "either",
+                  "scope": [
+                    "in_play",
+                    "set_aside"
+                  ],
+                  "target_type": "card",
+                  "brigades": [],
+                  "alignment": null,
+                  "gender": null,
+                  "is_generic": null,
+                  "is_human": null,
+                  "is_gospel": null,
+                  "is_cloud": null,
+                  "is_star": null,
+                  "is_meek": null,
+                  "is_dual_icon": null,
+                  "classes": [],
+                  "testament": null,
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [],
+                  "relative_filters": [],
+                  "used_by": null,
+                  "exclude": null,
+                  "targets_abilities": true,
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
@@ -231152,9 +231382,7 @@
                         "Genesis"
                       ],
                       "identifiers": null,
-                      "card_titles": [
-                        "Genesis"
-                      ],
+                      "card_titles": null,
                       "target_card_ids": null,
                       "stat_filters": null,
                       "exclude_self": null,
@@ -231186,9 +231414,7 @@
                       "references": [
                         "Revelation"
                       ],
-                      "identifiers": [
-                        "Revelation"
-                      ],
+                      "identifiers": null,
                       "card_titles": null,
                       "target_card_ids": null,
                       "stat_filters": null,
@@ -232078,7 +232304,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "opponent",
                   "scope": [
                     "territory"
                   ],
@@ -233015,7 +233241,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -234788,7 +235014,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "in_play",
                     "set_aside"
@@ -238294,7 +238520,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "context_scope"
                   ],
@@ -241047,7 +241273,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "controller",
+                  "zone_owner": "either",
                   "scope": [
                     "context_scope"
                   ],
@@ -241339,7 +241565,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "chained_target",
-                  "zone_owner": "controller",
+                  "zone_owner": "opponent",
                   "scope": [
                     "in_play",
                     "set_aside"

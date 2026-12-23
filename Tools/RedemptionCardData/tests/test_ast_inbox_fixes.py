@@ -40,14 +40,17 @@ from rules.trigger_rules import (
 from rules.zone_scope_rules import (
     sanitize_add_to_battle_default_scope,
     sanitize_band_multi_zone_scope,
+    sanitize_context_scope_references,
     sanitize_exclusive_zone_or_choice_group,
     sanitize_hand_discard_selection_mode,
     sanitize_lone_battle_conditions,
     sanitize_lost_soul_destinations,
+    sanitize_opponent_hand_advantage_conditions,
     sanitize_plural_opponent_negate_and_search_modes,
     sanitize_whole_hand_look_selection_mode,
 )
-from scripts.utils.card_linker import CardLinker, _link_selector_targets
+from scripts.utils.ability_patterns import extract_condition_prefix, parse_protection_condition_clause
+from scripts.utils.card_linker import CardLinker, _link_selector_targets, normalize_chained_targets
 from scripts.utils.target_parser import build_target_selector
 
 
@@ -1047,6 +1050,836 @@ class TestAstInboxFixes(unittest.TestCase):
         self.assertFalse(sanitize_gain_effect_payloads(side, "Persians cannot be ignored. Hero gains 2/2."))
         self.assertIsNone(side.abilities[0].effects[0].granted_ability)
         self.assertIsNone(side.abilities[1].effects[0].granted_ability)
+
+    def test_opponent_hand_advantage_sanitizer_and_guards(self) -> None:
+        """Normalizes inverted, missing, and ambiguous opponent hand_advantage checks."""
+        # Inverted controller selector (Better to be Slaves / An Angel Appears pattern)
+        side_inv = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="draw_3_if_opponent_has_hand_advantage",
+                    conditions=[
+                        ConditionExpression(
+                            condition_type=ConditionType.HAND_ADVANTAGE,
+                            selector=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_SELF,
+                                zone_owner="controller",
+                                scope=[Zone.HAND],
+                            ),
+                            operator="==",
+                        )
+                    ],
+                    effects=[ActionEffect(step=1, action=ActionVerb.DRAW, effect_type="instant")],
+                )
+            ]
+        )
+        raw_inv = "You may capture up to 3 humans. If opponent has hand advantage, you may draw 3. Cannot be prevented."
+        self.assertTrue(sanitize_opponent_hand_advantage_conditions(side_inv, raw_inv))
+        cond_inv = side_inv.abilities[0].conditions[0]
+        self.assertEqual(cond_inv.operator, ">")
+        self.assertEqual(cond_inv.value, 0)
+        self.assertEqual(cond_inv.selector.zone_owner, "opponent")
+        self.assertEqual(cond_inv.selector.selection_mode, SelectionMode.AUTOMATIC_ALL)
+        self.assertEqual(cond_inv.selector.scope, [Zone.HAND])
+        self.assertEqual(cond_inv.selector.target_type, "card")
+        # Idempotent on second pass
+        self.assertFalse(sanitize_opponent_hand_advantage_conditions(side_inv, raw_inv))
+
+        # Missing selector with inverted '< 0' (Ptolemy pattern) and value='opponent' (Simeon pattern)
+        side_missing = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="ptolemy_discard",
+                    conditions=[
+                        ConditionExpression(
+                            condition_type=ConditionType.HAND_ADVANTAGE,
+                            operator="<",
+                            value=0,
+                        )
+                    ],
+                    effects=[ActionEffect(step=1, action=ActionVerb.DISCARD, effect_type="instant")],
+                ),
+                Ability(
+                    ability_id="simeon_devout_underdeck",
+                    conditions=[
+                        ConditionExpression(
+                            condition_type=ConditionType.HAND_ADVANTAGE,
+                            operator=">",
+                            value="opponent",
+                        )
+                    ],
+                    effects=[ActionEffect(step=1, action=ActionVerb.UNDERDECK, effect_type="instant")],
+                ),
+            ]
+        )
+        raw_missing = "If blocking and opponent has hand advantage, you may discard a card."
+        self.assertTrue(sanitize_opponent_hand_advantage_conditions(side_missing, raw_missing))
+        for ab in side_missing.abilities:
+            c = ab.conditions[0]
+            self.assertEqual(c.operator, ">")
+            self.assertEqual(c.value, 0)
+            self.assertEqual(c.selector.zone_owner, "opponent")
+            self.assertEqual(c.selector.scope, [Zone.HAND])
+
+        # Guard: mixed controller + opponent wording stays untouched
+        side_mixed = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="mixed_hand_check",
+                    conditions=[ConditionExpression(condition_type=ConditionType.HAND_ADVANTAGE, operator="<")],
+                    effects=[ActionEffect(step=1, action=ActionVerb.BAND, effect_type="instant")],
+                )
+            ]
+        )
+        raw_mixed = (
+            "If your hand contains more good cards, withdraw. "
+            "If opponent has hand advantage, band."
+        )
+        self.assertFalse(sanitize_opponent_hand_advantage_conditions(side_mixed, raw_mixed))
+        self.assertIsNone(side_mixed.abilities[0].conditions[0].selector)
+
+        # Guard: non-hand scope (e.g. misclassified board advantage) stays untouched
+        side_board = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="board_adv",
+                    conditions=[
+                        ConditionExpression(
+                            condition_type=ConditionType.HAND_ADVANTAGE,
+                            selector=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_ALL,
+                                zone_owner="controller",
+                                scope=[Zone.IN_PLAY],
+                            ),
+                            operator=">",
+                            value=0,
+                        )
+                    ],
+                    effects=[ActionEffect(step=1, action=ActionVerb.SHUFFLE, effect_type="instant")],
+                )
+            ]
+        )
+        self.assertFalse(sanitize_opponent_hand_advantage_conditions(side_board, "If opponent has hand advantage."))
+        self.assertEqual(side_board.abilities[0].conditions[0].selector.zone_owner, "controller")
+
+        # Guard: non-opponent advantage text stays untouched
+        self.assertFalse(
+            sanitize_opponent_hand_advantage_conditions(side_board, "If opponent has board advantage, shuffle.")
+        )
+
+    def test_protection_condition_parses_opponent_hand_advantage_variants(self) -> None:
+        """Protection condition parser matches both 'hand advantage' and 'more cards in hand'."""
+        for clause in (
+            "if opponent has hand advantage",
+            "if your opponent has hand advantage",
+            "if an opponent has more cards in hand than you",
+        ):
+            conds = parse_protection_condition_clause(clause)
+            self.assertEqual(len(conds), 1, msg=clause)
+            c = conds[0]
+            self.assertEqual(c.condition_type, ConditionType.HAND_ADVANTAGE)
+            self.assertEqual(c.operator, ">")
+            self.assertEqual(c.value, 0)
+            self.assertEqual(c.selector.zone_owner, "opponent")
+            self.assertEqual(c.selector.scope, [Zone.HAND])
+
+    def test_if_alone_battle_zone_check_and_count_comparison_add_lone_filter(self) -> None:
+        """'If alone' / 'While alone' battle conditions enforce strict lone state_filter."""
+        # Simon the Host pattern: zone_check == 1 on battle evil_character without lone
+        side_simon = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="simon_the_host_choose_hero_attack",
+                    is_optional=True,
+                    conditions=[
+                        ConditionExpression(
+                            condition_type=ConditionType.ZONE_CHECK,
+                            selector=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_ALL,
+                                zone_owner="controller",
+                                scope=[Zone.BATTLE],
+                                target_type="evil_character",
+                                alignment="evil",
+                            ),
+                            operator="==",
+                            value=1,
+                        )
+                    ],
+                    effects=[ActionEffect(step=1, action=ActionVerb.TAUNT, effect_type="instant")],
+                ),
+                Ability(
+                    ability_id="simon_the_host_cannot_be_negated_check",
+                    activation_mode=ActivationMode.STATIC,
+                    conditions=[
+                        ConditionExpression(
+                            condition_type=ConditionType.ZONE_CHECK,
+                            selector=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_ALL,
+                                zone_owner="controller",
+                                scope=[Zone.IN_PLAY, Zone.LAND_OF_BONDAGE, Zone.SET_ASIDE],
+                                target_type="lost_soul",
+                                is_meek=True,
+                            ),
+                            operator=">=",
+                            value=2,
+                        )
+                    ],
+                    effects=[ActionEffect(step=1, action=ActionVerb.PROTECT, effect_type="ongoing")],
+                ),
+            ]
+        )
+        raw_simon = (
+            "May band to any number of Pharisees. If alone, you may choose a Hero to attack. "
+            "Cannot be negated if you control 2 or more meek Lost Souls."
+        )
+        self.assertTrue(sanitize_lone_battle_conditions(side_simon, raw_simon))
+        self.assertEqual(
+            side_simon.abilities[0].conditions[0].selector.state_filters,
+            [StateFilter.LONE],
+        )
+        self.assertEqual(side_simon.abilities[1].conditions[0].selector.state_filters, [])
+        # Idempotent on second run
+        self.assertFalse(sanitize_lone_battle_conditions(side_simon, raw_simon))
+
+        # Abner / Benaiah pattern: value=None automatic_self battle zone_check
+        side_self = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="choose_ot_hero_attack",
+                    is_optional=True,
+                    conditions=[
+                        ConditionExpression(
+                            condition_type=ConditionType.ZONE_CHECK,
+                            selector=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_SELF,
+                                zone_owner="controller",
+                                scope=[Zone.BATTLE],
+                            ),
+                            operator="==",
+                        )
+                    ],
+                    effects=[ActionEffect(step=1, action=ActionVerb.CHOOSE_OPPONENT, effect_type="instant")],
+                )
+            ]
+        )
+        self.assertTrue(
+            sanitize_lone_battle_conditions(
+                side_self,
+                "Negate a good card. If alone, you may choose an O.T. Hero to attack. Cannot be prevented.",
+            )
+        )
+        self.assertEqual(side_self.abilities[0].conditions[0].selector.state_filters, [StateFilter.LONE])
+
+        # Titus pattern: automatic_self count_comparison == 1 needs lone state_filter
+        side_cc = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="titus_roots_force_block",
+                    is_optional=True,
+                    conditions=[
+                        ConditionExpression(
+                            condition_type=ConditionType.COUNT_COMPARISON,
+                            selector=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_SELF,
+                                zone_owner="controller",
+                                scope=[Zone.BATTLE],
+                                target_type="hero",
+                                alignment="good",
+                            ),
+                            operator="==",
+                            value=1,
+                        )
+                    ],
+                    effects=[ActionEffect(step=1, action=ActionVerb.TAUNT, effect_type="instant")],
+                )
+            ]
+        )
+        self.assertTrue(
+            sanitize_lone_battle_conditions(
+                side_cc,
+                "Protect Evil Characters from band abilities. If alone, you may choose an evil N.T. human to block.",
+            )
+        )
+        self.assertEqual(side_cc.abilities[0].conditions[0].selector.state_filters, [StateFilter.LONE])
+
+    def test_lone_sanitizer_collapses_inplay_and_duplicate_battle_counts(self) -> None:
+        """Handles value=None paired checks, duplicate battle counts, and in_play attack triggers."""
+        # Body Armor pattern: battle zone_check + sub-filtered battle count_comparison == 1
+        side_body = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="toss_good_enhancement_if_lone_warrior_blocked",
+                    activation_mode=ActivationMode.TRIGGERED,
+                    trigger_event=TriggerEvent.ON_BLOCKED,
+                    conditions=[
+                        ConditionExpression(
+                            condition_type=ConditionType.ZONE_CHECK,
+                            selector=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_ALL,
+                                zone_owner="controller",
+                                scope=[Zone.BATTLE],
+                                target_type="hero",
+                                alignment="good",
+                                classes=["Warrior"],
+                            ),
+                            operator="==",
+                        ),
+                        ConditionExpression(
+                            condition_type=ConditionType.COUNT_COMPARISON,
+                            selector=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_ALL,
+                                zone_owner="controller",
+                                scope=[Zone.BATTLE],
+                                target_type="hero",
+                                alignment="good",
+                                classes=["Warrior"],
+                            ),
+                            operator="==",
+                            value=1,
+                        ),
+                    ],
+                    effects=[ActionEffect(step=1, action=ActionVerb.TOSS, effect_type="instant")],
+                )
+            ]
+        )
+        self.assertTrue(
+            sanitize_lone_battle_conditions(
+                side_body,
+                "Protect bearer from evil warriors. If your lone warrior is blocked, you may toss a good Enhancement.",
+            )
+        )
+        self.assertEqual(len(side_body.abilities[0].conditions), 1)
+        self.assertEqual(side_body.abilities[0].conditions[0].selector.state_filters, [StateFilter.LONE])
+
+        # David's Tent 1st print pattern: on_attack with in_play count_comparison == 1
+        side_tent = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="draw_when_lone_attacks",
+                    activation_mode=ActivationMode.TRIGGERED,
+                    trigger_event=TriggerEvent.ON_ATTACK,
+                    conditions=[
+                        ConditionExpression(
+                            condition_type=ConditionType.COUNT_COMPARISON,
+                            selector=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_ALL,
+                                zone_owner="controller",
+                                scope=[Zone.IN_PLAY, Zone.SET_ASIDE],
+                                target_type="hero",
+                                alignment="good",
+                                references=["I Samuel"],
+                            ),
+                            operator="==",
+                            value=1,
+                        )
+                    ],
+                    effects=[ActionEffect(step=1, action=ActionVerb.DRAW, effect_type="instant")],
+                )
+            ]
+        )
+        self.assertTrue(
+            sanitize_lone_battle_conditions(
+                side_tent,
+                "If put in play, you may take a I Samuel Hero from deck or Reserve. If your lone I Samuel Hero attacks, you may draw 1.",
+            )
+        )
+        c_tent = side_tent.abilities[0].conditions[0]
+        self.assertEqual(c_tent.condition_type, ConditionType.ZONE_CHECK)
+        self.assertEqual(c_tent.selector.scope, [Zone.BATTLE])
+        self.assertEqual(c_tent.selector.state_filters, [StateFilter.LONE])
+
+        # Blocking alone: Fallen Star (non-on_block gets blocking+lone) and Nicodemus (missing on_block cond)
+        side_block = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="fallen_star_withdraw_heroes",
+                    conditions=[
+                        ConditionExpression(
+                            condition_type=ConditionType.ZONE_CHECK,
+                            selector=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_SELF,
+                                zone_owner="controller",
+                                scope=[Zone.BATTLE],
+                                target_type="evil_character",
+                                alignment="evil",
+                            ),
+                            operator=">=",
+                            value=1,
+                        )
+                    ],
+                    effects=[ActionEffect(step=1, action=ActionVerb.WITHDRAW, effect_type="instant")],
+                ),
+                Ability(
+                    ability_id="ab_3_cannot_be_negated",
+                    activation_mode=ActivationMode.STATIC,
+                    conditions=[
+                        ConditionExpression(
+                            condition_type=ConditionType.ZONE_CHECK,
+                            selector=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_SELF,
+                                zone_owner="controller",
+                                scope=[Zone.BATTLE],
+                            ),
+                            operator="==",
+                        )
+                    ],
+                    modifiers=[Modifier(modifier_type=ModifierType.CANNOT_BE_NEGATED, applies_to="this_side")],
+                ),
+            ]
+        )
+        self.assertTrue(
+            sanitize_lone_battle_conditions(
+                side_block,
+                "If this character is blocking alone, you may withdraw all Heroes. Cannot be negated in battle.",
+            )
+        )
+        self.assertEqual(
+            side_block.abilities[0].conditions[0].selector.state_filters,
+            [StateFilter.LONE, StateFilter.BLOCKING],
+        )
+        # Standalone "Cannot be negated in battle" must stay untouched
+        self.assertEqual(side_block.abilities[1].conditions[0].selector.state_filters, [])
+
+        side_nico = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="draw_if_blocking_alone",
+                    activation_mode=ActivationMode.TRIGGERED,
+                    trigger_event=TriggerEvent.ON_BLOCK,
+                    effects=[ActionEffect(step=1, action=ActionVerb.DRAW, effect_type="instant")],
+                )
+            ]
+        )
+        self.assertTrue(
+            sanitize_lone_battle_conditions(side_nico, "If blocking alone, you may draw 2.")
+        )
+        self.assertEqual(len(side_nico.abilities[0].conditions), 1)
+        self.assertEqual(side_nico.abilities[0].conditions[0].selector.scope, [Zone.BATTLE])
+        self.assertEqual(side_nico.abilities[0].conditions[0].selector.state_filters, [StateFilter.LONE])
+
+    def test_lone_sanitizer_opponent_lone_and_false_positive_guards(self) -> None:
+        """Handles opponent lone clauses while guarding protection-only and unrelated battle checks."""
+        # Orpah pattern: opponent lone Hero gets lone; 'unless Ruth or Naomi' (value == 0) stays untouched
+        side_orpah = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="orpah_stats_increase",
+                    activation_mode=ActivationMode.STATIC,
+                    conditions=[
+                        ConditionExpression(
+                            condition_type=ConditionType.ZONE_CHECK,
+                            selector=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_ALL,
+                                zone_owner="opponent",
+                                scope=[Zone.BATTLE],
+                                target_type="hero",
+                                alignment="good",
+                            ),
+                            operator="==",
+                            value=1,
+                        ),
+                        ConditionExpression(
+                            condition_type=ConditionType.ZONE_CHECK,
+                            selector=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_ALL,
+                                zone_owner="both",
+                                scope=[Zone.BATTLE],
+                                card_titles=["Ruth", "Naomi"],
+                            ),
+                            operator="==",
+                            value=0,
+                        ),
+                    ],
+                    effects=[ActionEffect(step=1, action=ActionVerb.MODIFY_STATS, effect_type="ongoing")],
+                )
+            ]
+        )
+        self.assertTrue(
+            sanitize_lone_battle_conditions(
+                side_orpah,
+                "Orpah's abilities increase to 7/8 if blocking a lone Hero unless Ruth or Naomi are in battle.",
+            )
+        )
+        self.assertEqual(side_orpah.abilities[0].conditions[0].selector.state_filters, [StateFilter.LONE])
+        self.assertEqual(side_orpah.abilities[0].conditions[1].selector.state_filters, [])
+
+        # Guard 1 (Herod Archelaus pattern): 'from lone Heroes' is protection, NOT an alone condition on 'If blocking'
+        side_herod = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="discard_if_blocking",
+                    activation_mode=ActivationMode.TRIGGERED,
+                    trigger_event=TriggerEvent.ON_BLOCK,
+                    conditions=[
+                        ConditionExpression(
+                            condition_type=ConditionType.ZONE_CHECK,
+                            selector=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_ALL,
+                                zone_owner="controller",
+                                scope=[Zone.BATTLE],
+                            ),
+                            operator="==",
+                        )
+                    ],
+                    effects=[ActionEffect(step=1, action=ActionVerb.DISCARD, effect_type="instant")],
+                )
+            ]
+        )
+        self.assertFalse(
+            sanitize_lone_battle_conditions(
+                side_herod,
+                "Protect this card from lone Heroes and opponents' Dominants. If blocking, you may discard a good card from a Reserve.",
+            )
+        )
+        self.assertEqual(side_herod.abilities[0].conditions[0].selector.state_filters, [])
+
+        # Guard 2 (Jude pattern): opponent 'blocked by a crimson character' stays untouched when text has controller 'If alone'
+        side_jude = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="jude_play_enhancement",
+                    activation_mode=ActivationMode.TRIGGERED,
+                    trigger_event=TriggerEvent.ON_BLOCKED,
+                    conditions=[
+                        ConditionExpression(
+                            condition_type=ConditionType.ZONE_CHECK,
+                            selector=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_ALL,
+                                zone_owner="opponent",
+                                scope=[Zone.BATTLE],
+                                target_type="evil_character",
+                                brigades=["Crimson"],
+                                alignment="evil",
+                            ),
+                            operator="==",
+                        )
+                    ],
+                    effects=[ActionEffect(step=1, action=ActionVerb.PLAY, effect_type="instant")],
+                )
+            ]
+        )
+        self.assertFalse(
+            sanitize_lone_battle_conditions(
+                side_jude,
+                "If blocked by a crimson character, you may play a N.T. Enhancement. If alone, you may choose a N.T. human to block.",
+            )
+        )
+        self.assertEqual(side_jude.abilities[0].conditions[0].selector.state_filters, [])
+
+    def test_condition_prefix_and_protection_parser_emit_lone_state_filter(self) -> None:
+        """Stage 8 condition parsers emit canonical lone/blocking state_filters."""
+        rem1, cond1 = extract_condition_prefix("If alone, you may bounce a character.")
+        self.assertEqual(rem1, "you may bounce a character.")
+        self.assertIsNotNone(cond1)
+        assert cond1 is not None
+        self.assertEqual(cond1.condition_type, ConditionType.ZONE_CHECK)
+        self.assertEqual(cond1.selector.selection_mode, SelectionMode.AUTOMATIC_SELF)
+        self.assertEqual(cond1.selector.scope, [Zone.BATTLE])
+        self.assertEqual(cond1.selector.state_filters, [StateFilter.LONE])
+
+        rem2, cond2 = extract_condition_prefix("If blocking alone, you may draw 2.")
+        self.assertEqual(rem2, "you may draw 2.")
+        self.assertIsNotNone(cond2)
+        assert cond2 is not None
+        self.assertEqual(cond2.selector.state_filters, [StateFilter.BLOCKING, StateFilter.LONE])
+
+        prot_alone = parse_protection_condition_clause("if alone")
+        self.assertEqual(len(prot_alone), 1)
+        self.assertEqual(prot_alone[0].selector.scope, [Zone.BATTLE])
+        self.assertEqual(prot_alone[0].selector.state_filters, [StateFilter.LONE])
+
+        prot_samuel = parse_protection_condition_clause(
+            "if the only Hero in battle is Samuel or a Judge with no special ability"
+        )
+        self.assertEqual(len(prot_samuel), 1)
+        self.assertEqual(prot_samuel[0].selector.state_filters, [StateFilter.LONE])
+
+    def test_chained_target_inherits_non_controller_zone_owner(self) -> None:
+        """chained_target steps inherit either/opponent/both zone_owner from ref_step."""
+        side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="ab_1_negate_and_discard",
+                    effects=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.NEGATE,
+                            effect_type="instant",
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                                zone_owner="either",
+                                scope=[Zone.IN_PLAY, Zone.SET_ASIDE],
+                                target_type="enhancement",
+                                alignment="evil",
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        ),
+                        ActionEffect(
+                            step=2,
+                            action=ActionVerb.DISCARD,
+                            effect_type="instant",
+                            destination=Zone.DISCARD_PILE,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.CHAINED_TARGET,
+                                zone_owner="controller",
+                                scope=[Zone.IN_PLAY, Zone.SET_ASIDE],
+                                ref_step=1,
+                            ),
+                        ),
+                        ActionEffect(
+                            step=3,
+                            action=ActionVerb.BANISH,
+                            effect_type="instant",
+                            destination=Zone.BANISH_PILE,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.CHAINED_TARGET,
+                                zone_owner="controller",
+                                scope=[Zone.DISCARD_PILE],
+                                ref_step=2,
+                            ),
+                        ),
+                    ],
+                )
+            ]
+        )
+        issues = normalize_chained_targets(side)
+        self.assertEqual(issues, [])
+        self.assertEqual(side.abilities[0].effects[1].target.zone_owner, "either")
+        self.assertEqual(side.abilities[0].effects[2].target.zone_owner, "either")
+
+        # Negative test: explicit 'opponent' on chained step is not downgraded to 'controller'
+        explicit_side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="ab_explicit_opp",
+                    effects=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.DISCARD,
+                            effect_type="instant",
+                            destination=Zone.DISCARD_PILE,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                                zone_owner="controller",
+                                scope=[Zone.HAND],
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        ),
+                        ActionEffect(
+                            step=2,
+                            action=ActionVerb.DISCARD,
+                            effect_type="instant",
+                            destination=Zone.DISCARD_PILE,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.CHAINED_TARGET,
+                                zone_owner="opponent",
+                                scope=[Zone.HAND],
+                                ref_step=1,
+                            ),
+                        ),
+                    ],
+                )
+            ]
+        )
+        normalize_chained_targets(explicit_side)
+        self.assertEqual(explicit_side.abilities[0].effects[1].target.zone_owner, "opponent")
+
+        # Cost-block chained_target also inherits non-controller zone_owner from prior cost
+        cost_side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="ab_cost_chain",
+                    costs=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.NEGATE,
+                            effect_type="instant",
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                                zone_owner="opponent",
+                                scope=[Zone.IN_PLAY, Zone.SET_ASIDE],
+                                target_type="enhancement",
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        ),
+                        ActionEffect(
+                            step=2,
+                            action=ActionVerb.DISCARD,
+                            effect_type="instant",
+                            destination=Zone.DISCARD_PILE,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.CHAINED_TARGET,
+                                zone_owner="controller",
+                                scope=[Zone.IN_PLAY, Zone.SET_ASIDE],
+                                ref_step=1,
+                            ),
+                        ),
+                    ],
+                    effects=[
+                        ActionEffect(
+                            step=3,
+                            action=ActionVerb.DRAW,
+                            effect_type="instant",
+                            destination=Zone.HAND,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_NEXT,
+                                zone_owner="controller",
+                                scope=[Zone.DECK],
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        )
+                    ],
+                )
+            ]
+        )
+        normalize_chained_targets(cost_side)
+        self.assertEqual(cost_side.abilities[0].costs[1].target.zone_owner, "opponent")
+
+    def test_stage08_parser_propagates_zone_owner_on_chained_and_context_scope(self) -> None:
+        """Stage 8 parser propagates zone_owner into chained_target and context_scope steps."""
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("parse_abilities", ROOT_DIR / "scripts" / "08_parse_abilities.py")
+        assert spec and spec.loader
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        res = mod._parse_single_action_effects("Negate and discard an evil Enhancement.")
+        self.assertIsNotNone(res)
+        assert res is not None
+        _, effects, _ = res
+        self.assertEqual(len(effects), 2)
+        self.assertEqual(effects[0].target.zone_owner, "either")
+        self.assertEqual(effects[1].target.selection_mode, SelectionMode.CHAINED_TARGET)
+        self.assertEqual(effects[1].target.zone_owner, "either")
+
+        ctx_ab = mod.parse_colon_clause("Look at a hand: Underdeck 1.", 1)
+        self.assertIsNotNone(ctx_ab)
+        assert ctx_ab is not None
+        self.assertEqual(ctx_ab.effects[0].target.zone_owner, "either")
+        self.assertEqual(ctx_ab.effects[1].target.scope, [Zone.CONTEXT_SCOPE])
+        self.assertEqual(ctx_ab.effects[1].target.zone_owner, "either")
+
+    def test_sanitize_context_scope_references_rewrites_cost_and_effect_consumers(self) -> None:
+        """Follow-up consumer steps after creates_context_scope use context_scope and inherit owner."""
+        side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="ends_of_the_earth_reveal_and_play",
+                    costs=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.REVEAL,
+                            effect_type="instant",
+                            creates_context_scope=True,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                                zone_owner="either",
+                                scope=[Zone.DECK],
+                                target_type="card",
+                                count=DynamicValue(fixed_value=7),
+                            ),
+                        )
+                    ],
+                    effects=[
+                        ActionEffect(
+                            step=2,
+                            action=ActionVerb.PLAY,
+                            effect_type="instant",
+                            destination=Zone.IN_PLAY,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                                zone_owner="either",
+                                scope=[Zone.DECK],
+                                target_type="lost_soul",
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        ),
+                        ActionEffect(
+                            step=3,
+                            action=ActionVerb.TAKE,
+                            effect_type="instant",
+                            destination=Zone.HAND,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                                zone_owner="controller",
+                                scope=[Zone.DECK],
+                                target_type="enhancement",
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        ),
+                        ActionEffect(
+                            step=4,
+                            action=ActionVerb.DRAW,
+                            effect_type="instant",
+                            destination=Zone.HAND,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_NEXT,
+                                zone_owner="controller",
+                                scope=[Zone.DECK],
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        ),
+                    ],
+                )
+            ]
+        )
+        raw = "Reveal the top 7 cards of a deck: Put a Lost Soul in play and add a revealed Bible icon card to its owner's hand. Draw 1."
+        self.assertTrue(sanitize_context_scope_references(side, raw))
+        effs = side.abilities[0].effects
+        self.assertEqual(effs[0].target.scope, [Zone.CONTEXT_SCOPE])
+        self.assertEqual(effs[0].target.zone_owner, "either")
+        self.assertEqual(effs[1].target.scope, [Zone.CONTEXT_SCOPE])
+        self.assertEqual(effs[1].target.zone_owner, "either")
+        # Draw must remain bound to deck/controller
+        self.assertEqual(effs[2].target.scope, [Zone.DECK])
+        self.assertEqual(effs[2].target.zone_owner, "controller")
+
+        # Negative test: 'from each hand' stays untouched for sanitize_each_hand_scope
+        each_hand_side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="star_ab_1_context_scope",
+                    is_star=True,
+                    activation_mode=ActivationMode.TRIGGERED,
+                    trigger_event=TriggerEvent.STAR_PHASE,
+                    effects=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.REVEAL,
+                            effect_type="instant",
+                            creates_context_scope=True,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.AUTOMATIC_ALL,
+                                zone_owner="both",
+                                scope=[Zone.HAND],
+                            ),
+                        ),
+                        ActionEffect(
+                            step=2,
+                            action=ActionVerb.UNDERDECK,
+                            effect_type="instant",
+                            destination=Zone.DECK,
+                            destination_position="bottom",
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                                zone_owner="controller",
+                                scope=[Zone.HAND],
+                                target_type="hero",
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                        ),
+                    ],
+                )
+            ]
+        )
+        self.assertFalse(
+            sanitize_context_scope_references(
+                each_hand_side,
+                "Reveal all hands: Underdeck a Hero from each hand.",
+            )
+        )
+        self.assertEqual(each_hand_side.abilities[0].effects[1].target.scope, [Zone.HAND])
 
 
 if __name__ == "__main__":

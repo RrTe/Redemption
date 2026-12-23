@@ -10,9 +10,11 @@ import copy
 import re
 from typing import Any, Dict, FrozenSet, List
 
-from models.enums import ActionVerb, SelectionMode, StateFilter, Zone
+from models.enums import ActionVerb, ConditionType, SelectionMode, StateFilter, TriggerEvent, Zone
+from models.logic.condition_expression import ConditionExpression
 from models.logic.dynamic_value import DynamicValue
 from models.logic.target_decomposer import try_decompose_phrase
+from models.logic.target_selector import TargetSelector
 from utils.reg_targeting import (
     COMPOUND_INDEFINITE_PRIVATE_ZONE_RE,
     INDEFINITE_PRIVATE_ZONE_RE,
@@ -1275,18 +1277,168 @@ def sanitize_band_multi_zone_scope(
     return True
 
 
-_LONE_WORD_RE = re.compile(r"\blone\b", re.IGNORECASE)
+# Matches genuine conditional alone/lone clauses on controller's side of battle
+# while deliberately excluding protection/immunity/exception phrases such as
+# "Protect this card from lone Heroes" or "except lone priests".
+_CONTROLLER_LONE_CLAUSE_RE = re.compile(
+    r"\b(?:if|while|when)\s+"
+    r"(?:(?:this|your|a|an|that)\s+(?:(?:[a-zA-Z0-9.'-]+\s+){0,8}?)(?:is\s+|are\s+)?)?"
+    r"(?:(?:attacking|blocking|in\s+battle)\s+)?alone\b"
+    r"|\b(?:if|while|when)\s+(?:you\s+(?:control|have)\s+)?(?:a|an|your|that)\s+lone\b"
+    r"|\b(?:if|while|when)\s+used\s+by\s+(?:a|an|your)\s+lone\b"
+    r"|(?:^|[.;:])\s*(?:your\s+)?lone\s+[a-zA-Z0-9.'-]+(?:\s+[a-zA-Z0-9.'-]+){0,4}\s+may\s+band\b",
+    re.IGNORECASE,
+)
+
+# Matches opponent-side lone battle conditions (e.g. "if blocking a lone Hero").
+_OPPONENT_LONE_CLAUSE_RE = re.compile(
+    r"\b(?:if|while|when)\s+"
+    r"(?:(?:this\s+\w+\s+is\s+)?(?:blocking|opposed\s+by)\s+(?:a|an|opponent'?s)\s+lone\b"
+    r"|(?:an?\s+)?opponent'?s\s+lone\b)",
+    re.IGNORECASE,
+)
+
+# Matches explicit "the only Hero / Evil Character / Character in battle" clauses.
+_ONLY_IN_BATTLE_CLAUSE_RE = re.compile(
+    r"\b(?:if|while|when)\s+the\s+only\s+(?:hero|evil\s+character|character)\s+in\s+battle\b",
+    re.IGNORECASE,
+)
+
+_BLOCKING_ALONE_CLAUSE_RE = re.compile(
+    r"\b(?:if|while|when)\s+(?:this\s+\w+\s+is\s+)?blocking\s+alone\b",
+    re.IGNORECASE,
+)
+
+_IN_BATTLE_ALONE_CLAUSE_RE = re.compile(
+    r"\b(?:if|while|when)\s+(?:this|your|that)\s+(?:hero|evil\s+character|character)\s+is\s+in\s+battle\s+alone\b",
+    re.IGNORECASE,
+)
+
+_CONDITIONAL_PROT_IN_BATTLE_RE = re.compile(
+    r"\bcannot\s+be\s+(?:negated|interrupted|prevented)\s+in\s+battle\b",
+    re.IGNORECASE,
+)
+
+_CONDITIONAL_PROT_ALONE_RE = re.compile(
+    r"\bcannot\s+be\s+(?:negated|interrupted|prevented)\s+(?:if|while|when)\s+"
+    r"(?:(?:this\s+\w+\s+is\s+)?(?:blocking\s+)?alone\b|the\s+only\s+(?:hero|evil\s+character|character)\s+in\s+battle\b)",
+    re.IGNORECASE,
+)
+
+_LONE_BATTLE_TRIGGER_EVENTS: FrozenSet[TriggerEvent] = frozenset({
+    TriggerEvent.ON_ATTACK,
+    TriggerEvent.ON_BLOCK,
+    TriggerEvent.ON_BLOCKED,
+    TriggerEvent.ON_RESCUE,
+    TriggerEvent.ON_RESCUE_ATTEMPT,
+})
+
+_LONE_CHAR_TARGET_TYPES: FrozenSet[str | None] = frozenset({
+    None,
+    "character",
+    "hero",
+    "evil_character",
+})
+
+
+def _ensure_selector_state_filter(selector: TargetSelector, state_filter: StateFilter) -> bool:
+    """Appends ``state_filter`` to ``selector.state_filters`` if not already present.
+
+    Args:
+        selector: TargetSelector to update in place.
+        state_filter: Canonical StateFilter enum value to ensure.
+
+    Returns:
+        True if the filter was added, False if already present.
+    """
+    current = list(selector.state_filters or [])
+    if state_filter not in current:
+        selector.state_filters = current + [state_filter]
+        return True
+    return False
+
+
+def _is_positive_battle_zone_check(cond: Any, allowed_owners: set[str]) -> bool:
+    """Checks whether ``cond`` is a positive battle character ``zone_check`` eligible for ``lone``.
+
+    Args:
+        cond: ConditionExpression instance.
+        allowed_owners: Permitted ``zone_owner`` values grounded in the card's alone/lone clause.
+
+    Returns:
+        True if ``cond`` is a positive battle ``zone_check`` on an allowed side.
+    """
+    c_type = str(getattr(cond.condition_type, "value", cond.condition_type))
+    if c_type != ConditionType.ZONE_CHECK.value or cond.selector is None:
+        return False
+    if list(cond.selector.scope or []) != [Zone.BATTLE]:
+        return False
+    if (cond.selector.zone_owner or "controller") not in allowed_owners:
+        return False
+    if cond.selector.target_type not in _LONE_CHAR_TARGET_TYPES:
+        return False
+    return cond.operator in ("==", ">=") and cond.value in (None, 1, True)
+
+
+def _is_battle_count_eq_one(cond: Any, allowed_owners: set[str]) -> bool:
+    """Checks whether ``cond`` is a ``count_comparison == 1`` over battle characters.
+
+    Args:
+        cond: ConditionExpression instance.
+        allowed_owners: Permitted ``zone_owner`` values grounded in the card's alone/lone clause.
+
+    Returns:
+        True if ``cond`` checks ``count == 1`` in ``['battle']`` for an allowed side.
+    """
+    c_type = str(getattr(cond.condition_type, "value", cond.condition_type))
+    if c_type != ConditionType.COUNT_COMPARISON.value or cond.selector is None:
+        return False
+    if list(cond.selector.scope or []) != [Zone.BATTLE]:
+        return False
+    if (cond.selector.zone_owner or "controller") not in allowed_owners:
+        return False
+    if cond.selector.target_type not in _LONE_CHAR_TARGET_TYPES:
+        return False
+    return cond.operator == "==" and cond.value == 1
+
+
+def _is_inplay_count_eq_one(cond: Any, allowed_owners: set[str]) -> bool:
+    """Checks whether ``cond`` is an ``in_play``/``set_aside`` ``count_comparison == 1`` character check.
+
+    Args:
+        cond: ConditionExpression instance.
+        allowed_owners: Permitted ``zone_owner`` values grounded in the card's alone/lone clause.
+
+    Returns:
+        True if ``cond`` checks ``count == 1`` in ``in_play``/``set_aside`` for an allowed side.
+    """
+    c_type = str(getattr(cond.condition_type, "value", cond.condition_type))
+    if c_type != ConditionType.COUNT_COMPARISON.value or cond.selector is None:
+        return False
+    scope = set(cond.selector.scope or [])
+    if not scope or not scope.issubset({Zone.IN_PLAY, Zone.SET_ASIDE}):
+        return False
+    if (cond.selector.zone_owner or "controller") not in allowed_owners:
+        return False
+    if cond.selector.target_type not in _LONE_CHAR_TARGET_TYPES:
+        return False
+    return cond.operator == "==" and cond.value == 1
 
 
 def sanitize_lone_battle_conditions(
     side_logic: Any,
     raw_text_for_side: str,
 ) -> bool:
-    """Normalizes ``lone`` battle conditions to ``state_filters: ['lone']``.
+    """Normalizes ``alone`` / ``lone`` battle conditions to include ``state_filters: ['lone']``.
 
     Per REG v11.1.0, a character is alone when there are no other characters on
-    the same side of the battle. Removes redundant ``in_play``/``set_aside``
-    ``count_comparison == 1`` conditions paired with a ``battle`` ``zone_check``.
+    the same side of the battle. Evaluators treat bare ``zone_check`` nodes as
+    existential (``>= 1``) presence checks, and ``count_comparison == 1`` fails
+    whenever paired with ``automatic_self`` or an untyped/sub-filtered battle
+    selector. Ensuring ``StateFilter.LONE`` on the battle selector makes both
+    ``zone_check`` and ``count_comparison == 1`` enforce strict aloneness, while
+    collapsing redundant ``in_play``/``set_aside`` or duplicate ``battle``
+    ``count_comparison == 1`` checks.
 
     Args:
         side_logic: Validated CardSideLogic instance.
@@ -1295,43 +1447,144 @@ def sanitize_lone_battle_conditions(
     Returns:
         True if any ability condition list was normalized, False otherwise.
     """
-    if not raw_text_for_side or not _LONE_WORD_RE.search(raw_text_for_side):
+    if not raw_text_for_side:
         return False
+
+    has_ctrl_lone = bool(_CONTROLLER_LONE_CLAUSE_RE.search(raw_text_for_side))
+    has_opp_lone = bool(_OPPONENT_LONE_CLAUSE_RE.search(raw_text_for_side))
+    has_only_in_battle = bool(_ONLY_IN_BATTLE_CLAUSE_RE.search(raw_text_for_side))
+    if not (has_ctrl_lone or has_opp_lone or has_only_in_battle):
+        return False
+
+    # Scope zone_owner strictly to the side mentioned in the lone/alone clause so an
+    # unrelated opponent-side battle check (e.g. "If blocked by a crimson character")
+    # on a card that also has "If alone" is never rewritten.
+    allowed_owners: set[str] = set()
+    if has_ctrl_lone:
+        allowed_owners.add("controller")
+    if has_opp_lone:
+        allowed_owners.add("opponent")
+    if has_only_in_battle:
+        allowed_owners.update({"controller", "both"})
+
+    has_blocking_alone = bool(_BLOCKING_ALONE_CLAUSE_RE.search(raw_text_for_side))
+    has_in_battle_alone = bool(_IN_BATTLE_ALONE_CLAUSE_RE.search(raw_text_for_side))
+    has_non_alone_battle_prot = bool(
+        _CONDITIONAL_PROT_IN_BATTLE_RE.search(raw_text_for_side)
+        and not _CONDITIONAL_PROT_ALONE_RE.search(raw_text_for_side)
+    )
 
     changed = False
     for ab in getattr(side_logic, "abilities", []) or []:
+        # Do not alter standalone "Cannot be negated/interrupted/prevented in battle"
+        # modifier abilities when the protection clause itself is not alone-gated.
+        if not getattr(ab, "effects", None) and getattr(ab, "modifiers", None) and has_non_alone_battle_prot:
+            continue
+
         conds = list(getattr(ab, "conditions", []) or [])
-        if len(conds) < 2:
+        battle_zcs = [c for c in conds if _is_positive_battle_zone_check(c, allowed_owners)]
+        battle_ccs = [c for c in conds if _is_battle_count_eq_one(c, allowed_owners)]
+        inplay_ccs = [c for c in conds if _is_inplay_count_eq_one(c, allowed_owners)]
+
+        if battle_zcs:
+            for bc in battle_zcs:
+                if _ensure_selector_state_filter(bc.selector, StateFilter.LONE):
+                    changed = True
+                if (
+                    has_blocking_alone
+                    and not has_opp_lone
+                    and getattr(ab, "trigger_event", None) != TriggerEvent.ON_BLOCK
+                    and (bc.selector.zone_owner or "controller") == "controller"
+                ):
+                    if _ensure_selector_state_filter(bc.selector, StateFilter.BLOCKING):
+                        changed = True
+
+            drop_ids: set[int] = set()
+            if inplay_ccs:
+                drop_ids.update(id(c) for c in inplay_ccs)
+            # Drop redundant battle count_comparison == 1 when paired with a lone battle
+            # zone_check, preserving explicit "only Hero in battle" checks.
+            if battle_ccs and not has_only_in_battle:
+                drop_ids.update(id(c) for c in battle_ccs)
+            if drop_ids:
+                ab.conditions = [c for c in conds if id(c) not in drop_ids]
+                changed = True
             continue
-        battle_checks = [
-            c
-            for c in conds
-            if str(getattr(c.condition_type, "value", c.condition_type)) == "zone_check"
-            and c.selector is not None
-            and list(c.selector.scope or []) == [Zone.BATTLE]
-            and c.operator == "=="
-            and c.value == 1
-        ]
-        if not battle_checks:
+
+        if battle_ccs:
+            for cc in battle_ccs:
+                if _ensure_selector_state_filter(cc.selector, StateFilter.LONE):
+                    changed = True
             continue
-        redundant_cc = [
-            c
-            for c in conds
-            if str(getattr(c.condition_type, "value", c.condition_type)) == "count_comparison"
-            and c.selector is not None
-            and set(c.selector.scope or []).issubset({Zone.IN_PLAY, Zone.SET_ASIDE})
-            and bool(c.selector.scope)
-            and c.operator == "=="
-            and c.value == 1
-        ]
-        if not redundant_cc:
+
+        # Repair battle-triggered abilities where lone was mis-modeled as in_play count == 1.
+        if getattr(ab, "trigger_event", None) in _LONE_BATTLE_TRIGGER_EVENTS and inplay_ccs:
+            inplay_zcs = [
+                c
+                for c in conds
+                if str(getattr(c.condition_type, "value", c.condition_type)) == ConditionType.ZONE_CHECK.value
+                and c.selector is not None
+                and set(c.selector.scope or []).issubset({Zone.IN_PLAY, Zone.SET_ASIDE})
+                and bool(c.selector.scope)
+                and (c.selector.zone_owner or "controller") in allowed_owners
+                and c.selector.target_type in _LONE_CHAR_TARGET_TYPES
+                and c.operator in ("==", ">=")
+                and c.value in (None, 1, True)
+            ]
+            if inplay_zcs:
+                for zc in inplay_zcs:
+                    zc.selector.scope = [Zone.BATTLE]
+                    _ensure_selector_state_filter(zc.selector, StateFilter.LONE)
+                drop_ids = {id(c) for c in inplay_ccs}
+                ab.conditions = [c for c in conds if id(c) not in drop_ids]
+                changed = True
+            else:
+                for cc in inplay_ccs:
+                    cc.condition_type = ConditionType.ZONE_CHECK
+                    cc.selector.scope = [Zone.BATTLE]
+                    _ensure_selector_state_filter(cc.selector, StateFilter.LONE)
+                changed = True
             continue
-        for bc in battle_checks:
-            if StateFilter.LONE not in (bc.selector.state_filters or []):
-                bc.selector.state_filters = list(bc.selector.state_filters or []) + [StateFilter.LONE]
-        drop_ids = {id(c) for c in redundant_cc}
-        ab.conditions = [c for c in conds if id(c) not in drop_ids]
-        changed = True
+
+        # Repair explicit "when this Hero is in battle alone" modeled with in_play self check.
+        if has_in_battle_alone and len(conds) == 1:
+            c0 = conds[0]
+            ct0 = str(getattr(c0.condition_type, "value", c0.condition_type))
+            if (
+                ct0 == ConditionType.ZONE_CHECK.value
+                and c0.selector is not None
+                and c0.selector.selection_mode == SelectionMode.AUTOMATIC_SELF
+                and set(c0.selector.scope or []).issubset({Zone.IN_PLAY, Zone.SET_ASIDE})
+                and bool(c0.selector.scope)
+                and c0.selector.target_type in _LONE_CHAR_TARGET_TYPES
+            ):
+                c0.selector.scope = [Zone.BATTLE]
+                _ensure_selector_state_filter(c0.selector, StateFilter.LONE)
+                changed = True
+                continue
+
+        # Restore missing lone condition on "If/While blocking alone" on_block triggers.
+        if (
+            has_blocking_alone
+            and getattr(ab, "trigger_event", None) == TriggerEvent.ON_BLOCK
+            and not conds
+            and getattr(ab, "trigger_subject", None) is None
+        ):
+            ab.conditions = [
+                ConditionExpression(
+                    condition_type=ConditionType.ZONE_CHECK,
+                    selector=TargetSelector(
+                        selection_mode=SelectionMode.AUTOMATIC_SELF,
+                        zone_owner="controller",
+                        scope=[Zone.BATTLE],
+                        state_filters=[StateFilter.LONE],
+                    ),
+                    operator=">=",
+                    value=1,
+                )
+            ]
+            changed = True
+
     return changed
 
 
@@ -1575,4 +1828,491 @@ def sanitize_negate_and_rescue_lost_soul(
             eff2.destination = Zone.LAND_OF_REDEMPTION
             eff2.dependency = "if_previous_successful"
             changed = True
+    return changed
+
+
+_CONTROLLER_DEST_RE = re.compile(
+    r"\b(?:to|into|in)\s+(?:your\s+(?:territory|land\s+of\s+bondage|play|control)|under\s+your\s+control)\b",
+    re.IGNORECASE,
+)
+_INDEFINITE_LOB_RE = re.compile(r"\bin\s+(?:a|any|either)\s+land\s+of\s+bondage\b", re.IGNORECASE)
+_SELF_ATTACH_TEXT_RE = re.compile(
+    r"\b(?:on\s+this|attached\s+to\s+(?:this|self)|placed\s+on\s+this|equipped\s+to\s+this|"
+    r"on\s+the\s+character\s+this|characters?\s+holding\s+this)\b",
+    re.IGNORECASE,
+)
+_OPP_DECK_PLAY_TYPES = frozenset({"evil_character", "lost_soul", "hero", "character"})
+_SELF_CARD_REMOVE_ACTIONS = frozenset({
+    ActionVerb.BANISH,
+    ActionVerb.DISCARD,
+    ActionVerb.UNDERDECK,
+    ActionVerb.TOPDECK,
+    ActionVerb.RESERVE,
+    ActionVerb.SHUFFLE,
+    ActionVerb.PLACE,
+})
+_SELF_NON_CHAR_TYPE_MAP: Dict[str, str] = {
+    "EE": "enhancement",
+    "GE": "enhancement",
+    "Artifact": "artifact",
+    "Site": "site",
+    "Fortress": "fortress",
+    "Dominant": "dominant",
+    "Lost Soul": "lost_soul",
+}
+
+
+def sanitize_opponent_deck_play_destination_owner(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Sets ``destination_owner='opponent'`` when playing a character or Lost Soul from opponent's deck.
+
+    Per Redemption rules, characters and Lost Souls played directly from an
+    opponent's deck enter play in the opponent's territory / Land of Bondage
+    unless the card text explicitly transfers control to the controller.
+    Enhancements played from an opponent's hand remain controller-played.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any effect's ``destination_owner`` was updated.
+    """
+    if raw_text_for_side and _CONTROLLER_DEST_RE.search(raw_text_for_side):
+        return False
+
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        for eff in getattr(ab, "effects", []) or []:
+            if eff.action != ActionVerb.PLAY:
+                continue
+            if getattr(eff, "destination_owner", None) is not None:
+                continue
+            tgt = getattr(eff, "target", None)
+            if tgt is None:
+                continue
+            if (
+                tgt.zone_owner == "opponent"
+                and Zone.DECK in (tgt.scope or [])
+                and tgt.target_type in _OPP_DECK_PLAY_TYPES
+            ):
+                eff.destination_owner = "opponent"
+                changed = True
+    return changed
+
+
+def sanitize_create_token_indefinite_owner(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Normalizes ``create a token`` owner to ``either`` for indefinite ``in a Land of Bondage`` phrasing.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any token creation target or destination owner was updated.
+    """
+    if not raw_text_for_side or not _INDEFINITE_LOB_RE.search(raw_text_for_side):
+        return False
+
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        for eff in getattr(ab, "effects", []) or []:
+            if eff.action != ActionVerb.CREATE_TOKEN:
+                continue
+            tgt = getattr(eff, "target", None)
+            if tgt is None or tgt.target_type != "lost_soul":
+                continue
+            if eff.destination == Zone.LAND_OF_BONDAGE:
+                if tgt.zone_owner == "controller":
+                    tgt.zone_owner = "either"
+                    changed = True
+                if getattr(eff, "destination_owner", None) is None:
+                    eff.destination_owner = "either"
+                    changed = True
+    return changed
+
+
+def sanitize_restrict_spurious_attached_to_self(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Removes spurious ``attached_to_self`` from ``restrict`` targets lacking self-attachment wording.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any ``restrict`` target had ``attached_to_self`` removed.
+    """
+    if raw_text_for_side and _SELF_ATTACH_TEXT_RE.search(raw_text_for_side):
+        return False
+
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        for eff in getattr(ab, "effects", []) or []:
+            if eff.action != ActionVerb.RESTRICT:
+                continue
+            tgt = getattr(eff, "target", None)
+            if tgt is None or not tgt.state_filters:
+                continue
+            if StateFilter.ATTACHED_TO_SELF in tgt.state_filters:
+                tgt.state_filters = [
+                    sf for sf in tgt.state_filters if sf != StateFilter.ATTACHED_TO_SELF
+                ]
+                changed = True
+    return changed
+
+
+def sanitize_self_card_target_type(
+    side_logic: Any,
+    side_card_type: str,
+    card_name: str,
+    raw_text_for_side: str,
+) -> bool:
+    """Fixes ``automatic_self`` ``target_type='character'`` on non-character self-removal steps.
+
+    Enhancements can target ``this character`` (their user) for stat/protect effects,
+    so this only rewrites ``target_type`` when the action moves/removes the card itself
+    and raw text explicitly references ``this card``, ``this``, or the card's base name
+    (without ``this character`` / ``this hero``).
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        side_card_type: Canonical card type string for the owning side.
+        card_name: Printed card name for matching self-references by title.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any ``automatic_self`` target_type was corrected.
+    """
+    canon_tt = _SELF_NON_CHAR_TYPE_MAP.get((side_card_type or "").strip())
+    if not canon_tt or not raw_text_for_side:
+        return False
+
+    raw_low = raw_text_for_side.lower()
+    if re.search(r"\bthis\s+(?:character|hero|evil\s+character)\b", raw_low):
+        return False
+    base_name = re.sub(r"\s*[\(\[].*?[\)\]]", "", card_name or "").strip().lower()
+    mentions_self_card = bool(
+        re.search(r"\b(?:this\s+card|remove\s+this\s+from\s+(?:the\s+)?game)\b", raw_low)
+        or (len(base_name) >= 3 and re.search(rf"\b(?:remove|banish|discard|underdeck|topdeck|reserve|shuffle)\s+{re.escape(base_name)}\b", raw_low))
+    )
+    if not mentions_self_card:
+        return False
+
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        for step in list(getattr(ab, "costs", []) or []) + list(getattr(ab, "effects", []) or []):
+            if step.action not in _SELF_CARD_REMOVE_ACTIONS:
+                continue
+            tgt = getattr(step, "target", None)
+            if tgt is None:
+                continue
+            if tgt.selection_mode == SelectionMode.AUTOMATIC_SELF and tgt.target_type == "character":
+                tgt.target_type = canon_tt
+                changed = True
+    return changed
+
+
+def sanitize_merge_redundant_multi_zone_steps(side_logic: Any) -> bool:
+    """Merges consecutive identical effect steps that only differ by overlapping/split zone scopes.
+
+    Prevents AI-emitted duplicates such as separate ``banish`` steps for
+    ``['deck', 'discard_pile']``, ``['discard_pile']``, and ``['hand']`` with
+    identical target filters and destinations. Skips merging if any later step
+    references a candidate step via ``ref_step``.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+
+    Returns:
+        True if any redundant effect steps were merged.
+    """
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        effs = list(getattr(ab, "effects", []) or [])
+        if len(effs) < 2:
+            continue
+
+        referenced_steps = {
+            getattr(s.target, "ref_step", None)
+            for s in effs
+            if getattr(s, "target", None) is not None and getattr(s.target, "ref_step", None) is not None
+        }
+
+        def _merge_key(eff: Any) -> Any:
+            tgt = getattr(eff, "target", None)
+            if tgt is None:
+                return None
+            if tgt.selection_mode != SelectionMode.AUTOMATIC_ALL:
+                return None
+            if tgt.count is not None or tgt.ref_step is not None or tgt.any_of:
+                return None
+            ex_dump = tgt.exclude.model_dump(exclude_none=True, mode="json") if tgt.exclude else None
+            rel_dump = tuple(
+                json_tuple(rf.model_dump(exclude_none=True, mode="json"))
+                for rf in (tgt.relative_filters or [])
+            )
+            if not rel_dump:
+                return None
+            return (
+                eff.action,
+                eff.effect_type,
+                eff.duration,
+                eff.dependency,
+                eff.destination,
+                eff.destination_owner,
+                eff.destination_position,
+                eff.is_optional,
+                eff.optional_by,
+                tgt.selection_mode,
+                tgt.zone_owner,
+                tgt.target_type,
+                tgt.alignment,
+                tuple(tgt.identifiers or []),
+                tuple(tgt.references or []),
+                tuple(tgt.classes or []),
+                tuple(tgt.brigades or []),
+                rel_dump,
+                json_tuple(ex_dump) if ex_dump is not None else None,
+            )
+
+        def json_tuple(obj: Any) -> Any:
+            if isinstance(obj, dict):
+                return tuple(sorted((k, json_tuple(v)) for k, v in obj.items()))
+            if isinstance(obj, list):
+                return tuple(json_tuple(v) for v in obj)
+            return obj
+
+        merged: List[Any] = []
+        i = 0
+        ab_changed = False
+        while i < len(effs):
+            cur = effs[i]
+            key = _merge_key(cur)
+            if key is None or cur.step in referenced_steps:
+                merged.append(cur)
+                i += 1
+                continue
+            j = i + 1
+            combined_scope = list(cur.target.scope or [])
+            while j < len(effs):
+                nxt = effs[j]
+                if nxt.step in referenced_steps or _merge_key(nxt) != key:
+                    break
+                for z in nxt.target.scope or []:
+                    if z not in combined_scope:
+                        combined_scope.append(z)
+                ab_changed = True
+                j += 1
+            if j > i + 1:
+                cur.target.scope = combined_scope
+            merged.append(cur)
+            i = j
+
+        if ab_changed:
+            max_cost = max((c.step for c in getattr(ab, "costs", []) or []), default=0)
+            old_to_new: Dict[int, int] = {}
+            for idx, eff in enumerate(merged, start=1):
+                new_step = max_cost + idx
+                old_to_new[eff.step] = new_step
+                eff.step = new_step
+            for eff in merged:
+                if eff.target and eff.target.ref_step in old_to_new:
+                    eff.target.ref_step = old_to_new[eff.target.ref_step]
+            ab.effects = merged
+            changed = True
+
+    return changed
+
+
+_OPPONENT_HAND_ADVANTAGE_TEXT_RE = re.compile(
+    r"\b(?:your\s+|an\s+)?opponent\s+has\s+(?:hand\s+advantage|more\s+cards\s+in\s+hand\s+than\s+you)\b",
+    re.IGNORECASE,
+)
+_CONTROLLER_HAND_ADVANTAGE_TEXT_RE = re.compile(
+    r"\b(?:you\s+have\s+hand\s+advantage|your\s+hand\s+contains\s+more)\b",
+    re.IGNORECASE,
+)
+
+
+def sanitize_opponent_hand_advantage_conditions(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Canonicalizes opponent hand-advantage conditions to ``opponent > 0``.
+
+    Normalizes LLM-emitted ``hand_advantage`` checks when the card text states
+    that the opponent has hand advantage (or more cards in hand than the
+    controller) and does not also contain a controller hand-advantage clause.
+    Fixes inverted ``zone_owner='controller'`` selectors, missing selectors,
+    string ``value='opponent'`` placeholders, and ambiguous operators so
+    evaluators compare ``opponent_hand_count - controller_hand_count > 0``.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any ``hand_advantage`` condition was modified, False otherwise.
+    """
+    if not raw_text_for_side:
+        return False
+    if not _OPPONENT_HAND_ADVANTAGE_TEXT_RE.search(raw_text_for_side):
+        return False
+    # Skip mixed texts where controller and opponent hand advantage both appear.
+    if _CONTROLLER_HAND_ADVANTAGE_TEXT_RE.search(raw_text_for_side):
+        return False
+
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        for cond in getattr(ab, "conditions", []) or []:
+            c_type = str(getattr(cond.condition_type, "value", cond.condition_type))
+            if c_type != ConditionType.HAND_ADVANTAGE.value:
+                continue
+
+            sel = cond.selector
+            # Leave non-hand selectors (e.g. misclassified board advantage) untouched.
+            if sel is not None and sel.scope and any(z != Zone.HAND for z in sel.scope):
+                continue
+
+            already_canonical = (
+                sel is not None
+                and sel.zone_owner == "opponent"
+                and list(sel.scope or []) == [Zone.HAND]
+                and cond.operator == ">"
+                and cond.value == 0
+            )
+            if already_canonical:
+                continue
+
+            if sel is None:
+                cond.selector = TargetSelector(
+                    selection_mode=SelectionMode.AUTOMATIC_ALL,
+                    zone_owner="opponent",
+                    scope=[Zone.HAND],
+                    target_type="card",
+                )
+            else:
+                sel.zone_owner = "opponent"
+                sel.selection_mode = SelectionMode.AUTOMATIC_ALL
+                if not sel.scope:
+                    sel.scope = [Zone.HAND]
+                if not sel.target_type:
+                    sel.target_type = "card"
+
+            cond.operator = ">"
+            cond.value = 0
+            changed = True
+
+    return changed
+
+
+_CONTEXT_SCOPE_CONSUMER_ACTIONS: FrozenSet[ActionVerb] = frozenset({
+    ActionVerb.PLAY,
+    ActionVerb.PLACE,
+    ActionVerb.TAKE,
+    ActionVerb.DISCARD,
+    ActionVerb.BANISH,
+    ActionVerb.UNDERDECK,
+    ActionVerb.TOPDECK,
+    ActionVerb.RESERVE,
+    ActionVerb.ADD_TO_BATTLE,
+    ActionVerb.BOUNCE,
+    ActionVerb.GIVE,
+    ActionVerb.EXCHANGE,
+    ActionVerb.TOSS,
+})
+
+_NON_CONTROLLER_ZONE_OWNERS: FrozenSet[str] = frozenset({
+    "either",
+    "opponent",
+    "both",
+    "target_player",
+})
+
+
+def sanitize_context_scope_references(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Rewrites follow-up steps consuming a reveal/look context to ``context_scope``.
+
+    Why: When a ``reveal`` or ``look`` step (in either ``costs`` or ``effects``)
+    sets ``creates_context_scope=True`` on a private zone (e.g. ``['deck']``),
+    subsequent card-moving or ``context_remainder`` steps repeating that exact
+    private zone scope must reference ``['context_scope']`` instead of the whole
+    zone, and must inherit non-controller ``zone_owner`` from the creator step
+    so Pydantic's default ``'controller'`` never blocks opponent/either targets.
+
+    Steps governed by ``'from each hand'`` clauses are left untouched so
+    ``sanitize_each_hand_scope`` can split them into per-player hand picks.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any step scope or zone_owner was updated.
+    """
+    has_each_hand_clause = bool(
+        raw_text_for_side and FROM_EACH_HAND_CLAUSE_RE.search(raw_text_for_side)
+    )
+    changed = False
+
+    for ab in getattr(side_logic, "abilities", []) or []:
+        active_scope: List[Zone] = []
+        active_owner: str | None = None
+
+        ordered_steps = list(getattr(ab, "costs", []) or []) + list(getattr(ab, "effects", []) or [])
+        for step in ordered_steps:
+            tgt = getattr(step, "target", None)
+            if tgt is None:
+                continue
+
+            if getattr(step, "creates_context_scope", False):
+                if (
+                    step.action in (ActionVerb.REVEAL, ActionVerb.LOOK)
+                    and tgt.scope
+                    and set(tgt.scope).issubset(PRIVATE_ZONES)
+                ):
+                    active_scope = list(tgt.scope)
+                    active_owner = getattr(tgt, "zone_owner", None)
+                continue
+
+            if not active_scope:
+                continue
+
+            if tgt.selection_mode in (SelectionMode.CHAINED_TARGET, SelectionMode.AUTOMATIC_SELF):
+                continue
+
+            # Preserve 'from each hand' clauses for sanitize_each_hand_scope.
+            if has_each_hand_clause and set(active_scope) == {Zone.HAND}:
+                continue
+
+            is_consumer = (
+                step.action in _CONTEXT_SCOPE_CONSUMER_ACTIONS
+                or tgt.selection_mode == SelectionMode.CONTEXT_REMAINDER
+            )
+            if not is_consumer:
+                continue
+
+            if tgt.scope and set(tgt.scope) == set(active_scope):
+                tgt.scope = [Zone.CONTEXT_SCOPE]
+                changed = True
+
+            if (
+                tgt.scope == [Zone.CONTEXT_SCOPE]
+                and active_owner in _NON_CONTROLLER_ZONE_OWNERS
+                and tgt.zone_owner == "controller"
+            ):
+                tgt.zone_owner = active_owner
+                changed = True
+
     return changed

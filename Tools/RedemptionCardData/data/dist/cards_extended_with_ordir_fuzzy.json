@@ -58622,10 +58622,19 @@
           "IsHuman": true,
           "IsCloud": false,
           "IsMeek": false,
-          "Gender": "male"
+          "Gender": "male",
+          "ORDIR": [
+            "Church",
+            "Generic Character",
+            "Jerusalem Church"
+          ]
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Church",
+        "Generic Character",
+        "Jerusalem Church"
+      ]
     },
     {
       "Id": "1850098211",
@@ -58663,10 +58672,19 @@
           "IsHuman": true,
           "IsCloud": false,
           "IsMeek": false,
-          "Gender": "male"
+          "Gender": "male",
+          "ORDIR": [
+            "Church",
+            "Generic Character",
+            "Jerusalem Church"
+          ]
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Church",
+        "Generic Character",
+        "Jerusalem Church"
+      ]
     },
     {
       "Id": "-475246806",
@@ -149998,10 +150016,15 @@
           "Alignment": "Good",
           "SpecialAbility": "Play this card simultaneously with the Son of God card and rescue any additional Lost Soul in play.",
           "IsCloud": false,
-          "IsMeek": false
+          "IsMeek": false,
+          "ORDIR": [
+            "Revelation Card"
+          ]
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Revelation Card"
+      ]
     },
     {
       "Id": "-2022949929",
@@ -153153,10 +153176,19 @@
           "IsHuman": false,
           "IsCloud": false,
           "IsMeek": false,
-          "Gender": "male"
+          "Gender": "male",
+          "ORDIR": [
+            "Demon",
+            "Ephesians Card",
+            "Generic Character"
+          ]
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Demon",
+        "Ephesians Card",
+        "Generic Character"
+      ]
     },
     {
       "Id": "-302938018",
@@ -153235,10 +153267,19 @@
           "IsHuman": false,
           "IsCloud": false,
           "IsMeek": false,
-          "Gender": "male"
+          "Gender": "male",
+          "ORDIR": [
+            "Demon",
+            "Ephesians Card",
+            "Generic Character"
+          ]
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Demon",
+        "Ephesians Card",
+        "Generic Character"
+      ]
     },
     {
       "Id": "256163354",
@@ -160967,10 +161008,17 @@
           "IsHuman": true,
           "IsCloud": false,
           "IsMeek": false,
-          "Gender": "male"
+          "Gender": "male",
+          "ORDIR": [
+            "Generic Character",
+            "Pharisee"
+          ]
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Generic Character",
+        "Pharisee"
+      ]
     },
     {
       "Id": "1642070511",
@@ -161008,10 +161056,17 @@
           "IsHuman": true,
           "IsCloud": false,
           "IsMeek": false,
-          "Gender": "male"
+          "Gender": "male",
+          "ORDIR": [
+            "Generic Character",
+            "Pharisee"
+          ]
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Generic Character",
+        "Pharisee"
+      ]
     },
     {
       "Id": "-1339931472",
@@ -179469,10 +179524,19 @@
           "IsHuman": true,
           "IsCloud": false,
           "IsMeek": false,
-          "Gender": "male"
+          "Gender": "male",
+          "ORDIR": [
+            "Acts Card",
+            "Generic Character",
+            "Sadducee"
+          ]
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Acts Card",
+        "Generic Character",
+        "Sadducee"
+      ]
     },
     {
       "Id": "1226092643",
@@ -179510,10 +179574,19 @@
           "IsHuman": true,
           "IsCloud": false,
           "IsMeek": false,
-          "Gender": "male"
+          "Gender": "male",
+          "ORDIR": [
+            "Acts Card",
+            "Generic Character",
+            "Sadducee"
+          ]
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Acts Card",
+        "Generic Character",
+        "Sadducee"
+      ]
     },
     {
       "Id": "-358918557",
@@ -194611,10 +194684,15 @@
           "Alignment": "Good",
           "SpecialAbility": "Negate and rescue a Lost Soul.",
           "IsCloud": false,
-          "IsMeek": false
+          "IsMeek": false,
+          "ORDIR": [
+            "Revelation Card"
+          ]
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Revelation Card"
+      ]
     },
     {
       "Id": "-234768175",
@@ -194644,10 +194722,15 @@
           "Alignment": "Good",
           "SpecialAbility": "Negate and rescue a Lost Soul.",
           "IsCloud": false,
-          "IsMeek": false
+          "IsMeek": false,
+          "ORDIR": [
+            "Luke Card"
+          ]
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Luke Card"
+      ]
     },
     {
       "Id": "-1855071772",
@@ -194677,10 +194760,15 @@
           "Alignment": "Good",
           "SpecialAbility": "Negate and rescue a Lost Soul.",
           "IsCloud": false,
-          "IsMeek": false
+          "IsMeek": false,
+          "ORDIR": [
+            "Daniel Card"
+          ]
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Daniel Card"
+      ]
     },
     {
       "Id": "-850773991",
@@ -250996,10 +251084,17 @@
           "IsHuman": true,
           "IsCloud": false,
           "IsMeek": false,
-          "Gender": "male"
+          "Gender": "male",
+          "ORDIR": [
+            "Esther Card",
+            "Persian"
+          ]
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Esther Card",
+        "Persian"
+      ]
     },
     {
       "Id": "-1836919903",
@@ -270970,10 +271065,15 @@
           "Alignment": "Neutral",
           "SpecialAbility": "Negate opponents' band abilities.",
           "IsCloud": false,
-          "IsMeek": false
+          "IsMeek": false,
+          "ORDIR": [
+            "Hebrews Card"
+          ]
         }
       },
-      "ORDIR": []
+      "ORDIR": [
+        "Hebrews Card"
+      ]
     },
     {
       "Id": "478675950",

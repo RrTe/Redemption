@@ -14,6 +14,7 @@ from models.enums.action_verb import ActionVerb
 from models.enums.zone import Zone
 from models.enums.condition_type import ConditionType
 from models.enums.selection_mode import SelectionMode
+from models.enums.state_filter import StateFilter
 from models.enums.trigger_event import TriggerEvent
 from models.logic.ability import Ability
 from models.logic.modifier import Modifier, LimitParams, ReplacementParams
@@ -78,6 +79,11 @@ except ImportError:
 
 # Condition Prefixes
 COND_IF_USED_BY = re.compile(r'^\s*if\s+used\s+by\s+(?:an?\s+)?([a-zA-Z\s/\.\{\}]+?)(?:,\s*|\s+(?=(?:holder|you)\b))\s*(.*)$', re.IGNORECASE)
+# Must run before COND_IF_BLOCKING so "If blocking alone, ..." is not partially consumed as plain "If blocking".
+COND_IF_ALONE = re.compile(
+    r'^\s*(?:if|while)\s+(?:this\s+(?:character|hero|evil\s+character|card)\s+is\s+)?(blocking\s+)?alone\s*,\s*(.+)$',
+    re.IGNORECASE,
+)
 COND_IF_BLOCKING = re.compile(r'^\s*if\s+blocking,?\s*(.*)$', re.IGNORECASE)
 COND_IF_IN_BATTLE = re.compile(r'^\s*if\s+(?:a\s+hero\s+is\s+in\s+battle|in\s+battle),?\s*(.*)$', re.IGNORECASE)
 COND_IF_YOU_CONTROL = re.compile(
@@ -216,6 +222,23 @@ def extract_condition_prefix(text: str) -> Tuple[str, Optional[ConditionExpressi
             selector=sel,
             operator=">=",
             value=1
+        )
+        return rem.strip(), cond
+
+    m = COND_IF_ALONE.match(text)
+    if m:
+        blocking_tok, rem = m.groups()
+        state_filters = [StateFilter.BLOCKING, StateFilter.LONE] if blocking_tok else [StateFilter.LONE]
+        cond = ConditionExpression(
+            condition_type=ConditionType.ZONE_CHECK,
+            selector=TargetSelector(
+                selection_mode=SelectionMode.AUTOMATIC_SELF,
+                zone_owner="controller",
+                scope=[Zone.BATTLE],
+                state_filters=state_filters,
+            ),
+            operator=">=",
+            value=1,
         )
         return rem.strip(), cond
 
@@ -574,7 +597,10 @@ def parse_protection_condition_clause(cond_clause: str) -> List[ConditionExpress
         return [ConditionExpression(condition_type=ConditionType.ZONE_CHECK, selector=sel, operator="==")]
 
     # 5. Quantitative & advantage checks.
-    if low == "if opponent has more cards in hand than you":
+    if re.match(
+        r"^if\s+(?:your\s+|an\s+)?opponent\s+has\s+(?:hand\s+advantage|more\s+cards\s+in\s+hand\s+than\s+you)$",
+        low,
+    ):
         return [ConditionExpression(
             condition_type=ConditionType.HAND_ADVANTAGE,
             selector=TargetSelector(
@@ -732,6 +758,24 @@ def parse_protection_condition_clause(cond_clause: str) -> List[ConditionExpress
         )]
 
     # 9. Special battle/state clauses that need exact selector/fact preservation.
+    m_alone_prot = re.match(
+        r'^(?:if|while)\s+(?:this\s+(?:character|hero|evil\s+character|card)\s+is\s+)?(blocking\s+)?alone$',
+        low,
+    )
+    if m_alone_prot:
+        state_filters = [StateFilter.BLOCKING, StateFilter.LONE] if m_alone_prot.group(1) else [StateFilter.LONE]
+        return [ConditionExpression(
+            condition_type=ConditionType.ZONE_CHECK,
+            selector=TargetSelector(
+                selection_mode=SelectionMode.AUTOMATIC_SELF,
+                zone_owner="controller",
+                scope=[Zone.BATTLE],
+                state_filters=state_filters,
+            ),
+            operator=">=",
+            value=1,
+        )]
+
     if low == "if the only hero in battle is samuel or a judge with no special ability":
         return [ConditionExpression(
             condition_type=ConditionType.ZONE_CHECK,
@@ -741,6 +785,7 @@ def parse_protection_condition_clause(cond_clause: str) -> List[ConditionExpress
                 scope=[Zone.BATTLE],
                 target_type="hero",
                 alignment="good",
+                state_filters=[StateFilter.LONE],
                 any_of=[
                     TargetSelectorBranch(target_type="hero", alignment="good", card_titles=["Samuel"]),
                     TargetSelectorBranch(

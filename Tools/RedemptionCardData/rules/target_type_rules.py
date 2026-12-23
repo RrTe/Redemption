@@ -515,17 +515,22 @@ _ACTION_TARGET_OR_PATTERNS: Tuple[Tuple[ActionVerb, re.Pattern[str]], ...] = (
     (
         ActionVerb.ADD_TO_BATTLE,
         re.compile(
-            r"\badd\s+(?P<tgt>[^.;]*?\bor\b[^.;]*?)\s+to\s+battle\b",
+            r"\badd\s+(?P<tgt>(?:[^.;]|(?:\b[ON]\.T\.))*?\bor\b(?:[^.;]|(?:\b[ON]\.T\.))*?)\s+to\s+battle\b",
             re.IGNORECASE,
         ),
     ),
     (
         ActionVerb.BAND,
         re.compile(
-            r"\bband\s+(?:to\s+)?(?P<tgt>[^.;]*?\bor\b[^.;]*?)(?:\s+(?:from|in)\s+[^.;]+)?$",
+            r"\bband\s+(?:to\s+)?(?P<tgt>(?:[^.,;]|(?:\b[ON]\.T\.))*?\bor\b(?:[^.,;]|(?:\b[ON]\.T\.))*?)(?:\s+(?:from|in)\s+(?:[^.,;]|(?:\b[ON]\.T\.))+)?(?:\s*,\s*or\s+(?:you|holder|opponent|each\s+player|they|he|she)\b.*)?$",
             re.IGNORECASE,
         ),
     ),
+)
+
+_MODAL_CLAUSE_IN_TARGET_RE = re.compile(
+    r"\b(?:you\s+may|holder\s+may|opponent\s+may|each\s+player\s+may|discard|take|exchange|banish|draw|search|play|negate|return|put)\b",
+    re.IGNORECASE,
 )
 
 
@@ -623,7 +628,10 @@ def sanitize_collapsed_or_character_any_of(side_logic: Any, raw_text: str) -> bo
                 for cl in clauses:
                     m = pat.search(cl)
                     if m:
-                        matched_phrase = m.group("tgt").strip()
+                        candidate = m.group("tgt").strip()
+                        if _MODAL_CLAUSE_IN_TARGET_RE.search(candidate):
+                            continue
+                        matched_phrase = candidate
                         break
                 if matched_phrase:
                     break
@@ -670,8 +678,45 @@ _LOST_SOUL_VERB_MAP: Dict[str, ActionVerb] = {
 }
 
 _BOOK_CARD_REF_RE = re.compile(
-    rf"\b(?:(?:a|an|the|another|other|good|evil|neutral)\s+)+"
-    rf"(?P<book>{_BOOK_PATTERN_STR})\s+cards?\b",
+    rf"\b(?:(?:a|an|the|another|other|unique|generic|good|evil|neutral|human|non-human|male|female|o\.t\.|n\.t\.|warrior|weapon|territory)\s+)+"
+    rf"(?P<book>{_BOOK_PATTERN_STR})\s+"
+    r"(?:cards?|hero(?:es)?|evil\s+characters?|characters?|enhancements?|artifacts?|sites?|fortresses?|lost\s+souls?|"
+    r"humans?|angels?|demons?|priests?|prophets?|kings?|queens?|judges?|disciples?|apostles?)\b",
+    re.IGNORECASE,
+)
+
+_UNIQUE_GENERIC_OBJECT_RE = re.compile(
+    r"\b(?P<verb>exchange(?:\s+this\s+card|\s+[a-z\s']+?)?\s+with|band\s+to|play|take|search(?:\s+[^.;,()]+?)?\s+for|"
+    r"place|add|discard|banish|negate|convert|capture|resurrect|reserve|topdeck|underdeck|bounce|put)\s+"
+    r"(?:(?:a|an|the|any|one|your|opponent'?s)\s+)?(?P<qual>unique|generic)\s+(?P<obj>[^.;,()]+)",
+    re.IGNORECASE,
+)
+
+_UNIQUE_GENERIC_VERB_MAP: Dict[str, ActionVerb] = {
+    "exchange": ActionVerb.EXCHANGE,
+    "band": ActionVerb.BAND,
+    "play": ActionVerb.PLAY,
+    "take": ActionVerb.TAKE,
+    "search": ActionVerb.SEARCH,
+    "place": ActionVerb.PLACE,
+    "add": ActionVerb.ADD_TO_BATTLE,
+    "discard": ActionVerb.DISCARD,
+    "banish": ActionVerb.BANISH,
+    "negate": ActionVerb.NEGATE,
+    "convert": ActionVerb.CONVERT,
+    "capture": ActionVerb.CAPTURE,
+    "resurrect": ActionVerb.RESURRECT,
+    "reserve": ActionVerb.RESERVE,
+    "topdeck": ActionVerb.TOPDECK,
+    "underdeck": ActionVerb.UNDERDECK,
+    "bounce": ActionVerb.BOUNCE,
+    "put": ActionVerb.PLACE,
+}
+
+_EXCLUDE_BATTLE_HINT_RE = re.compile(r"\(\s*(?:except|other\s+than)[^)]*\bin\s+battle\b", re.IGNORECASE)
+_EXCLUDE_YOUR_HINT_RE = re.compile(r"\(\s*(?:except|other\s+than)[^)]*\b(?:your|you\s+control)\b", re.IGNORECASE)
+_EXCLUDE_POSSESSIVE_OPP_HINT_RE = re.compile(
+    r"\bopponent\b[^.;]*\(\s*(?:except|other\s+than)\s+(?:their|his|her)\b",
     re.IGNORECASE,
 )
 
@@ -750,8 +795,8 @@ def sanitize_book_card_reference_targets(
     canonical_by_low = {b.lower(): b for b in CANONICAL_BOOKS}
     changed = False
     for ab in getattr(side_logic, "abilities", []) or []:
-        for eff in getattr(ab, "effects", []) or []:
-            tgt = getattr(eff, "target", None)
+        for step in list(getattr(ab, "costs", []) or []) + list(getattr(ab, "effects", []) or []):
+            tgt = getattr(step, "target", None)
             if tgt is None:
                 continue
             if tgt.references or len(tgt.card_titles or []) != 1:
@@ -763,4 +808,122 @@ def sanitize_book_card_reference_targets(
             tgt.card_titles = []
             tgt.target_card_ids = []
             changed = True
+    return changed
+
+
+def sanitize_unique_generic_qualifier(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Propagates ``unique`` (is_generic=False) or ``generic`` (is_generic=True) onto matching targets.
+
+    Only inspects direct action-verb object phrases so conditional clauses like
+    ``if used by a unique character`` do not leak onto unrelated effect targets.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any selector's ``is_generic`` field was updated.
+    """
+    if not raw_text_for_side:
+        return False
+    low = raw_text_for_side.lower()
+    if "unique " not in low and "generic " not in low:
+        return False
+
+    verb_quals: Dict[ActionVerb, bool] = {}
+    for m in _UNIQUE_GENERIC_OBJECT_RE.finditer(raw_text_for_side):
+        prefix = raw_text_for_side[max(0, m.start() - 18):m.start()].lower()
+        if re.search(r"\b(?:if|when|whenever|unless|used\s+by)\s+(?:you\s+)?$", prefix):
+            continue
+        first_word = m.group("verb").strip().split()[0].lower()
+        act = _UNIQUE_GENERIC_VERB_MAP.get(first_word)
+        if act is None:
+            continue
+        is_gen = m.group("qual").lower() == "generic"
+        if act in verb_quals and verb_quals[act] != is_gen:
+            continue
+        verb_quals[act] = is_gen
+
+    if not verb_quals:
+        return False
+
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        for eff in getattr(ab, "effects", []) or []:
+            tgt = getattr(eff, "target", None)
+            if tgt is None or tgt.is_generic is not None:
+                continue
+            if tgt.selection_mode in (
+                SelectionMode.AUTOMATIC_SELF,
+                SelectionMode.CHAINED_TARGET,
+                SelectionMode.CONTEXT_REMAINDER,
+            ):
+                continue
+            if eff.action in verb_quals and tgt.target_type in ("hero", "evil_character", "character", "card"):
+                tgt.is_generic = verb_quals[eff.action]
+                changed = True
+    return changed
+
+
+def sanitize_exclude_scope_and_owner(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Replaces Pydantic default ``controller``/``['battle']`` on ``exclude`` with parent scope/owner.
+
+    When an AI or parser emits a filter-only ``exclude`` dict (e.g.
+    ``{"identifiers": ["Token"]}`` or ``{"state_filters": ["first_played_this_turn"]}``)
+    without ``zone_owner``/``scope``, ``TargetSelector`` silently fills in
+    ``zone_owner='controller'`` and ``scope=['battle']``. This sanitizer inherits
+    the parent selector's ``zone_owner`` and ``scope`` unless the exception clause
+    itself explicitly specifies ``in battle`` or ``your``.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any ``exclude`` selector was updated.
+    """
+    keep_battle = bool(raw_text_for_side and _EXCLUDE_BATTLE_HINT_RE.search(raw_text_for_side))
+    keep_controller = bool(raw_text_for_side and _EXCLUDE_YOUR_HINT_RE.search(raw_text_for_side))
+    force_opp = bool(raw_text_for_side and _EXCLUDE_POSSESSIVE_OPP_HINT_RE.search(raw_text_for_side))
+    changed = False
+
+    def _fix_sel(sel: Any) -> None:
+        nonlocal changed
+        if sel is None:
+            return
+        ex = getattr(sel, "exclude", None)
+        if ex is not None:
+            if ex.zone_owner == "controller" and ex.scope == [Zone.BATTLE]:
+                parent_owner = getattr(sel, "zone_owner", None)
+                parent_scope = list(getattr(sel, "scope", None) or [])
+                if not keep_controller and parent_owner and parent_owner != "controller":
+                    ex.zone_owner = parent_owner
+                    changed = True
+                elif force_opp and parent_owner == "opponent" and not keep_controller:
+                    ex.zone_owner = "opponent"
+                    changed = True
+                if not keep_battle and parent_scope and parent_scope != [Zone.BATTLE]:
+                    ex.scope = parent_scope
+                    changed = True
+        for branch in getattr(sel, "any_of", None) or []:
+            _fix_sel(branch)
+
+    for ab in getattr(side_logic, "abilities", []) or []:
+        _fix_sel(getattr(ab, "trigger_subject", None))
+        _fix_sel(getattr(ab, "trigger_source", None))
+        for cond in getattr(ab, "conditions", []) or []:
+            _fix_sel(getattr(cond, "selector", None))
+        for step in list(getattr(ab, "costs", []) or []) + list(getattr(ab, "effects", []) or []):
+            _fix_sel(getattr(step, "target", None))
+            pf = getattr(step, "protection_filter", None)
+            if pf is not None:
+                for cs in getattr(pf, "card_sources", None) or []:
+                    _fix_sel(cs)
+
     return changed
