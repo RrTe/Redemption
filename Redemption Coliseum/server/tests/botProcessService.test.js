@@ -5,6 +5,8 @@ const path = require("path");
 const {
   BOT_DIFFICULTIES,
   BOT_DECK_IDS,
+  DEFAULT_BOT_DECK_ID,
+  BOT_DECK_FILES,
   BOT_SERVER_CONFIG,
 } = require("../../shared/botConstants");
 const { BotProcessService, botProcessService } = require("../src/services/BotProcessService");
@@ -43,8 +45,8 @@ describe("BotProcessService", () => {
 
     const def = service.validateAndPrepare({});
     expect(def.difficulty).toBe(BOT_DIFFICULTIES.NORMAL);
-    expect(def.deckId).toBe(BOT_DECK_IDS.STARTER);
-    expect(def.deckPath.endsWith("bot_starter.json")).toBe(true);
+    expect(def.deckId).toBe(DEFAULT_BOT_DECK_ID);
+    expect(def.deckPath.endsWith(BOT_DECK_FILES[DEFAULT_BOT_DECK_ID])).toBe(true);
 
     const hardTactical = service.validateAndPrepare({
       botDifficulty: "HARD",

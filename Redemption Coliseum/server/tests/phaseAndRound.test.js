@@ -82,13 +82,22 @@ describe("Phase & Round Service", () => {
   });
 
   describe("SearchHelper.getPossibleActions (Reserve)", () => {
+    test("sollte im Standard-Modus keine manuellen Stapel-Entnahme-Aktionen zurückgeben", () => {
+      state.isArenaMode = false;
+      state.round = 2;
+      expect(SearchHelper.getPossibleActions(ZONES.RESERVE, state)).toEqual([]);
+      expect(SearchHelper.getPossibleActions(ZONES.DECK, state)).toEqual([]);
+    });
+
     test("sollte in Runde 1 keine Aktionen für die Reserve zurückgeben", () => {
+      state.isArenaMode = true;
       state.round = 1;
       const actions = SearchHelper.getPossibleActions(ZONES.RESERVE, state);
       expect(actions).toEqual([]);
     });
 
     test("sollte ab Runde 2 Entnahme-Aktionen für die Reserve zurückgeben", () => {
+      state.isArenaMode = true;
       state.round = 2;
       const actions = SearchHelper.getPossibleActions(ZONES.RESERVE, state);
       expect(actions.length).toBeGreaterThan(0);
@@ -97,6 +106,7 @@ describe("Phase & Round Service", () => {
     });
 
     test("sollte für das Deck auch in Runde 1 Entnahme-Aktionen zurückgeben", () => {
+      state.isArenaMode = true;
       state.round = 1;
       const actions = SearchHelper.getPossibleActions(ZONES.DECK, state);
       expect(actions.length).toBeGreaterThan(0);

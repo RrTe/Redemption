@@ -50,10 +50,96 @@ class BattleTriggerService {
     }
 
 
+    const { BattleActivationOrderService } = require("./BattleActivationOrderService");
+    const {
+      orderedItems,
+      triggeredCards,
+      skippedRecords,
+      tabletopFallbackCards,
+    } = BattleActivationOrderService.buildGroupQueue(room, player, movedCards, {
+      findBattleEntryAstAbilities: this.findBattleEntryAstAbilities.bind(this),
+      resolveAbilityFlags: this._resolveAbilityFlags.bind(this),
+      hasNoExecutableSpecialAbility: (c) => SideAttributeEvaluator.hasNoExecutableSpecialAbility(c),
+    });
+
+    for (const skip of skippedRecords) {
+      this._recordSkippedBattleAbilitiesToChronicle(
+        room,
+        skip.card,
+        skip.controllerId,
+        skip.actionType,
+        skip.skippedBattleAbilities
+      );
+    }
+
+    const fallbackItems = tabletopFallbackCards.map(({ card, actionType, controllerId }) => ({
+      card,
+      controllerId,
+      actionType,
+      abilityId: "",
+      effectStepIndex: -1,
+      effectLabel: EffectLabelFormatter.formatTabletopFallbackLabel(card, actionType),
+      isOptional: true,
+      activationStep: 2,
+      sourceKind: "written",
+    }));
+
+    const combinedItems = [...orderedItems, ...fallbackItems];
+    const hasEnqueued = combinedItems.length > 0;
+    const isChronicleAlreadyBusy = Boolean(
+      room?.state?.effectChronicle?.isResolving ||
+      (room?.state?.effectChronicle?.items?.length || 0) > 0 ||
+      room?._activeBattleActivationStep > 0
+    );
+
+    // Emit Step 6 verification triggers deferred so they execute in Step 9 (or immediately if no Steps 2-8 queued)
+    if (!message?._skipStep6Triggers) {
+      BattleActivationOrderService.emitStep6BattleStatusTriggers(room, player, movedCards, {
+        deferToPending: hasEnqueued || isChronicleAlreadyBusy,
+      });
+    }
+
+    if (hasEnqueued) {
+      const firstControllerId = combinedItems[0].controllerId || player?.sessionId || "";
+      const firstActionType = combinedItems[0].actionType || ActionType.RESCUE_ATTEMPT;
+      EffectChronicleService.enqueueCards(
+        room,
+        combinedItems,
+        firstControllerId,
+        firstActionType,
+        {
+          autoExecute: true,
+          autoExecuteSupported: true,
+          prepend: Boolean(message?._prependChronicle),
+          orderByActivationStep: !message?._prependChronicle,
+        }
+      );
+    }
+
     const results = [];
-    for (const card of movedCards) {
-      const res = this.handleCardBattleEntry(room, player, card, message);
-      if (res) results.push(res);
+    for (const tc of triggeredCards) {
+      results.push({
+        triggered: true,
+        actionType: tc.actionType,
+        cardId: tc.card.id,
+        abilityId: tc.abilityIds[0] || "",
+        abilityIds: tc.abilityIds,
+      });
+    }
+    for (const skip of skippedRecords) {
+      results.push({
+        triggered: false,
+        reason: skip.skippedBattleAbilities[0]?.reason || "CONDITIONS_UNMET",
+        cardId: skip.card.id,
+      });
+    }
+    for (const fb of tabletopFallbackCards) {
+      results.push({
+        triggered: true,
+        actionType: fb.actionType,
+        cardId: fb.card.id,
+        tabletopFallback: true,
+      });
     }
     return results;
   }
@@ -69,14 +155,16 @@ class BattleTriggerService {
    */
   static handleCardBattleEntry(room, player, card, message) {
     if (!card || card.isFaceDown) return null;
+    const { matchesTargetType } = require("../../../shared/cardHierarchy");
     const isHeroChar = this.isHero(card);
     const isEvilChar = this.isEvilCharacter(card);
     const isGoodEnh = this.isGoodEnhancement(card);
     const isEvilEnh = this.isEvilEnhancement(card);
+    const isSite = matchesTargetType(card, "site", card.inGameType || card.Type || "");
 
-    if (!isHeroChar && !isEvilChar && !isGoodEnh && !isEvilEnh) {
+    if (!isHeroChar && !isEvilChar && !isGoodEnh && !isEvilEnh && !isSite) {
       logger.debug(
-        `[BattleTriggerService] Card '${card.Name}' (${card.id}) is neither a battle character nor an enhancement. Skipping.`
+        `[BattleTriggerService] Card '${card.Name}' (${card.id}) is neither a battle character, enhancement, nor site. Skipping.`
       );
       return null;
     }
@@ -88,15 +176,40 @@ class BattleTriggerService {
       actionType = ActionType.BLOCK_RESCUE;
     } else if (isGoodEnh) {
       actionType = ActionType.PLAY_GOOD_ENHANCEMENT;
-    } else {
+    } else if (isEvilEnh) {
       actionType = ActionType.PLAY_EVIL_ENHANCEMENT;
+    } else {
+      actionType = ActionType.ACTIVATE_ABILITY;
     }
     const controllerId = card.controllerId || player?.sessionId;
     card._lastCostPaid = false;
 
     // 1. Try finding automated AST battle entrance abilities in printed order
     const skippedBattleAbilities = [];
-    const astEntries = this.findBattleEntryAstAbilities(room, player, card, actionType, skippedBattleAbilities);
+    let astEntries = this.findBattleEntryAstAbilities(room, player, card, actionType, skippedBattleAbilities);
+    if (isSite) {
+      const isRainbowSite = BattleCharacterClassifier.getBrigades(card).some(
+        (b) => b === "rainbow" || b.includes("rainbow")
+      );
+      if (!isRainbowSite) {
+        // REG v11.1.0 Sites: non-rainbow Sites activate when put in play; upon entering battle
+        // only explicit `on_enters_battle` triggers or unactivated `static` abilities fire.
+        astEntries = astEntries.filter(({ ability }) => {
+          const events = BattleCharacterClassifier.normalizeTriggerEvents(ability?.trigger_event);
+          if (events.some((ev) => ev === "on_enters_battle" || ev.includes("enters battle"))) {
+            return true;
+          }
+          const mode = String(ability?.activation_mode || "").toLowerCase();
+          return mode === AST_ACTIVATION_MODES.STATIC && !StaticAbilityService.hasActiveStaticAbility(room, card.id, ability?.ability_id);
+        });
+      }
+      if (astEntries.length > 0) {
+        return this._enqueueBattleAbilities(room, card, controllerId, actionType, astEntries, {
+          prepend: Boolean(message?._prependChronicle),
+        });
+      }
+      return { triggered: false, reason: "SITE_NO_BATTLE_ENTRY_ABILITY", cardId: card.id };
+    }
     if (astEntries.length > 0) {
       return this._enqueueBattleAbilities(room, card, controllerId, actionType, astEntries, {
         prepend: Boolean(message?._prependChronicle),
@@ -639,11 +752,23 @@ class BattleTriggerService {
         candidateOwnerId: pOwner,
         triggerSourceAbility: opts.participantAbility || null,
         skipProtection: Boolean(opts.skipProtection),
+        isTriggerParticipantCheck: true,
       });
     };
 
     if (ability.trigger_subject && typeof ability.trigger_subject === "object") {
-      if (!matchesParticipant(subjectCard || card, ability.trigger_subject)) {
+      if (ability.trigger_subject.targets_abilities) {
+        if (!triggerSourceCard) {
+          return false;
+        }
+        if (!matchesParticipant(triggerSourceCard, ability.trigger_subject, {
+          overrideOwnerId: triggerSourceControllerId,
+          participantAbility: triggerSourceAbility,
+          skipProtection: true,
+        })) {
+          return false;
+        }
+      } else if (!matchesParticipant(subjectCard || card, ability.trigger_subject)) {
         return false;
       }
     }

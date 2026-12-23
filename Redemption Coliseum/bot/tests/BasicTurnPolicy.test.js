@@ -912,3 +912,156 @@ test("BasicTurnPolicy blocks a Battle Challenge when matching Evil Enhancement p
   const action = policy.decideBlockAction(state, BOT_ID);
   assert.equal(action?.payload.cardId, "ec_even");
 });
+
+test("BasicTurnPolicy defers Rescue Dominant in Prep and Battle when a viable Hero can rescue an unprotected Lost Soul", () => {
+  const astLookup = new AstMetadataLookup({
+    rawData: {
+      tpl_rescue_dom: {
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "ab_negate_and_rescue",
+                activation_mode: "immediate",
+                effects: [
+                  { step: 1, action: "negate", target: { zone_owner: "opponent", scope: ["land_of_bondage"] } },
+                  { step: 2, action: "rescue", target: { zone_owner: "opponent", scope: ["land_of_bondage"] } },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    },
+  });
+  const policy = new BasicTurnPolicy({ astLookup });
+
+  const rescueDom = makeCard({
+    id: "dom_sog",
+    templateId: "tpl_rescue_dom",
+    Name: "Son of God",
+    Type: CARD_TYPES.DOMINANT,
+    Alignment: "Good",
+    Brigade: "",
+    zone: ZONES.HAND,
+  });
+  const strongHero = makeCard({
+    id: "h_win",
+    Name: "Winning Hero",
+    Type: CARD_TYPES.HERO,
+    Alignment: "Good",
+    Brigade: "Blue",
+    Strength: "8",
+    Toughness: "8",
+    IsCharacter: true,
+    zone: ZONES.TERRITORY,
+  });
+  const weakEc = makeCard({
+    id: "ec_small",
+    Name: "Small EC",
+    Type: CARD_TYPES.EC,
+    Alignment: "Evil",
+    Brigade: "Black",
+    Strength: "4",
+    Toughness: "4",
+    IsCharacter: true,
+    controllerId: OPP_ID,
+    zone: ZONES.TERRITORY,
+  });
+  const bigEc = makeCard({
+    id: "ec_huge",
+    Name: "Huge EC",
+    Type: CARD_TYPES.EC,
+    Alignment: "Evil",
+    Brigade: "Black",
+    Strength: "12",
+    Toughness: "12",
+    IsCharacter: true,
+    controllerId: OPP_ID,
+    zone: ZONES.TERRITORY,
+  });
+  const openSoul = makeCard({
+    id: "ls_open",
+    Name: "Lost Soul",
+    Type: CARD_TYPES.LOST_SOUL,
+    Alignment: "Neutral",
+    controllerId: OPP_ID,
+    zone: ZONES.LAND_OF_BONDAGE,
+  });
+  const protectedSoul = makeCard({
+    id: "ls_prot",
+    Name: "Protected Lost Soul",
+    Type: CARD_TYPES.LOST_SOUL,
+    Alignment: "Neutral",
+    isProtected: true,
+    controllerId: OPP_ID,
+    zone: ZONES.LAND_OF_BONDAGE,
+  });
+
+  // 1. Prep with viable Hero and unprotected Lost Soul: hold back Rescue Dominant.
+  const prepHold = policy.decidePrepAction(
+    makeState({
+      currentPhase: PHASES.PREP,
+      botPlayer: { hand: [rescueDom], territory: [strongHero] },
+      oppPlayer: { territory: [weakEc], land_of_bondage: [openSoul] },
+    }),
+    BOT_ID,
+  );
+  assert.equal(prepHold, null);
+
+  // 2. Battle with viable Hero and unprotected Lost Soul: attack with Hero instead of playing Rescue Dominant first.
+  const battleHeroFirst = policy.decideRescueAttemptAction(
+    makeState({
+      currentPhase: PHASES.BATTLE,
+      botPlayer: { hand: [rescueDom], territory: [strongHero] },
+      oppPlayer: { territory: [weakEc], land_of_bondage: [openSoul] },
+    }),
+    BOT_ID,
+  );
+  assert.equal(battleHeroFirst?.payload.cardId, "h_win");
+  assert.equal(battleHeroFirst?.payload.to, ZONES.BATTLEFIELD);
+
+  // 3. Prep when Hero is in hand (not yet in territory) and opponent has no blocker: still defer Rescue Dominant.
+  const prepPlayHeroFirst = policy.decidePrepAction(
+    makeState({
+      currentPhase: PHASES.PREP,
+      botPlayer: { hand: [rescueDom, { ...strongHero, id: "h_hand", zone: ZONES.HAND }], territory: [] },
+      oppPlayer: { territory: [], land_of_bondage: [openSoul] },
+    }),
+    BOT_ID,
+  );
+  assert.equal(prepPlayHeroFirst?.payload.cardId, "h_hand");
+
+  // 4. Prep when opponent's Lost Soul is protected: allow Rescue Dominant play.
+  const prepProtectedSoul = policy.decidePrepAction(
+    makeState({
+      currentPhase: PHASES.PREP,
+      botPlayer: { hand: [rescueDom], territory: [strongHero] },
+      oppPlayer: { territory: [weakEc], land_of_bondage: [protectedSoul] },
+    }),
+    BOT_ID,
+  );
+  assert.equal(prepProtectedSoul?.payload.cardId, "dom_sog");
+
+  // 5. Prep when Hero loses cleanly against a huge EC: allow Rescue Dominant play.
+  const prepUnwinnable = policy.decidePrepAction(
+    makeState({
+      currentPhase: PHASES.PREP,
+      botPlayer: { hand: [rescueDom], territory: [strongHero] },
+      oppPlayer: { territory: [bigEc], land_of_bondage: [openSoul] },
+    }),
+    BOT_ID,
+  );
+  assert.equal(prepUnwinnable?.payload.cardId, "dom_sog");
+
+  // 6. Battle when Hero loses cleanly: fall back to Rescue Dominant.
+  const battleFallback = policy.decideRescueAttemptAction(
+    makeState({
+      currentPhase: PHASES.BATTLE,
+      botPlayer: { hand: [rescueDom], territory: [strongHero] },
+      oppPlayer: { territory: [bigEc], land_of_bondage: [openSoul] },
+    }),
+    BOT_ID,
+  );
+  assert.equal(battleFallback?.payload.cardId, "dom_sog");
+});

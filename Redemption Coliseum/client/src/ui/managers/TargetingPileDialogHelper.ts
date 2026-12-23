@@ -20,6 +20,7 @@ const PILE_LABEL_BY_ZONE: Record<string, string> = {
   [ZONES.RESERVE]: "Reserve",
   [ZONES.BANISH]: "Banish Zone",
   [ZONES.ARTIFACT]: "Artifact Pile",
+  [ZONES.HAND]: "Hand",
 };
 
 export interface PileSelectionDialogOptions {

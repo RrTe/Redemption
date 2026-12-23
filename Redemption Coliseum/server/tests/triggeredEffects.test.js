@@ -382,16 +382,17 @@ describe("Triggered Effects — Slice 1 (Dispatcher, Queue, Priority, Rollback) 
   });
 
   test("Slice 4: Territory play unification (MoveCardCommand + PlayHandler) with Undo", () => {
-    registerTemplate("tpl_self_terr", CARD_TYPES.ARTIFACT, [makeDrawAbility("st1", AST_TRIGGER_EVENTS.ON_PUT_IN_TERRITORY)]);
-    registerTemplate("tpl_other_play", CARD_TYPES.ARTIFACT, [makeDrawAbility("op1", AST_TRIGGER_EVENTS.ON_PLAY)]);
-    registerTemplate("tpl_watch_played", CARD_TYPES.ARTIFACT, [
-      makeDrawAbility("wp1", AST_TRIGGER_EVENTS.ON_PLAYED, { triggerSubject: { target_type: "artifact", zone_owner: AST_ZONE_OWNERS.CONTROLLER } }),
+    state.currentPhase = PHASES.PREP;
+    registerTemplate("tpl_self_terr", CARD_TYPES.FORTRESS, [makeDrawAbility("st1", AST_TRIGGER_EVENTS.ON_PUT_IN_TERRITORY)]);
+    registerTemplate("tpl_other_play", CARD_TYPES.FORTRESS, [makeDrawAbility("op1", AST_TRIGGER_EVENTS.ON_PLAY)]);
+    registerTemplate("tpl_watch_played", CARD_TYPES.FORTRESS, [
+      makeDrawAbility("wp1", AST_TRIGGER_EVENTS.ON_PLAYED, { triggerSubject: { target_type: "fortress", zone_owner: AST_ZONE_OWNERS.CONTROLLER } }),
     ]);
-    registerTemplate("tpl_put_in_play", CARD_TYPES.ARTIFACT, [makeDrawAbility("pip1", AST_TRIGGER_EVENTS.ON_PUT_IN_PLAY)]);
+    registerTemplate("tpl_put_in_play", CARD_TYPES.FORTRESS, [makeDrawAbility("pip1", AST_TRIGGER_EVENTS.ON_PUT_IN_PLAY)]);
 
-    makeCard({ id: "art_other", Name: "Other Unwatched", templateId: "tpl_other_play", controllerId: "p1", zone: ZONES.TERRITORY });
-    const watcher = makeCard({ id: "art_watch", Name: "Play Watcher", templateId: "tpl_watch_played", controllerId: "p1", zone: ZONES.TERRITORY });
-    const artHand = makeCard({ id: "art_hand", Name: "Hand Art", Type: CARD_TYPES.ARTIFACT, templateId: "tpl_self_terr", controllerId: "p1", zone: ZONES.HAND });
+    makeCard({ id: "art_other", Name: "Other Unwatched", Type: CARD_TYPES.FORTRESS, templateId: "tpl_other_play", controllerId: "p1", zone: ZONES.TERRITORY });
+    const watcher = makeCard({ id: "art_watch", Name: "Play Watcher", Type: CARD_TYPES.FORTRESS, templateId: "tpl_watch_played", controllerId: "p1", zone: ZONES.TERRITORY });
+    const artHand = makeCard({ id: "art_hand", Name: "Hand Fort", Type: CARD_TYPES.FORTRESS, templateId: "tpl_self_terr", controllerId: "p1", zone: ZONES.HAND });
 
     const cmd = new MoveCardCommand(room, c1);
     cmd.execute({ from: ZONES.HAND, to: ZONES.TERRITORY, cardId: artHand.id });
@@ -403,11 +404,11 @@ describe("Triggered Effects — Slice 1 (Dispatcher, Queue, Priority, Rollback) 
     expect(p1.hand.length).toBe(1);
 
     // PlayHandler path to Territory triggers on_put_in_play + watcher on_played
-    const artHand2 = makeCard({ id: "art_hand2", Name: "Hand Art 2", Type: CARD_TYPES.ARTIFACT, templateId: "tpl_put_in_play", controllerId: "p1", zone: ZONES.HAND });
+    const artHand2 = makeCard({ id: "art_hand2", Name: "Hand Fort 2", Type: CARD_TYPES.FORTRESS, templateId: "tpl_put_in_play", controllerId: "p1", zone: ZONES.HAND });
     AstEffectRunner.runSingleEffect({
       action: AST_ACTIONS.PLAY,
       destination: "territory",
-      target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, target_type: "artifact", scope: AST_SCOPES.HAND, zone_owner: AST_ZONE_OWNERS.CONTROLLER },
+      target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL, target_type: "fortress", scope: AST_SCOPES.HAND, zone_owner: AST_ZONE_OWNERS.CONTROLLER },
     }, { room, player: p1, item: { cardId: watcher.id }, options: { targetCardIds: [artHand2.id] } });
     expect(artHand2.zone).toBe(ZONES.TERRITORY);
     expect(p1.hand.length).toBe(3); // artHand remains + 2 triggers

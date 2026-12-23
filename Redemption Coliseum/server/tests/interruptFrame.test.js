@@ -533,7 +533,7 @@ describe("InterruptFrame exact restoration, Interrupt-the-battle scope, and targ
     expect(leader.counters.has("strength_mod")).toBe(false);
 
     // In between N1 and N2, Heman is moved to Banish by another effect
-    moveCard(p1, room.state, room.cardLookup, ZONES.TERRITORY, ZONES.BANISH, ally.id);
+    moveCard(p1, room.state, room.cardLookup, ZONES.TERRITORY, ZONES.BANISH, ally.id, 1, null, "", "", { isAbilityAction: true });
     expect(room.cardLookup.get(ally.id).zone).toBe(ZONES.BANISH);
 
     room.state.effectChronicle.items.length = 0;

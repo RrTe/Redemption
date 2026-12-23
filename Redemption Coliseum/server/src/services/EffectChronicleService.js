@@ -73,7 +73,7 @@ class EffectChronicleService {
           cardId: card.id || "",
           templateId: resolvedTemplateId,
           controllerId: entry?.controllerId || controllerId,
-          actionType: actionType || "",
+          actionType: entry?.actionType || actionType || "",
           title: card.Name || card.name || "Card",
           description: resolvedDescription,
           effectLabel: resolvedEffectLabel,
@@ -90,6 +90,12 @@ class EffectChronicleService {
         if (entry?.abilityGroupId) {
           item._abilityGroupId = entry.abilityGroupId;
         }
+        if (typeof entry?.activationStep === "number" && entry.activationStep > 0) {
+          item._activationStep = entry.activationStep;
+        }
+        if (entry?.sourceKind) {
+          item._sourceKind = entry.sourceKind;
+        }
         if (options.isDeclared || options.accepted || actionType === ActionType.ACTIVATE_STAR_ABILITY) {
           item.isConfirmed = true;
           item.isDeclared = true;
@@ -105,6 +111,43 @@ class EffectChronicleService {
         const addedCount = enqueuedIds.length;
         const addedItems = current.splice(current.length - addedCount, addedCount);
         const reordered = [...addedItems, ...current];
+        if (typeof chronicle.items.clear === "function") {
+          replaceArraySchemaOrder(chronicle.items, reordered);
+        } else {
+          chronicle.items.splice(0, chronicle.items.length, ...reordered);
+        }
+        this._reindexOrders(chronicle);
+      } else if (options.orderByActivationStep && chronicle.items.length > enqueuedIds.length) {
+        const { BattleActivationOrderService } = require("./BattleActivationOrderService");
+        const current = Array.from(chronicle.items);
+        const addedCount = enqueuedIds.length;
+        const addedItems = current.splice(current.length - addedCount, addedCount);
+        const activeHeadId = room._executingChronicleItemId || "";
+        const headLocked = Boolean(activeHeadId && current[0]?.id === activeHeadId);
+        let lockCount = 0;
+        if (headLocked) {
+          lockCount = 1;
+          const headGroupId = current[0]?._abilityGroupId || "";
+          if (headGroupId) {
+            while (lockCount < current.length && current[lockCount]?._abilityGroupId === headGroupId) {
+              lockCount++;
+            }
+          }
+        }
+        const reordered = lockCount > 0
+          ? [
+              ...current.slice(0, lockCount),
+              ...BattleActivationOrderService.mergeOrderedChronicleItems(
+                current.slice(lockCount),
+                addedItems,
+                Number(room._activeBattleActivationStep || 0)
+              ),
+            ]
+          : BattleActivationOrderService.mergeOrderedChronicleItems(
+              current,
+              addedItems,
+              Number(room._activeBattleActivationStep || 0)
+            );
         if (typeof chronicle.items.clear === "function") {
           replaceArraySchemaOrder(chronicle.items, reordered);
         } else {
@@ -131,6 +174,54 @@ class EffectChronicleService {
       const client = room.clients?.find((c) => c.sessionId === firstControllerId) || { sessionId: firstControllerId };
       this.executeItem(room, client, chronicle.items[0].id, { ...options, _isInteractiveRoot: false });
     }
+  }
+
+  /**
+   * Runs a resolver callback while locking `room._executingChronicleItemId` and
+   * `room._activeBattleActivationStep` so nested battle entries merge after the active item.
+   *
+   * @param {import('../rooms/GameRoom').GameRoom} room Active game room.
+   * @param {object} item Chronicle item currently resolving.
+   * @param {() => any} fn Resolver callback.
+   * @returns {any} Callback return value.
+   */
+  static runWithExecutingItem(room, item, fn) {
+    if (!room || typeof fn !== "function") {
+      return typeof fn === "function" ? fn() : undefined;
+    }
+    const prevExecutingItemId = room._executingChronicleItemId || "";
+    const prevActivationStep = Number(room._activeBattleActivationStep || 0);
+    room._executingChronicleItemId = item?.id || "";
+    if (typeof item?._activationStep === "number" && item._activationStep > 0) {
+      room._activeBattleActivationStep = item._activationStep;
+    }
+    try {
+      return fn();
+    } finally {
+      room._executingChronicleItemId = prevExecutingItemId;
+      room._activeBattleActivationStep = prevActivationStep;
+    }
+  }
+
+  /**
+   * Removes a ChronicleItem by its live ID (falling back to `fallbackIndex` only if ID is absent)
+   * so nested queue insertions during resolution never splice the wrong item.
+   *
+   * @param {object} chronicle EffectChronicleState instance.
+   * @param {string} itemId ID of item to remove.
+   * @param {number} [fallbackIndex=-1] Fallback index if item has no ID.
+   * @returns {number} Removed index, or -1 if not found.
+   */
+  static removeItemById(chronicle, itemId, fallbackIndex = -1) {
+    if (!chronicle?.items) return -1;
+    const liveIndex = itemId
+      ? chronicle.items.findIndex((i) => i && i.id === itemId)
+      : fallbackIndex;
+    if (liveIndex !== -1) {
+      chronicle.items.splice(liveIndex, 1);
+      this._reindexOrders(chronicle);
+    }
+    return liveIndex;
   }
 
   /**
@@ -175,17 +266,19 @@ class EffectChronicleService {
 
     // ✨ AST Special Abilities Engine Execution Hook
     let astResult = null;
-    if (isOrphanedBattleEnhancement) {
-      astResult = {
-        handled: false,
-        reason: "NO_USABLE_CHARACTER_IN_BATTLE",
-        logEntries: [`${sourceTitle} cannot resolve (no usable character in battle) and is discarded.`],
-      };
-      BattleService.discardEnhancementFromBattle(room, sourceCard);
-      BattleService.recalculate(room);
-    } else if (room.abilityResolver && typeof room.abilityResolver.resolve === "function") {
-      astResult = room.abilityResolver.resolve(item, options);
-    }
+    this.runWithExecutingItem(room, item, () => {
+      if (isOrphanedBattleEnhancement) {
+        astResult = {
+          handled: false,
+          reason: "NO_USABLE_CHARACTER_IN_BATTLE",
+          logEntries: [`${sourceTitle} cannot resolve (no usable character in battle) and is discarded.`],
+        };
+        BattleService.discardEnhancementFromBattle(room, sourceCard);
+        BattleService.recalculate(room);
+      } else if (room.abilityResolver && typeof room.abilityResolver.resolve === "function") {
+        astResult = room.abilityResolver.resolve(item, options);
+      }
+    });
 
     if (astResult && (astResult.awaitingTargetSelection || astResult.awaitingConfirmation || astResult.awaitingSpecialInitiative)) {
       return {
@@ -272,8 +365,7 @@ class EffectChronicleService {
     ) {
       room.state.battle.consecutivePasses = 0;
     }
-    chronicle.items.splice(index, 1);
-    this._reindexOrders(chronicle);
+    this.removeItemById(chronicle, item.id, index);
 
     let removedSiblingItems = [];
     if (item._abilityGroupId) {
@@ -372,8 +464,7 @@ class EffectChronicleService {
 
     this._log(room, `${playerName} passes on ${sourceTitle}.`);
     const historyRec = ChronicleHistoryService.recordHistory(chronicle, item, CHRONICLE_STATUS.PASSED, "Passed");
-    chronicle.items.splice(index, 1);
-    this._reindexOrders(chronicle);
+    this.removeItemById(chronicle, item.id, index);
 
     let removedSiblingItems = [];
     if (item._abilityGroupId && options.skipGroupSiblings !== false) {
@@ -476,6 +567,19 @@ class EffectChronicleService {
     item.abilityId = chosenAbility.ability_id || item.abilityId;
     item._abilityGroupId = groupId;
 
+    if (card && (item._activationStep > 0 || card.zone === ZONES.BATTLEFIELD)) {
+      const { BattleActivationOrderService } = require("./BattleActivationOrderService");
+      const { BattleCharacterClassifier } = require("./BattleCharacterClassifier");
+      const isChar = BattleCharacterClassifier.isHero(card) || BattleCharacterClassifier.isEvilCharacter(card);
+      if (isChar || item._sourceKind === "weapon" || item._sourceKind === "gained") {
+        item._activationStep = BattleActivationOrderService.classifyAbilityStep(
+          chosenAbility,
+          card,
+          item._sourceKind || "written"
+        );
+      }
+    }
+
     const sortedEffects = AbilityLookup.getOrderedAbilitySteps(chosenAbility);
 
     if (sortedEffects.length === 0) {
@@ -508,6 +612,12 @@ class EffectChronicleService {
           isOptional: stepIsOptional,
         });
         sib._abilityGroupId = groupId;
+        if (typeof item._activationStep === "number" && item._activationStep > 0) {
+          sib._activationStep = item._activationStep;
+        }
+        if (item._sourceKind) {
+          sib._sourceKind = item._sourceKind;
+        }
         if (!stepIsOptional) {
           sib.isConfirmed = true;
         }
@@ -675,9 +785,14 @@ class EffectChronicleService {
     InterruptFrameService.pruneStalePendingItems(room);
     InterruptFrameService.drainReadyFrames(room);
     const { TriggeredEffectService } = require("./TriggeredEffectService");
+    if (room._pendingTriggeredEffects?.length > 0) {
+      room._activeBattleActivationStep = 9;
+    }
     if (TriggeredEffectService.flushPendingTriggers(room)) {
       return;
     }
+    room._activeBattleActivationStep = 0;
+    room._executingChronicleItemId = "";
     this._autoDiscardCompletedCards(room);
     const chronicle = room.state.effectChronicle;
     if (chronicle) {
@@ -742,10 +857,12 @@ class EffectChronicleService {
         : (fromZone === ZONES.TERRITORY);
       if (!inEligibleZone) continue;
 
-      // Skip cards that stay in play via zone protection, ongoing negate suppression,
-      // active ongoing ledger record, or an active self place/equip/hold effect.
+      // Skip cards that stay in play via zone protection, ongoing negate suppression
+      // requiring the source card in play, active ongoing ledger record, or an active
+      // self place/equip/hold effect (instant prevent suppressions with requiresSourceInPlay=false
+      // remain active after the source Dominant/TC-Enhancement is discarded per REG p. 58 & p. 125).
       if (card._zoneProtection) continue;
-      if (activeSuppressions.some((s) => s.sourceCardId === card.id)) continue;
+      if (activeSuppressions.some((s) => s.sourceCardId === card.id && s.requiresSourceInPlay)) continue;
 
       const staysViaLedger = ledgerEntries.some((rec) => {
         if (!rec || rec.cardId !== card.id) return false;

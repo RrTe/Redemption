@@ -135,8 +135,8 @@ describe("Battle Resolution, Defender's Choice Lost Soul Selection & Victory Con
         controllerId: "p2", originalOwnerId: "p2", zone: ZONES.BATTLEFIELD,
       });
       state.battlefield.push(hero, weapon, ge, ec, ecWeapon);
-      BattleService.recalculate(room);
       const ls1 = makeLostSoul("ls1", "p2");
+      BattleService.recalculate(room);
 
       advanceBattleViaHandshake();
 
@@ -182,8 +182,8 @@ describe("Battle Resolution, Defender's Choice Lost Soul Selection & Victory Con
         IsCharacter: true, Strength: "5", Toughness: "7", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.BATTLEFIELD,
       });
       state.battlefield.push(hero, ec);
-      BattleService.recalculate(room);
       const ls1 = makeLostSoul("ls1", "p2");
+      BattleService.recalculate(room);
 
       advanceBattleViaHandshake();
 
@@ -376,6 +376,7 @@ describe("Battle Resolution, Defender's Choice Lost Soul Selection & Victory Con
         isProtected: true,
         _protection: { actions: ["rescue"] },
       });
+      BattleService.recalculate(room);
 
       advanceBattleViaHandshake();
 
@@ -395,6 +396,7 @@ describe("Battle Resolution, Defender's Choice Lost Soul Selection & Victory Con
       makeLostSoul("ls1", "p2");
       makeLostSoul("ls2", "p2");
       makeLostSoul("ls_prot", "p2", { isProtected: true, _protection: { actions: ["rescue"] } });
+      BattleService.recalculate(room);
 
       advanceBattleViaHandshake();
 
@@ -490,8 +492,8 @@ describe("Battle Resolution, Defender's Choice Lost Soul Selection & Victory Con
         IsCharacter: true, Strength: "8", Toughness: "8", controllerId: "p1", originalOwnerId: "p1", zone: ZONES.BATTLEFIELD,
       });
       state.battlefield.push(hero);
-      BattleService.recalculate(room);
       makeLostSoul("ls_5th", "p2");
+      BattleService.recalculate(room);
 
       advanceBattleViaHandshake();
 
@@ -517,9 +519,9 @@ describe("Battle Resolution, Defender's Choice Lost Soul Selection & Victory Con
         IsCharacter: true, Strength: "8", Toughness: "8", controllerId: "p1", originalOwnerId: "p1", zone: ZONES.BATTLEFIELD,
       });
       state.battlefield.push(hero);
-      BattleService.recalculate(room);
       makeLostSoul("ls_a", "p2");
       makeLostSoul("ls_b", "p2");
+      BattleService.recalculate(room);
 
       advanceBattleViaHandshake();
       expect(room._pendingBattleResolution).not.toBeNull();
@@ -546,7 +548,7 @@ describe("Battle Resolution, Defender's Choice Lost Soul Selection & Victory Con
       makeLostSoul("opp_ls2", "p2");
 
       const moveSog = new MoveCardCommand(room, c1);
-      moveSog.execute({ from: ZONES.HAND, to: ZONES.DISCARD, cardId: "sog_1" });
+      moveSog.execute({ from: ZONES.HAND, to: ZONES.TERRITORY, cardId: "sog_1" });
 
       // Prompt should only include opponent's Lost Souls
       expect(c1.send).toHaveBeenCalledWith(
@@ -645,7 +647,7 @@ describe("Battle Resolution, Defender's Choice Lost Soul Selection & Victory Con
       new ChangeRedeemedSoulsCommand(room, c1).execute({ amount: 1 });
       expect(state.winnerId).toBe("p1");
 
-      // Direct MoveCardCommand in Standard Mode
+      // Direct VictoryService + cardService move to Land of Redemption in Standard Mode
       state.winnerId = "";
       state.gameOverReason = "";
       p1[ZONES.LAND_OF_REDEMPTION].clear();
@@ -658,15 +660,9 @@ describe("Battle Resolution, Defender's Choice Lost Soul Selection & Victory Con
         );
       }
       p1.redeemedSouls = 4;
-      makeLostSoul("ls_direct", "p2");
+      const lsDirect = makeLostSoul("ls_direct", "p2");
 
-      const moveDirect = new MoveCardCommand(room, c1);
-      moveDirect.execute({
-        from: ZONES.LAND_OF_BONDAGE,
-        to: ZONES.LAND_OF_REDEMPTION,
-        cardId: "ls_direct",
-        coords: { targetPlayerId: "p1" },
-      });
+      BattleResolutionService.executeLostSoulRescue(room, p1, p2, lsDirect);
 
       expect(p1.redeemedSouls).toBe(STANDARD_WIN_SOULS);
       expect(state.winnerId).toBe("p1");
@@ -717,13 +713,12 @@ describe("Battle Resolution, Defender's Choice Lost Soul Selection & Victory Con
       expect(state.battle.rescuerToughness).toBe(12);
       expect(state.battle.rescueAttemptOccurred).toBe(true);
 
-      // Withdraw Hero back to territory before any blocker enters
-      const leaveCmd = new MoveCardCommand(room, c1);
-      leaveCmd.execute({
-        from: ZONES.BATTLEFIELD,
-        to: ZONES.TERRITORY,
-        cardId: hero.id,
+      // Withdraw Hero back to territory via effect before any blocker enters
+      const { moveCard } = require("../src/services/cardService");
+      moveCard(p1, state, room.cardLookup, ZONES.BATTLEFIELD, ZONES.TERRITORY, hero.id, 1, null, "", "", {
+        isAbilityAction: true,
       });
+      BattleService.recalculate(room);
 
       expect(state.battlefield.length).toBe(0);
       expect(state.battle.stateReason).toBe(BATTLE_STATE_REASON.NO_BATTLE);
@@ -851,8 +846,8 @@ describe("Battle Resolution, Defender's Choice Lost Soul Selection & Victory Con
         IsCharacter: true, Strength: "4", Toughness: "6", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.BATTLEFIELD,
       });
       state.battlefield.push(hero, ec);
-      BattleService.recalculate(room);
       const ls1 = makeLostSoul("ls_rule_b", "p2");
+      BattleService.recalculate(room);
 
       expect(state.battle.stateReason).toBe(BATTLE_STATE_REASON.LOSING_NUMBERS);
       expect(state.battle.initiativePlayerId).toBe("p2");
@@ -873,8 +868,8 @@ describe("Battle Resolution, Defender's Choice Lost Soul Selection & Victory Con
         IsCharacter: true, Strength: "6", Toughness: "6", controllerId: "p1", originalOwnerId: "p1", zone: ZONES.BATTLEFIELD,
       });
       state.battlefield.push(hero);
-      BattleService.recalculate(room);
       const ls1 = makeLostSoul("ls_rule_c", "p2");
+      BattleService.recalculate(room);
 
       expect(state.battle.stateReason).toBe(BATTLE_STATE_REASON.UNBLOCKED);
       expect(state.battle.initiativePlayerId).toBe("");

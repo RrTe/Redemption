@@ -1,8 +1,21 @@
 // server/src/services/ProtectionStatusService.js
 const { ZONES } = require("../../../shared/zones");
+const { PHASES } = require("../../../shared/phases");
 const { AST_ACTIONS } = require("../../../shared/astConstants");
+const { ProtectionService } = require("../../../shared/rules/ProtectionService");
 
-const IN_PLAY_ZONES = new Set([ZONES.BATTLEFIELD, ZONES.TERRITORY, ZONES.LAND_OF_BONDAGE]);
+const IN_PLAY_ZONES = new Set([ZONES.BATTLEFIELD, ZONES.TERRITORY, ZONES.ARTIFACT, ZONES.LAND_OF_BONDAGE]);
+const BATTLE_ONLY_STATE_FILTERS = new Set([
+  "lone",
+  "in_battle",
+  "attacking",
+  "rescuing",
+  "blocking",
+  "opposed",
+  "blocked",
+  "unblocked",
+]);
+const BATTLE_SCOPES = new Set(["battle", "battlefield", ZONES.BATTLEFIELD]);
 
 /**
  * Synchronizes the replicated `card.isProtected` schema flag for all cards in play
@@ -10,6 +23,89 @@ const IN_PLAY_ZONES = new Set([ZONES.BATTLEFIELD, ZONES.TERRITORY, ZONES.LAND_OF
  * stored in `AbilityExecutionLedger` (REG Immune & Protect).
  */
 class ProtectionStatusService {
+  /**
+   * Returns true when a protection definition's context requirement (such as
+   * battle-only `card_sources` state filters like `"lone"` or battle-scoped durations)
+   * is currently satisfied by the live room state.
+   *
+   * @param {object} room Active GameRoom or room-like wrapper.
+   * @param {object} card Protected candidate card.
+   * @param {object|null|undefined} prot Protection definition object.
+   * @returns {boolean} True when the protection can actively apply right now.
+   */
+  static _hasActiveProtectionContext(room, card, prot) {
+    if (!prot) return true;
+    const state = room?.state;
+    const battlefield = state?.battlefield ? Array.from(state.battlefield).filter(Boolean) : [];
+    const inBattlePhase = !state?.currentPhase || state.currentPhase === PHASES.BATTLE;
+
+    if (typeof prot.isConditionMet === "function" && !prot.isConditionMet(room, card)) {
+      return false;
+    }
+
+    const duration = String(prot.duration || "").toLowerCase().trim();
+    if (duration === "until_end_of_battle" && (!inBattlePhase || battlefield.length === 0)) {
+      return false;
+    }
+
+    const rawScopes = Array.isArray(prot.scope)
+      ? prot.scope
+      : (prot.scope ? [prot.scope] : []);
+    if (rawScopes.length > 0 && rawScopes.every((s) => BATTLE_SCOPES.has(String(s || "").toLowerCase().trim()))) {
+      if (card?.zone !== ZONES.BATTLEFIELD) return false;
+    }
+
+    if (Array.isArray(prot.card_sources) && prot.card_sources.length > 0) {
+      const exceptionSources = prot.card_sources.filter((cs) => ProtectionService._isExceptionCardSource(cs));
+      const blockingSources = prot.card_sources.filter((cs) => !ProtectionService._isExceptionCardSource(cs));
+
+      if (blockingSources.length > 0) {
+        const allBlockingRequireBattle = blockingSources.every((cs) => {
+          const filters = Array.isArray(cs?.state_filters)
+            ? cs.state_filters.map((f) => String(f || "").toLowerCase().trim())
+            : [];
+          if (filters.length === 0) return false;
+          return filters.some((f) => {
+            if (!BATTLE_ONLY_STATE_FILTERS.has(f)) return false;
+            if (f === "lone") {
+              const csScopes = Array.isArray(cs?.scope)
+                ? cs.scope.map((s) => String(s || "").toLowerCase().trim())
+                : [];
+              const nonBattleOnly =
+                csScopes.length > 0 &&
+                !csScopes.includes("in_play") &&
+                !csScopes.includes("battle") &&
+                !csScopes.includes("battlefield");
+              return !nonBattleOnly;
+            }
+            return true;
+          });
+        });
+
+        if (allBlockingRequireBattle) {
+          if (!inBattlePhase || battlefield.length === 0) return false;
+          const directCtx = { room, _skipEnhancementInheritance: true };
+          const hasMatchingBattleSource = battlefield.some((cand) => {
+            if (
+              exceptionSources.length > 0 &&
+              exceptionSources.some((cs) =>
+                ProtectionService._matchesExceptionCardSource(cand, cs, card, directCtx)
+              )
+            ) {
+              return false;
+            }
+            return blockingSources.some((cs) =>
+              ProtectionService._matchesSourceDirect(cand, cs, card, directCtx)
+            );
+          });
+          if (!hasMatchingBattleSource) return false;
+        }
+      }
+    }
+
+    return true;
+  }
+
   /**
    * Computes and applies `card.isProtected` on every card in play (`battlefield`,
    * `territory`, `land_of_bondage`), clearing it when protection ends, expires, or is negated.
@@ -73,6 +169,8 @@ class ProtectionStatusService {
       state.players.forEach((p) => {
         if (!p) return;
         collect(p.territory);
+        collect(p.artifact);
+        collect(p.set_aside);
         collect(p.land_of_bondage);
         collect(p.hand);
         collect(p.discard);
@@ -90,12 +188,15 @@ class ProtectionStatusService {
         const directProt = card._protection;
         const hasDirect = Boolean(
           (card.isImmune || directProt) &&
-          (!directProt || typeof directProt.isConditionMet !== "function" || directProt.isConditionMet(room))
+          this._hasActiveProtectionContext(room, card, directProt)
         );
         const hasAura =
           !hasDirect &&
           activeAuras.some(
-            (prot) => typeof prot.matchesTarget === "function" && prot.matchesTarget(room, card)
+            (prot) =>
+              typeof prot.matchesTarget === "function" &&
+              prot.matchesTarget(room, card) &&
+              this._hasActiveProtectionContext(room, card, prot)
           );
         const hasCannotBeIgnored =
           !hasDirect &&

@@ -6,6 +6,7 @@
 import { ZONES, PILE_ZONES } from "../zones.js";
 import { PHASES } from "../phases.js";
 import { CARD_TYPES, MAX_HAND_SIZE } from "../card-constants.js";
+import { resolveActiveSideIndex } from "../sideResolution.js";
 import { CombatClassifier } from "./CombatClassifier.js";
 
 const BACKWARD_SOURCE_ZONES = new Set([
@@ -20,30 +21,75 @@ const BACKWARD_SOURCE_ZONES = new Set([
 ]);
 const BACKWARD_DEST_ZONES = new Set([ZONES.HAND, ZONES.DECK]);
 const PLAY_TO_TERRITORY_PHASES = new Set([PHASES.PREP, PHASES.DISCARD]);
+const LOCKED_DRAW_UPKEEP_PHASES = new Set([PHASES.DRAW, PHASES.UPKEEP]);
+
+/**
+ * Centralized error/toast strings for Standard-Mode play legality rules.
+ * Reused by server MovementRules, CombatRules, PlayLegalityHelper, and client UI_STRINGS.
+ */
+export const PLAY_RULE_ERRORS = Object.freeze({
+  DRAW_UPKEEP_RESTRICTED: "Cards cannot be played from hand during the Draw or Upkeep Phase (only Dominants and Lost Souls)!",
+  PREP_DISCARD_ONLY: "Only allowed during your Preparation or Discard Phase!",
+  ONLY_IN_BATTLE: "Only allowed during Battle!",
+  ENHANCEMENT_BATTLE_ONLY: "Enhancements can only be played in Battle (except Territory-Class or Weapon-Class Enhancements)!",
+  BATTLE_PERMANENT_BLOCKED: "Artifacts, Fortresses, and Sites cannot be played from hand during the Battle Phase!",
+  ARTIFACT_ONLY_IN_ARTIFACT_PILE: "Artifacts can only be played in your Artifact pile!",
+  ONLY_ARTIFACTS_IN_ARTIFACT_PILE: "Only Artifacts, Covenants, or Curses can be placed in your Artifact pile!",
+  SITE_TERRITORY_ONLY: "Sites can only be played from hand into your Territory!",
+  COVENANT_CURSE_OUTSIDE_BATTLE: "Covenants and Curses can only be played as Artifacts outside of battle!",
+  TERRITORY_ENH_REQUIRES_MATCH: "Territory-Class Enhancement requires a matching character in Territory!",
+  TERRITORY_ENH_LIMIT: "Only one Territory-Class Enhancement can be played per turn!",
+  WEAPON_ENH_REQUIRES_WARRIOR: "Weapon-Class Enhancement requires a matching Warrior in Territory!",
+  WAITING_OPPONENT_SI: "Waiting for opponent's Special Initiative!",
+  MANUAL_DRAW_ARENA_ONLY: "Manual drawing is only available in Arena Mode.",
+});
+
+function _getRawClassField(card) {
+  if (!card) return "";
+  if (card.Class || card.Classes) return card.Class || card.Classes;
+  if (Array.isArray(card.sides) && card.sides.length > 0) {
+    const activeSide = card.sides[resolveActiveSideIndex(card, card.sides)];
+    if (activeSide && (activeSide.Class || activeSide.Classes)) {
+      return activeSide.Class || activeSide.Classes;
+    }
+  }
+  return "";
+}
 
 function _hasClassToken(card, token) {
   if (!card) return false;
   const target = String(token || "").toLowerCase();
-  const raw = card.Class || card.Classes || "";
+  const raw = _getRawClassField(card);
   if (Array.isArray(raw)) {
     return raw.some((c) => String(c || "").toLowerCase().includes(target));
   }
   return String(raw).toLowerCase().includes(target);
 }
 
+function _getEffectiveTypeText(card) {
+  if (!card) return "";
+  return String(card.inGameType || card.Type || "").toLowerCase();
+}
+
 function _isCovenantOrCurse(card) {
-  const typeText = String(card?.inGameType || card?.Type || "").toLowerCase();
+  const typeText = _getEffectiveTypeText(card);
   return typeText.includes("covenant") || typeText.includes("curse");
 }
 
 function _isSiteCard(card) {
-  const typeText = String(card?.inGameType || card?.Type || "").toLowerCase();
-  return typeText.includes("site");
+  return _getEffectiveTypeText(card).includes("site");
 }
 
 function _isFortressCard(card) {
-  const typeText = String(card?.inGameType || card?.Type || "").toLowerCase();
-  return typeText.includes("fortress");
+  return _getEffectiveTypeText(card).includes("fortress");
+}
+
+function _isPureArtifactCard(card) {
+  return _getEffectiveTypeText(card).includes("artifact") && !_isCovenantOrCurse(card);
+}
+
+function _isArtifactPileEligible(card) {
+  return _isPureArtifactCard(card) || _isCovenantOrCurse(card);
 }
 
 function _getPlayerFromState(state, playerId) {
@@ -52,9 +98,10 @@ function _getPlayerFromState(state, playerId) {
   return state.players[playerId] || null;
 }
 
-function _findMatchingTerritoryCharacter(enhCard, player) {
+function _findMatchingTerritoryCharacter(enhCard, player, options = {}) {
   const territory = player?.[ZONES.TERRITORY];
   if (!territory) return null;
+  const requireWarrior = Boolean(options.requireWarrior);
   const isGoodEnh = CombatClassifier.isGoodEnhancement(enhCard);
   const isEvilEnh = CombatClassifier.isEvilEnhancement(enhCard);
   return Array.from(territory).find((c) => {
@@ -62,7 +109,9 @@ function _findMatchingTerritoryCharacter(enhCard, player) {
     const aligns =
       (isGoodEnh && CombatClassifier.isHero(c)) ||
       (isEvilEnh && CombatClassifier.isEvilCharacter(c));
-    return aligns && CombatClassifier.canEnhancementMatchCharacter(enhCard, c);
+    if (!aligns) return false;
+    if (requireWarrior && !_hasClassToken(c, "warrior")) return false;
+    return CombatClassifier.canEnhancementMatchCharacter(enhCard, c);
   }) || null;
 }
 
@@ -75,6 +124,48 @@ export class MovementRules {
   static isLostSoul(card) {
     if (!card) return false;
     return card.Type === CARD_TYPES.LOST_SOUL || (Boolean(card.Type) && String(card.Type).includes("Lost Soul"));
+  }
+
+  static isCovenantOrCurse(card) { return _isCovenantOrCurse(card); }
+  static isSiteCard(card) { return _isSiteCard(card); }
+  static isFortressCard(card) { return _isFortressCard(card); }
+  static isPureArtifactCard(card) { return _isPureArtifactCard(card); }
+  static isArtifactPileEligible(card) { return _isArtifactPileEligible(card); }
+  static isTerritoryClass(card) { return _hasClassToken(card, "territory"); }
+  static isWeaponClass(card) { return _hasClassToken(card, "weapon"); }
+  static isWarriorClass(card) { return _hasClassToken(card, "warrior"); }
+  static findMatchingTerritoryCharacter(enhCard, player, options = {}) {
+    return _findMatchingTerritoryCharacter(enhCard, player, options);
+  }
+
+  /**
+   * Redirects manual hand-to-own-territory drops for Artifact-pile-eligible cards
+   * (Artifacts, Covenants, Curses) to `ZONES.ARTIFACT` because no separate visual
+   * Artifact dropzone exists on the board.
+   *
+   * @param {object} card
+   * @param {string} fromZone
+   * @param {string} toZone
+   * @param {object} [options={}]
+   * @returns {string}
+   */
+  static resolveArtifactDropZone(card, fromZone, toZone, options = {}) {
+    if (
+      fromZone !== ZONES.HAND ||
+      toZone !== ZONES.TERRITORY ||
+      options?.isUndo ||
+      options?.isAbilityAction ||
+      !card ||
+      !_isArtifactPileEligible(card)
+    ) {
+      return toZone;
+    }
+    const actingPlayerId = options?.actingPlayerId || "";
+    const targetPlayerId = options?.targetPlayerId || "";
+    if (actingPlayerId && targetPlayerId && actingPlayerId !== targetPlayerId) {
+      return toZone;
+    }
+    return ZONES.ARTIFACT;
   }
 
   /**
@@ -234,7 +325,7 @@ export class MovementRules {
   static manualAllowedTransitionRule(ctx) {
     const isArena = Boolean(ctx.isArena ?? (ctx.state?.isArenaMode ?? ctx.state?.isSandboxMode));
     if (isArena || ctx.options?.isAbilityAction || ctx.options?.isUndo) return { valid: true };
-    if (ctx.fromZone === ctx.toZone) return { valid: true };
+    if (!ctx.fromZone || ctx.fromZone === ctx.toZone) return { valid: true };
 
     const card = ctx.effectiveCard || ctx.card;
     const state = ctx.state;
@@ -307,8 +398,15 @@ export class MovementRules {
   }
 
   /**
-   * Enforces Standard-Mode phase restrictions for manual plays from hand to Territory/Artifact
-   * and Territory-Class Enhancement prerequisites (matching own character + 1 per turn).
+   * Enforces the centralized Standard-Mode phase and card-type matrix for manual plays
+   * from hand (REG v11.1.0 & 5th Edition Rulebook):
+   * - Draw & Upkeep: only Dominants and Lost Souls (to own Land of Bondage) allowed.
+   * - Preparation & Discard (own turn): Characters/Fortresses/Sites/TC Enh -> Territory,
+   *   Artifacts/Covenants/Curses -> Artifact (face-down), Weapon-Class Enh -> Territory (matching Warrior).
+   *   Normal Enhancements are locked outside Battle.
+   * - Battle: Artifacts/Fortresses/Sites are locked from hand; Characters, Enhancements
+   *   (incl. Covenants/Curses, Territory-Class, Weapon-Class) go to Battlefield (subject to CombatRules).
+   * - Dominants: playable anytime in either turn (not into Artifact/LoB; Chronicle/SI checked in CombatRules).
    *
    * @param {object} ctx
    * @returns {{ valid: boolean, error?: string }}
@@ -317,60 +415,142 @@ export class MovementRules {
     const isArena = Boolean(ctx.isArena ?? (ctx.state?.isArenaMode ?? ctx.state?.isSandboxMode));
     if (isArena || ctx.options?.isAbilityAction || ctx.options?.isUndo) return { valid: true };
     if (ctx.fromZone !== ZONES.HAND) return { valid: true };
+    if (ctx.toZone === ZONES.DISCARD || ctx.toZone === ZONES.HAND) return { valid: true };
 
     const card = ctx.effectiveCard || ctx.card;
-    if (!card || CombatClassifier.isDominant(card)) return { valid: true };
+    if (!card) return { valid: true };
+
+    // Lost Souls are validated by lostSoulMovementRule (own LoB allowed in all 5 phases)
+    if (this.isLostSoul(card)) return { valid: true };
+
+    // Dominants may be played in any phase on either player's turn (Chronicle & SI enforced in CombatRules)
+    if (CombatClassifier.isDominant(card)) {
+      if (ctx.toZone === ZONES.ARTIFACT) {
+        return { valid: false, error: PLAY_RULE_ERRORS.ONLY_ARTIFACTS_IN_ARTIFACT_PILE };
+      }
+      return { valid: true };
+    }
 
     const state = ctx.state;
+    const phase = String(state?.currentPhase || "").toLowerCase().trim();
     const actingPlayerId = ctx.options?.actingPlayerId || ctx.cardControllerId || ctx.targetPlayerId || "";
+    const isOwnTurn = !state?.activePlayer || !actingPlayerId || state.activePlayer === actingPlayerId;
+
+    // 1. Draw & Upkeep Phase: strictly lock all non-Dominant, non-Lost-Soul hand plays
+    if (phase && LOCKED_DRAW_UPKEEP_PHASES.has(phase)) {
+      return { valid: false, error: PLAY_RULE_ERRORS.DRAW_UPKEEP_RESTRICTED };
+    }
+
     const isCharacter = CombatClassifier.isHero(card) || CombatClassifier.isEvilCharacter(card);
     const isFortress = _isFortressCard(card);
     const isSite = _isSiteCard(card);
     const isCovenantOrCurse = _isCovenantOrCurse(card);
-    const isArtifact =
-      String(card.inGameType || card.Type || "").toLowerCase().includes("artifact") ||
-      isCovenantOrCurse;
+    const isPureArtifact = _isPureArtifactCard(card);
+    const isArtifactPileEligible = _isArtifactPileEligible(card);
     const isEnh =
       CombatClassifier.isGoodEnhancement(card) || CombatClassifier.isEvilEnhancement(card);
     const isTerritoryClass = _hasClassToken(card, "territory");
     const isWeaponClass = _hasClassToken(card, "weapon");
+    const isBoardPermanent = isPureArtifact || isFortress || isSite;
 
-    if (ctx.toZone === ZONES.TERRITORY && isCovenantOrCurse) {
+    // 2. Artifact pile destination: only Artifacts/Covenants/Curses during own Prep/Discard
+    if (ctx.toZone === ZONES.ARTIFACT) {
+      if (!isArtifactPileEligible) {
+        return { valid: false, error: PLAY_RULE_ERRORS.ONLY_ARTIFACTS_IN_ARTIFACT_PILE };
+      }
+      if (phase === PHASES.BATTLE && isPureArtifact) {
+        return { valid: false, error: PLAY_RULE_ERRORS.BATTLE_PERMANENT_BLOCKED };
+      }
+      if (phase && (!isOwnTurn || !PLAY_TO_TERRITORY_PHASES.has(phase))) {
+        return { valid: false, error: PLAY_RULE_ERRORS.PREP_DISCARD_ONLY };
+      }
+      return { valid: true };
+    }
+
+    // 3. Land of Bondage destination: Sites cannot be played manually from hand into LoB
+    if (ctx.toZone === ZONES.LAND_OF_BONDAGE) {
+      if (isSite) {
+        return { valid: false, error: PLAY_RULE_ERRORS.SITE_TERRITORY_ONLY };
+      }
+      return { valid: true };
+    }
+
+    // 4. Territory destination
+    if (ctx.toZone === ZONES.TERRITORY) {
+      if (isCovenantOrCurse) {
+        if (phase && (!isOwnTurn || !PLAY_TO_TERRITORY_PHASES.has(phase))) {
+          return { valid: false, error: PLAY_RULE_ERRORS.PREP_DISCARD_ONLY };
+        }
+        return { valid: true };
+      }
+      if (isPureArtifact) {
+        if (phase === PHASES.BATTLE) {
+          return { valid: false, error: PLAY_RULE_ERRORS.BATTLE_PERMANENT_BLOCKED };
+        }
+        if (phase && (!isOwnTurn || !PLAY_TO_TERRITORY_PHASES.has(phase))) {
+          return { valid: false, error: PLAY_RULE_ERRORS.PREP_DISCARD_ONLY };
+        }
+        return { valid: true };
+      }
+      if (isFortress || isSite) {
+        if (phase === PHASES.BATTLE) {
+          return { valid: false, error: PLAY_RULE_ERRORS.BATTLE_PERMANENT_BLOCKED };
+        }
+        if (phase && (!isOwnTurn || !PLAY_TO_TERRITORY_PHASES.has(phase))) {
+          return { valid: false, error: PLAY_RULE_ERRORS.PREP_DISCARD_ONLY };
+        }
+        return { valid: true };
+      }
+      if (isCharacter) {
+        if (phase && (!isOwnTurn || !PLAY_TO_TERRITORY_PHASES.has(phase))) {
+          return { valid: false, error: PLAY_RULE_ERRORS.PREP_DISCARD_ONLY };
+        }
+        return { valid: true };
+      }
+      if (isEnh) {
+        // Normal Enhancements (without Territory-Class or Weapon-Class) are strictly Battle-only
+        if (!isTerritoryClass && !isWeaponClass) {
+          return { valid: false, error: PLAY_RULE_ERRORS.ENHANCEMENT_BATTLE_ONLY };
+        }
+        if (phase && (!isOwnTurn || !PLAY_TO_TERRITORY_PHASES.has(phase))) {
+          return { valid: false, error: PLAY_RULE_ERRORS.PREP_DISCARD_ONLY };
+        }
+        const actingPlayer = _getPlayerFromState(state, actingPlayerId);
+        // Pure Weapon-Class Enhancement: equip onto matching Warrior in Territory (no activation on entry)
+        if (isWeaponClass && !isTerritoryClass) {
+          if (actingPlayer && !_findMatchingTerritoryCharacter(card, actingPlayer, { requireWarrior: true })) {
+            return { valid: false, error: PLAY_RULE_ERRORS.WEAPON_ENH_REQUIRES_WARRIOR };
+          }
+          return { valid: true };
+        }
+        // Dual Weapon+Territory Enhancement: allowed on matching Warrior (no TC limit) or matching char within TC limit
+        if (isWeaponClass && isTerritoryClass) {
+          if (actingPlayer && _findMatchingTerritoryCharacter(card, actingPlayer, { requireWarrior: true })) {
+            return { valid: true };
+          }
+        }
+        // Territory-Class Enhancement: requires matching character in own Territory and 1/turn limit
+        if (actingPlayer && !_findMatchingTerritoryCharacter(card, actingPlayer)) {
+          return { valid: false, error: PLAY_RULE_ERRORS.TERRITORY_ENH_REQUIRES_MATCH };
+        }
+        const usedCount = state?._turnPlayedTerritoryEnhancements?.[actingPlayerId] || 0;
+        if (usedCount >= 1) {
+          return { valid: false, error: PLAY_RULE_ERRORS.TERRITORY_ENH_LIMIT };
+        }
+        return { valid: true };
+      }
+      if (phase && (!isOwnTurn || !PLAY_TO_TERRITORY_PHASES.has(phase))) {
+        return { valid: false, error: PLAY_RULE_ERRORS.PREP_DISCARD_ONLY };
+      }
+      return { valid: true };
+    }
+
+    // 5. Battlefield destination: permanents are locked from hand in Battle
+    if (ctx.toZone === ZONES.BATTLEFIELD && isBoardPermanent) {
       return {
         valid: false,
-        error: "Covenants and Curses can only be played as Artifacts outside of battle!",
+        error: phase === PHASES.BATTLE ? PLAY_RULE_ERRORS.BATTLE_PERMANENT_BLOCKED : PLAY_RULE_ERRORS.PREP_DISCARD_ONLY,
       };
-    }
-
-    const needsPrepOrDiscard =
-      (ctx.toZone === ZONES.TERRITORY && (isCharacter || isFortress || isSite || (isEnh && isTerritoryClass))) ||
-      (ctx.toZone === ZONES.ARTIFACT && isArtifact);
-
-    if (needsPrepOrDiscard && state?.currentPhase) {
-      const isOwnTurn = !state.activePlayer || !actingPlayerId || state.activePlayer === actingPlayerId;
-      if (!isOwnTurn || !PLAY_TO_TERRITORY_PHASES.has(state.currentPhase)) {
-        return {
-          valid: false,
-          error: "Only allowed during your Preparation or Discard Phase!",
-        };
-      }
-    }
-
-    if (ctx.toZone === ZONES.TERRITORY && isEnh && isTerritoryClass && !isWeaponClass) {
-      const actingPlayer = _getPlayerFromState(state, actingPlayerId);
-      if (actingPlayer && !_findMatchingTerritoryCharacter(card, actingPlayer)) {
-        return {
-          valid: false,
-          error: "Territory-Class Enhancement requires a matching character in Territory!",
-        };
-      }
-      const usedCount = state?._turnPlayedTerritoryEnhancements?.[actingPlayerId] || 0;
-      if (usedCount >= 1) {
-        return {
-          valid: false,
-          error: "Only one Territory-Class Enhancement can be played per turn!",
-        };
-      }
     }
 
     return { valid: true };
@@ -418,6 +598,7 @@ export const HandLimitRule = MovementRules.handLimitRule.bind(MovementRules);
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     MovementRules,
+    PLAY_RULE_ERRORS,
     LostSoulMovementRule,
     ForeignPileRule,
     ReserveFirstRoundRule,

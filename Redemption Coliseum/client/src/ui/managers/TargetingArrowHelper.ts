@@ -109,7 +109,11 @@ export function createLiveArrowSource(
       if (stateCard?.zone === ZONES.HAND && !isMine) {
         return { x: effectiveLayout.opponentHand.centerX, y: effectiveLayout.opponentHand.centerY };
       }
-      if (stateCard?.zone === ZONES.TERRITORY) {
+      if (stateCard?.zone === ZONES.ARTIFACT) {
+        const rect = isMine ? effectiveLayout.playerArtifactArea : effectiveLayout.opponentArtifactArea;
+        return { x: rect.centerX, y: rect.centerY };
+      }
+      if (stateCard?.zone === ZONES.TERRITORY || stateCard?.zone === ZONES.SET_ASIDE) {
         const rect = isMine ? effectiveLayout.playerTerritory : effectiveLayout.opponentTerritory;
         return { x: rect.centerX, y: rect.centerY };
       }

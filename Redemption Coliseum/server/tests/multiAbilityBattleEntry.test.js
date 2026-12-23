@@ -14,6 +14,10 @@ const { ZONES } = require("../../shared/zones");
 const { PHASES } = require("../../shared/phases");
 const { AST_MESSAGES, AST_ACTIVATION_MODES } = require("../../shared/astConstants");
 const { CHRONICLE_STATUS } = require("../../shared/effectChronicleConstants");
+const { BattleService } = require("../src/services/BattleService");
+const { BattleActivationOrderService } = require("../src/services/BattleActivationOrderService");
+const { EquipHandler } = require("../src/ast/handlers/EquipHandler");
+const { AST_ACTIONS, AST_SELECTION_MODES } = require("../../shared/astConstants");
 
 describe("Multi-Ability Battle Entry Resolution & Tabletop Fallbacks", () => {
   let room;
@@ -163,7 +167,8 @@ describe("Multi-Ability Battle Entry Resolution & Tabletop Fallbacks", () => {
     expect(state.effectChronicle.items.length).toBe(0);
     expect(state.effectChronicle.isResolving).toBe(false);
 
-    // With only 1 blocking EC, take_good_dominant_from_deck must NOT be enqueued
+    // With only 1 blocking EC, take_good_dominant_from_deck is deferred behind draw_x_limit_3
+    // and skips cleanly with CONDITIONS_UNMET once draw_x_limit_3 resolves/declines.
     state.battlefield.splice(0, state.battlefield.length);
     createCard("ec_solo", "203", "Solo Blocker", ZONES.BATTLEFIELD, "p2", {
       Type: "Evil Character",
@@ -176,7 +181,17 @@ describe("Multi-Ability Battle Entry Resolution & Tabletop Fallbacks", () => {
       IsCharacter: true,
     });
     BattleTriggerService.handleCardBattleEntry(room, p1, legion2, { from: ZONES.TERRITORY, to: ZONES.BATTLEFIELD });
-    expect(state.effectChronicle.items.map((i) => i.abilityId)).toEqual(["draw_x_limit_3"]);
+    expect(state.effectChronicle.items[0].abilityId).toBe("draw_x_limit_3");
+    new RespondOptionalAbilityCommand(room, client1).execute({
+      itemId: state.effectChronicle.items[0].id,
+      accepted: false,
+    });
+    expect(state.effectChronicle.items.length).toBe(0);
+    expect(
+      state.effectChronicle.history.some(
+        (h) => h.cardId === legion2.id && h.abilityId === "take_good_dominant_from_deck" && h.status === CHRONICLE_STATUS.PASSED
+      )
+    ).toBe(true);
   });
 
   test("111410953 Temple Spears and Shields applies static protect, bands Red Warrior, and bounces EC", () => {
@@ -396,8 +411,8 @@ describe("Multi-Ability Battle Entry Resolution & Tabletop Fallbacks", () => {
     });
     expect(state.effectChronicle.items.length).toBe(0);
 
-    // Without opponent board_advantage, nebuchadnezzar_capture is NOT enqueued
-    const neb2 = createCard("neb_2", "61588602", "Nebuchadnezzar 2", ZONES.HAND, "p2", {
+    // Without opponent board_advantage, nebuchadnezzar_capture is skipped cleanly
+    const neb2 = createCard("neb_2", "61588602", "Nebuchadnezzar 2", ZONES.BATTLEFIELD, "p2", {
       Type: "Evil Character",
       Alignment: "Evil",
       IsCharacter: true,
@@ -534,13 +549,23 @@ describe("Multi-Ability Battle Entry Resolution & Tabletop Fallbacks", () => {
     expect(state.effectChronicle.items.length).toBe(0);
 
     // Scenario B: opponent DOES banish the good card -> otherwise protect step skips
+    // Remove judith_1 from play so Scenario A's permanent protect aura is deactivated before Scenario B
+    BattleService.reset(room);
+    const { moveCard } = require("../src/services/cardService");
+    moveCard(p2, state, room.cardLookup, ZONES.TERRITORY, ZONES.DISCARD, judith.id, 1, null, "", "", { isAbilityAction: true });
+    createCard("atk_hero_b", "100", "Attacking Hero B", ZONES.BATTLEFIELD, "p1", {
+      Type: "Hero",
+      Alignment: "Good",
+      IsCharacter: true,
+      Brigade: "Silver",
+    });
     const edomite2 = createCard("ec_edom_2", "202", "Esau Follower", ZONES.TERRITORY, "p2", {
       Type: "Evil Character",
       Alignment: "Evil",
       IsCharacter: true,
       Identifier: "Edomite",
     });
-    const judith2 = createCard("judith_2", "-293124111", "Judith 2", ZONES.HAND, "p2", {
+    const judith2 = createCard("judith_2", "-293124111", "Judith 2", ZONES.BATTLEFIELD, "p2", {
       Type: "Evil Character",
       Alignment: "Evil",
       IsCharacter: true,
@@ -648,7 +673,11 @@ describe("Multi-Ability Battle Entry Resolution & Tabletop Fallbacks", () => {
     client1.send.mockClear();
 
     new MoveCardCommand(room, client1).execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: zerubbabel.id });
-    expect(state.effectChronicle.items.map((i) => i.abilityId)).toEqual(["zerubbabel_convert_to_meek_draw", ""]);
+    expect(state.effectChronicle.items.map((i) => i.abilityId)).toEqual([
+      "zerubbabel_convert_to_meek_draw",
+      "zerubbabel_convert_to_meek_draw",
+      "",
+    ]);
     expect(client1.send).toHaveBeenCalledWith(
       AST_MESSAGES.REQUEST_OPTIONAL_ABILITY,
       expect.objectContaining({ abilityId: "zerubbabel_convert_to_meek_draw" })
@@ -989,11 +1018,14 @@ describe("Multi-Ability Battle Entry Resolution & Tabletop Fallbacks", () => {
       IsStarCard: true,
     });
     new MoveCardCommand(room, client1).execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: tamar.id });
+    // Under REG 9-step Ability Activation Order, tamar_play_perez (Step 2: play to territory)
+    // evaluates before tamar_band_judah (Step 5: band into battle) and skips when Perez is absent.
     expect(state.effectChronicle.items.map((i) => i._choiceGroup || i.abilityId)).toEqual([
       "tamar_band_judah",
-      "tamar_play_perez_pile_choice",
     ]);
     state.effectChronicle.items.splice(0, state.effectChronicle.items.length);
+    state.effectChronicle.isResolving = false;
+    state.effectChronicle.priorityPlayerId = "";
 
     // 3. -1206252778 Captured by Assyria: additive condition appends capture_extra_human_if_assyrian sequentially
     const assyrian = createCard("ec_assyr", "201", "Assyrian Archer", ZONES.BATTLEFIELD, "p2", {
@@ -1071,5 +1103,660 @@ describe("Multi-Ability Battle Entry Resolution & Tabletop Fallbacks", () => {
     });
     expect(room.cardLookup.get(p1TerrEc.id).zone).toBe(ZONES.BATTLEFIELD);
     expect(room.cardLookup.get(p2HandEc.id).zone).toBe(ZONES.HAND);
+  });
+
+  describe("9-Step Battle Activation Order: Staggered Entry, Equipped Weapons & Undo Tracking", () => {
+    test("Pharaoh's Army [K] (1256507765) bands Egyptian -> Egyptian ability triggers -> Pharaoh's Army NEVER prompts or bands again (1-target & multi-target)", () => {
+      const egyptianTpl = "tpl_reg_egyptian_draw";
+      registeredIds.push(egyptianTpl);
+      AbilityLookup._loadData()[egyptianTpl] = {
+        card_id: egyptianTpl,
+        card_name: "Egyptian Taskmaster",
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "egyptian_step2_draw",
+                activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+                is_optional: false,
+                conditions: [],
+                effects: [{ step: 1, action: AST_ACTIONS.DRAW, destination: "hand", target: { count: { fixed_value: 1 } } }],
+              },
+            ],
+          },
+        },
+      };
+
+      createCard("h_atk_pa", "101", "Attacking Hero", ZONES.BATTLEFIELD, "p1", {
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+      });
+      createCard("p2_deck_1", "291", "Deck Card 1", ZONES.DECK, "p2");
+      createCard("p2_deck_2", "292", "Deck Card 2", ZONES.DECK, "p2");
+      createCard("p2_deck_3", "293", "Deck Card 3", ZONES.DECK, "p2");
+
+      const egyptian1 = createCard("ec_egypt_1", egyptianTpl, "Egyptian Taskmaster 1", ZONES.TERRITORY, "p2", {
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+        Identifier: "Egyptian",
+      });
+      const egyptian2 = createCard("ec_egypt_2", egyptianTpl, "Egyptian Taskmaster 2", ZONES.TERRITORY, "p2", {
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+        Identifier: "Egyptian",
+      });
+      const pharaohsArmy = createCard("ec_pa_k", "1256507765", "Pharaoh's Army [K]", ZONES.HAND, "p2", {
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+        Identifier: "Egyptian, Generic",
+      });
+
+      state.battle.initiativePlayerId = "p2";
+      client2.send.mockClear();
+
+      // 1. Pharaoh's Army enters battle -> prompts choice_group "band_or_draw" once
+      new MoveCardCommand(room, client2).execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: pharaohsArmy.id });
+      expect(state.effectChronicle.items.length).toBe(1);
+      expect(client2.send).toHaveBeenCalledWith(
+        AST_MESSAGES.REQUEST_OPTIONAL_ABILITY,
+        expect.objectContaining({ cardId: pharaohsArmy.id, action: "choose" })
+      );
+
+      // 2. Choose Band option -> requests target selection for 2 Egyptians
+      client2.send.mockClear();
+      new RespondOptionalAbilityCommand(room, client2).execute({
+        itemId: state.effectChronicle.items[0].id,
+        accepted: true,
+        chosenAbilityId: "pharaohs_army_band_egyptian",
+      });
+      expect(client2.send).toHaveBeenCalledWith(
+        AST_MESSAGES.REQUEST_TARGET_SELECTION,
+        expect.objectContaining({
+          sourceCardId: pharaohsArmy.id,
+          eligibleCardIds: expect.arrayContaining([egyptian1.id, egyptian2.id]),
+        })
+      );
+
+      // 3. Band Egyptian 1 -> Egyptian 1's Step 2 draw fires ONCE -> Pharaoh's Army MUST NOT prompt again!
+      client2.send.mockClear();
+      new SelectTargetCommand(room, client2).execute({
+        itemId: state.effectChronicle.items[0].id,
+        abilityId: "pharaohs_army_band_egyptian",
+        selectedCardIds: [egyptian1.id],
+      });
+
+      expect(room.cardLookup.get(egyptian1.id).zone).toBe(ZONES.BATTLEFIELD);
+      expect(room.cardLookup.get(egyptian2.id).zone).toBe(ZONES.TERRITORY);
+      expect(p2.hand.length).toBe(1); // Only Egyptian 1's draw (NOT Pharaoh's Army draw!)
+      expect(state.effectChronicle.items.length).toBe(0);
+      expect(state.effectChronicle.isResolving).toBe(false);
+      expect(client2.send).not.toHaveBeenCalledWith(AST_MESSAGES.REQUEST_OPTIONAL_ABILITY, expect.anything());
+      expect(client2.send).not.toHaveBeenCalledWith(AST_MESSAGES.REQUEST_TARGET_SELECTION, expect.anything());
+
+      // 4. Also verify single-Egyptian auto-band path inside RespondOptionalAbilityCommand (zero re-prompt loop)
+      BattleService.reset(room);
+      state.battlefield.splice(0, state.battlefield.length);
+      p2.territory.splice(0, p2.territory.length);
+      p2.hand.splice(0, p2.hand.length);
+      createCard("h_atk_pa_2", "101", "Attacking Hero 2", ZONES.BATTLEFIELD, "p1", {
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+      });
+      const soloEgyptian = createCard("ec_egypt_solo", egyptianTpl, "Solo Egyptian", ZONES.TERRITORY, "p2", {
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+        Identifier: "Egyptian",
+      });
+      const pharaohsArmy2 = createCard("ec_pa_k_2", "1256507765", "Pharaoh's Army [K] 2", ZONES.HAND, "p2", {
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+        Identifier: "Egyptian, Generic",
+      });
+
+      new MoveCardCommand(room, client2).execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: pharaohsArmy2.id });
+      client2.send.mockClear();
+      new RespondOptionalAbilityCommand(room, client2).execute({
+        itemId: state.effectChronicle.items[0].id,
+        accepted: true,
+        chosenAbilityId: "pharaohs_army_band_egyptian",
+      });
+
+      expect(room.cardLookup.get(soloEgyptian.id).zone).toBe(ZONES.BATTLEFIELD);
+      expect(p2.hand.length).toBe(1);
+      expect(state.effectChronicle.items.length).toBe(0);
+      expect(client2.send).not.toHaveBeenCalledWith(AST_MESSAGES.REQUEST_OPTIONAL_ABILITY, expect.anything());
+      expect(client2.send).not.toHaveBeenCalledWith(AST_MESSAGES.REQUEST_TARGET_SELECTION, expect.anything());
+    });
+
+    test("Hero A with equipped Weapon in battle -> Hero B bands into battle -> Hero A's Weapon does NOT trigger a second time", () => {
+      const heroATpl = "tpl_hero_a_band_wpn";
+      const heroBTpl = "tpl_hero_b_wpn";
+      const wpnATpl = "tpl_wpn_a_draw";
+      const wpnBTpl = "tpl_wpn_b_draw";
+      registeredIds.push(heroATpl, heroBTpl, wpnATpl, wpnBTpl);
+
+      const logic = AbilityLookup._loadData();
+      logic[heroATpl] = {
+        card_id: heroATpl,
+        card_name: "Hero A",
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "hero_a_band_b",
+                activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+                is_optional: true,
+                conditions: [],
+                effects: [
+                  {
+                    step: 1,
+                    action: AST_ACTIONS.BAND,
+                    target: {
+                      selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+                      zone_owner: "controller",
+                      scope: ["territory"],
+                      target_type: "hero",
+                      count: { fixed_value: 1 },
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      };
+      logic[heroBTpl] = {
+        card_id: heroBTpl,
+        card_name: "Hero B",
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "hero_b_draw",
+                activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+                is_optional: false,
+                conditions: [],
+                effects: [{ step: 1, action: AST_ACTIONS.DRAW, destination: "hand", target: { count: { fixed_value: 1 } } }],
+              },
+            ],
+          },
+        },
+      };
+      logic[wpnATpl] = {
+        card_id: wpnATpl,
+        card_name: "Weapon A",
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "wpn_a_draw",
+                activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+                is_optional: false,
+                conditions: [],
+                effects: [{ step: 1, action: AST_ACTIONS.DRAW, destination: "hand", target: { count: { fixed_value: 1 } } }],
+              },
+            ],
+          },
+        },
+      };
+      logic[wpnBTpl] = {
+        card_id: wpnBTpl,
+        card_name: "Weapon B",
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "wpn_b_draw",
+                activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+                is_optional: false,
+                conditions: [],
+                effects: [{ step: 1, action: AST_ACTIONS.DRAW, destination: "hand", target: { count: { fixed_value: 1 } } }],
+              },
+            ],
+          },
+        },
+      };
+
+      for (let i = 1; i <= 5; i++) {
+        createCard(`d_wpn_${i}`, `31${i}`, `Deck ${i}`, ZONES.DECK, "p1");
+      }
+
+      const heroA = createCard("hero_a_w", heroATpl, "Hero A", ZONES.TERRITORY, "p1", {
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "Gold",
+        Class: "Warrior",
+        IsCharacter: true,
+      });
+      const weaponA = createCard("wpn_a", wpnATpl, "Weapon A", ZONES.TERRITORY, "p1", {
+        Type: "GE",
+        Alignment: "Good",
+        Brigade: "Gold",
+        Class: "Weapon",
+        IsEnhancement: true,
+        attachedTo: heroA.id,
+      });
+      const heroB = createCard("hero_b_w", heroBTpl, "Hero B", ZONES.TERRITORY, "p1", {
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "Gold",
+        Class: "Warrior",
+        IsCharacter: true,
+      });
+      const weaponB = createCard("wpn_b", wpnBTpl, "Weapon B", ZONES.TERRITORY, "p1", {
+        Type: "GE",
+        Alignment: "Good",
+        Brigade: "Gold",
+        Class: "Weapon",
+        IsEnhancement: true,
+        attachedTo: heroB.id,
+      });
+
+      // 1. Hero A enters battle carrying Weapon A -> Step 4 Weapon A draws 1, then Step 5 Band prompt awaits
+      new MoveCardCommand(room, client1).execute({ from: ZONES.TERRITORY, to: ZONES.BATTLEFIELD, cardId: heroA.id });
+      expect(room.cardLookup.get(weaponA.id).zone).toBe(ZONES.BATTLEFIELD);
+      expect(p1.hand.length).toBe(1);
+      expect(state.effectChronicle.items.map((i) => i.abilityId)).toEqual(["hero_a_band_b"]);
+
+      // 2. Accept Hero A's Step 5 Band -> Hero B + Weapon B enter battle
+      // Hero B draws 1 (Step 2) + Weapon B draws 1 (Step 4) = total 3 cards; Weapon A MUST NOT trigger again!
+      new RespondOptionalAbilityCommand(room, client1).execute({
+        itemId: state.effectChronicle.items[0].id,
+        accepted: true,
+      });
+      expect(room.cardLookup.get(heroB.id).zone).toBe(ZONES.BATTLEFIELD);
+      expect(room.cardLookup.get(weaponB.id).zone).toBe(ZONES.BATTLEFIELD);
+      expect(p1.hand.length).toBe(3);
+      const wpnAHistoryCount = state.effectChronicle.history.filter((h) => h.cardId === weaponA.id).length;
+      const wpnBHistoryCount = state.effectChronicle.history.filter((h) => h.cardId === weaponB.id).length;
+      expect(wpnAHistoryCount).toBe(1);
+      expect(wpnBHistoryCount).toBe(1);
+
+      // 3. Re-invoking onCardEnteredBattlefield or re-equipping already-in-battle Weapon A never triggers Weapon A again
+      BattleTriggerService.onCardEnteredBattlefield(room, p1, [heroA, weaponA], {
+        from: ZONES.TERRITORY,
+        to: ZONES.BATTLEFIELD,
+      });
+      EquipHandler.execute({
+        room,
+        player: p1,
+        item: { id: "eq_in_battle", cardId: heroB.id },
+        effect: { action: AST_ACTIONS.EQUIP, target: { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER } },
+        options: { targetCardIds: [weaponA.id], hostCardId: heroB.id },
+      });
+      expect(p1.hand.length).toBe(3);
+      expect(state.effectChronicle.history.filter((h) => h.cardId === weaponA.id).length).toBe(1);
+    });
+
+    test("Undo cleanly resets _activatedBattleEntryAbilities on MoveCardCommand and staggered Band undo", () => {
+      const heroUndoTpl = "tpl_hero_undo_track";
+      const wpnUndoTpl = "tpl_wpn_undo_track";
+      const egyptUndoTpl = "tpl_egypt_undo_track";
+      registeredIds.push(heroUndoTpl, wpnUndoTpl, egyptUndoTpl);
+
+      const logic = AbilityLookup._loadData();
+      logic[heroUndoTpl] = {
+        card_id: heroUndoTpl,
+        card_name: "Undo Hero",
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "undo_hero_draw",
+                activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+                is_optional: false,
+                conditions: [],
+                effects: [{ step: 1, action: AST_ACTIONS.DRAW, destination: "hand", target: { count: { fixed_value: 1 } } }],
+              },
+            ],
+          },
+        },
+      };
+      logic[wpnUndoTpl] = {
+        card_id: wpnUndoTpl,
+        card_name: "Undo Sword",
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "undo_wpn_draw",
+                activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+                is_optional: false,
+                conditions: [],
+                effects: [{ step: 1, action: AST_ACTIONS.DRAW, destination: "hand", target: { count: { fixed_value: 1 } } }],
+              },
+            ],
+          },
+        },
+      };
+      logic[egyptUndoTpl] = {
+        card_id: egyptUndoTpl,
+        card_name: "Undo Egyptian",
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "undo_egypt_draw",
+                activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+                is_optional: false,
+                conditions: [],
+                effects: [{ step: 1, action: AST_ACTIONS.DRAW, destination: "hand", target: { count: { fixed_value: 1 } } }],
+              },
+            ],
+          },
+        },
+      };
+
+      for (let i = 1; i <= 4; i++) {
+        createCard(`d_undo_${i}`, `41${i}`, `Deck ${i}`, ZONES.DECK, "p1");
+        createCard(`d2_undo_${i}`, `42${i}`, `P2 Deck ${i}`, ZONES.DECK, "p2");
+      }
+
+      const hero = createCard("hero_u", heroUndoTpl, "Undo Hero", ZONES.TERRITORY, "p1", {
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "Gold",
+        Class: "Warrior",
+        IsCharacter: true,
+      });
+      const weapon = createCard("wpn_u", wpnUndoTpl, "Undo Sword", ZONES.TERRITORY, "p1", {
+        Type: "GE",
+        Alignment: "Good",
+        Brigade: "Gold",
+        Class: "Weapon",
+        IsEnhancement: true,
+        attachedTo: hero.id,
+      });
+
+      // Part A: MoveCardCommand Hero + Weapon -> Undo -> Re-enter battle triggers both again
+      const moveCmd = new MoveCardCommand(room, client1);
+      moveCmd.execute({ from: ZONES.TERRITORY, to: ZONES.BATTLEFIELD, cardId: hero.id });
+      expect(p1.hand.length).toBe(2);
+      expect(BattleActivationOrderService.hasActivatedBattleEntry(room, `${hero.id}:ab:undo_hero_draw`)).toBe(true);
+      expect(BattleActivationOrderService.hasActivatedBattleEntry(room, `${weapon.id}:ab:undo_wpn_draw`)).toBe(true);
+
+      moveCmd.undo();
+      expect(p1.hand.length).toBe(0);
+      expect(room.cardLookup.get(hero.id).zone).toBe(ZONES.TERRITORY);
+      expect(BattleActivationOrderService.hasActivatedBattleEntry(room, `${hero.id}:ab:undo_hero_draw`)).toBe(false);
+      expect(BattleActivationOrderService.hasActivatedBattleEntry(room, `${weapon.id}:ab:undo_wpn_draw`)).toBe(false);
+
+      new MoveCardCommand(room, client1).execute({ from: ZONES.TERRITORY, to: ZONES.BATTLEFIELD, cardId: hero.id });
+      expect(p1.hand.length).toBe(2);
+
+      // Part B: Pharaoh's Army bands Egyptian -> Undo band -> Re-band triggers Egyptian again without re-triggering Pharaoh's Army
+      const egyptian = createCard("ec_eg_u", egyptUndoTpl, "Undo Egyptian", ZONES.TERRITORY, "p2", {
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+        Identifier: "Egyptian",
+      });
+      const pa = createCard("ec_pa_u", "1256507765", "Pharaoh's Army [K]", ZONES.HAND, "p2", {
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+        Identifier: "Egyptian, Generic",
+      });
+
+      new MoveCardCommand(room, client2).execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: pa.id });
+      expect(BattleActivationOrderService.hasActivatedBattleEntry(room, `${pa.id}:cg:band_or_draw`)).toBe(true);
+
+      const bandRespCmd = new RespondOptionalAbilityCommand(room, client2);
+      bandRespCmd.execute({
+        itemId: state.effectChronicle.items[0].id,
+        accepted: true,
+        chosenAbilityId: "pharaohs_army_band_egyptian",
+      });
+      expect(room.cardLookup.get(egyptian.id).zone).toBe(ZONES.BATTLEFIELD);
+      expect(p2.hand.length).toBe(1);
+      expect(BattleActivationOrderService.hasActivatedBattleEntry(room, `${egyptian.id}:ab:undo_egypt_draw`)).toBe(true);
+
+      bandRespCmd.undo();
+      expect(room.cardLookup.get(egyptian.id).zone).toBe(ZONES.TERRITORY);
+      expect(p2.hand.length).toBe(0);
+      expect(BattleActivationOrderService.hasActivatedBattleEntry(room, `${egyptian.id}:ab:undo_egypt_draw`)).toBe(false);
+      expect(BattleActivationOrderService.hasActivatedBattleEntry(room, `${pa.id}:cg:band_or_draw`)).toBe(true);
+
+      // Re-band Egyptian -> Egyptian draws cleanly again, Pharaoh's Army finishes with 0 items remaining
+      new RespondOptionalAbilityCommand(room, client2).execute({
+        itemId: state.effectChronicle.items[0].id,
+        accepted: true,
+        chosenAbilityId: "pharaohs_army_band_egyptian",
+      });
+      expect(room.cardLookup.get(egyptian.id).zone).toBe(ZONES.BATTLEFIELD);
+      expect(p2.hand.length).toBe(1);
+      expect(state.effectChronicle.items.length).toBe(0);
+    });
+
+    test("Nested staggered battle entry (A bands B -> B bands C) executes only 1..currentStep immediately and delays Step 7/8/9 in global REG order without duplicates", () => {
+      const aTpl = "tpl_nested_a";
+      const bTpl = "tpl_nested_b";
+      const bWpnTpl = "tpl_nested_b_wpn";
+      const cTpl = "tpl_nested_c";
+      registeredIds.push(aTpl, bTpl, bWpnTpl, cTpl);
+
+      const logic = AbilityLookup._loadData();
+      logic[aTpl] = {
+        card_id: aTpl,
+        card_name: "Leader A",
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "a_step7_choose_opp",
+                activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+                is_optional: false,
+                conditions: [],
+                effects: [
+                  {
+                    step: 1,
+                    action: AST_ACTIONS.CHOOSE_OPPONENT,
+                    target: {
+                      selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+                      zone_owner: "opponent",
+                      scope: ["territory"],
+                      target_type: "evil_character",
+                      count: { fixed_value: 1 },
+                    },
+                  },
+                ],
+              },
+              {
+                ability_id: "a_step5_band_b",
+                activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+                is_optional: false,
+                conditions: [],
+                effects: [
+                  {
+                    step: 1,
+                    action: AST_ACTIONS.BAND,
+                    target: {
+                      selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+                      zone_owner: "controller",
+                      scope: ["territory"],
+                      target_type: "hero",
+                      card_titles: ["Ally B"],
+                      count: { fixed_value: 1 },
+                    },
+                  },
+                ],
+              },
+              {
+                ability_id: "a_step2_draw",
+                activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+                is_optional: false,
+                conditions: [],
+                effects: [{ step: 1, action: AST_ACTIONS.DRAW, destination: "hand", target: { count: { fixed_value: 1 } } }],
+              },
+            ],
+          },
+        },
+      };
+      logic[bTpl] = {
+        card_id: bTpl,
+        card_name: "Ally B",
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "b_step8_side_battle",
+                activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+                is_optional: false,
+                conditions: [],
+                effects: [
+                  {
+                    step: 1,
+                    action: AST_ACTIONS.SIDE_BATTLE,
+                    target: {
+                      selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+                      zone_owner: "both",
+                      scope: ["battle"],
+                      target_type: "character",
+                      count: { fixed_value: 2 },
+                    },
+                  },
+                ],
+              },
+              {
+                ability_id: "b_step5_band_c",
+                activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+                is_optional: false,
+                conditions: [],
+                effects: [
+                  {
+                    step: 1,
+                    action: AST_ACTIONS.BAND,
+                    target: {
+                      selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+                      zone_owner: "controller",
+                      scope: ["territory"],
+                      target_type: "hero",
+                      card_titles: ["Ally C"],
+                      count: { fixed_value: 1 },
+                    },
+                  },
+                ],
+              },
+              {
+                ability_id: "b_step2_draw",
+                activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+                is_optional: false,
+                conditions: [],
+                effects: [{ step: 1, action: AST_ACTIONS.DRAW, destination: "hand", target: { count: { fixed_value: 1 } } }],
+              },
+            ],
+          },
+        },
+      };
+      logic[bWpnTpl] = {
+        card_id: bWpnTpl,
+        card_name: "Weapon of B",
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "b_step4_weapon_draw",
+                activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+                is_optional: false,
+                conditions: [],
+                effects: [{ step: 1, action: AST_ACTIONS.DRAW, destination: "hand", target: { count: { fixed_value: 1 } } }],
+              },
+            ],
+          },
+        },
+      };
+      logic[cTpl] = {
+        card_id: cTpl,
+        card_name: "Ally C",
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "c_step2_draw",
+                activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+                is_optional: false,
+                conditions: [],
+                effects: [{ step: 1, action: AST_ACTIONS.DRAW, destination: "hand", target: { count: { fixed_value: 1 } } }],
+              },
+            ],
+          },
+        },
+      };
+
+      for (let i = 1; i <= 6; i++) {
+        createCard(`d_nest_${i}`, `51${i}`, `Deck ${i}`, ZONES.DECK, "p1");
+      }
+      createCard("opp_ec_nest", "590", "Opp Guard", ZONES.TERRITORY, "p2", {
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+        Strength: "2",
+        Toughness: "2",
+      });
+      const leaderA = createCard("nest_a", aTpl, "Leader A", ZONES.TERRITORY, "p1", {
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "Gold",
+        Strength: "7",
+        Toughness: "7",
+        IsCharacter: true,
+      });
+      const allyB = createCard("nest_b", bTpl, "Ally B", ZONES.TERRITORY, "p1", {
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "Gold",
+        Class: "Warrior",
+        IsCharacter: true,
+      });
+      createCard("nest_b_wpn", bWpnTpl, "Weapon of B", ZONES.TERRITORY, "p1", {
+        Type: "GE",
+        Alignment: "Good",
+        Brigade: "Gold",
+        Class: "Weapon",
+        IsEnhancement: true,
+        attachedTo: allyB.id,
+      });
+      createCard("nest_c", cTpl, "Ally C", ZONES.TERRITORY, "p1", {
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "Gold",
+        IsCharacter: true,
+      });
+
+      const resolvedOrder = [];
+      const origResolve = room.abilityResolver.resolve.bind(room.abilityResolver);
+      jest.spyOn(room.abilityResolver, "resolve").mockImplementation((item, opts) => {
+        resolvedOrder.push(item.abilityId);
+        return origResolve(item, opts);
+      });
+
+      new MoveCardCommand(room, client1).execute({
+        from: ZONES.TERRITORY,
+        to: ZONES.BATTLEFIELD,
+        cardId: leaderA.id,
+      });
+
+      expect(resolvedOrder).toEqual([
+        "a_step2_draw",
+        "a_step5_band_b",
+        "b_step2_draw",
+        "b_step4_weapon_draw",
+        "b_step5_band_c",
+        "c_step2_draw",
+        "a_step7_choose_opp",
+        "b_step8_side_battle",
+      ]);
+      // Zero duplicate entries in Chronicle history
+      expect(new Set(resolvedOrder).size).toBe(resolvedOrder.length);
+      expect(state.effectChronicle.items.length).toBe(0);
+      expect(p1.hand.length).toBe(4);
+    });
   });
 });

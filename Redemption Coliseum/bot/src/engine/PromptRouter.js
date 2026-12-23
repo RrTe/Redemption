@@ -18,6 +18,7 @@ import { createMoveBlockKey, isCardInZone } from "./TurnPolicyHelpers.js";
 const { AST_MESSAGES, PHASES } = BOT_MESSAGES;
 
 const SLOT_STATE = "state";
+const SLOT_MOVE_TIMEOUT = "move:timeout";
 const SLOT_PROMPT_PHASE = "prompt:phase";
 const SLOT_PROMPT_AST = "prompt:ast";
 const SLOT_PROMPT_UNDO = "prompt:undo";
@@ -47,6 +48,7 @@ export class PromptRouter {
     this.send = options.send;
     this.reactionDelayMs = options.reactionDelayMs ?? 400;
     this.phaseRetryDelayMs = options.phaseRetryDelayMs ?? 1500;
+    this.moveTimeoutMs = options.moveTimeoutMs ?? Math.max(this.phaseRetryDelayMs * 2, 2500);
     this.humanOpponent = Boolean(options.humanOpponent);
     this.astLookup = options.astLookup || getDefaultAstMetadataLookup();
     this.difficultyProfile = resolveDifficultyProfile(
@@ -120,6 +122,7 @@ export class PromptRouter {
       this.inFlightStateKey = null;
       this.blockedMoveKeys.clear();
       this.lastDispatchedMove = null;
+      this.scheduler.cancel(SLOT_MOVE_TIMEOUT);
       this.activeSiTriggerCardId = "";
       this.activeSiTriggerItemId = "";
       this.rejectedTargetsByPromptKey.clear();
@@ -129,6 +132,7 @@ export class PromptRouter {
       !isCardInZone(state, this.sessionId, this.lastDispatchedMove.fromZone, this.lastDispatchedMove.cardId)
     ) {
       this.lastDispatchedMove = null;
+      this.scheduler.cancel(SLOT_MOVE_TIMEOUT);
     }
 
     const battleCards = Array.from(state.battlefield || []);
@@ -276,6 +280,14 @@ export class PromptRouter {
       case BOT_MESSAGES.GAME_TOAST:
         // Do not block moveCard on generic AST toasts (e.g. "No valid targets."); rely on CARD_MOVE_FAILED.
         break;
+      case BOT_MESSAGES.GAME_ERROR:
+        if (this.lastDispatchedMove) {
+          this._blockMoveAndReschedule(
+            this.lastDispatchedMove.blockKey,
+            payload?.message || payload?.error || "server error",
+          );
+        }
+        break;
       case BOT_MESSAGES.CARD_MOVE_FAILED:
         if (payload?.cardId) {
           const fromZone = payload.from ?? this.lastDispatchedMove?.fromZone ?? "";
@@ -283,6 +295,13 @@ export class PromptRouter {
           this._blockMoveAndReschedule(
             createMoveBlockKey(fromZone, toZone, payload.cardId),
             payload.error,
+            payload.cardId,
+          );
+        } else if (this.lastDispatchedMove) {
+          this._blockMoveAndReschedule(
+            this.lastDispatchedMove.blockKey,
+            payload?.error || "move rejected",
+            this.lastDispatchedMove.cardId,
           );
         }
         break;
@@ -408,15 +427,31 @@ export class PromptRouter {
       }
       if (recheck.action.messageType === BOT_MESSAGES.MOVE_CARD) {
         const p = recheck.action.payload || {};
-        this.lastDispatchedMove = {
+        const dispatchedMove = {
           actionKey: recheck.action.key,
           blockKey: recheck.action.blockKey || createMoveBlockKey(p.from, p.to, p.cardId),
           cardId: p.cardId || "",
           fromZone: p.from || "",
           toZone: p.to || "",
         };
+        this.lastDispatchedMove = dispatchedMove;
+        this.scheduler.schedule(
+          SLOT_MOVE_TIMEOUT,
+          `timeout:${dispatchedMove.actionKey}`,
+          this.moveTimeoutMs,
+          () => {
+            if (this.disposed || this.latestState?.winnerId) return;
+            if (this.lastDispatchedMove?.actionKey !== dispatchedMove.actionKey) return;
+            this._blockMoveAndReschedule(
+              dispatchedMove.blockKey,
+              "move confirmation timed out",
+              dispatchedMove.cardId,
+            );
+          },
+        );
       } else {
         this.lastDispatchedMove = null;
+        this.scheduler.cancel(SLOT_MOVE_TIMEOUT);
       }
 
       this.logger.info?.(`[Bot] ${recheck.action.reason} (${recheck.action.messageType})`);
@@ -425,16 +460,24 @@ export class PromptRouter {
   }
 
   /** @private */
-  _blockMoveAndReschedule(blockKey, reasonText) {
+  _blockMoveAndReschedule(blockKey, reasonText, cardId = "") {
+    this.scheduler.cancel(SLOT_MOVE_TIMEOUT);
     const isNewBlock = !this.blockedMoveKeys.has(blockKey);
     this.blockedMoveKeys.add(blockKey);
-    if (this.lastDispatchedMove?.blockKey === blockKey) {
+    let clearedInFlight = false;
+    const matchesLastMove =
+      this.lastDispatchedMove &&
+      (this.lastDispatchedMove.blockKey === blockKey ||
+        (cardId && this.lastDispatchedMove.cardId === cardId));
+    if (matchesLastMove) {
+      this.blockedMoveKeys.add(this.lastDispatchedMove.blockKey);
       if (this.inFlightStateKey === this.lastDispatchedMove.actionKey) {
         this.inFlightStateKey = null;
+        clearedInFlight = true;
       }
       this.lastDispatchedMove = null;
     }
-    if (isNewBlock) {
+    if (isNewBlock || clearedInFlight) {
       this.logger.warn?.(
         `[Bot] Move rejected (${blockKey}): ${reasonText || "warning"}. Blocking for current phase.`,
       );

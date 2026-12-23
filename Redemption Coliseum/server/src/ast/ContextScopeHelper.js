@@ -53,6 +53,8 @@ class ContextScopeHelper {
       for (const sa of snapshot.setAsideChanges) {
         if (sa?.cardId) candidates.push(sa.cardId);
       }
+    } else if (Array.isArray(snapshot.targetCardIds) && snapshot.targetCardIds.length > 0) {
+      candidates.push(...snapshot.targetCardIds);
     } else if (Array.isArray(snapshot._selectedTargetIds) && snapshot._selectedTargetIds.length > 0) {
       candidates.push(...snapshot._selectedTargetIds);
     }
@@ -114,16 +116,27 @@ class ContextScopeHelper {
     if (typeof targetDef?.ref_step === "number" && stepSnapshots?.[targetDef.ref_step]) {
       baseSnap = stepSnapshots[targetDef.ref_step];
     } else if (
-      (this.hasContextScopeToken(targetDef?.scope) ||
-        targetDef?.selection_mode === AST_SELECTION_MODES.CONTEXT_REMAINDER) &&
-      Array.isArray(accumulatedSnapshots) &&
-      accumulatedSnapshots.length > 0
+      this.hasContextScopeToken(targetDef?.scope) ||
+      targetDef?.selection_mode === AST_SELECTION_MODES.CONTEXT_REMAINDER
     ) {
-      for (let i = accumulatedSnapshots.length - 1; i >= 0; i--) {
-        const snap = accumulatedSnapshots[i];
-        if (snap && (snap.createsContextScope || Array.isArray(snap.contextCardIds))) {
-          baseSnap = snap;
-          break;
+      if (Array.isArray(accumulatedSnapshots) && accumulatedSnapshots.length > 0) {
+        for (let i = accumulatedSnapshots.length - 1; i >= 0; i--) {
+          const snap = accumulatedSnapshots[i];
+          if (snap && (snap.createsContextScope || Array.isArray(snap.contextCardIds))) {
+            baseSnap = snap;
+            break;
+          }
+        }
+      }
+      if (!baseSnap && stepSnapshots && typeof stepSnapshots === "object") {
+        const orderedSteps = Object.entries(stepSnapshots)
+          .map(([k, v]) => [Number(k), v])
+          .sort((a, b) => b[0] - a[0]);
+        for (const [, snap] of orderedSteps) {
+          if (snap && (snap.createsContextScope || Array.isArray(snap.contextCardIds))) {
+            baseSnap = snap;
+            break;
+          }
         }
       }
     }
@@ -192,9 +205,13 @@ class ContextScopeHelper {
    * @returns {{ explicitIds: string[], hasContextFilter: boolean, abortedEmptyContext: boolean }}
    */
   static resolveScopedExplicitIds(targetDef = {}, options = {}, context = {}) {
-    const manualIds = Array.isArray(options?.targetCardIds) ? options.targetCardIds.filter(Boolean) : [];
-    if (manualIds.length > 0) {
-      return { explicitIds: manualIds, hasContextFilter: true, abortedEmptyContext: false };
+    if (Array.isArray(options?.targetCardIds)) {
+      const manualIds = options.targetCardIds.filter(Boolean);
+      return {
+        explicitIds: manualIds,
+        hasContextFilter: true,
+        abortedEmptyContext: manualIds.length === 0,
+      };
     }
     if (!this.usesContextScope(targetDef, context?.previousSnapshot)) {
       return { explicitIds: [], hasContextFilter: false, abortedEmptyContext: false };

@@ -723,7 +723,7 @@ describe("Slice 5 — Ongoing NegateSuppressionService & Lifecycle Re-Evaluation
     }
 
     // 2. Remove the second Antediluvian before blocking -> Seth's While condition is NO LONGER met!
-    moveCard(p1, room.state, room.cardLookup, ZONES.TERRITORY, ZONES.DISCARD, secondAntediluvian.id, 1);
+    moveCard(p1, room.state, room.cardLookup, ZONES.TERRITORY, ZONES.DISCARD, secondAntediluvian.id, 1, null, "", "", { isAbilityAction: true });
 
     const alexAbilities = AbilityLookup.resolveAbilities("302809553", { card: alexanders });
     const alexBandAb = alexAbilities.find((a) => a.ability_id === "alexander_destroyers_band");
@@ -800,7 +800,7 @@ describe("Slice 5 — Ongoing NegateSuppressionService & Lifecycle Re-Evaluation
     expect(getStr(warrior)).toBe(8);
 
     // Removing the Priest ally causes reevaluateSuppressions (triggered by moveCard) to suspend the ongoing buff
-    moveCard(p1, room.state, room.cardLookup, ZONES.TERRITORY, ZONES.DISCARD, ally.id, 1);
+    moveCard(p1, room.state, room.cardLookup, ZONES.TERRITORY, ZONES.DISCARD, ally.id, 1, null, "", "", { isAbilityAction: true });
     expect(getStr(warrior)).toBe(5);
   });
 

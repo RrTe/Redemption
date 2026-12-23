@@ -8,7 +8,7 @@ const { MoveCardSnapshotHelper } = require("../commands/MoveCardSnapshotHelper")
 const { ZONES, PILE_ZONES } = require("../../../shared/zones");
 const { AST_ACTIONS } = require("../../../shared/astConstants");
 
-const IN_PLAY_ZONES = new Set([ZONES.BATTLEFIELD, ZONES.TERRITORY]);
+const IN_PLAY_ZONES = new Set([ZONES.BATTLEFIELD, ZONES.TERRITORY, ZONES.ARTIFACT]);
 const BOARD_SURFACE_ZONES = new Set([
   ZONES.BATTLEFIELD,
   ZONES.TERRITORY,

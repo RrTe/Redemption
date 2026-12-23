@@ -78,10 +78,12 @@ class SelectTargetCommand extends BaseCommand {
 
         const controllerPlayer = this.state.players.get(item.controllerId) || player;
         const card = this.room.cardLookup.get(item.cardId);
-        const astResult = this.room.abilityResolver.resolve(item, {
-          accepted: true,
-          visibilityDismissed: true,
-        });
+        const astResult = EffectChronicleService.runWithExecutingItem(this.room, item, () =>
+          this.room.abilityResolver.resolve(item, {
+            accepted: true,
+            visibilityDismissed: true,
+          })
+        );
         this._finalizeResolvedAstResult(astResult, {
           chronicle,
           item,
@@ -133,7 +135,9 @@ class SelectTargetCommand extends BaseCommand {
           }
           item._currentStepIndex = cancelledStepIdx + 1;
           const controllerPlayer = this.state.players.get(item.controllerId) || player;
-          const astResult = this.room.abilityResolver.resolve(item, { accepted: true });
+          const astResult = EffectChronicleService.runWithExecutingItem(this.room, item, () =>
+            this.room.abilityResolver.resolve(item, { accepted: true })
+          );
           this._finalizeResolvedAstResult(astResult, {
             chronicle,
             item,
@@ -200,6 +204,15 @@ class SelectTargetCommand extends BaseCommand {
         : (typeof item._currentStepIndex === "number" ? item._currentStepIndex : 0);
       const targetEffect = sortedEffects[stepIdx] || sortedEffects[0];
       const targetDef = targetEffect?.target || {};
+      const groupId = item._abilityGroupId || "";
+      const previousSnapshot =
+        item._previousSnapshot ||
+        (groupId ? this.room._abilityGroupLastSnapshot?.get(groupId) : null) ||
+        null;
+      const savedGroupSteps = groupId ? this.room._abilityGroupStepSnapshots?.get(groupId) : null;
+      const stepSnapshots = savedGroupSteps
+        ? { ...savedGroupSteps, ...(item._stepSnapshots || {}) }
+        : (item._stepSnapshots || null);
       let eligible = TargetSelectionService.resolveEligibleTargets(
         this.room,
         controllerPlayer,
@@ -209,7 +222,9 @@ class SelectTargetCommand extends BaseCommand {
           actionType: targetEffect?.action,
           effect: targetEffect,
           selectedPileId: item._selectedPileId || undefined,
-          previousSnapshot: item._previousSnapshot || null,
+          previousSnapshot,
+          stepSnapshots,
+          accumulatedSnapshots: item._accumulatedSnapshots || null,
         }
       );
       if (targetEffect?.action === AST_ACTIONS.NEGATE || targetEffect?.action === AST_ACTIONS.INTERRUPT) {
@@ -247,11 +262,13 @@ class SelectTargetCommand extends BaseCommand {
       chronicle.priorityPlayerId = item.controllerId;
 
       // Execute effect via AbilityResolver with validated target options
-      const astResult = this.room.abilityResolver.resolve(item, {
-        accepted: true,
-        targetCardIds: selectedCardIds,
-        targetPileId: selectedPileId,
-      });
+      const astResult = EffectChronicleService.runWithExecutingItem(this.room, item, () =>
+        this.room.abilityResolver.resolve(item, {
+          accepted: true,
+          targetCardIds: selectedCardIds,
+          targetPileId: selectedPileId,
+        })
+      );
 
       this._finalizeResolvedAstResult(astResult, {
         chronicle,
@@ -354,8 +371,7 @@ class SelectTargetCommand extends BaseCommand {
         CHRONICLE_STATUS.COMPLETED,
         resultSummary
       );
-      chronicle.items.splice(index, 1);
-      EffectChronicleService._reindexOrders(chronicle);
+      EffectChronicleService.removeItemById(chronicle, item.id, index);
 
       ChronicleRollbackService.recordResolution(this.room, {
         itemData: preItemData,
@@ -364,6 +380,8 @@ class SelectTargetCommand extends BaseCommand {
         wasInteractiveRoot: true,
         action: astResult?.snapshots?.[0]?.action || item.actionType,
         targetCardIds: EffectChronicleService.extractTargetCardIds(astResult?.snapshots),
+        ability: astResult?.ability || null,
+        isStarAbility: Boolean(astResult?.isStarAbility),
       });
 
       InterruptFrameService.onItemsSettled(this.room, [item.id]);

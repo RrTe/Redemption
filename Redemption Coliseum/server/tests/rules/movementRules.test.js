@@ -148,12 +148,13 @@ describe("MovementRules (Isolated Pure Function Unit Tests)", () => {
       return { isArenaMode: false, activePlayer: p1, currentPhase: phase, round: 2, players, ...extra };
     }
 
-    test("blocks manual moves to opponent LoB/Territory and non-Soul/non-Site into own LoB", () => {
+    test("blocks manual moves to opponent LoB/Territory, non-Soul into own LoB, and Sites into LoB (Territory only)", () => {
       const state = makeStdState();
       expect(MovementRules.validate({ card: lostSoul, fromZone: ZONES.HAND, toZone: ZONES.LAND_OF_BONDAGE, targetPlayerId: p2, state, options: { actingPlayerId: p1 } }).valid).toBe(false);
       expect(MovementRules.validate({ card: heroBlue, fromZone: ZONES.HAND, toZone: ZONES.TERRITORY, targetPlayerId: p2, state, options: { actingPlayerId: p1 } }).valid).toBe(false);
       expect(MovementRules.validate({ card: heroBlue, fromZone: ZONES.HAND, toZone: ZONES.LAND_OF_BONDAGE, targetPlayerId: p1, state, options: { actingPlayerId: p1 } }).valid).toBe(false);
-      expect(MovementRules.validate({ card: site, fromZone: ZONES.HAND, toZone: ZONES.LAND_OF_BONDAGE, targetPlayerId: p1, state, options: { actingPlayerId: p1 } }).valid).toBe(true);
+      expect(MovementRules.validate({ card: site, fromZone: ZONES.HAND, toZone: ZONES.LAND_OF_BONDAGE, targetPlayerId: p1, state, options: { actingPlayerId: p1 } }).valid).toBe(false);
+      expect(MovementRules.validate({ card: site, fromZone: ZONES.HAND, toZone: ZONES.TERRITORY, targetPlayerId: p1, state, options: { actingPlayerId: p1 } }).valid).toBe(true);
       // Effect-driven moves bypass manual ownership guard
       expect(MovementRules.validate({ card: lostSoul, fromZone: ZONES.LAND_OF_BONDAGE, toZone: ZONES.LAND_OF_BONDAGE, targetPlayerId: p2, state, options: { actingPlayerId: p1, isAbilityAction: true } }).valid).toBe(true);
     });

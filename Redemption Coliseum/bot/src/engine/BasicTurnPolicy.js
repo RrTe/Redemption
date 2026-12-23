@@ -21,6 +21,7 @@ import {
   getStatSummary,
   hasMatchingTerritoryCharacter,
   hasOpponentLostSoul,
+  hasUnprotectedOpponentLostSoul,
   isArtifactCard,
   isEvilDefenseDominant,
   isGoodRescueDominant,
@@ -96,6 +97,7 @@ export class BasicTurnPolicy {
       if (
         canRescueNow &&
         isGoodRescueDominant(card, this.astLookup) &&
+        !this._canDeferRescueDominantToBattle(state, myPlayer, mySessionId, context) &&
         !isMoveBlocked(context.blockedMoveKeys, ZONES.HAND, ZONES.TERRITORY, card.id) &&
         isMoveLegal(card, state, mySessionId, ZONES.HAND, ZONES.TERRITORY)
       ) {
@@ -213,7 +215,26 @@ export class BasicTurnPolicy {
     const hasRescueTarget = hasOpponentLostSoul(state, mySessionId);
     if (!hasRescueTarget) return null;
 
-    if (!state.battle?.specialInitiativePlayerId) {
+    const handGoodEnh = toCardArray(myPlayer[ZONES.HAND]).filter((c) =>
+      CombatClassifier.isGoodEnhancement(c),
+    );
+    const candidates = collectBattleEntryCandidates({
+      myPlayer,
+      state,
+      mySessionId,
+      context,
+      predicate: (card) => CombatClassifier.isHero(card),
+      enhancements: handGoodEnh,
+      brigadeBonusWeight: POLICY_WEIGHTS.RESCUE_BRIGADE_BONUS,
+    });
+    const viableCandidates = candidates.filter((candidate) =>
+      this.battleTactics.shouldAttemptRescue(candidate, state, mySessionId),
+    );
+    const soulAccessible = hasUnprotectedOpponentLostSoul(state, mySessionId);
+
+    // Prefer a regular Hero Rescue Attempt when viable and a Lost Soul is unprotected;
+    // reserve Rescue Dominants for blocked/protected souls or unwinnable boards.
+    if ((!soulAccessible || viableCandidates.length === 0) && !state.battle?.specialInitiativePlayerId) {
       const rescueDom = this._findLegalDominantPlay(
         state,
         myPlayer,
@@ -233,23 +254,6 @@ export class BasicTurnPolicy {
       }
     }
 
-    const handGoodEnh = toCardArray(myPlayer[ZONES.HAND]).filter((c) =>
-      CombatClassifier.isGoodEnhancement(c),
-    );
-    const candidates = collectBattleEntryCandidates({
-      myPlayer,
-      state,
-      mySessionId,
-      context,
-      predicate: (card) => CombatClassifier.isHero(card),
-      enhancements: handGoodEnh,
-      brigadeBonusWeight: POLICY_WEIGHTS.RESCUE_BRIGADE_BONUS,
-    });
-    if (candidates.length === 0) return null;
-
-    const viableCandidates = candidates.filter((candidate) =>
-      this.battleTactics.shouldAttemptRescue(candidate, state, mySessionId),
-    );
     if (viableCandidates.length === 0) return null;
 
     for (const candidate of viableCandidates) {
@@ -521,14 +525,10 @@ export class BasicTurnPolicy {
       ? scoreSupportCardUtility(activeArtifact, this.astLookup)
       : -1;
 
-    const pool = [
-      ...toCardArray(myPlayer[ZONES.HAND])
-        .filter((card) => isArtifactCard(card))
-        .map((card) => ({ card, fromZone: ZONES.HAND })),
-      ...pileArtifacts
-        .filter((card) => card.id !== activeArtifact?.id && isArtifactCard(card))
-        .map((card) => ({ card, fromZone: ZONES.ARTIFACT })),
-    ];
+    // Only move Artifacts from hand; moving artifact -> artifact is a no-op in cardService.
+    const pool = toCardArray(myPlayer[ZONES.HAND])
+      .filter((card) => isArtifactCard(card))
+      .map((card) => ({ card, fromZone: ZONES.HAND }));
 
     let best = null;
     for (const entry of pool) {
@@ -558,6 +558,42 @@ export class BasicTurnPolicy {
       }
     }
     return best;
+  }
+
+  /** @private */
+  _canDeferRescueDominantToBattle(state, myPlayer, mySessionId, context) {
+    if (!hasUnprotectedOpponentLostSoul(state, mySessionId)) return false;
+
+    const simBattleState =
+      state.currentPhase === PHASES.BATTLE
+        ? state
+        : {
+            ...state,
+            currentPhase: PHASES.BATTLE,
+            battle: {
+              ...(state.battle || {}),
+              rescueAttemptOccurred: false,
+              blockOccurred: false,
+              blockDeclined: false,
+              specialInitiativePlayerId: "",
+            },
+          };
+
+    const handGoodEnh = toCardArray(myPlayer[ZONES.HAND]).filter((c) =>
+      CombatClassifier.isGoodEnhancement(c),
+    );
+    const candidates = collectBattleEntryCandidates({
+      myPlayer,
+      state: simBattleState,
+      mySessionId,
+      context,
+      predicate: (card) => CombatClassifier.isHero(card),
+      enhancements: handGoodEnh,
+      brigadeBonusWeight: POLICY_WEIGHTS.RESCUE_BRIGADE_BONUS,
+    });
+    return candidates.some((candidate) =>
+      this.battleTactics.shouldAttemptRescue(candidate, simBattleState, mySessionId),
+    );
   }
 
   /** @private */

@@ -188,6 +188,9 @@ class LostSoulDrawService {
     for (const lsCard of divertedCards) {
       if (!lsCard || lsCard._lostSoulActivated) continue;
       if (SideAttributeEvaluator.hasNoExecutableSpecialAbility(lsCard)) continue;
+      const hasLogic = Boolean(lsCard.templateId && AbilityLookup.hasLogic(lsCard.templateId));
+      const specialAbilityText = String(lsCard.SpecialAbility || lsCard.specialAbility || "").trim();
+      if (!hasLogic && !specialAbilityText) continue;
       const descriptors = this.buildQueueDescriptors([lsCard], ActionType.ACTIVATE_ABILITY, false);
       if (descriptors.length === 0) {
         this.markLostSoulActivated(lsCard);

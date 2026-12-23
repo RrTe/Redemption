@@ -40,6 +40,8 @@ export class AssetManager {
     gatherCards(player.hand);
     gatherCards(player.discard);
     gatherCards(player.territory);
+    if (player.artifact) gatherCards(player.artifact);
+    if (player.set_aside) gatherCards(player.set_aside);
     gatherCards(player.land_of_bondage);
     gatherCards(player.reserve);
     gatherCards(player.land_of_redemption);

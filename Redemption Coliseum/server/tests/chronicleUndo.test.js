@@ -692,15 +692,22 @@ describe("Chronicle Undo & Mutation Rollback Suite", () => {
       passSiCmd2.execute();
       expect(state.effectChronicle.items.length).toBe(0);
 
-      createCard("ec_normal", "203", "Normal Blocker", ZONES.BATTLEFIELD, "p2", {
+      const normalBlocker = createCard("ec_normal", "203", "Normal Blocker", ZONES.BATTLEFIELD, "p2", {
         Type: "Evil Character",
         Alignment: "Evil",
         IsCharacter: true,
         Strength: "5",
         Toughness: "5",
       });
+      const attackerHero = state.battlefield.find((c) => c.controllerId === "p1");
+      if (attackerHero) {
+        attackerHero.Strength = "5";
+        attackerHero.Toughness = "5";
+      }
+      state.lastBattleCardPlayerId = "p2";
       state.battle.blockOccurred = true;
       BattleService.recalculate(room);
+      expect(normalBlocker.zone).toBe(ZONES.BATTLEFIELD);
       expect(state.battle.initiativePlayerId).toBe("p1");
 
       const normalPassCmd = new PassInitiativeCommand(room, client1);

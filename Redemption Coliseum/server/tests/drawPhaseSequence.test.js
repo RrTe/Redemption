@@ -441,7 +441,7 @@ describe("Draw Phase Sequence & Priority State Machine", () => {
       expect(state.effectChronicle.items.some((i) => i.cardId === "ls_mid_single")).toBe(true);
 
       // Returning Lost Soul to deck resets _lostSoulActivated so re-drawing activates again
-      moveCard(player1, state, room.cardLookup, ZONES.LAND_OF_BONDAGE, ZONES.DECK, "ls_mid_single", 1);
+      moveCard(player1, state, room.cardLookup, ZONES.LAND_OF_BONDAGE, ZONES.DECK, "ls_mid_single", 1, null, "", "", { isAbilityAction: true });
       const returnedToDeck = room.cardLookup.get("ls_mid_single");
       expect(returnedToDeck.zone).toBe(ZONES.DECK);
       expect(returnedToDeck._lostSoulActivated).toBe(false);

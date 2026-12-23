@@ -120,6 +120,20 @@ describe("Choice Group & Universal Pile Targeting (Transitional Solution)", () =
         zone: ZONES.BATTLEFIELD,
       });
       room.cardLookup.set(card.id, card);
+      state.battlefield.push(card);
+
+      const userEc = createCard({
+        id: "ec_user_1",
+        Name: "Egyptian Taskmaster",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+        controllerId: "p1",
+        originalOwnerId: "p1",
+        zone: ZONES.BATTLEFIELD,
+      });
+      room.cardLookup.set(userEc.id, userEc);
+      state.battlefield.push(userEc);
 
       const hero = createCard({
         id: "hero_opp_1",

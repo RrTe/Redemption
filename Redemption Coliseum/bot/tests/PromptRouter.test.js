@@ -881,3 +881,112 @@ test("PromptRouter locks territory-to-battlefield moves after passInitiative or 
   assert.equal(sent[1].type, BOT_MESSAGES.NEXT_PHASE);
   assert.equal(router.pendingTransitionLock, true);
 });
+
+test("PromptRouter Prep safeguard blocks silently dropped moveCard after timeout and advances to nextPhase", () => {
+  const { clock, sent, router } = createRouterHarness({ reactionDelayMs: 100 });
+  router.moveTimeoutMs = 1000;
+
+  const artCard = {
+    id: "art_stuck",
+    Name: "Stuck Artifact",
+    Type: CARD_TYPES.ARTIFACT,
+    Alignment: "Good",
+    controllerId: BOT_ID,
+    originalOwnerId: BOT_ID,
+    zone: ZONES.HAND,
+    counters: {},
+  };
+
+  const prepState = {
+    round: 2,
+    activePlayer: BOT_ID,
+    currentPhase: PHASES.PREP,
+    drawStep: DRAW_STEPS.NONE,
+    isArenaMode: false,
+    winnerId: "",
+    battlefield: [],
+    effectChronicle: { items: [] },
+    players: new Map([
+      [BOT_ID, { sessionId: BOT_ID, hand: [artCard], territory: [], artifact: [], discard: [], land_of_bondage: [] }],
+      [OPP_ID, { sessionId: OPP_ID, hand: [], territory: [], artifact: [], discard: [], land_of_bondage: [] }],
+    ]),
+  };
+
+  // 1. Dispatch Hero/Card in Prep -> server never confirms nor sends cardMoveFailed.
+  const stuckHero = {
+    id: "hero_stuck",
+    Name: "Stuck Hero",
+    Type: CARD_TYPES.HERO,
+    Alignment: "Good",
+    Brigade: "Blue",
+    Strength: "6",
+    Toughness: "6",
+    controllerId: BOT_ID,
+    originalOwnerId: BOT_ID,
+    zone: ZONES.HAND,
+    counters: {},
+  };
+  prepState.players.get(BOT_ID).hand = [stuckHero, artCard];
+  router.handleStateChange(prepState);
+  clock.advanceBy(100);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].type, BOT_MESSAGES.MOVE_CARD);
+  const firstCardId = sent[0].payload.cardId;
+  const secondCardId = firstCardId === "art_stuck" ? "hero_stuck" : "art_stuck";
+
+  // 2. First fallback timeout fires -> blocks first stuck move and schedules the second card.
+  clock.advanceBy(1000);
+  clock.advanceBy(100);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].type, BOT_MESSAGES.MOVE_CARD);
+  assert.equal(sent[1].payload.cardId, secondCardId);
+
+  // 3. Second fallback timeout fires -> blocks second stuck move and advances to nextPhase (no permanent hang).
+  clock.advanceBy(1000);
+  clock.advanceBy(100);
+  assert.equal(sent.length, 3);
+  assert.equal(sent[2].type, BOT_MESSAGES.NEXT_PHASE);
+});
+
+test("PromptRouter unblocks in-flight Prep move when cardMoveFailed arrives with mismatched zone or gameError", () => {
+  const { clock, sent, router } = createRouterHarness({ reactionDelayMs: 100 });
+
+  const hero = {
+    id: "hero_err",
+    Name: "Err Hero",
+    Type: CARD_TYPES.HERO,
+    Alignment: "Good",
+    Brigade: "Blue",
+    Strength: "5",
+    Toughness: "5",
+    controllerId: BOT_ID,
+    originalOwnerId: BOT_ID,
+    zone: ZONES.HAND,
+    counters: {},
+  };
+  const prepState = {
+    round: 2,
+    activePlayer: BOT_ID,
+    currentPhase: PHASES.PREP,
+    drawStep: DRAW_STEPS.NONE,
+    isArenaMode: false,
+    winnerId: "",
+    battlefield: [],
+    effectChronicle: { items: [] },
+    players: new Map([
+      [BOT_ID, { sessionId: BOT_ID, hand: [hero], territory: [], discard: [], land_of_bondage: [] }],
+      [OPP_ID, { sessionId: OPP_ID, hand: [], territory: [], discard: [], land_of_bondage: [] }],
+    ]),
+  };
+
+  router.handleStateChange(prepState);
+  clock.advanceBy(100);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].type, BOT_MESSAGES.MOVE_CARD);
+
+  // Even if server sends generic gameError without cardMoveFailed, bot discards failed move and advances.
+  router.handleMessage(BOT_MESSAGES.GAME_ERROR, { message: "Move rejected internally" });
+  clock.advanceBy(100);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].type, BOT_MESSAGES.NEXT_PHASE);
+});

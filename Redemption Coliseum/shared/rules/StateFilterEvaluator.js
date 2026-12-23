@@ -3,7 +3,7 @@
  * Pure evaluator for AST TargetSelector `state_filters` (REG v11.1.0).
  */
 const { ZONES } = require("../zones");
-const { isCharacterSideType } = require("../cardHierarchy");
+const { isCharacterSideType, matchesTargetType } = require("../cardHierarchy");
 const { SideAttributeEvaluator } = require("./SideAttributeEvaluator");
 const { BattleEntryTracker } = require("./BattleEntryTracker");
 
@@ -74,6 +74,8 @@ class StateFilterEvaluator {
         return activePlayer ? Boolean(controllerId && controllerId !== activePlayer) : this._isEvilCharacterLike(card);
       case "banded":
         return Boolean(card.isBanded || card.bandedTo);
+      case "first_played_this_turn":
+        return this._isFirstPlayedThisTurn(card, context);
       case "lone":
         return this._isLoneInBattle(card, controllerId, battlefield, isInBattle, context);
       case "opposed":
@@ -284,11 +286,55 @@ class StateFilterEvaluator {
   }
 
   /** @private */
+  static _isFirstPlayedThisTurn(card, context = {}) {
+    if (typeof card.firstPlayedThisTurn === "boolean") return card.firstPlayedThisTurn;
+    if (typeof card.first_played_this_turn === "boolean") return card.first_played_this_turn;
+    if (Array.isArray(context.firstPlayedThisTurn)) {
+      return context.firstPlayedThisTurn.includes(card.id);
+    }
+
+    const state = context.room?.state || context.state;
+    const entries = state?._turnPlayedCards;
+    if (!Array.isArray(entries) || entries.length === 0) {
+      return false;
+    }
+
+    const controllerId = card.controllerId || card.ownerId || context.candidateOwnerId || "";
+    const parentType = String(context.parentTargetDef?.target_type || "").toLowerCase().trim();
+    const filterByType = Boolean(parentType && !["card", "any", "all"].includes(parentType));
+
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      if (!entry?.cardId) continue;
+      if (controllerId && entry.playerId && entry.playerId !== controllerId) continue;
+      if (filterByType) {
+        const entryCard = context.room?.cardLookup?.get?.(entry.cardId);
+        const typeStr = entry.cardType || entryCard?.inGameType || entryCard?.Type || "";
+        if (!matchesTargetType(entryCard || { Type: typeStr }, parentType, typeStr)) continue;
+      }
+      return entry.cardId === card.id;
+    }
+    return false;
+  }
+
+  /** @private */
   static _isLoneInBattle(card, controllerId, battlefield, isInBattle, context) {
     if (!battlefield) {
       return Boolean(card.isLone ?? context.isLone);
     }
-    if (!isInBattle) return false;
+    if (!isInBattle) {
+      const scopes = Array.isArray(context.targetDef?.scope)
+        ? context.targetDef.scope.map((s) => String(s || "").toLowerCase())
+        : [];
+      const zone = context.candidateZone || card.zone;
+      if (zone && scopes.includes(zone) && !scopes.includes("battle") && !scopes.includes("battlefield")) {
+        const player = context.room?.state?.players?.get?.(controllerId);
+        const zoneList = player?.[zone] ? Array.from(player[zone]) : [];
+        const charsInZone = zoneList.filter((c) => this._isCharacterLike(c));
+        return charsInZone.length === 1 && charsInZone.some((c) => c.id === card.id);
+      }
+      return false;
+    }
     const controlledChars = battlefield.filter(
       (c) => (c.controllerId || c.ownerId) === controllerId && this._isCharacterLike(c)
     );

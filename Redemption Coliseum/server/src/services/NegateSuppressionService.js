@@ -19,7 +19,15 @@ const SUPPRESSION_DURATIONS = Object.freeze({
   WHILE_CONDITION: "while_condition",
 });
 
-const IN_PLAY_ZONES = new Set([ZONES.BATTLEFIELD, ZONES.TERRITORY]);
+const IN_PLAY_ZONES = new Set([ZONES.BATTLEFIELD, ZONES.TERRITORY, ZONES.ARTIFACT]);
+
+function _isCardActiveInPlay(card) {
+  if (!card || !IN_PLAY_ZONES.has(card.zone)) return false;
+  if (card.zone === ZONES.ARTIFACT) {
+    return !card.isFaceDown && card.isFaceUp !== false;
+  }
+  return true;
+}
 const ONGOING_ACTION_TYPES = new Set([
   AST_ACTIONS.MODIFY_STATS,
   AST_ACTIONS.IMMUNE,
@@ -133,8 +141,7 @@ class NegateSuppressionService {
 
     const requiresSourceInPlay = Boolean(
       (duration === SUPPRESSION_DURATIONS.PERMANENT || duration === SUPPRESSION_DURATIONS.WHILE_CONDITION) &&
-      sourceCard &&
-      IN_PLAY_ZONES.has(sourceCard.zone)
+      _isCardActiveInPlay(sourceCard)
     );
 
     const createdAtSeq =
@@ -294,7 +301,7 @@ class NegateSuppressionService {
 
     if (sup.requiresSourceInPlay) {
       const sourceCard = sup.sourceCardId ? room.cardLookup?.get?.(sup.sourceCardId) : null;
-      if (!sourceCard || !IN_PLAY_ZONES.has(sourceCard.zone)) {
+      if (!_isCardActiveInPlay(sourceCard)) {
         const rem = this.removeSuppression(room, suppressionId);
         return { resumed: false, removed: rem.removed, suppressedExecIds: [], battlefieldAffected: rem.battlefieldAffected };
       }
@@ -360,7 +367,7 @@ class NegateSuppressionService {
       if (!sup || !sup.active || sup.pausedByInterrupt) continue;
       if (sup.requiresSourceInPlay) {
         const src = sup.sourceCardId ? room.cardLookup?.get?.(sup.sourceCardId) : null;
-        if (!src || !IN_PLAY_ZONES.has(src.zone)) continue;
+        if (!_isCardActiveInPlay(src)) continue;
       }
       if (sup.whileConditions && !this._evaluateWhileCondition(room, sup)) {
         continue;
@@ -396,7 +403,7 @@ class NegateSuppressionService {
 
       if (sup.requiresSourceInPlay) {
         const sourceCard = sup.sourceCardId ? room.cardLookup?.get?.(sup.sourceCardId) : null;
-        if (!sourceCard || !IN_PLAY_ZONES.has(sourceCard.zone)) {
+        if (!_isCardActiveInPlay(sourceCard)) {
           const rem = this.removeSuppression(room, sup.suppressionId, options);
           if (rem.removed) summary.removedIds.push(sup.suppressionId);
           if (rem.battlefieldAffected) summary.battlefieldAffected = true;
@@ -455,7 +462,7 @@ class NegateSuppressionService {
 
       const sourceCard = rec.cardId ? room.cardLookup?.get?.(rec.cardId) : null;
       const controller = rec.controllerId ? room.state?.players?.get?.(rec.controllerId) : null;
-      const inPlayValid = Boolean(sourceCard && IN_PLAY_ZONES.has(sourceCard.zone));
+      const inPlayValid = _isCardActiveInPlay(sourceCard);
       const condValid = Boolean(
         inPlayValid &&
         controller &&
@@ -544,7 +551,7 @@ class NegateSuppressionService {
       if (!sup || !sup.active || sup.pausedByInterrupt) continue;
       if (sup.requiresSourceInPlay) {
         const src = sup.sourceCardId ? room.cardLookup?.get?.(sup.sourceCardId) : null;
-        if (!src || !IN_PLAY_ZONES.has(src.zone)) continue;
+        if (!_isCardActiveInPlay(src)) continue;
       }
       if (sup.whileConditions) {
         const condNow = this._evaluateWhileCondition(room, sup);
@@ -837,7 +844,7 @@ class NegateSuppressionService {
           return { valid: false, reason: "ALREADY_ACTIVE" };
         }
         const card = rec.cardId ? r.cardLookup?.get?.(rec.cardId) : null;
-        if (!card || !IN_PLAY_ZONES.has(card.zone)) {
+        if (!_isCardActiveInPlay(card)) {
           return { valid: false, reason: "CARD_NOT_IN_PLAY" };
         }
         if (this.isAbilitySuppressed(r, card, rec.ability, { playedAtSeq: rec.playedAtSeq })) {

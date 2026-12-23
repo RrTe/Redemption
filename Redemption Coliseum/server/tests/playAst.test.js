@@ -321,8 +321,8 @@ describe("AST Play Handler (REG v11.1.0)", () => {
       return [
         {
           ability_id: "ab_terr_draw",
-          activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
-          trigger_event: "on_play",
+          activation_mode: AST_ACTIVATION_MODES.TRIGGERED,
+          trigger_event: "on_put_in_territory",
           is_optional: false,
           conditions: [],
           effects: [{ step: 1, action: AST_ACTIONS.DRAW, target: { count: { fixed_value: 1 } } }],

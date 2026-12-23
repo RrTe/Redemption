@@ -336,6 +336,10 @@ class TriggeredEffectService {
   /** @private */
   static _enqueueDescriptorsToChronicle(room, descriptors, opts = {}) {
     const { EffectChronicleService } = require("./EffectChronicleService");
+    const { BATTLE_ACTIVATION_STEPS } = require("./BattleActivationOrderService");
+    const stepTag = room._activeBattleActivationStep === BATTLE_ACTIVATION_STEPS.PENDING_TRIGGERS
+      ? BATTLE_ACTIVATION_STEPS.PENDING_TRIGGERS
+      : 0;
     const queueItems = [];
     const timestamp = Date.now();
     for (let idx = 0; idx < descriptors.length; idx++) {
@@ -345,6 +349,7 @@ class TriggeredEffectService {
           card: entry.card, controllerId: entry.controllerId, abilityId: entry.abilityId, effectStepIndex: -1,
           effectLabel: EffectLabelFormatter.formatChoiceGroupLabel(entry.groupAbilities || [entry.ability], entry.card),
           isOptional: entry.isOptional, choiceGroup: entry.choiceGroup,
+          activationStep: stepTag,
         });
         continue;
       }
@@ -356,6 +361,7 @@ class TriggeredEffectService {
           effectLabel: EffectLabelFormatter.formatSingleEffectLabel(sortedEffects[stepIdx], entry.card),
           isOptional: stepIdx === 0 ? Boolean(entry.isOptional || sortedEffects[stepIdx]?.is_optional) : Boolean(sortedEffects[stepIdx]?.is_optional),
           choiceGroup: "", abilityGroupId: groupId,
+          activationStep: stepTag,
         });
       }
     }

@@ -15,7 +15,7 @@ describe("GameRoom Actions", () => {
   let player2;
 
   beforeEach(() => {
-    // Mock Colyseus Room
+    // Mock Colyseus Room (Arena mode enables manual sandbox deck search/look/reveal)
     room = { 
       state: new RoomState(), 
       send: jest.fn(),
@@ -23,6 +23,7 @@ describe("GameRoom Actions", () => {
       cardLookup: new Map(), // Mock cardLookup direkt auf dem Raum
       broadcastGameLog: jest.fn()
     };
+    room.state.isArenaMode = true;
     
     // Mock Clients
     player1 = { sessionId: "p1", send: jest.fn(), userData: { playerName: "Test1" } };

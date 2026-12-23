@@ -147,6 +147,7 @@ class BandHandler {
 
     for (const targetCard of targetCards) {
       const fromZone = targetCard.zone;
+      if (fromZone === ZONES.BATTLEFIELD) continue;
       const previousControllerId = targetCard.controllerId;
       const isAllyFromOpponent = previousControllerId !== player.sessionId;
       const prevOwner = room.state.players.get(previousControllerId) || player;
@@ -279,6 +280,15 @@ class BandHandler {
       durationMs: 500,
     });
 
+    // Step 1: verify battle statuses & recalculation before entering characters' Steps 2-8
+    for (const actualCard of movedBandedCards) {
+      BattleService.onCardEnteredBattle(room, player, actualCard, ZONES.BATTLEFIELD, {
+        viaEffect: AST_ACTIONS.BAND,
+        entryAlreadyRecorded: true,
+        deferTriggerEvents: true,
+      });
+    }
+
     // Trigger battle entrance triggers in exact selected order (REG Ability Activation Order Step 5)
     const { BattleTriggerService } = require("../../services/BattleTriggerService");
     BattleTriggerService.onCardEnteredBattlefield(
@@ -287,14 +297,6 @@ class BandHandler {
       movedBandedCards,
       { from: bandedRecords[0].fromZone, to: ZONES.BATTLEFIELD }
     );
-
-    // Trigger battle entrance & recalculation for each banded character
-    for (const actualCard of movedBandedCards) {
-      BattleService.onCardEnteredBattle(room, player, actualCard, ZONES.BATTLEFIELD, {
-        viaEffect: AST_ACTIONS.BAND,
-        entryAlreadyRecorded: true,
-      });
-    }
 
     const firstRecord = bandedRecords[0];
     const snapshot = {

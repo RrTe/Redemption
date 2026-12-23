@@ -170,6 +170,13 @@ export class StackedPileUI extends Phaser.GameObjects.Container {
         !this.isOpponent &&
         pointer.leftButtonReleased()
       ) {
+        const isArenaMode = Boolean(
+          room.state?.isArenaMode ?? (room.state as any)?.isSandboxMode,
+        );
+        if (!isArenaMode) {
+          ToastManager.show(UI_STRINGS.TOASTS.MANUAL_DRAW_ARENA_ONLY, "warning");
+          return;
+        }
         const myPlayer = room.state.players.get(room.sessionId);
         if (myPlayer && myPlayer.deck && myPlayer.deck.length === 0) {
           ToastManager.show(UI_STRINGS.TOASTS.DECK_EMPTY, "warning");

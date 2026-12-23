@@ -297,6 +297,7 @@ class AbilityResolver {
         : stepEffectForViability;
       const targetViability = this._evaluateAbilityViability(targetAbility, player, card, {
         stepEffect: evalStep,
+        item,
       });
       const anyCardAbilityViable =
         resolvedAbilitiesList.length > 0
@@ -374,6 +375,12 @@ class AbilityResolver {
       }
     }
     if (!item._stepSnapshots || typeof item._stepSnapshots !== "object") item._stepSnapshots = {};
+    if (item._abilityGroupId && this.room._abilityGroupStepSnapshots?.has(item._abilityGroupId)) {
+      const savedSteps = this.room._abilityGroupStepSnapshots.get(item._abilityGroupId);
+      if (savedSteps && typeof savedSteps === "object") {
+        item._stepSnapshots = { ...savedSteps, ...item._stepSnapshots };
+      }
+    }
     let startStepIdx = hasExplicitStep
       ? (options.visibilityDismissed && typeof item._currentStepIndex === "number"
           ? item._currentStepIndex
@@ -682,6 +689,12 @@ class AbilityResolver {
             this.room._abilityGroupLastSnapshot = new Map();
           }
           this.room._abilityGroupLastSnapshot.set(item._abilityGroupId, stepResult.snapshot);
+          if (!this.room._abilityGroupStepSnapshots) {
+            this.room._abilityGroupStepSnapshots = new Map();
+          }
+          const groupStepMap = this.room._abilityGroupStepSnapshots.get(item._abilityGroupId) || {};
+          groupStepMap[currentEffect.step || (stepIdx + 1)] = stepResult.snapshot;
+          this.room._abilityGroupStepSnapshots.set(item._abilityGroupId, groupStepMap);
         }
       }
       StepDependencyHelper.recordStepOutcome(
@@ -1501,11 +1514,22 @@ class AbilityResolver {
         );
       const hasSearchedPiles = Array.isArray(eligible.searchedPiles) && eligible.searchedPiles.length > 0;
       const hasContextCards = Array.isArray(eligible.contextCardIds) && eligible.contextCardIds.length > 0;
-      const pileCards = hasContextCards && eligible.targetType === "card"
-        ? CardVisibilityService.serializeCardsByIds(this.room, eligible.contextCardIds)
-        : ((eligible.isPileTarget || hasSearchedPiles) && eligible.targetType === "card"
-            ? this._collectAuthoritativePileCards(eligible.searchedPiles)
-            : undefined);
+      const shouldRevealOppHand = Boolean(eligible.revealOpponentHand && !isOpponentSelecting);
+      let oppHandCards = undefined;
+      if (shouldRevealOppHand && this.room.state?.players) {
+        const oppPlayer = Array.from(this.room.state.players.values()).find(
+          (p) => p.sessionId !== player.sessionId
+        );
+        const oppHandIds = Array.from(oppPlayer?.[ZONES.HAND] || []).map((c) => c?.id).filter(Boolean);
+        oppHandCards = CardVisibilityService.serializeCardsByIds(this.room, oppHandIds);
+      }
+      const pileCards = shouldRevealOppHand
+        ? oppHandCards
+        : (hasContextCards && eligible.targetType === "card"
+            ? CardVisibilityService.serializeCardsByIds(this.room, eligible.contextCardIds)
+            : ((eligible.isPileTarget || hasSearchedPiles) && eligible.targetType === "card"
+                ? this._collectAuthoritativePileCards(eligible.searchedPiles)
+                : undefined));
       targetClient.send(AST_MESSAGES.REQUEST_TARGET_SELECTION, {
         abilityId: targetAbility.ability_id || item.abilityId || "",
         itemId: item.id,
@@ -1513,8 +1537,9 @@ class AbilityResolver {
         action: currentEffect?.action || "",
         promptText: promptToSend,
         targetType: eligible.targetType,
-        targetZone: eligible.targetZone,
-        isPileTarget: Boolean(eligible.isPileTarget),
+        targetZone: shouldRevealOppHand ? ZONES.HAND : eligible.targetZone,
+        isPileTarget: Boolean(eligible.isPileTarget || shouldRevealOppHand),
+        revealOpponentHand: shouldRevealOppHand || undefined,
         searchedPiles: eligible.searchedPiles,
         pileCards,
         eligibleCardIds: eligible.eligibleCardIds,
@@ -2044,9 +2069,13 @@ class AbilityResolver {
       }
     }
 
+    const stepEvalContext = {
+      item: options.item || null,
+      isStepCheck: Boolean(options.stepEffect),
+    };
     const perEffectViable = [];
     for (const effect of effects) {
-      const res = this._evaluateSingleStepViability(effect, ability, player, card);
+      const res = this._evaluateSingleStepViability(effect, ability, player, card, stepEvalContext);
       if (res.blockedByRound1Reserve) blockedByRound1Reserve = true;
       if (res.canInspectOpponentReserve) {
         canInspectOpponentReserve = true;
@@ -2098,7 +2127,7 @@ class AbilityResolver {
   }
 
   /** @private */
-  _evaluateSingleStepViability(step, ability, player, card) {
+  _evaluateSingleStepViability(step, ability, player, card, evalContext = {}) {
     const UNMODELED_INSPECTION_ACTIONS = ["search", "look", "reveal", "look_and_choose"];
     const isSupported = AstEffectRunner.isActionSupported(step?.action);
 
@@ -2181,7 +2210,8 @@ class AbilityResolver {
 
     if (
       !step.target ||
-      step.target.selection_mode === "chained_target"
+      step.target.selection_mode === "chained_target" ||
+      (!evalContext.isStepCheck && ContextScopeHelper.usesContextScope(step.target, null))
     ) {
       return {
         isViable: true,
@@ -2192,6 +2222,18 @@ class AbilityResolver {
         searchedPiles: [],
       };
     }
+
+    const evalItem = evalContext.item || null;
+    const groupId = evalItem?._abilityGroupId || "";
+    const previousSnapshot =
+      evalItem?._previousSnapshot ||
+      (groupId ? this.room._abilityGroupLastSnapshot?.get(groupId) : null) ||
+      null;
+    const savedGroupSteps = groupId ? this.room._abilityGroupStepSnapshots?.get(groupId) : null;
+    const stepSnapshots = savedGroupSteps
+      ? { ...savedGroupSteps, ...(evalItem?._stepSnapshots || {}) }
+      : (evalItem?._stepSnapshots || null);
+    const accumulatedSnapshots = evalItem?._accumulatedSnapshots || null;
 
     const eligible = TargetSelectionService.resolveEligibleTargets(
       this.room,
@@ -2204,7 +2246,9 @@ class AbilityResolver {
         actionType: step.action,
         effect: step,
         isOptional: Boolean(ability.is_optional),
-        previousSnapshot: null,
+        previousSnapshot,
+        stepSnapshots,
+        accumulatedSnapshots,
       }
     );
 

@@ -28,6 +28,7 @@ export interface CardState extends CardData {
   isProtected?: boolean;
   protectionReason?: string;
   isNegated?: boolean;
+  isSetAside?: boolean;
   hasManualAbility?: boolean;
   availableActions: ArraySchema<CardAction>; // ✨ NEU: Liste der erlaubten Aktionen für diese Karte
   toJSON(): any; // ✨ KORREKTUR: Füge die toJSON-Methode hinzu, die von Colyseus-Objekten bereitgestellt wird.
@@ -51,6 +52,8 @@ export interface PlayerState {
   land_of_redemption: ArraySchema<CardState>;
   banish: ArraySchema<CardState>;
   territory: ArraySchema<CardState>;
+  artifact?: ArraySchema<CardState>;
+  set_aside?: ArraySchema<CardState>;
   land_of_bondage: ArraySchema<CardState>;
   status: "playing" | "searching";
   connected: boolean; // ✨ NEU: Verbindungsstatus

@@ -224,18 +224,19 @@ class PresentHandler {
 
     const { BattleTriggerService } = require("../../services/BattleTriggerService");
     for (const entry of movedIntoBattle) {
-      BattleTriggerService.onCardEnteredBattlefield(
-        room,
-        entry.owner,
-        [entry.card],
-        { from: entry.fromZone, to: ZONES.BATTLEFIELD }
-      );
       BattleService.onCardEnteredBattle(room, entry.owner, entry.card, ZONES.BATTLEFIELD, {
         fromZone: entry.fromZone,
         viaEffect: AST_ACTIONS.PRESENT,
         entryAlreadyRecorded: true,
+        deferTriggerEvents: true,
       });
     }
+    BattleTriggerService.onCardEnteredBattlefield(
+      room,
+      player,
+      movedIntoBattle.map((m) => m.card),
+      { from: movedIntoBattle[0].fromZone, to: ZONES.BATTLEFIELD }
+    );
 
     const snapshot = {
       action: AST_ACTIONS.PRESENT,

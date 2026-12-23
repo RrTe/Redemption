@@ -349,6 +349,26 @@ export function hasOpponentLostSoul(state, mySessionId) {
 }
 
 /**
+ * Checks whether the opponent has at least one accessible (non-protected, non-immune, face-up)
+ * Lost Soul in their Land of Bondage suitable for a regular Rescue Attempt.
+ *
+ * @param {object} state RoomState snapshot.
+ * @param {string} mySessionId Bot session ID.
+ * @returns {boolean} True when at least one unprotected opponent Lost Soul exists.
+ */
+export function hasUnprotectedOpponentLostSoul(state, mySessionId) {
+  const opponent = getOpponent(state, mySessionId);
+  if (!opponent) return false;
+  return toCardArray(opponent[ZONES.LAND_OF_BONDAGE]).some(
+    (c) =>
+      MovementRules.isLostSoul(c) &&
+      !c.isProtected &&
+      !c.isImmune &&
+      !c.isFaceDown,
+  );
+}
+
+/**
  * Counts Redeemed Souls in a player's Land of Redemption.
  *
  * @param {object | null | undefined} player PlayerState snapshot.

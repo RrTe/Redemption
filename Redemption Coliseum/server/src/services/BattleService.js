@@ -166,31 +166,49 @@ class BattleService {
 
     this.recalculate(room);
 
-    if (!isArena && !(room._isReactivatingEffects > 0) && isChar) {
-      const { AST_TRIGGER_EVENTS } = require("../../../shared/astConstants");
-      const { TriggeredEffectService } = require("./TriggeredEffectService");
-      if (playerId === defenderId) {
-        const activeHeroes = Array.from(room.state.battlefield || []).filter(
-          (c) => c.controllerId === activePlayerId && CombatClassifier.isHero(c)
-        );
-        TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_BLOCKED, {
-          subjectCards: activeHeroes,
-          triggerSourceCard: card,
-        });
-      } else if (playerId === activePlayerId) {
-        TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_ATTACK, {
-          subjectCards: [card],
-          triggerSourceCard: card,
-          excludeCardIds: [card.id],
-          controllerFilter: activePlayerId,
-        });
-        TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_ATTACKED, {
-          subjectCard: card,
-          triggerSourceCard: card,
-          controllerFilter: defenderId,
-        });
-      }
+    if (!isArena && !(room._isReactivatingEffects > 0) && isChar && !options.deferTriggerEvents) {
+      const { BattleActivationOrderService } = require("./BattleActivationOrderService");
+      BattleActivationOrderService.emitStep6BattleStatusTriggers(room, player, [card], {
+        deferToPending: Boolean(options.deferStep6ToPending),
+      });
     }
+  }
+
+  /**
+   * Returns true if a card is a Lost Soul.
+   *
+   * @param {object} card Card instance.
+   * @returns {boolean} True when card type indicates a Lost Soul.
+   */
+  static isLostSoulCard(card) {
+    if (!card) return false;
+    const typeStr = (card.inGameType || card.Type || "").toString().toLowerCase();
+    return Boolean(card.isLostSoul) || typeStr.includes("lost soul");
+  }
+
+  /**
+   * Recalculates the active battle when cards enter `land_of_bondage` during Battle Phase
+   * so a `battle_challenge` immediately transitions into a `rescue_attempt` once a Lost Soul
+   * becomes accessible (REG v11.1.0 lines 3307-3309, e.g. Generations of Priests).
+   *
+   * @param {any} room GameRoom instance.
+   * @param {Array<object>} movedDescriptors Moved card descriptors (`{ toZone, cardId }`).
+   * @returns {boolean} True if recalculation ran.
+   */
+  static syncBattleTypeOnLostSoulMove(room, movedDescriptors) {
+    const state = room?.state;
+    if (!state || state.currentPhase !== PHASES.BATTLE || !state.battle) return false;
+    if (!Array.isArray(movedDescriptors) || movedDescriptors.length === 0) return false;
+    const touchesLob = movedDescriptors.some((d) => {
+      if (!d) return false;
+      const toZone = d.toZone || d.zone;
+      if (toZone !== ZONES.LAND_OF_BONDAGE) return false;
+      const card = d.cardId ? room.cardLookup?.get?.(d.cardId) : d;
+      return !card || this.isLostSoulCard(card);
+    });
+    if (!touchesLob) return false;
+    this.recalculate(room);
+    return true;
   }
 
   /**
@@ -647,6 +665,8 @@ class BattleService {
     }
     BattleEntryTracker.resetBattle(state);
     AbilityActivationTracker.resetBattle(state);
+    const { BattleActivationOrderService } = require("./BattleActivationOrderService");
+    BattleActivationOrderService.resetBattle(roomOrState);
     const { AbilityExecutionLedger } = require("./AbilityExecutionLedger");
     const { InterruptFrameService } = require("./InterruptFrameService");
     const { NegateSuppressionService } = require("./NegateSuppressionService");
@@ -712,8 +732,9 @@ class BattleService {
             this.isWeaponEnhancement(card) &&
             card.attachedTo &&
             survivingCharIds.has(card.attachedTo);
+          const isSite = matchesTargetType(card, "site", card.inGameType || card.Type || "");
 
-          const targetZone = isChar || isCarriedWeapon ? ZONES.TERRITORY : ZONES.DISCARD;
+          const targetZone = isChar || isCarriedWeapon || isSite ? ZONES.TERRITORY : ZONES.DISCARD;
           const preservedAttachTo = isCarriedWeapon ? card.attachedTo : null;
 
           if (room?.cardLookup) {

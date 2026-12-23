@@ -203,10 +203,14 @@ export class CardUI extends Phaser.GameObjects.Container {
   }
 
   /**
-   * ✨ NEU: Gibt zurück, ob die Karte "Set Aside" ist (Counter > 0).
+   * ✨ NEU: Gibt zurück, ob die Karte "Set Aside" ist (Counter > 0, physische Zone oder Status-Flag).
    */
   public get isSetAside(): boolean {
-    return this.counterVisuals.getCounter("setaside") > 0;
+    return (
+      this.counterVisuals.getCounter("setaside") > 0 ||
+      this.cardData?.zone === ZONES.SET_ASIDE ||
+      Boolean(this.cardData?.isSetAside)
+    );
   }
 
   /** ✨ NEU: Steuert, ob die Karte zwangsweise versteckt bleiben soll (z.B. während Animationen). */

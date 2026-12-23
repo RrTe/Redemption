@@ -2,6 +2,7 @@ import Phaser from "phaser";
 import type { CardUI } from "../CardUI";
 import type { CardVisuals } from "./CardVisuals";
 import { UI_STRINGS } from "../../constants/uiStrings";
+import { ZONES } from "../../../../shared/zones";
 
 /**
  * Manages visual counter badges and modified stat indicators on a card.
@@ -163,8 +164,14 @@ export class CardCounterVisuals {
     }
 
     const setasideValue = this.getCounter("setaside");
-    if (setasideValue > 0) {
-      this.setasideText.setText(`SA: ${setasideValue}`).setVisible(true);
+    const isPhysicallySetAside =
+      this.cardUI.cardData.zone === ZONES.SET_ASIDE ||
+      Boolean(this.cardUI.cardData.isSetAside);
+    const isSetAsideActive = setasideValue > 0 || isPhysicallySetAside;
+    if (isSetAsideActive) {
+      this.setasideText
+        .setText(setasideValue > 0 ? `SA: ${setasideValue}` : "SA")
+        .setVisible(true);
       this.cardUI.bringToTop(this.setasideText);
     } else {
       this.setasideText.setVisible(false);
@@ -172,7 +179,7 @@ export class CardCounterVisuals {
 
     const isNegated = Boolean((this.cardUI.cardData as any)?.isNegated) && !this.cardUI.isCurrentlyFaceDown();
     if (isNegated) {
-      this.negBadgeContainer.setPosition(0, setasideValue > 0 ? this.cardUI.height / 2 - 34 : this.cardUI.height / 2 - 14);
+      this.negBadgeContainer.setPosition(0, isSetAsideActive ? this.cardUI.height / 2 - 34 : this.cardUI.height / 2 - 14);
       this.negBadgeContainer.setVisible(true);
       this.cardUI.bringToTop(this.negBadgeContainer);
     } else {
@@ -211,7 +218,7 @@ export class CardCounterVisuals {
     }
 
     this.visuals.updateParalyzeEffect(paralyzeValue > 0);
-    this.visuals.updateSetAsideEffect(setasideValue > 0);
+    this.visuals.updateSetAsideEffect(isSetAsideActive);
 
     this._updateStatBadge();
     this.syncRotation();

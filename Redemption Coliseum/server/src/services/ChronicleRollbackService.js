@@ -136,6 +136,8 @@ class ChronicleRollbackService {
       isOptional: Boolean(item.isOptional),
       _choiceGroup: item._choiceGroup || "",
       _abilityGroupId: item._abilityGroupId || "",
+      _activationStep: typeof item._activationStep === "number" ? item._activationStep : 0,
+      _sourceKind: item._sourceKind || "",
       _previousSnapshot: item._previousSnapshot || null,
       _stepOutcomes: item._stepOutcomes ? { ...item._stepOutcomes } : null,
       _stepOptionalDecisions: item._stepOptionalDecisions
@@ -190,6 +192,10 @@ class ChronicleRollbackService {
     });
     if (data._choiceGroup) item._choiceGroup = data._choiceGroup;
     if (data._abilityGroupId) item._abilityGroupId = data._abilityGroupId;
+    if (typeof data._activationStep === "number" && data._activationStep > 0) {
+      item._activationStep = data._activationStep;
+    }
+    if (data._sourceKind) item._sourceKind = data._sourceKind;
     if (data._previousSnapshot) item._previousSnapshot = data._previousSnapshot;
     if (data._stepOutcomes) item._stepOutcomes = { ...data._stepOutcomes };
     if (data._stepOptionalDecisions) {
@@ -333,6 +339,12 @@ class ChronicleRollbackService {
     tx.entries.push({ type: "TRIGGER_MUTATION", delta });
   }
 
+  static recordBattleEntryActivation(room, delta) {
+    const tx = this.getActiveTransaction(room);
+    if (!tx || !delta) return;
+    tx.entries.push({ type: "BATTLE_ENTRY_ACTIVATION", delta });
+  }
+
   /**
    * Clears the phase-scoped resolved effect registry on phase transitions.
    *
@@ -446,6 +458,12 @@ class ChronicleRollbackService {
           break;
         }
 
+        case "BATTLE_ENTRY_ACTIVATION": {
+          const { BattleActivationOrderService } = require("./BattleActivationOrderService");
+          BattleActivationOrderService.applyUndoDelta(room, entry.delta);
+          break;
+        }
+
         case "ITEM_MUTATION": {
           this._rollbackItemMutation(room, chronicle, entry);
           break;
@@ -546,6 +564,8 @@ class ChronicleRollbackService {
       chronicle.isResolving = chronicle.items.length > 0;
       if (chronicle.items.length === 0) {
         chronicle.priorityPlayerId = "";
+        room._activeBattleActivationStep = 0;
+        room._executingChronicleItemId = "";
       } else {
         const head = chronicle.items[0];
         chronicle.priorityPlayerId =
@@ -610,15 +630,36 @@ class ChronicleRollbackService {
 
     if (itemData._abilityGroupId && (itemData.effectStepIndex <= 0 || itemData.effectStepIndex === -1)) {
       room._abilityGroupLastSnapshot?.delete(itemData._abilityGroupId);
+      room._abilityGroupStepSnapshots?.delete(itemData._abilityGroupId);
       room._abilityGroupMovedAny?.delete(itemData._abilityGroupId);
       room._abilityGroupStepOutcomes?.delete(itemData._abilityGroupId);
     } else if (
       itemData._abilityGroupId &&
       typeof itemData.effectStepIndex === "number" &&
-      itemData.effectStepIndex > 0 &&
-      room._abilityGroupStepOutcomes?.has(itemData._abilityGroupId)
+      itemData.effectStepIndex > 0
     ) {
-      delete room._abilityGroupStepOutcomes.get(itemData._abilityGroupId)[itemData.effectStepIndex];
+      if (room._abilityGroupStepOutcomes?.has(itemData._abilityGroupId)) {
+        delete room._abilityGroupStepOutcomes.get(itemData._abilityGroupId)[itemData.effectStepIndex];
+      }
+      const groupStepMap = room._abilityGroupStepSnapshots?.get(itemData._abilityGroupId);
+      if (groupStepMap && typeof groupStepMap === "object") {
+        const minStepNum = itemData.effectStepIndex + 1;
+        for (const key of Object.keys(groupStepMap)) {
+          if (Number(key) >= minStepNum) {
+            delete groupStepMap[key];
+          }
+        }
+        const remainingSteps = Object.keys(groupStepMap)
+          .map(Number)
+          .filter((n) => Number.isFinite(n))
+          .sort((a, b) => b - a);
+        if (remainingSteps.length > 0) {
+          room._abilityGroupLastSnapshot?.set(itemData._abilityGroupId, groupStepMap[remainingSteps[0]]);
+        } else {
+          room._abilityGroupLastSnapshot?.delete(itemData._abilityGroupId);
+          room._abilityGroupStepSnapshots?.delete(itemData._abilityGroupId);
+        }
+      }
     }
 
     if (Array.isArray(entry.removedSiblingItems) && entry.removedSiblingItems.length > 0) {

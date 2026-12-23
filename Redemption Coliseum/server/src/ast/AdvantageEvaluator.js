@@ -3,7 +3,10 @@ const { ZONES } = require("../../../shared/zones");
 const { matchesTargetType, resolveActiveSideIndex } = require("../../../shared/cardHierarchy");
 const { SideAttributeEvaluator } = require("../../../shared/rules/SideAttributeEvaluator");
 const { BattleCharacterClassifier } = require("../services/BattleCharacterClassifier");
-const { TargetSelectionService } = require("./TargetSelectionService");
+
+function getTargetSelectionService() {
+  return require("./TargetSelectionService").TargetSelectionService;
+}
 
 /**
  * Shared rule evaluator for Redemption card-advantage comparisons:
@@ -74,14 +77,14 @@ class AdvantageEvaluator {
         seenIds.add(card.id);
       }
       if (excludeSouls && this.isSoulCard(card)) return;
-      if (selector && !TargetSelectionService.matchesFilter(card, { ...selector, zone_owner: "controller" }, { room, actionType: "condition_check" })) {
+      if (selector && !getTargetSelectionService().matchesFilter(card, { ...selector, zone_owner: "controller" }, { room, actionType: "condition_check" })) {
         return;
       }
       count++;
     };
 
     for (const zName of zoneNames) {
-      const zoneCards = TargetSelectionService.getLogicalZoneCards(room, player, zName);
+      const zoneCards = getTargetSelectionService().getLogicalZoneCards(room, player, zName);
       if (zoneCards && typeof zoneCards.forEach === "function") {
         zoneCards.forEach(inspectCard);
       } else if (Array.isArray(zoneCards)) {
@@ -110,7 +113,7 @@ class AdvantageEvaluator {
    */
   static _resolveZoneList(scopeInput, includeOutOfPlayBoard) {
     if (Array.isArray(scopeInput) && scopeInput.length > 0) {
-      const resolved = new Set(TargetSelectionService._resolveTargetZones(scopeInput));
+      const resolved = new Set(getTargetSelectionService()._resolveTargetZones(scopeInput));
       if (scopeInput.some((s) => String(s).toLowerCase() === "in_play")) {
         resolved.add(ZONES.ARTIFACT);
       }
@@ -197,7 +200,7 @@ class AdvantageEvaluator {
       if (excludeSouls && this.isSoulCard(card)) return;
       if (
         selector &&
-        !TargetSelectionService.matchesFilter(card, { ...selector, zone_owner: "controller" }, {
+        !getTargetSelectionService().matchesFilter(card, { ...selector, zone_owner: "controller" }, {
           room,
           actionType: "condition_check",
           skipProtection: true,
@@ -209,7 +212,7 @@ class AdvantageEvaluator {
     };
 
     for (const zName of zoneNames) {
-      const zoneCards = TargetSelectionService.getLogicalZoneCards(room, player, zName);
+      const zoneCards = getTargetSelectionService().getLogicalZoneCards(room, player, zName);
       if (zoneCards && typeof zoneCards.forEach === "function") {
         zoneCards.forEach(inspectCard);
       } else if (Array.isArray(zoneCards)) {

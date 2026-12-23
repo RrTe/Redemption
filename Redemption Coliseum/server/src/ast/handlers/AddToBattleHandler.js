@@ -114,6 +114,7 @@ class AddToBattleHandler {
 
     for (const targetCard of targetCards) {
       const fromZone = targetCard.zone;
+      if (fromZone === ZONES.BATTLEFIELD) continue;
       const previousControllerId = targetCard.controllerId || targetCard.ownerId || player.sessionId;
       const isTemporaryControl = previousControllerId !== player.sessionId;
       const prevOwner = room.state.players.get(previousControllerId) || player;
@@ -223,6 +224,15 @@ class AddToBattleHandler {
       durationMs: 500,
     });
 
+    for (const { card: actualCard, fromZone } of movedCards) {
+      BattleService.onCardEnteredBattle(room, player, actualCard, ZONES.BATTLEFIELD, {
+        fromZone,
+        viaEffect: AST_ACTIONS.ADD_TO_BATTLE,
+        entryAlreadyRecorded: true,
+        deferTriggerEvents: true,
+      });
+    }
+
     const { BattleTriggerService } = require("../../services/BattleTriggerService");
     BattleTriggerService.onCardEnteredBattlefield(
       room,
@@ -230,14 +240,6 @@ class AddToBattleHandler {
       movedCards.map((m) => m.card),
       { from: movedCards[0].fromZone, to: ZONES.BATTLEFIELD }
     );
-
-    for (const { card: actualCard, fromZone } of movedCards) {
-      BattleService.onCardEnteredBattle(room, player, actualCard, ZONES.BATTLEFIELD, {
-        fromZone,
-        viaEffect: AST_ACTIONS.ADD_TO_BATTLE,
-        entryAlreadyRecorded: true,
-      });
-    }
 
     const snapshot = {
       action: AST_ACTIONS.ADD_TO_BATTLE,

@@ -1,24 +1,25 @@
 // client/src/ui/effects/ShieldBorderEffect.ts
 import Phaser from "phaser";
 
-const SHIELD_OUTER_GOLD = 0xd4af37;
-const SHIELD_CORE_GOLD = 0xf2d16b;
-const SHIELD_INNER_CYAN = 0x67e8f9;
-const SHIELD_CYAN_HALO = 0x22d3ee;
+const HALO_EMERALD_TEAL = 0x14b8a6;
+const HALO_LIGHT_TEAL = 0x5eead4;
 
-const OUTER_HALO_ALPHA = 0.22;
-const CORE_GOLD_ALPHA = 0.92;
-const INNER_CYAN_ALPHA = 0.78;
-const CYAN_HALO_ALPHA = 0.18;
-const CORNER_ACCENT_ALPHA = 0.95;
+const HALO_LAYERS = [
+  { pad: 10, lineWidth: 10, color: HALO_EMERALD_TEAL, alpha: 0.08 },
+  { pad: 7, lineWidth: 7, color: HALO_EMERALD_TEAL, alpha: 0.14 },
+  { pad: 4.5, lineWidth: 5, color: HALO_EMERALD_TEAL, alpha: 0.24 },
+  { pad: 2.5, lineWidth: 3.2, color: HALO_EMERALD_TEAL, alpha: 0.42 },
+  { pad: 1, lineWidth: 1.8, color: HALO_LIGHT_TEAL, alpha: 0.78 },
+] as const;
 
-const BREATH_DURATION_MS = 2600;
-const BREATH_MIN_ALPHA = 0.78;
+const BREATH_DURATION_MS = 2800;
+const BREATH_MIN_ALPHA = 0.72;
 const BREATH_MAX_ALPHA = 1.0;
 
 /**
- * Calm, refined golden-cyan double shield frame rendered around protected cards
- * (`card.isProtected`). Visually distinct from flame/particle highlight borders.
+ * Calm, evenly layered emerald-teal rectangular glow halo hugging the card edge
+ * for protected cards (`card.isProtected`). Uses soft concentric rounded outlines
+ * without sharp corners, peaks, or overlapping meshes.
  */
 export class ShieldBorderEffect {
   private scene: Phaser.Scene;
@@ -46,7 +47,7 @@ export class ShieldBorderEffect {
   }
 
   /**
-   * Updates the shield frame dimensions to match the card size.
+   * Updates the halo dimensions to match the card size.
    */
   public setSize(width: number, height: number, radius?: number): void {
     this.width = width;
@@ -60,7 +61,7 @@ export class ShieldBorderEffect {
   }
 
   /**
-   * Shows or hides the shield border frame with optional calm breathing animation.
+   * Shows or hides the rectangular glow halo with an optional calm breathing pulse.
    */
   public show(visible: boolean, animate: boolean = true): void {
     if (this.isActive === visible) {
@@ -126,56 +127,13 @@ export class ShieldBorderEffect {
 
     const w = this.width;
     const h = this.height;
-    const r = this.radius;
-    const x = -w / 2;
-    const y = -h / 2;
+    const baseRadius = Math.max(4, this.radius);
 
-    // 1. Soft outer golden shield aura
-    g.lineStyle(6, SHIELD_OUTER_GOLD, OUTER_HALO_ALPHA);
-    g.strokeRoundedRect(x - 3, y - 3, w + 6, h + 6, r + 3);
-
-    // 2. Crisp outer gold shield rim
-    g.lineStyle(2.2, SHIELD_CORE_GOLD, CORE_GOLD_ALPHA);
-    g.strokeRoundedRect(x - 1.5, y - 1.5, w + 3, h + 3, r + 1.5);
-
-    // 3. Soft cyan protective seam halo
-    const inset = 3;
-    g.lineStyle(4, SHIELD_CYAN_HALO, CYAN_HALO_ALPHA);
-    g.strokeRoundedRect(x + inset, y + inset, w - inset * 2, h - inset * 2, Math.max(2, r - 2));
-
-    // 4. Crisp inner cyan shield seam
-    g.lineStyle(1.4, SHIELD_INNER_CYAN, INNER_CYAN_ALPHA);
-    g.strokeRoundedRect(x + inset, y + inset, w - inset * 2, h - inset * 2, Math.max(2, r - 2));
-
-    // 5. Delicate geometric shield corner brackets
-    const cap = Math.max(6, Math.min(14, w * 0.14));
-    const bx = x - 1.5;
-    const by = y - 1.5;
-    const bw = w + 3;
-    const bh = h + 3;
-
-    g.lineStyle(2.6, SHIELD_INNER_CYAN, CORNER_ACCENT_ALPHA);
-    // Top-left
-    g.beginPath();
-    g.moveTo(bx, by + cap);
-    g.lineTo(bx, by + r);
-    g.moveTo(bx + r, by);
-    g.lineTo(bx + cap, by);
-    // Top-right
-    g.moveTo(bx + bw - cap, by);
-    g.lineTo(bx + bw - r, by);
-    g.moveTo(bx + bw, by + r);
-    g.lineTo(bx + bw, by + cap);
-    // Bottom-right
-    g.moveTo(bx + bw, by + bh - cap);
-    g.lineTo(bx + bw, by + bh - r);
-    g.moveTo(bx + bw - r, by + bh);
-    g.lineTo(bx + bw - cap, by + bh);
-    // Bottom-left
-    g.moveTo(bx + cap, by + bh);
-    g.lineTo(bx + r, by + bh);
-    g.moveTo(bx, by + bh - r);
-    g.lineTo(bx, by + bh - cap);
-    g.strokePath();
+    for (const layer of HALO_LAYERS) {
+      const rectW = w + layer.pad * 2;
+      const rectH = h + layer.pad * 2;
+      g.lineStyle(layer.lineWidth, layer.color, layer.alpha);
+      g.strokeRoundedRect(-rectW / 2, -rectH / 2, rectW, rectH, baseRadius + layer.pad * 0.85);
+    }
   }
 }

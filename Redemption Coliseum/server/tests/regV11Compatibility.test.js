@@ -105,13 +105,14 @@ describe("REG v11.1.0 & ORDIR 7.1.0 Compatibility (Durchgang 1)", () => {
       expect(AST_ACTIONS.DECREASE).toBeUndefined();
       expect(AST_ACTIONS.MODIFY_NUMBERS).toBeUndefined();
 
-      // New effect handlers must NOT be enabled yet (withdraw, choose opponent, present are now implemented)
-      expect(AstEffectRunner.isActionSupported(AST_ACTIONS.PARALYZE)).toBe(false);
-      expect(AstEffectRunner.isActionSupported(AST_ACTIONS.RELEASE)).toBe(false);
+      // Implemented Sprint D2/D3 handlers are supported while unknown verbs remain unsupported
+      expect(AstEffectRunner.isActionSupported(AST_ACTIONS.PARALYZE)).toBe(true);
+      expect(AstEffectRunner.isActionSupported(AST_ACTIONS.RELEASE)).toBe(true);
       expect(AstEffectRunner.isActionSupported(AST_ACTIONS.WITHDRAW)).toBe(true);
       expect(AstEffectRunner.isActionSupported(AST_ACTIONS.CHOOSE_OPPONENT)).toBe(true);
+      expect(AstEffectRunner.isActionSupported("unimplemented_custom_verb")).toBe(false);
       expect(AstEffectRunner.isActionSupported(AST_ACTIONS.PRESENT)).toBe(true);
-      expect(AstEffectRunner.isActionSupported(AST_ACTIONS.DEACTIVATE)).toBe(false);
+      expect(AstEffectRunner.isActionSupported(AST_ACTIONS.DEACTIVATE)).toBe(true);
     });
   });
 
@@ -535,23 +536,19 @@ describe("REG v11.1.0 & ORDIR 7.1.0 Compatibility (Durchgang 1)", () => {
       expect(state.battlefield.map((c) => c.id)).toEqual(
         expect.arrayContaining(["atk_hero", simon.id, repudiating.id, phariseesGoC.id])
       );
+      // REG 9-step Ability Activation Order: newly banded Repudiating Rulers (Step 2) & Pharisees (Step 5)
+      // resolve before Simon's Step 7 taunt (opposite-side character move).
       expect(state.effectChronicle.items.map((i) => i.cardId)).toEqual([
-        simon.id,
         repudiating.id,
         repudiating.id,
         phariseesGoC.id,
+        simon.id,
       ]);
-
-      // Pass Simon's second optional ability -> advances to #1 Repudiating Rulers bounce (Star ability skipped!)
-      client2.send.mockClear();
-      new RespondOptionalAbilityCommand(room, client2).execute({
-        itemId: state.effectChronicle.items[0].id,
-        accepted: false,
-      });
       expect(state.effectChronicle.items.map((i) => i.abilityId)).toEqual([
         "repudiating_rulers_bounce",
         "",
         "ab_1_band",
+        "simon_the_host_choose_hero_attack",
       ]);
       expect(client2.send).toHaveBeenCalledWith(
         AST_MESSAGES.REQUEST_TARGET_SELECTION,
@@ -562,7 +559,7 @@ describe("REG v11.1.0 & ORDIR 7.1.0 Compatibility (Durchgang 1)", () => {
         })
       );
 
-      // 4. Bounce territory Hero -> advances to Repudiating Rulers' take choice_group (or auto-completes if empty -> Pharisees)
+      // 4. Bounce territory Hero -> Repudiating Rulers' take choice skips (no valid targets) -> advances to Pharisees (Step 5)
       client2.send.mockClear();
       new SelectTargetCommand(room, client2).execute({
         itemId: state.effectChronicle.items[0].id,
@@ -571,19 +568,25 @@ describe("REG v11.1.0 & ORDIR 7.1.0 Compatibility (Durchgang 1)", () => {
       });
 
       expect(room.cardLookup.get("opp_terr_hero").zone).toBe(ZONES.HAND);
-      expect(state.effectChronicle.items.map((i) => i.cardId)).toEqual([phariseesGoC.id]);
+      expect(state.effectChronicle.items.map((i) => i.cardId)).toEqual([phariseesGoC.id, simon.id]);
       expect(client2.send).toHaveBeenCalledWith(
         AST_MESSAGES.REQUEST_OPTIONAL_ABILITY,
         expect.objectContaining({ cardId: phariseesGoC.id })
       );
 
-      // 5. Pass #2 Pharisees (GoC) -> Chronicle finishes cleanly
+      // 5. Pass Pharisees (Step 5) -> Simon's Step 7 taunt ("If alone") re-evaluates its `lone`
+      // condition with 3 ECs in battle, auto-skips cleanly as CONDITIONS_UNMET, and finishes Chronicle.
       new RespondOptionalAbilityCommand(room, client2).execute({
         itemId: state.effectChronicle.items[0].id,
         accepted: false,
       });
       expect(state.effectChronicle.items.length).toBe(0);
       expect(state.effectChronicle.isResolving).toBe(false);
+      expect(
+        state.effectChronicle.history.some(
+          (h) => h.cardId === simon.id && h.abilityId === "simon_the_host_choose_hero_attack"
+        )
+      ).toBe(true);
     });
 
     test("Pharaoh, Ramses II [K] applies static protection without prompt and prompts look_at_hand cleanly", () => {

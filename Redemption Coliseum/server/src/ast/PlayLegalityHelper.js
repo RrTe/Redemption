@@ -2,9 +2,8 @@
 const { ZONES } = require("../../../shared/zones");
 const { PHASES } = require("../../../shared/phases");
 const { CombatRules } = require("../../../shared/rules/CombatRules");
-const { MovementRules } = require("../../../shared/rules/MovementRules");
+const { MovementRules, PLAY_RULE_ERRORS } = require("../../../shared/rules/MovementRules");
 const { BattleEntryTracker } = require("../../../shared/rules/BattleEntryTracker");
-const { SideAttributeEvaluator } = require("../../../shared/rules/SideAttributeEvaluator");
 const { BattleCharacterClassifier } = require("../services/BattleCharacterClassifier");
 const { RestrictService } = require("../services/RestrictService");
 const { AST_ACTIONS } = require("../../../shared/astConstants");
@@ -65,6 +64,14 @@ class PlayLegalityHelper {
       return { valid: false, reason: "A card cannot play itself!" };
     }
     const fromZone = options.fromZone || card.zone;
+    const effectiveToZone = options.isManualPlay
+      ? MovementRules.resolveArtifactDropZone(card, fromZone, toZone, {
+        ...options,
+        actingPlayerId: player.sessionId,
+        targetPlayerId: options.targetPlayerId || player.sessionId,
+      })
+      : toZone;
+    toZone = effectiveToZone;
     if (fromZone === toZone) {
       return { valid: false, reason: "Card is already in destination zone" };
     }
@@ -73,6 +80,24 @@ class PlayLegalityHelper {
     if (fromZone === ZONES.RESERVE && !isArena && typeof room.state.round === "number") {
       const r1 = MovementRules.reserveFirstRoundRule({ fromZone: ZONES.RESERVE, toZone, state: room.state });
       if (!r1.valid) return { valid: false, reason: r1.error };
+    }
+
+    if (options.isManualPlay && !isArena) {
+      const phaseCtx = {
+        card,
+        effectiveCard: card,
+        fromZone,
+        toZone,
+        state: room.state,
+        cardControllerId: card.controllerId || player.sessionId,
+        targetPlayerId: options.targetPlayerId || player.sessionId,
+        options: { ...options, actingPlayerId: player.sessionId },
+        isArena,
+      };
+      const chronicleCheck = CombatRules.chronicleLockRule(phaseCtx);
+      if (!chronicleCheck.valid) return { valid: false, reason: chronicleCheck.error };
+      const phaseCheck = MovementRules.manualPhaseAndTerritoryEnhRule(phaseCtx);
+      if (!phaseCheck.valid) return { valid: false, reason: phaseCheck.error };
     }
 
     const playRestrict = RestrictService.checkRestriction(room, {
@@ -145,25 +170,30 @@ class PlayLegalityHelper {
       }
     }
 
-    const typeText = String(card.inGameType || card.Type || "").toLowerCase();
-    const isCovenantOrCurse = typeText.includes("covenant") || typeText.includes("curse");
+    const isCovenantOrCurse = MovementRules.isCovenantOrCurse(card);
     if (toZone === ZONES.TERRITORY && isCovenantOrCurse && !isArena) {
       return {
         valid: false,
-        reason: "Covenants and Curses can only be played as Artifacts outside of battle!",
+        reason: PLAY_RULE_ERRORS.COVENANT_CURSE_OUTSIDE_BATTLE,
       };
     }
     if (toZone === ZONES.TERRITORY && isEnh && !isArena) {
-      const isWeapon = SideAttributeEvaluator.matchesClasses(card, ["Weapon"]);
-      const isTerritoryClass = SideAttributeEvaluator.matchesClasses(card, ["Territory"]);
-      const host = this.findMatchingTerritoryCharacter(card, player);
+      const isWeapon = MovementRules.isWeaponClass(card);
+      const isTerritoryClass = MovementRules.isTerritoryClass(card);
+      const host = isWeapon && !isTerritoryClass
+        ? MovementRules.findMatchingTerritoryCharacter(card, player, { requireWarrior: true })
+        : this.findMatchingTerritoryCharacter(card, player);
       if (isTerritoryClass && !isWeapon) {
         if (!host) {
-          return { valid: false, reason: "Territory-Class Enhancement requires a matching character in Territory!" };
+          return { valid: false, reason: PLAY_RULE_ERRORS.TERRITORY_ENH_REQUIRES_MATCH };
         }
         const usedTc = room.state?._turnPlayedTerritoryEnhancements?.[player.sessionId] || 0;
         if (usedTc >= 1) {
-          return { valid: false, reason: "Only one Territory-Class Enhancement can be played per turn!" };
+          return { valid: false, reason: PLAY_RULE_ERRORS.TERRITORY_ENH_LIMIT };
+        }
+      } else if (isWeapon && !isTerritoryClass) {
+        if (options.isManualPlay && !host) {
+          return { valid: false, reason: PLAY_RULE_ERRORS.WEAPON_ENH_REQUIRES_WARRIOR };
         }
       } else if (!isWeapon && !host) {
         return { valid: false, reason: "No matching character or brigade in territory for enhancement!" };
@@ -202,14 +232,7 @@ class PlayLegalityHelper {
    * @returns {object|null} Matching character or null.
    */
   static findMatchingTerritoryCharacter(enhCard, player) {
-    const isGoodEnh = CombatRules.isGoodEnhancement(enhCard);
-    const isEvilEnh = CombatRules.isEvilEnhancement(enhCard);
-    return (player?.[ZONES.TERRITORY] || []).find((c) => {
-      const aligns =
-        (isGoodEnh && BattleCharacterClassifier.isHero(c)) ||
-        (isEvilEnh && BattleCharacterClassifier.isEvilCharacter(c));
-      return aligns && CombatRules.canEnhancementMatchCharacter(enhCard, c);
-    }) || null;
+    return MovementRules.findMatchingTerritoryCharacter(enhCard, player);
   }
 }
 

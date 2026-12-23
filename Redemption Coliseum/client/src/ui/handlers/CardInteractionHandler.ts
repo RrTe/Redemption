@@ -5,8 +5,7 @@ import { type TypedRoom } from "../gameUI.js";
 import { PreviewManager } from "../managers/PreviewManager.js";
 import { type AnimationManager } from "../managers/AnimationManager.js";
 import { type GameNetworkManager } from "../../network/GameNetworkManager.js";
-import { type MenuFactory, isArtifactTurnFlipAllowedInStandardMode } from "../factories/MenuFactory.js";
-import { ToastManager } from "../managers/ToastManager.js";
+import { type MenuFactory } from "../factories/MenuFactory.js";
 import { RadialMenu } from "../components/RadialMenu.js";
 import { ViewportManager } from "../managers/ViewportManager.js";
 import { isBoardPeekActive } from "../overlays/ModalBoardPeekHelper.js";
@@ -16,6 +15,12 @@ import { UI_STRINGS } from "../../constants/uiStrings.js";
 import { getActiveCardStatusLabels } from "../utils/cardStatusFormatter.js";
 import { log } from "../../utils/logger.js";
 import { CARD_DRAG_CONFIG, INTERACTION_CONFIG } from "../config/visualConfig.js";
+
+const STANDARD_FLIP_ZONES = new Set<string>([
+  ZONES.HAND,
+  ZONES.TERRITORY,
+  ZONES.ARTIFACT,
+]);
 
 /**
  * Handles interactions specific to individual cards (Radial Menu, Flipping, Face-down).
@@ -96,20 +101,17 @@ export class CardInteractionHandler {
     return new RadialMenu(this.scene, cx, cy, radius, menuConfigs, onClose);
   }
 
-  public handleFlip(card: CardUI) {
+  private canToggleCardInCurrentMode(card: CardUI): boolean {
     const isArena = Boolean(
       (this.room?.state as any)?.isArenaMode ?? (this.room?.state as any)?.isSandboxMode,
     );
-    if (
-      !isArena &&
-      !isArtifactTurnFlipAllowedInStandardMode(
-        card.cardData,
-        card.currentZone,
-        this.room?.state,
-        this.room.sessionId,
-      )
-    ) {
-      ToastManager.show(UI_STRINGS.TOASTS.ARTIFACT_ACTIVATE_PHASE_ONLY, "warning");
+    if (isArena) return true;
+    if (!STANDARD_FLIP_ZONES.has(card.currentZone)) return false;
+    return card.cardData.controllerId === this.room.sessionId;
+  }
+
+  public handleFlip(card: CardUI) {
+    if (!this.canToggleCardInCurrentMode(card)) {
       return;
     }
     log("Input", `Flip requested for card ${card.cardData.id}`);
@@ -123,19 +125,7 @@ export class CardInteractionHandler {
    * Handles the logic for toggling face-down state (Double Click).
    */
   public handleFaceDownToggle(card: CardUI) {
-    const isArena = Boolean(
-      (this.room?.state as any)?.isArenaMode ?? (this.room?.state as any)?.isSandboxMode,
-    );
-    if (
-      !isArena &&
-      !isArtifactTurnFlipAllowedInStandardMode(
-        card.cardData,
-        card.currentZone,
-        this.room?.state,
-        this.room.sessionId,
-      )
-    ) {
-      ToastManager.show(UI_STRINGS.TOASTS.ARTIFACT_ACTIVATE_PHASE_ONLY, "warning");
+    if (!this.canToggleCardInCurrentMode(card)) {
       return;
     }
     log("Input", `Face-down toggle requested for card ${card.cardData.id}`);
@@ -224,6 +214,7 @@ export class CardInteractionHandler {
     return (
       zone === ZONES.TERRITORY ||
       zone === ZONES.ARTIFACT ||
+      zone === ZONES.SET_ASIDE ||
       zone === ZONES.LAND_OF_BONDAGE ||
       zone === ZONES.HAND ||
       zone === ZONES.BATTLEFIELD
@@ -285,9 +276,13 @@ export class CardInteractionHandler {
       this.animationManager.playHandHoverAnimation(card);
       this.scene.game.events.emit("playSound", "CARD_HOVER");
     } else if (
-      [ZONES.TERRITORY, ZONES.LAND_OF_BONDAGE, ZONES.BATTLEFIELD].includes(
-        card.currentZone,
-      )
+      [
+        ZONES.TERRITORY,
+        ZONES.ARTIFACT,
+        ZONES.SET_ASIDE,
+        ZONES.LAND_OF_BONDAGE,
+        ZONES.BATTLEFIELD,
+      ].includes(card.currentZone)
     ) {
       this.scene.game.events.emit("playSound", "CARD_HOVER_FIELD");
       this.animationManager.playTerritoryHoverAnimation(card);

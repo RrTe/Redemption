@@ -245,7 +245,7 @@ describe("InterruptHandler & InterruptFrameService", () => {
           return { handled: true, snapshots: [{ action: AST_ACTIONS.BAND, movedCards: [] }], logEntries: [] };
         }
         if (item.abilityId === "aaron_discard_ee") {
-          moveCard(p2, room.state, room.cardLookup, ZONES.BATTLEFIELD, ZONES.DISCARD, ee.id);
+          moveCard(p2, room.state, room.cardLookup, ZONES.BATTLEFIELD, ZONES.DISCARD, ee.id, 1, null, "", "", { isAbilityAction: true });
           return { handled: true, snapshots: [{ action: AST_ACTIONS.DISCARD, movedCards: [] }], logEntries: [] };
         }
         return { handled: true, snapshots: [], logEntries: [] };
@@ -572,6 +572,7 @@ describe("InterruptHandler & InterruptFrameService", () => {
     const { room, p1, p2, addCard } = createMockRoom();
     addCard(p1, ZONES.BATTLEFIELD, { id: "h1", Name: "Hero", Type: "Hero", Alignment: "Good", Brigade: "Blue" });
     addCard(p2, ZONES.BATTLEFIELD, { id: "ec1", Name: "Blocker", Type: "Evil Character", Alignment: "Evil", Brigade: "Black" });
+    addCard(p2, ZONES.TERRITORY, { id: "ec_terr", Name: "Territory Host", Type: "Evil Character", Alignment: "Evil", Brigade: "Black" });
     const maskFear = addCard(p2, ZONES.BATTLEFIELD, { id: "mask_fear", Name: "Mask of Fear (Roots)", Type: "Evil Enhancement", Alignment: "Evil", Brigade: "Black", IsEnhancement: true });
     const maskArr = addCard(p2, ZONES.HAND, { id: "mask_arr", Name: "Mask of Arrogance (Roots)", Type: "Evil Enhancement", Alignment: "Evil", Brigade: "Black", Class: "Territory", IsEnhancement: true });
 

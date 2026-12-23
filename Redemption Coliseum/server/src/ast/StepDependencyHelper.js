@@ -128,7 +128,8 @@ class StepDependencyHelper {
       snapshot.presentedCardId ||
       snapshot.phaseChanged ||
       snapshot.battleEnded ||
-      snapshot.restrictionApplied
+      snapshot.restrictionApplied ||
+      snapshot.negateRecord?.resolvedTargetWithoutBlock
     );
   }
 

@@ -452,4 +452,198 @@ describe("TerritoryPlayTriggerService & ConditionEvaluator — Private Zone Cond
     EffectChronicleService.executeItem(room, { sessionId: p1.sessionId }, state.effectChronicle.items[0].id);
     expect(arenaDom.zone).toBe(ZONES.TERRITORY);
   });
+
+  test("discarding a Dominant from hand to discard in Discard Phase does NOT trigger onDominantPlayed immediate ability", () => {
+    const { MoveCardCommand } = require("../src/commands/MoveCardCommand");
+    const { BattleTriggerService } = require("../src/services/BattleTriggerService");
+    const spy = jest.spyOn(BattleTriggerService, "onDominantPlayed");
+    room.broadcastGameLog = jest.fn();
+    state.currentPhase = "discard";
+    state.activePlayer = p1.sessionId;
+    const dom = addToZone(p1, ZONES.HAND, {
+      id: "dom_discard_test",
+      Name: "Son of God",
+      Type: "Dominant",
+      Alignment: "Good",
+      SpecialAbility: "Negate and rescue a Lost Soul.",
+    });
+    const client = { sessionId: p1.sessionId, send: jest.fn() };
+    const cmd = new MoveCardCommand(room, client);
+    cmd.execute({ from: ZONES.HAND, to: ZONES.DISCARD, cardId: dom.id });
+
+    expect(dom.zone).toBe(ZONES.DISCARD);
+    expect(spy).not.toHaveBeenCalled();
+    expect(state.effectChronicle.items).toHaveLength(0);
+    spy.mockRestore();
+  });
+
+  it("auto-discards multi-step negate+chained_target Dominant (Son of God pattern) after Hook-4 suppression and restores cleanly on Undo", () => {
+    const { AbilityResolver } = require("../src/ast/AbilityResolver");
+    const { BattleTriggerService } = require("../src/services/BattleTriggerService");
+    const { SelectTargetCommand } = require("../src/commands/SelectTargetCommand");
+    const { NegateSuppressionService } = require("../src/services/NegateSuppressionService");
+    const { AST_SELECTION_MODES, AST_DEPENDENCIES } = require("../../shared/astConstants");
+
+    const domTpl = "test_sog_negate_rescue_tpl";
+    registerTemplate(domTpl, {
+      card_id: domTpl,
+      card_name: "Test Rescue Dominant",
+      sides: {
+        top: {
+          abilities: [
+            {
+              ability_id: "ab_negate_and_rescue",
+              activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+              is_optional: false,
+              conditions: [],
+              costs: [],
+              modifiers: [],
+              effects: [
+                {
+                  step: 1,
+                  action: AST_ACTIONS.NEGATE,
+                  effect_type: "instant",
+                  duration: "instant",
+                  target: {
+                    selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+                    zone_owner: AST_ZONE_OWNERS.OPPONENT,
+                    scope: [AST_SCOPES.LAND_OF_BONDAGE],
+                    target_type: "lost_soul",
+                    count: { fixed_value: 1 },
+                  },
+                  creates_context_scope: true,
+                  is_optional: false,
+                  dependency: AST_DEPENDENCIES.ALWAYS,
+                },
+                {
+                  step: 2,
+                  action: AST_ACTIONS.RESCUE,
+                  effect_type: "instant",
+                  duration: "instant",
+                  target: {
+                    selection_mode: AST_SELECTION_MODES.CHAINED_TARGET,
+                    zone_owner: AST_ZONE_OWNERS.OPPONENT,
+                    scope: [AST_SCOPES.LAND_OF_BONDAGE],
+                    target_type: "lost_soul",
+                    ref_step: 1,
+                  },
+                  destination: ZONES.LAND_OF_REDEMPTION,
+                  creates_context_scope: false,
+                  is_optional: false,
+                  dependency: AST_DEPENDENCIES.IF_PREVIOUS_SUCCESSFUL,
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+
+    const lsTpl = "test_ability_lost_soul_tpl";
+    registerTemplate(lsTpl, {
+      card_id: lsTpl,
+      card_name: "Test Ability Lost Soul",
+      sides: {
+        top: {
+          abilities: [
+            {
+              ability_id: "ls_triggered_ab",
+              activation_mode: AST_ACTIVATION_MODES.TRIGGERED,
+              is_optional: false,
+              trigger_event: "on_draw",
+              effects: [{ step: 1, action: AST_ACTIONS.DRAW, effect_type: "instant", duration: "instant" }],
+            },
+          ],
+        },
+      },
+    });
+
+    room.broadcastGameLog = jest.fn();
+    room.abilityResolver = new AbilityResolver(room);
+    const client1 = { sessionId: p1.sessionId, send: jest.fn() };
+    room.clients = [client1];
+
+    const ls1 = addToZone(p2, ZONES.LAND_OF_BONDAGE, {
+      id: "ls_ability_1",
+      templateId: lsTpl,
+      Name: "Test Ability Lost Soul",
+      Type: "Lost Soul",
+      Alignment: "Neutral",
+    });
+    // Second Lost Soul forces interactive manual_controller selection in step 1
+    addToZone(p2, ZONES.LAND_OF_BONDAGE, {
+      id: "ls_ability_2",
+      templateId: lsTpl,
+      Name: "Test Ability Lost Soul 2",
+      Type: "Lost Soul",
+      Alignment: "Neutral",
+    });
+    const dom = addToZone(p1, ZONES.BATTLEFIELD, {
+      id: "dom_sog_chain",
+      templateId: domTpl,
+      Name: "Test Rescue Dominant",
+      Type: "Dominant",
+      Alignment: "Good",
+      IsDominant: true,
+    });
+
+    const trigRes = BattleTriggerService.onDominantPlayed(room, p1, dom, { from: ZONES.HAND, to: ZONES.BATTLEFIELD });
+    expect(trigRes.triggered).toBe(true);
+    expect(state.effectChronicle.items.length).toBeGreaterThanOrEqual(1);
+
+    const step0Item = state.effectChronicle.items[0];
+    const cmd = new SelectTargetCommand(room, client1);
+    cmd.execute({
+      itemId: step0Item.id,
+      abilityId: "ab_negate_and_rescue",
+      selectedCardIds: [ls1.id],
+    });
+
+    // Hook 4 created an until_end_of_battle suppression (requiresSourceInPlay=false),
+    // yet the Dominant must still be auto-discarded after step 2 rescues the Lost Soul.
+    const activeSups = NegateSuppressionService.getActiveSuppressions(room);
+    expect(activeSups.some((s) => s.sourceCardId === dom.id && !s.requiresSourceInPlay)).toBe(true);
+    expect(room.cardLookup.get(ls1.id).zone).toBe(ZONES.LAND_OF_REDEMPTION);
+    expect(p1.redeemedSouls).toBe(1);
+    expect(room.cardLookup.get(dom.id).zone).toBe(ZONES.DISCARD);
+    expect(p1.discard.some((c) => c.id === dom.id)).toBe(true);
+    expect(state.battlefield.some((c) => c.id === dom.id)).toBe(false);
+
+    // Undo restores Dominant back to battlefield, Lost Soul back to LOB, redeemedSouls to 0, and removes suppression.
+    cmd.undo();
+    expect(room.cardLookup.get(dom.id).zone).toBe(ZONES.BATTLEFIELD);
+    expect(state.battlefield.some((c) => c.id === dom.id)).toBe(true);
+    expect(room.cardLookup.get(ls1.id).zone).toBe(ZONES.LAND_OF_BONDAGE);
+    expect(p1.redeemedSouls).toBe(0);
+    expect(NegateSuppressionService.getActiveSuppressions(room)).toHaveLength(0);
+  });
+
+  it("keeps a Dominant with a permanent requiresSourceInPlay ongoing negate suppression in play", () => {
+    const { EffectChronicleService } = require("../src/services/EffectChronicleService");
+    const { NegateSuppressionService } = require("../src/services/NegateSuppressionService");
+
+    const ongoingDom = addToZone(p1, ZONES.TERRITORY, {
+      id: "dom_perm_neg",
+      Name: "Permanent Negate Dominant",
+      Type: "Dominant",
+      Alignment: "Evil",
+      IsDominant: true,
+    });
+    const sup = NegateSuppressionService.registerSuppression(room, {
+      sourceCard: ongoingDom,
+      controllerId: p1.sessionId,
+      effect: {
+        action: AST_ACTIONS.NEGATE,
+        effect_type: "ongoing",
+        duration: "permanent",
+        target: { selection_mode: "automatic_all", zone_owner: "opponent", scope: ["in_play"] },
+      },
+    });
+    expect(sup.requiresSourceInPlay).toBe(true);
+
+    EffectChronicleService.enqueueCards(room, [{ card: ongoingDom, abilityId: "perm_ab" }], p1.sessionId, "ACTIVATE_ABILITY");
+    EffectChronicleService.executeItem(room, { sessionId: p1.sessionId }, state.effectChronicle.items[0].id);
+
+    expect(room.cardLookup.get(ongoingDom.id).zone).toBe(ZONES.TERRITORY);
+  });
 });

@@ -1,5 +1,6 @@
 // client/src/ui/utils/cardStatusFormatter.ts
 import { UI_STRINGS } from "../../constants/uiStrings";
+import { ZONES } from "../../../../shared/zones";
 
 /**
  * Safely reads a numeric counter from either a Colyseus MapSchema or a plain object.
@@ -83,6 +84,8 @@ export function getActiveCardStatusLabels(liveCard: any, repoCard?: any): string
   const setAsideCount = getCardCounterValue(liveCard, "setaside");
   if (setAsideCount > 0) {
     labels.push(UI_STRINGS.CARD_STATUS.SET_ASIDE(setAsideCount));
+  } else if (liveCard.zone === ZONES.SET_ASIDE || liveCard.isSetAside) {
+    labels.push("Set Aside");
   }
 
   const poisonCount = getCardCounterValue(liveCard, "poison");

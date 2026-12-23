@@ -65,8 +65,12 @@ describe("AST Interactive Targeting - Phase 2", () => {
     card.originalOwnerId = ownerId;
     Object.assign(card, extra);
     room.cardLookup.set(id, card);
-    const p = state.players.get(ownerId);
-    if (p && p[zone]) p[zone].push(card);
+    if (zone === ZONES.BATTLEFIELD) {
+      state.battlefield.push(card);
+    } else {
+      const p = state.players.get(ownerId);
+      if (p && p[zone]) p[zone].push(card);
+    }
     return card;
   }
 
@@ -931,13 +935,13 @@ describe("AST Interactive Targeting - Phase 2", () => {
       expect(player2.discard.map((c) => c.id)).toEqual([top1.id, top2.id]);
       expect(millRes.logEntry).toContain("reveals and moves");
 
-      // REG 500: Deck Lost Soul moved to in-play location skips Land of Bondage diversion
+      // REG 500: Deck Lost Soul moved to in-play location enters play (territory redirects to Land of Bondage, battlefield stays in play)
       const deckLs = createBoardCard("dk_ls", "Deck Lost Soul", ZONES.DECK, "p2", { Type: "Lost Soul", isLostSoul: true });
       AstEffectRunner.runSingleEffect(
         { action: AST_ACTIONS.TAKE, destination: "territory", target: { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, scope: ["deck"], target_type: "lost_soul" } },
         { room, player: player2, item: { cardId: "self_conv" }, options: { targetCardIds: [deckLs.id] } }
       );
-      expect(room.cardLookup.get(deckLs.id).zone).toBe(ZONES.TERRITORY);
+      expect(room.cardLookup.get(deckLs.id).zone).toBe(ZONES.LAND_OF_BONDAGE);
 
       // Duplicate ID rejection in validateSelection
       expect(

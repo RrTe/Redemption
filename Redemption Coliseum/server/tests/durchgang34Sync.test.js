@@ -93,7 +93,7 @@ describe("Durchgang 3 & 4 AST Sync Verification", () => {
         actionType: ActionType.ACTIVATE_STAR_ABILITY,
         isStarCard: true,
       });
-      expect(starAbilities.map((a) => a.ability_id)).toEqual(["star_topdeck_isaiah_from_reserve"]);
+      expect(starAbilities.map((a) => a.ability_id)).toEqual(["star_ab_1_topdeck"]);
     });
 
     test("non-star abilities containing 'star' in ability_id or trigger_event are NOT filtered as Star abilities", () => {
@@ -319,6 +319,8 @@ describe("Durchgang 3 & 4 AST Sync Verification", () => {
       expect(oppHand.zone).toBe(ZONES.HAND);
 
       state.effectChronicle.items.splice(0, state.effectChronicle.items.length);
+      state.effectChronicle.isResolving = false;
+      state.effectChronicle.priorityPlayerId = "";
       state.battlefield.splice(0, state.battlefield.length);
       state.battle.rescueAttemptOccurred = false;
       state.battle.blockOccurred = false;

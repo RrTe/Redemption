@@ -517,7 +517,15 @@ class TargetSelectionService {
 
         for (const card of zoneCards) {
           if (contextCardIdSet && !contextCardIdSet.has(card.id)) continue;
-          if (usesContext && !contextCardIdSet && hasContextScopeOnly) continue;
+          if (
+            usesContext &&
+            !contextCardIdSet &&
+            (hasContextScopeOnly ||
+              targetDef.selection_mode === AST_SELECTION_MODES.CHAINED_TARGET ||
+              targetDef.selection_mode === AST_SELECTION_MODES.CONTEXT_REMAINDER)
+          ) {
+            continue;
+          }
           if (action === AST_ACTIONS.WITHDRAW && card.zone === ZONES.TERRITORY) continue;
           if (action === AST_ACTIONS.RESERVE && card.zone === ZONES.RESERVE) continue;
           if (action === AST_ACTIONS.SET_ASIDE && this.isCardSetAside(card)) continue;
@@ -789,6 +797,12 @@ class TargetSelectionService {
     const isPileTarget =
       isContextPileTarget ||
       (normScopes.length > 0 && normScopes.every((s) => PILE_SCOPES.includes(s)));
+    const revealOpponentHand = this.shouldRevealOpponentHand(targetDef, {
+      actingPlayer,
+      selectingPlayerId,
+      defaultZoneNames,
+      actionType: action,
+    });
     let targetZone = undefined;
     if (isPileTarget) {
       if (defaultZoneNames.length === 1) {
@@ -807,6 +821,7 @@ class TargetSelectionService {
       targetType: "card",
       targetZone,
       isPileTarget,
+      revealOpponentHand,
       contextCardIds: contextCardIdSet ? contextCardIds : undefined,
       hasSearchableNonEmptyPile,
       selectingPlayerId,
@@ -824,6 +839,34 @@ class TargetSelectionService {
       canCancel: Boolean(targetDef.can_cancel || isOptionalUpTo || isControllerOwnSearch || context.isOptional),
       promptText: targetDef.prompt_text || defaultPrompt,
     };
+  }
+
+  /**
+   * Returns true when selecting a card non-randomly from the opponent's hand requires
+   * revealing that hand face-up to the acting controller (REG Reveal).
+   *
+   * @param {object} [targetDef={}] AST target selector definition.
+   * @param {object} [context={}] Resolution context (`actingPlayer`, `selectingPlayerId`, `defaultZoneNames`).
+   * @returns {boolean} True when opponent hand cards must be sent face-up in the selection dialog.
+   */
+  static shouldRevealOpponentHand(targetDef = {}, context = {}) {
+    if (!targetDef || typeof targetDef !== "object") return false;
+    const mode = String(targetDef.selection_mode || "").toLowerCase().trim();
+    if (mode === AST_SELECTION_MODES.RANDOM || mode === AST_SELECTION_MODES.MANUAL_OPPONENT) {
+      return false;
+    }
+    const zoneOwner = String(targetDef.zone_owner || "").toLowerCase().trim();
+    if (zoneOwner !== AST_ZONE_OWNERS.OPPONENT) return false;
+
+    const actingId = context.actingPlayer?.sessionId || "";
+    if (context.selectingPlayerId && actingId && context.selectingPlayerId !== actingId) {
+      return false;
+    }
+
+    const zones = Array.isArray(context.defaultZoneNames) && context.defaultZoneNames.length > 0
+      ? context.defaultZoneNames
+      : this._resolveTargetZones(targetDef.scope);
+    return zones.includes(ZONES.HAND);
   }
 
   /**
@@ -949,7 +992,7 @@ class TargetSelectionService {
       if (!StatFilterEvaluator.matchesStatFilters(card, targetDef.stat_filters, context)) return false;
     }
     if (Array.isArray(targetDef.state_filters) && targetDef.state_filters.length > 0) {
-      if (!StateFilterEvaluator.matchesStateFilters(card, targetDef.state_filters, context)) return false;
+      if (!StateFilterEvaluator.matchesStateFilters(card, targetDef.state_filters, { ...context, targetDef })) return false;
     }
     if (Array.isArray(targetDef.relative_filters) && targetDef.relative_filters.length > 0) {
       if (!RelativeFilterEvaluator.matchesRelativeFilters(card, targetDef.relative_filters, context)) return false;
@@ -1320,7 +1363,7 @@ class TargetSelectionService {
     ) {
       const rawSelfType = String(targetDef.target_type || "").toLowerCase().trim();
       const isConditionIncompatibleSelfType = Boolean(
-        context.actionType === "condition_check" &&
+        (context.actionType === "condition_check" || context.isTriggerParticipantCheck) &&
         rawSelfType &&
         !["self", "this card", "card", "any", "all"].includes(rawSelfType) &&
         !SpecialTargetingRules.matchesSelfTarget(context.sourceCard, { target_type: targetDef.target_type })
@@ -1335,9 +1378,16 @@ class TargetSelectionService {
     }
 
     if (targetDef.exclude && typeof targetDef.exclude === "object") {
+      const parentTargetDef = { ...targetDef, exclude: undefined, state_filters: [] };
       if (
         this._matchesBranchLocation(card, targetDef.exclude, targetDef.exclude, effectiveContext) &&
-        this.matchesFilter(card, targetDef.exclude, { ...effectiveContext, skipProtection: true, candidateZone: undefined, candidateOwnerId: undefined })
+        this.matchesFilter(card, targetDef.exclude, {
+          ...effectiveContext,
+          skipProtection: true,
+          candidateZone: undefined,
+          candidateOwnerId: undefined,
+          parentTargetDef,
+        })
       ) {
         return false;
       }

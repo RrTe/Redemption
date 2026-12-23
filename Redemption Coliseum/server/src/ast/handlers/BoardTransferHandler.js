@@ -149,18 +149,21 @@ class BoardTransferHandler {
 
     for (const { card, owner } of effectiveTargets) {
       if (!card || processedIds.has(card.id)) continue;
-      const fromZone = card.zone;
-      const previousControllerId = card.controllerId || owner?.sessionId;
-      const coll = getZoneCollection(owner, room.state, fromZone);
-      const fromIndex = coll?.findIndex ? coll.findIndex((c) => c.id === card.id) : -1;
-      const cardSnapshot = MoveCardSnapshotHelper.createSnapshot(card, fromZone, owner, fromIndex);
-      const attachedCards = AttachedCardService.collectAttachedCards(room, card.id);
+      // Re-read live card reference in case an earlier iteration detached/moved it as an attachment
+      const liveCard = room.cardLookup?.get?.(card.id) || card;
+      const fromZone = liveCard.zone;
+      const liveOwner = (liveCard.controllerId && room.state.players?.get?.(liveCard.controllerId)) || owner;
+      const previousControllerId = liveCard.controllerId || liveOwner?.sessionId;
+      const coll = getZoneCollection(liveOwner, room.state, fromZone);
+      const fromIndex = coll?.findIndex ? coll.findIndex((c) => c.id === liveCard.id) : -1;
+      const cardSnapshot = MoveCardSnapshotHelper.createSnapshot(liveCard, fromZone, liveOwner, fromIndex);
+      const attachedCards = AttachedCardService.collectAttachedCards(room, liveCard.id);
 
-      const trueOwnerId = card.originalOwnerId || card.ownerId || owner?.sessionId;
-      const trueOwner = (trueOwnerId && room.state.players.get(trueOwnerId)) || owner;
+      const trueOwnerId = liveCard.originalOwnerId || liveCard.ownerId || liveOwner?.sessionId;
+      const trueOwner = (trueOwnerId && room.state.players.get(trueOwnerId)) || liveOwner;
       const isOwnCardCapture =
         action === AST_ACTIONS.CAPTURE &&
-        ((card.controllerId || owner?.sessionId) === player.sessionId || effect?.destination_owner === "opponent");
+        ((liveCard.controllerId || liveOwner?.sessionId) === player.sessionId || effect?.destination_owner === "opponent");
       let destPlayer = trueOwner;
       if (action === AST_ACTIONS.CAPTURE) {
         if (isOwnCardCapture) {
@@ -294,7 +297,11 @@ class BoardTransferHandler {
       logEntries.push(...followRes.logEntries);
     }
 
-    if (replRes.battlefieldAffected || movedSnapshots.some((s) => s.fromZone === ZONES.BATTLEFIELD)) BattleService.recalculate(room);
+    if (replRes.battlefieldAffected || movedSnapshots.some((s) => s.fromZone === ZONES.BATTLEFIELD)) {
+      BattleService.recalculate(room);
+    } else {
+      BattleService.syncBattleTypeOnLostSoulMove(room, movedSnapshots);
+    }
 
     const { TriggeredEffectService } = require("../../services/TriggeredEffectService");
     const harmfulActions = new Set([
@@ -362,7 +369,10 @@ class BoardTransferHandler {
 
     const candidates = [];
     const hasAnyOf = Array.isArray(targetDef.any_of) && targetDef.any_of.length > 0;
-    const zoneOwner = hasAnyOf ? SelectorComposer.resolveScanZoneOwner(targetDef) : (targetDef.zone_owner || "either");
+    const isChainedExplicit = explicitIds.length > 0 && targetDef.selection_mode === AST_SELECTION_MODES.CHAINED_TARGET;
+    const zoneOwner = isChainedExplicit
+      ? "either"
+      : (hasAnyOf ? SelectorComposer.resolveScanZoneOwner(targetDef) : (targetDef.zone_owner || "either"));
     let playersToScan = TargetSelectionService._getPlayersToScan(room, actingPlayer, zoneOwner);
     const effectiveScope = hasAnyOf ? SelectorComposer.collectEffectiveScopes(targetDef, AST_SCOPES.IN_PLAY) : targetDef.scope;
     let zoneNames = TargetSelectionService.resolveZonesForAction(effectiveScope, action, targetDef);

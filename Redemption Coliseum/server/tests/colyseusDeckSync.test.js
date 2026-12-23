@@ -56,6 +56,7 @@ function createColyseusHarness() {
   Encoder.BUFFER_SIZE = SYNC_BUFFER_SIZE;
 
   const state = new RoomState();
+  state.isArenaMode = true;
   state._clientViews = new Map();
 
   const p1State = new PlayerState();

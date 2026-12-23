@@ -470,4 +470,98 @@ describe("AST Activate Artifact Handler (REG v11.1.0 lines 914-940)", () => {
     cmd.undo();
     expect(state.effectChronicle.items.length).toBe(0);
   });
+
+  test("Standard mode plays Artifacts face-down in Prep/Discard and restricts manual toggle to own Prep/Discard phase", () => {
+    const { UpdateCardStateCommand } = require("../src/commands/UpdateCardStateCommand");
+    const { moveCard } = require("../src/services/cardService");
+
+    state.isArenaMode = false;
+    state.isSandboxMode = false;
+    state.activePlayer = "p1";
+
+    const mockClient = { sessionId: "p1", send: jest.fn() };
+    room.clients = [mockClient, { sessionId: "p2", send: jest.fn() }];
+    room.broadcastGameLog = jest.fn();
+
+    const prepArt = createCard({
+      id: "art_prep",
+      Name: "Prep Artifact",
+      Type: "Artifact",
+      Alignment: "Good",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.HAND,
+      isFaceDown: true,
+      isFaceUp: false,
+    });
+
+    // 1. Play face-down in PREP
+    state.currentPhase = PHASES.PREP;
+    const prepMove = moveCard(p1, state, room.cardLookup, ZONES.HAND, ZONES.ARTIFACT, prepArt.id, 1, null, "", "", { actingPlayerId: "p1" });
+    expect(prepMove.error).toBeUndefined();
+    const placedPrep = room.cardLookup.get(prepArt.id);
+    expect(placedPrep.zone).toBe(ZONES.ARTIFACT);
+    expect(placedPrep.isFaceDown).toBe(true);
+    expect(placedPrep.isFaceUp).toBe(false);
+
+    // 2. Toggle face-up in PREP & Undo
+    const togglePrep = new UpdateCardStateCommand(room, mockClient);
+    togglePrep.execute({ cardId: placedPrep.id, updates: { isFaceDown: false } });
+    expect(togglePrep.canUndo).toBe(true);
+    expect(placedPrep.isFaceDown).toBe(false);
+    expect(placedPrep.isFaceUp).toBe(true);
+    togglePrep.undo();
+    expect(placedPrep.isFaceDown).toBe(true);
+    expect(placedPrep.isFaceUp).toBe(false);
+
+    // 3. Play face-down & toggle in DISCARD
+    const discArt = createCard({
+      id: "art_disc",
+      Name: "Discard Artifact",
+      Type: "Artifact",
+      Alignment: "Good",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.HAND,
+      isFaceDown: true,
+      isFaceUp: false,
+    });
+    state.currentPhase = PHASES.DISCARD;
+    const discMove = moveCard(p1, state, room.cardLookup, ZONES.HAND, ZONES.ARTIFACT, discArt.id, 1, null, "", "", { actingPlayerId: "p1" });
+    expect(discMove.error).toBeUndefined();
+    const placedDisc = room.cardLookup.get(discArt.id);
+    expect(placedDisc.isFaceDown).toBe(true);
+    expect(placedDisc.isFaceUp).toBe(false);
+
+    const toggleDisc = new UpdateCardStateCommand(room, mockClient);
+    toggleDisc.execute({ cardId: placedDisc.id, updates: { isFaceDown: false } });
+    expect(toggleDisc.canUndo).toBe(true);
+    expect(placedDisc.isFaceDown).toBe(false);
+    expect(placedDisc.isFaceUp).toBe(true);
+
+    // 4. Own Artifact face-down flip in Artifact pile works across phases with Undo
+    state.currentPhase = PHASES.BATTLE;
+    const battleToggle = new UpdateCardStateCommand(room, mockClient);
+    battleToggle.execute({ cardId: placedDisc.id, updates: { isFaceDown: true } });
+    expect(battleToggle.canUndo).toBe(true);
+    expect(placedDisc.isFaceDown).toBe(true);
+    expect(placedDisc.isFaceUp).toBe(false);
+    battleToggle.undo();
+    expect(placedDisc.isFaceDown).toBe(false);
+    expect(placedDisc.isFaceUp).toBe(true);
+
+    // 5. Reject flipping opponent's Artifact or non-flip zones (e.g. Battlefield)
+    mockClient.send.mockClear();
+    const oppClient = { sessionId: "p2", send: jest.fn() };
+    const oppTurnCmd = new UpdateCardStateCommand(room, oppClient);
+    oppTurnCmd.execute({ cardId: placedDisc.id, updates: { isFaceDown: true } });
+    expect(oppTurnCmd.canUndo).toBe(false);
+    expect(placedDisc.isFaceDown).toBe(false);
+    expect(oppClient.send).toHaveBeenCalledWith(
+      "gameToast",
+      expect.objectContaining({
+        message: "You can only flip your own cards in hand, territory, or artifact pile!",
+      }),
+    );
+  });
 });

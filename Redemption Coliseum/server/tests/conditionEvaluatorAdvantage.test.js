@@ -194,8 +194,9 @@ describe("ConditionEvaluator: Advantage, Turn, and Cost Conditions", () => {
       moveEnh.undo();
       expect(ConditionEvaluator.evaluate(condPharisee, { room, player: p1 }).valid).toBe(true);
 
-      // Re-play enhancement, then advance to next turn -> resets turn play tracking
-      new MoveCardCommand(room, client1).execute({ from: ZONES.HAND, to: ZONES.TERRITORY, cardId: enhHand.id });
+      // Re-play enhancement in battle, then advance to next turn -> resets turn play tracking
+      state.battle.initiativePlayerId = "p1";
+      new MoveCardCommand(room, client1).execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: enhHand.id });
       expect(ConditionEvaluator.evaluate(condPharisee, { room, player: p1 }).valid).toBe(false);
 
       PhaseTransitionService.executePhaseAdvance(room, state, p1);

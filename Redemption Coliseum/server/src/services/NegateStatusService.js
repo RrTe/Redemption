@@ -1,7 +1,7 @@
 // server/src/services/NegateStatusService.js
 const { ZONES } = require("../../../shared/zones");
 
-const IN_PLAY_ZONES = new Set([ZONES.BATTLEFIELD, ZONES.TERRITORY, ZONES.LAND_OF_BONDAGE]);
+const IN_PLAY_ZONES = new Set([ZONES.BATTLEFIELD, ZONES.TERRITORY, ZONES.ARTIFACT, ZONES.LAND_OF_BONDAGE]);
 
 /**
  * Synchronizes the replicated `card.isNegated` schema flag for all cards in play
@@ -72,6 +72,8 @@ class NegateStatusService {
       state.players.forEach((p) => {
         if (!p) return;
         collect(p.territory);
+        collect(p.artifact);
+        collect(p.set_aside);
         collect(p.land_of_bondage);
         collect(p.hand);
         collect(p.discard);

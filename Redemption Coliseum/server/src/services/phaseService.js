@@ -117,6 +117,8 @@ function handleEndTurn(state, clients, cardLookup) {
   }
   AbilityActivationTracker.resetTurn(state);
   BattleEntryTracker.resetTurn(state, cardLookup);
+  const { PhasePlayTracker } = require("./PhasePlayTracker");
+  PhasePlayTracker.resetTurn(state);
   const { NegateSuppressionService } = require("./NegateSuppressionService");
   const { RestrictService } = require("./RestrictService");
   NegateSuppressionService.onTurnEnd(state);

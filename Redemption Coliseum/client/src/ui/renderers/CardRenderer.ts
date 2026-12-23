@@ -158,9 +158,19 @@ export class CardRenderer {
     const allFieldCards: CardState[] = [];
 
     // Sammle alle Karten, die Anhängsel sein könnten
-    allFieldCards.push(...player.territory, ...player.land_of_bondage);
+    allFieldCards.push(
+      ...player.territory,
+      ...(player.artifact || []),
+      ...(player.set_aside || []),
+      ...player.land_of_bondage,
+    );
     if (opponent) {
-      allFieldCards.push(...opponent.territory, ...opponent.land_of_bondage);
+      allFieldCards.push(
+        ...opponent.territory,
+        ...(opponent.artifact || []),
+        ...(opponent.set_aside || []),
+        ...opponent.land_of_bondage,
+      );
     }
     allFieldCards.push(...this.room.state.battlefield);
 
@@ -340,6 +350,8 @@ export class CardRenderer {
       const isPlayMove =
         oldZone === ZONES.HAND &&
         (newZone === ZONES.TERRITORY ||
+          newZone === ZONES.ARTIFACT ||
+          newZone === ZONES.SET_ASIDE ||
           newZone === ZONES.LAND_OF_BONDAGE ||
           newZone === ZONES.BATTLEFIELD);
 
@@ -431,6 +443,8 @@ export class CardRenderer {
         oldZone === newZone &&
         (oldZone === ZONES.LAND_OF_BONDAGE ||
           oldZone === ZONES.TERRITORY ||
+          oldZone === ZONES.ARTIFACT ||
+          oldZone === ZONES.SET_ASIDE ||
           oldZone === ZONES.BATTLEFIELD ||
           oldZone === ZONES.HAND)
       ) {

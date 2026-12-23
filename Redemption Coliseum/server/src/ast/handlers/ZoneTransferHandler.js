@@ -203,26 +203,34 @@ class ZoneTransferHandler {
       const trueOwnerId = card.originalOwnerId || card.ownerId;
       const trueOwner = (trueOwnerId && room.state.players.get(trueOwnerId)) || owner;
 
-      // Determine effective destination zone (handling hand limit overflow per REG 527-530 / 1074)
-      let effectiveToZone = toZone;
-      if (toZone === ZONES.HAND) {
-        effectiveToZone = AttachedCardService.resolveHandOverflowZone(card, trueOwner);
-        if (effectiveToZone !== ZONES.HAND) {
-          logger.info(
-            `[ZoneTransferHandler] Hand limit (${MAX_HAND_SIZE}) reached for ${trueOwner.name}. Overflowing ${card.Name} to ${effectiveToZone} per REG 1074.`
-          );
-        }
-      }
-
+      // Resolve destination controller BEFORE hand-limit overflow check so `take` targets the taker's hand (REG Take and Give)
       let destPlayer = trueOwner;
-      if (action === AST_ACTIONS.GIVE && effect?.destination_owner !== "controller") {
+      if (action === AST_ACTIONS.TAKE) {
+        if (effect?.destination_owner === "opponent") {
+          const opp = Array.from(room.state.players.values()).find((p) => p.sessionId !== player.sessionId);
+          destPlayer = opp || player;
+        } else {
+          destPlayer = player;
+        }
+      } else if (action === AST_ACTIONS.GIVE && effect?.destination_owner !== "controller") {
         const opp = Array.from(room.state.players.values()).find((p) => p.sessionId !== player.sessionId);
         if (opp) destPlayer = opp;
-      } else if (effectiveToZone === ZONES.LAND_OF_REDEMPTION) {
+      } else if (toZone === ZONES.LAND_OF_REDEMPTION) {
         destPlayer =
           effect?.destination_owner === "opponent"
             ? (Array.from(room.state.players.values()).find((p) => p.sessionId !== player.sessionId) || player)
             : player;
+      }
+
+      // Determine effective destination zone (handling hand limit overflow per REG 527-530 / 1074)
+      let effectiveToZone = toZone;
+      if (toZone === ZONES.HAND) {
+        effectiveToZone = AttachedCardService.resolveHandOverflowZone(card, destPlayer);
+        if (effectiveToZone !== ZONES.HAND) {
+          logger.info(
+            `[ZoneTransferHandler] Hand limit (${MAX_HAND_SIZE}) reached for ${destPlayer.name}. Overflowing ${card.Name} to ${effectiveToZone} per REG 1074.`
+          );
+        }
       }
 
       const moveCoords = {
@@ -330,6 +338,8 @@ class ZoneTransferHandler {
 
     if (replRes.battlefieldAffected || transferredSnapshots.some((s) => s.fromZone === ZONES.BATTLEFIELD)) {
       BattleService.recalculate(room);
+    } else {
+      BattleService.syncBattleTypeOnLostSoulMove(room, transferredSnapshots);
     }
 
     const { TriggeredEffectService } = require("../../services/TriggeredEffectService");
@@ -514,9 +524,14 @@ class ZoneTransferHandler {
 
     const candidates = [];
     const hasAnyOf = Array.isArray(targetDef.any_of) && targetDef.any_of.length > 0;
-    const zoneOwner = hasAnyOf
-      ? SelectorComposer.resolveScanZoneOwner(targetDef)
-      : (targetDef.zone_owner || "either");
+    const usesChainedOrContext =
+      explicitIds.length > 0 &&
+      (targetDef.selection_mode === AST_SELECTION_MODES.CHAINED_TARGET ||
+        targetDef.selection_mode === AST_SELECTION_MODES.CONTEXT_REMAINDER ||
+        ContextScopeHelper.hasContextScopeToken(targetDef.scope));
+    const zoneOwner = usesChainedOrContext
+      ? "either"
+      : (hasAnyOf ? SelectorComposer.resolveScanZoneOwner(targetDef) : (targetDef.zone_owner || "either"));
     let playersToScan = [];
 
     for (const p of room.state.players.values()) {

@@ -109,11 +109,13 @@ class RespondOptionalAbilityCommand extends BaseCommand {
             durationMs: 500,
           });
 
-          const resumeResult = this.room.abilityResolver.resolve(item, {
-            ...psi.options,
-            specialInitiativeDeclined: true,
-            targetCardIds: targetIds,
-          });
+          const resumeResult = EffectChronicleService.runWithExecutingItem(this.room, item, () =>
+            this.room.abilityResolver.resolve(item, {
+              ...psi.options,
+              specialInitiativeDeclined: true,
+              targetCardIds: targetIds,
+            })
+          );
           if (
             resumeResult &&
             (resumeResult.awaitingTargetSelection ||
@@ -131,8 +133,7 @@ class RespondOptionalAbilityCommand extends BaseCommand {
 
           const resultSummary = EffectChronicleService.buildResultSummary(resumeResult, CHRONICLE_STATUS.COMPLETED, item);
           const historyRec = ChronicleHistoryService.recordHistory(chronicle, item, CHRONICLE_STATUS.COMPLETED, resultSummary);
-          chronicle.items.splice(index, 1);
-          EffectChronicleService._reindexOrders(chronicle);
+          EffectChronicleService.removeItemById(chronicle, item.id, index);
 
           ChronicleRollbackService.recordResolution(this.room, {
             itemData: preItemData,
@@ -168,8 +169,7 @@ class RespondOptionalAbilityCommand extends BaseCommand {
           CHRONICLE_STATUS.COMPLETED,
           "Declared Special Initiative"
         );
-        chronicle.items.splice(index, 1);
-        EffectChronicleService._reindexOrders(chronicle);
+        EffectChronicleService.removeItemById(chronicle, item.id, index);
 
         ChronicleRollbackService.recordResolution(this.room, {
           itemData: preItemData,
@@ -209,13 +209,15 @@ class RespondOptionalAbilityCommand extends BaseCommand {
           );
         }
 
-        const resumeResult = this.room.abilityResolver.resolve(item, {
-          ...(pendingRepl.resumeOptions || {}),
-          accepted: true,
-          resumingFromReplacement: true,
-          acceptedReplacementKeys: [...(item._acceptedReplacementKeys || [])],
-          declinedReplacementKeys: [...(item._declinedReplacementKeys || [])],
-        });
+        const resumeResult = EffectChronicleService.runWithExecutingItem(this.room, item, () =>
+          this.room.abilityResolver.resolve(item, {
+            ...(pendingRepl.resumeOptions || {}),
+            accepted: true,
+            resumingFromReplacement: true,
+            acceptedReplacementKeys: [...(item._acceptedReplacementKeys || [])],
+            declinedReplacementKeys: [...(item._declinedReplacementKeys || [])],
+          })
+        );
 
         if (
           resumeResult &&
@@ -245,6 +247,8 @@ class RespondOptionalAbilityCommand extends BaseCommand {
           wasInteractiveRoot: true,
           action: resumeResult?.snapshots?.[0]?.action || item.actionType,
           targetCardIds: EffectChronicleService.extractTargetCardIds(resumeResult?.snapshots),
+          ability: resumeResult?.ability || null,
+          isStarAbility: Boolean(resumeResult?.isStarAbility),
         });
 
         InterruptFrameService.onItemsSettled(this.room, [item.id]);
@@ -258,10 +262,12 @@ class RespondOptionalAbilityCommand extends BaseCommand {
         ActionTelegraphService.clear(this.room, { sourceCardId: item?.cardId });
         chronicle.priorityPlayerId = item.controllerId;
 
-        const stepResult = this.room.abilityResolver.resolve(item, {
-          accepted: Boolean(accepted),
-          respondingPlayerId: this.client.sessionId,
-        });
+        const stepResult = EffectChronicleService.runWithExecutingItem(this.room, item, () =>
+          this.room.abilityResolver.resolve(item, {
+            accepted: Boolean(accepted),
+            respondingPlayerId: this.client.sessionId,
+          })
+        );
 
         if (
           stepResult &&
@@ -287,8 +293,7 @@ class RespondOptionalAbilityCommand extends BaseCommand {
           ? "Declined"
           : EffectChronicleService.buildResultSummary(stepResult, status, item);
         const historyRec = ChronicleHistoryService.recordHistory(chronicle, item, status, resultSummary);
-        chronicle.items.splice(index, 1);
-        EffectChronicleService._reindexOrders(chronicle);
+        EffectChronicleService.removeItemById(chronicle, item.id, index);
 
         const removedSiblingItems =
           (isDeclined || stepResult?.noValidTargets) && item._abilityGroupId
@@ -309,6 +314,8 @@ class RespondOptionalAbilityCommand extends BaseCommand {
           removedSiblingItems,
           action: stepResult?.snapshots?.[0]?.action || item.actionType,
           targetCardIds: EffectChronicleService.extractTargetCardIds(stepResult?.snapshots),
+          ability: stepResult?.ability || null,
+          isStarAbility: Boolean(stepResult?.isStarAbility),
         });
 
         InterruptFrameService.onItemsSettled(this.room, [
@@ -368,8 +375,7 @@ class RespondOptionalAbilityCommand extends BaseCommand {
         }
 
         const historyRec = ChronicleHistoryService.recordHistory(chronicle, item, CHRONICLE_STATUS.PASSED, "Passed");
-        chronicle.items.splice(index, 1);
-        EffectChronicleService._reindexOrders(chronicle);
+        EffectChronicleService.removeItemById(chronicle, item.id, index);
 
         const removedSiblingItems = item._abilityGroupId
           ? EffectChronicleService.skipSiblingGroupItems(this.room, chronicle, item._abilityGroupId, "Passed")
@@ -421,10 +427,12 @@ class RespondOptionalAbilityCommand extends BaseCommand {
       if (message && message.chosenAbilityId) {
         item.abilityId = message.chosenAbilityId;
       }
-      const astResult = this.room.abilityResolver.resolve(item, {
-        accepted: true,
-        chosenAbilityId: message?.chosenAbilityId,
-      });
+      const astResult = EffectChronicleService.runWithExecutingItem(this.room, item, () =>
+        this.room.abilityResolver.resolve(item, {
+          accepted: true,
+          chosenAbilityId: message?.chosenAbilityId,
+        })
+      );
 
       if (
         astResult &&
@@ -451,8 +459,7 @@ class RespondOptionalAbilityCommand extends BaseCommand {
 
       const resultSummary = EffectChronicleService.buildResultSummary(astResult, CHRONICLE_STATUS.COMPLETED, item);
       const historyRec = ChronicleHistoryService.recordHistory(chronicle, item, CHRONICLE_STATUS.COMPLETED, resultSummary);
-      chronicle.items.splice(index, 1);
-      EffectChronicleService._reindexOrders(chronicle);
+      EffectChronicleService.removeItemById(chronicle, item.id, index);
 
       const removedSiblingItems =
         astResult?.noValidTargets && item._abilityGroupId
@@ -474,6 +481,8 @@ class RespondOptionalAbilityCommand extends BaseCommand {
         removedSiblingItems,
         action: astResult?.snapshots?.[0]?.action || item.actionType,
         targetCardIds: EffectChronicleService.extractTargetCardIds(astResult?.snapshots),
+        ability: astResult?.ability || null,
+        isStarAbility: Boolean(astResult?.isStarAbility),
       });
 
       InterruptFrameService.onItemsSettled(this.room, [
@@ -486,8 +495,7 @@ class RespondOptionalAbilityCommand extends BaseCommand {
       this.canUndo = true;
     } catch (err) {
       logger.error(`[RespondOptionalAbilityCommand] Fatal error resolving chronicle item '${item.title}':`, err);
-      chronicle.items.splice(index, 1);
-      EffectChronicleService._reindexOrders(chronicle);
+      EffectChronicleService.removeItemById(chronicle, item.id, index);
       EffectChronicleService.advanceChronicle(this.room);
     } finally {
       this.chronicleTx = ChronicleRollbackService.endTransaction(this.room, tx);

@@ -837,5 +837,55 @@ describe("Side Attributes (IsGeneric, IsHuman, Classes) & Conditional Protection
       );
       expect(revealEligible.eligibleCardIds).toEqual([immuneHero.id]);
     });
+
+    test("ProtectionStatusService keeps isProtected false in territory when protection only applies to battle-only sources (lone Heroes)", () => {
+      const { ProtectionStatusService } = require("../src/services/ProtectionStatusService");
+      const goliath = {
+        id: "ec_goliath_fb",
+        Name: "Goliath, Fear Bringer (1st Print - L)",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+        zone: ZONES.TERRITORY,
+        controllerId: "p2",
+        ownerId: "p2",
+        isImmune: true,
+        isProtected: true,
+        _protection: {
+          duration: "permanent",
+          scope: ["in_play", "set_aside"],
+          card_sources: [
+            {
+              target_type: "hero",
+              alignment: "good",
+              zone_owner: "both",
+              scope: ["in_play", "set_aside"],
+              state_filters: ["lone"],
+            },
+          ],
+        },
+      };
+      const hero1 = { id: "h_lone_1", Name: "David", Type: "Hero", Alignment: "Good", IsCharacter: true, zone: ZONES.BATTLEFIELD, controllerId: "p1", ownerId: "p1" };
+      const hero2 = { id: "h_lone_2", Name: "Jonathan", Type: "Hero", Alignment: "Good", IsCharacter: true, zone: ZONES.BATTLEFIELD, controllerId: "p1", ownerId: "p1" };
+
+      // 1. In territory during Preparation phase (no battle) -> isProtected must be false
+      const prepRoom = buildRoom({ p2Territory: [goliath] });
+      prepRoom.state.currentPhase = PHASES.PREP;
+      ProtectionStatusService.sync(prepRoom);
+      expect(goliath.isProtected).toBe(false);
+
+      // 2. In battle with 1 lone Hero -> isProtected becomes true
+      goliath.zone = ZONES.BATTLEFIELD;
+      const battleLoneRoom = buildRoom({ battlefield: [goliath, hero1] });
+      battleLoneRoom.state.currentPhase = PHASES.BATTLE;
+      ProtectionStatusService.sync(battleLoneRoom);
+      expect(goliath.isProtected).toBe(true);
+
+      // 3. Second Hero bands in (Heroes are no longer lone) -> isProtected becomes false
+      battleLoneRoom.state.battlefield.push(hero2);
+      battleLoneRoom.cardLookup.set(hero2.id, hero2);
+      ProtectionStatusService.sync(battleLoneRoom);
+      expect(goliath.isProtected).toBe(false);
+    });
   });
 });

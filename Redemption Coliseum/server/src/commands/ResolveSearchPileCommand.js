@@ -95,6 +95,9 @@ class ResolveSearchPileCommand extends BaseCommand {
               selection.id,
               1,
               { ...coords, targetPlayerId, position: selection.position },
+              "",
+              "",
+              { isAbilityAction: true },
           );
 
           const success = result.movedCards.length > 0;
@@ -175,6 +178,9 @@ class ResolveSearchPileCommand extends BaseCommand {
             card.id,
             1,
             { position: "bottom" },
+            "",
+            "",
+            { isAbilityAction: true },
           );
         }
 
@@ -195,6 +201,9 @@ class ResolveSearchPileCommand extends BaseCommand {
             card.id,
             1,
             { position: "top" },
+            "",
+            "",
+            { isAbilityAction: true },
           );
         }
 

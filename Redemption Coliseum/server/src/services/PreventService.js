@@ -21,8 +21,17 @@ const VALID_DURATIONS = new Set([
 const IN_PLAY_ZONES = new Set([
   ZONES.TERRITORY,
   ZONES.BATTLEFIELD,
+  ZONES.ARTIFACT,
   ZONES.LAND_OF_BONDAGE,
 ]);
+
+function _isSourceActiveInPlay(card) {
+  if (!card || !IN_PLAY_ZONES.has(card.zone)) return false;
+  if (card.zone === ZONES.ARTIFACT) {
+    return !card.isFaceDown && card.isFaceUp !== false;
+  }
+  return true;
+}
 
 /**
  * Non-schema registry and generic evaluator for proactive `prevent` effects (REG v11.1.0 p. 77).
@@ -144,8 +153,7 @@ class PreventService {
 
     const requiresSourceInPlay = Boolean(
       (duration === "permanent" || duration === "while_condition") &&
-      resolvedSourceCard &&
-      IN_PLAY_ZONES.has(resolvedSourceCard.zone)
+      _isSourceActiveInPlay(resolvedSourceCard)
     );
 
     const whileConditions =
@@ -307,7 +315,7 @@ class PreventService {
     store.entries = store.entries.filter((entry) => {
       if (!entry.requiresSourceInPlay) return true;
       const src = this._findCard(room, state, entry.sourceCardId);
-      return Boolean(src && IN_PLAY_ZONES.has(src.zone));
+      return _isSourceActiveInPlay(src);
     });
   }
 
@@ -494,7 +502,7 @@ class PreventService {
     const state = room?.state;
     if (entry.requiresSourceInPlay) {
       const src = this._findCard(room, state, entry.sourceCardId);
-      if (!src || !IN_PLAY_ZONES.has(src.zone)) return false;
+      if (!_isSourceActiveInPlay(src)) return false;
     }
     if (entry.duration === "while_condition" && entry.whileConditions) {
       const src = this._findCard(room, state, entry.sourceCardId);

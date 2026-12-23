@@ -1694,4 +1694,187 @@ describe("Slice 6 — Special Initiative Play Validation & Interrupt/Negate Inte
     expect(ecStaticRec.status).toBe(EXECUTION_STATUS.ACTIVE);
     expect(sup.suppressedExecIds).not.toContain(ecStaticRec.execId);
   });
+
+  test("SI cost self-discard Enhancement (Goliath's Spear [L] pattern) negated and discarded by chained_target with zone_owner controller (Consecration [K] pattern)", () => {
+    const { room, state, p1, p2, placeCard } = makeBattleRoom();
+    const { AbilityLookup } = require("../src/ast/AbilityLookup");
+    const { AbilityResolver } = require("../src/ast/AbilityResolver");
+    const { EffectChronicleService } = require("../src/services/EffectChronicleService");
+    const { ActionType } = require("../../shared/actions");
+    room.abilityResolver = new AbilityResolver(room);
+
+    const hero = placeCard(
+      makeCard({ id: "h_si_cost", Name: "David", Type: "Hero", Alignment: "Good", Brigade: "Gold", controllerId: "p1" }),
+      ZONES.BATTLEFIELD
+    );
+    const ec = placeCard(
+      makeCard({ id: "ec_si_cost", Name: "Goliath", Type: "Evil Character", Alignment: "Evil", Brigade: "Brown", controllerId: "p2" }),
+      ZONES.BATTLEFIELD
+    );
+    const spear = placeCard(
+      makeCard({
+        id: "ee_spear",
+        templateId: "tpl_test_spear",
+        Name: "Goliath's Spear [L]",
+        Type: "EE",
+        Alignment: "Evil",
+        Brigade: "Brown",
+        Class: "Weapon",
+        IsCharacter: false,
+        IsEnhancement: true,
+        controllerId: "p2",
+      }),
+      ZONES.BATTLEFIELD
+    );
+    const consecration = placeCard(
+      makeCard({
+        id: "ge_consecration",
+        templateId: "tpl_test_consecration",
+        Name: "Consecration [K]",
+        Type: "GE",
+        Alignment: "Good",
+        Brigade: "Gold",
+        IsCharacter: false,
+        IsEnhancement: true,
+        controllerId: "p1",
+      }),
+      ZONES.BATTLEFIELD
+    );
+
+    const spearCostAbility = {
+      ability_id: "ab_spear_cost_discard",
+      is_optional: false,
+      costs: [
+        {
+          step: 1,
+          action: AST_ACTIONS.DISCARD,
+          effect_type: AST_EFFECT_TYPES.INSTANT,
+          target: {
+            selection_mode: AST_SELECTION_MODES.AUTOMATIC_SELF,
+            zone_owner: "controller",
+            scope: ["in_play", "set_aside"],
+            target_type: "card",
+            count: { fixed_value: 1 },
+          },
+          destination: "discard_pile",
+        },
+      ],
+      effects: [
+        {
+          step: 2,
+          action: AST_ACTIONS.DISCARD,
+          effect_type: AST_EFFECT_TYPES.INSTANT,
+          dependency: "if_you_do",
+          target: {
+            selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+            zone_owner: "either",
+            scope: ["in_play", "set_aside"],
+            target_type: "hero",
+            alignment: "good",
+            count: { fixed_value: 1 },
+          },
+          destination: "discard_pile",
+        },
+      ],
+    };
+    const consecrationAbility = {
+      ability_id: "ab_consecration_negate_discard",
+      is_optional: false,
+      effects: [
+        {
+          step: 1,
+          action: AST_ACTIONS.NEGATE,
+          effect_type: AST_EFFECT_TYPES.INSTANT,
+          target: {
+            selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+            zone_owner: "either",
+            scope: ["in_play", "set_aside"],
+            target_type: "enhancement",
+            alignment: "evil",
+            count: { fixed_value: 1 },
+          },
+        },
+        {
+          step: 2,
+          action: AST_ACTIONS.DISCARD,
+          effect_type: AST_EFFECT_TYPES.INSTANT,
+          dependency: "if_previous_successful",
+          target: {
+            selection_mode: AST_SELECTION_MODES.CHAINED_TARGET,
+            zone_owner: "controller",
+            scope: ["in_play", "set_aside"],
+            ref_step: 1,
+          },
+          destination: "discard_pile",
+        },
+      ],
+    };
+
+    const hasLogicSpy = jest.spyOn(AbilityLookup, "hasLogic").mockImplementation(
+      (id) => id === "tpl_test_spear" || id === "tpl_test_consecration"
+    );
+    const resolveSpy = jest.spyOn(AbilityLookup, "resolveAbilities").mockImplementation((id) => {
+      if (id === "tpl_test_spear") return [spearCostAbility];
+      if (id === "tpl_test_consecration") return [consecrationAbility];
+      return [];
+    });
+
+    try {
+      // 1. P2 plays Goliath's Spear: Step 0 (cost self-discard) moves Spear battlefield -> discard
+      EffectChronicleService.enqueueCards(
+        room,
+        [
+          { card: spear, abilityId: spearCostAbility.ability_id, effectStepIndex: 0, abilityGroupId: "grp_spear" },
+          { card: spear, abilityId: spearCostAbility.ability_id, effectStepIndex: 1, abilityGroupId: "grp_spear" },
+        ],
+        p2.sessionId,
+        ActionType.PLAY_EVIL_ENHANCEMENT,
+        { autoExecute: false }
+      );
+      EffectChronicleService.executeItem(room, room.clients[1], state.effectChronicle.items[0].id, { accepted: true });
+      expect(spear.zone).toBe(ZONES.DISCARD);
+
+      // Step 1 (discard Hero) triggers Special Initiative for P1
+      const step1Res = EffectChronicleService.executeItem(
+        room,
+        room.clients[1],
+        state.effectChronicle.items[0].id,
+        { accepted: true, targetCardIds: [hero.id] }
+      );
+      expect(step1Res.awaitingSpecialInitiative).toBe(true);
+      expect(state.battle.specialInitiativePlayerId).toBe(p1.sessionId);
+
+      // 2. P1 plays Consecration in Special Initiative: Step 1 negates Spear (returns it to battlefield),
+      // Step 2 chained_target discard (with zone_owner: "controller") MUST still find Spear on P2's battlefield and discard it!
+      SpecialInitiativeService.consumeSpecialInitiativeOnPlay(room, p1, consecration);
+      const logs = [];
+      room.broadcastGameLog = (m) => logs.push(m);
+
+      EffectChronicleService.enqueueCards(
+        room,
+        [
+          { card: consecration, abilityId: consecrationAbility.ability_id, effectStepIndex: 0, abilityGroupId: "grp_cons" },
+          { card: consecration, abilityId: consecrationAbility.ability_id, effectStepIndex: 1, abilityGroupId: "grp_cons" },
+        ],
+        p1.sessionId,
+        ActionType.PLAY_GOOD_ENHANCEMENT,
+        { autoExecute: false }
+      );
+
+      const negRes = EffectChronicleService.executeItem(
+        room,
+        room.clients[0],
+        state.effectChronicle.items[0].id,
+        { accepted: true, targetCardIds: [spear.id] }
+      );
+      expect(negRes.astResult.handled).toBe(true);
+      expect(spear.zone).toBe(ZONES.DISCARD);
+      expect(hero.zone).toBe(ZONES.BATTLEFIELD);
+      expect(ec.zone).toBe(ZONES.BATTLEFIELD);
+      expect(logs.some((l) => l.includes("finds no eligible targets to discard"))).toBe(false);
+    } finally {
+      hasLogicSpy.mockRestore();
+      resolveSpy.mockRestore();
+    }
+  });
 });

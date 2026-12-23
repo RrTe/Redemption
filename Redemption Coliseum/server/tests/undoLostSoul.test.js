@@ -32,6 +32,7 @@ describe("MoveCardCommand - Lost Soul Undo", () => {
   });
 
   test("should rollback both replacement card and diverted Lost Soul on undo", () => {
+    room.state.isArenaMode = true;
     // Top card is Lost Soul
     const lsCard = new Card();
     lsCard.id = "ls_1";
@@ -89,6 +90,7 @@ describe("MoveCardCommand - Lost Soul Undo", () => {
   });
 
   test("should divert Lost Soul to Land of Bondage on discard from deck without replacement card and restore it on top of deck on undo", () => {
+    room.state.isArenaMode = true;
     // Top card is Lost Soul
     const lsCard = new Card();
     lsCard.id = "ls_discard";

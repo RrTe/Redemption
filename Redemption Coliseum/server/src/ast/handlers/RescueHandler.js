@@ -14,6 +14,7 @@ const { MovementRules } = require("../../../../shared/rules/MovementRules");
 const { TargetSelectionService } = require("../TargetSelectionService");
 const { parseTargetCount } = require("../TargetCountResolver");
 const { SpecialTargetingRules } = require("../SpecialTargetingRules");
+const { ContextScopeHelper } = require("../ContextScopeHelper");
 const { AttachedCardService } = require("../AttachedCardService");
 const { BattleCharacterClassifier } = require("../../services/BattleCharacterClassifier");
 const { SpecialInitiativeService } = require("../../services/SpecialInitiativeService");
@@ -86,7 +87,8 @@ class RescueHandler {
       countInfo,
       sourceCard,
       previousSnapshot,
-      actorCard
+      actorCard,
+      context
     );
 
     if (targets.length === 0) {
@@ -280,7 +282,8 @@ class RescueHandler {
     countInfo,
     sourceCard = null,
     previousSnapshot = null,
-    actorCard = null
+    actorCard = null,
+    context = {}
   ) {
     const count = typeof countInfo === "number" ? countInfo : countInfo.count;
     const hasDynamic = Boolean(typeof countInfo === "object" && countInfo?.hasDynamic);
@@ -294,14 +297,16 @@ class RescueHandler {
       return [{ card: sourceCard, owner }];
     }
 
-    let explicitIds = Array.isArray(options.targetCardIds) ? options.targetCardIds : [];
-    if (
-      explicitIds.length === 0 &&
-      targetDef.selection_mode === AST_SELECTION_MODES.CHAINED_TARGET &&
-      previousSnapshot?.movedCards
-    ) {
-      explicitIds = previousSnapshot.movedCards.map((c) => c.cardId);
-    }
+    const { explicitIds, abortedEmptyContext } = ContextScopeHelper.resolveScopedExplicitIds(
+      targetDef,
+      options,
+      {
+        previousSnapshot,
+        stepSnapshots: context?.stepSnapshots,
+        accumulatedSnapshots: context?.accumulatedSnapshots,
+      }
+    );
+    if (abortedEmptyContext) return [];
 
     const candidates = [];
     const hasAnyOf = Array.isArray(targetDef.any_of) && targetDef.any_of.length > 0;

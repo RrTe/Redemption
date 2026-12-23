@@ -192,7 +192,15 @@ class EquipHandler {
         BattleService.onCardEnteredBattle(room, player, liveWeapon, ZONES.BATTLEFIELD, {
           fromZone,
           viaEffect: AST_ACTIONS.EQUIP,
+          deferTriggerEvents: true,
         });
+        const { BattleTriggerService } = require("../../services/BattleTriggerService");
+        BattleTriggerService.onCardEnteredBattlefield(
+          room,
+          player,
+          [liveWeapon],
+          { from: fromZone, to: ZONES.BATTLEFIELD, _skipStep6Triggers: true }
+        );
       }
     }
 

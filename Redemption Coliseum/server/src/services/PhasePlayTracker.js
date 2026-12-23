@@ -48,15 +48,25 @@ class PhasePlayTracker {
     if (!Array.isArray(room._phasePlayedCards)) {
       room._phasePlayedCards = [];
     }
+    const resolvedPlayerId = playerId || card.controllerId || card.ownerId || "";
     room._phasePlaySeq = (room._phasePlaySeq || 0) + 1;
     const seq = room._phasePlaySeq;
-    room._phasePlayedCards.push({
+    const entry = {
       cardId: card.id,
-      playerId: playerId || card.controllerId || card.ownerId || "",
+      playerId: resolvedPlayerId,
       sequence: seq,
       fromZone: meta.fromZone || "",
       toZone: meta.toZone || card.zone || "",
-    });
+      cardType: card.inGameType || card.Type || "",
+    };
+    room._phasePlayedCards.push(entry);
+
+    if (room.state) {
+      if (!Array.isArray(room.state._turnPlayedCards)) {
+        room.state._turnPlayedCards = [];
+      }
+      room.state._turnPlayedCards.push(entry);
+    }
     return seq;
   }
 
@@ -67,8 +77,13 @@ class PhasePlayTracker {
    * @param {number} sequence Sequence ID returned by `recordCardPlayed`.
    */
   static removeBySequence(room, sequence) {
-    if (!room || !sequence || !Array.isArray(room._phasePlayedCards)) return;
-    room._phasePlayedCards = room._phasePlayedCards.filter((entry) => entry.sequence !== sequence);
+    if (!room || !sequence) return;
+    if (Array.isArray(room._phasePlayedCards)) {
+      room._phasePlayedCards = room._phasePlayedCards.filter((entry) => entry.sequence !== sequence);
+    }
+    if (Array.isArray(room.state?._turnPlayedCards)) {
+      room.state._turnPlayedCards = room.state._turnPlayedCards.filter((entry) => entry.sequence !== sequence);
+    }
   }
 
   /**
@@ -79,6 +94,18 @@ class PhasePlayTracker {
   static resetPhase(room) {
     if (!room) return;
     room._phasePlayedCards = [];
+  }
+
+  /**
+   * Clears the current turn's play log on turn transition.
+   *
+   * @param {object} roomOrState GameRoom or RoomState.
+   */
+  static resetTurn(roomOrState) {
+    const state = roomOrState?.state || roomOrState;
+    if (state) {
+      state._turnPlayedCards = [];
+    }
   }
 
   /**

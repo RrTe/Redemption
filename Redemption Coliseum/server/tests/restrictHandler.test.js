@@ -325,7 +325,7 @@ describe("AST RestrictHandler & RestrictService (REG v11.1.0)", () => {
       expect(check.valid).toBe(false);
 
       // Removing source card from play lifts the permanent restriction
-      moveCard(p2, state, room.cardLookup, ZONES.TERRITORY, ZONES.DISCARD, evilSrc.id);
+      moveCard(p2, state, room.cardLookup, ZONES.TERRITORY, ZONES.DISCARD, evilSrc.id, 1, null, "", "", { isAbilityAction: true });
       const checkAfterLeave = PlayLegalityHelper.validatePlayLegality(protectedHero, ZONES.BATTLEFIELD, room, p1, { fromZone: ZONES.TERRITORY });
       expect(checkAfterLeave.valid).toBe(true);
     });

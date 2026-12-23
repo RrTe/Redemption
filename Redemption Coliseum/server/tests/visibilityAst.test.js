@@ -45,6 +45,7 @@ describe("AST Look & Reveal Handlers (REG v11.1.0)", () => {
       ],
       cardLookup: new Map(),
       broadcast: jest.fn(),
+      broadcastGameLog: jest.fn(),
       chatHistory: [],
     };
   });
@@ -806,6 +807,120 @@ describe("AST Look & Reveal Handlers (REG v11.1.0)", () => {
       expect(state.effectChronicle.items).toHaveLength(0);
     } finally {
       spy.mockRestore();
+      resolveSpy.mockRestore();
+    }
+  });
+
+  test("Per-step context_scope look(6) -> take(manual_controller up to 1) -> underdeck(context_remainder) opens selection dialog and supports 1-card take, 0-card take, and Undo (Divination [K] pattern)", () => {
+    const divAbility = {
+      ability_id: "ab_divination_pattern",
+      is_optional: false,
+      conditions: [],
+      costs: [],
+      effects: [
+        {
+          step: 1,
+          action: AST_ACTIONS.LOOK,
+          effect_type: "instant",
+          duration: "instant",
+          creates_context_scope: true,
+          target: {
+            selection_mode: AST_SELECTION_MODES.AUTOMATIC_NEXT,
+            zone_owner: AST_ZONE_OWNERS.CONTROLLER,
+            scope: [AST_SCOPES.DECK],
+            count: { fixed_value: 6 },
+          },
+        },
+        {
+          step: 2,
+          action: AST_ACTIONS.TAKE,
+          effect_type: "instant",
+          duration: "instant",
+          target: {
+            selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+            zone_owner: AST_ZONE_OWNERS.CONTROLLER,
+            scope: [AST_SCOPES.CONTEXT_SCOPE],
+            count: { min_value: 0, max_value: 1 },
+          },
+          destination: "hand",
+        },
+        {
+          step: 3,
+          action: AST_ACTIONS.UNDERDECK,
+          effect_type: "instant",
+          duration: "instant",
+          target: {
+            selection_mode: AST_SELECTION_MODES.CONTEXT_REMAINDER,
+            zone_owner: AST_ZONE_OWNERS.CONTROLLER,
+            scope: [AST_SCOPES.CONTEXT_SCOPE],
+          },
+          destination: "deck",
+          destination_position: "bottom",
+        },
+      ],
+    };
+
+    const hasLogicSpy = jest.spyOn(AbilityLookup, "hasLogic").mockImplementation((id) => id === "tmpl_div");
+    const resolveSpy = jest.spyOn(AbilityLookup, "resolveAbilities").mockImplementation((id) =>
+      id === "tmpl_div" ? [divAbility] : []
+    );
+
+    try {
+      room.abilityResolver = new AbilityResolver(room);
+      const src = createCard({ id: "div_src", templateId: "tmpl_div", Name: "Divination [K]", Type: "EE", Alignment: "Evil", controllerId: "p1", originalOwnerId: "p1", zone: ZONES.TERRITORY });
+      const deckCards = Array.from({ length: 8 }, (_, idx) =>
+        createCard({ id: `div_d${idx + 1}`, Name: `Card ${idx + 1}`, Type: "Evil Character", Alignment: "Evil", controllerId: "p1", originalOwnerId: "p1", zone: ZONES.DECK })
+      );
+      [src, ...deckCards].forEach((c) => room.cardLookup.set(c.id, c));
+      p1.territory.push(src);
+      p1.deck.push(...deckCards);
+
+      const groupId = "grp_div_1";
+      EffectChronicleService.enqueueCards(
+        room,
+        [
+          { card: src, abilityId: divAbility.ability_id, effectStepIndex: 0, abilityGroupId: groupId },
+          { card: src, abilityId: divAbility.ability_id, effectStepIndex: 1, abilityGroupId: groupId },
+          { card: src, abilityId: divAbility.ability_id, effectStepIndex: 2, abilityGroupId: groupId },
+        ],
+        "p1",
+        ActionType.PLAY_EVIL_ENHANCEMENT,
+        { autoExecute: false }
+      );
+
+      // Step 0 (look 6) runs and automatically advances into Step 1 (take up to 1), opening the 6-card selection dialog
+      const startRes = EffectChronicleService.executeItem(room, room.clients[0], state.effectChronicle.items[0].id, {
+        accepted: true,
+        autoExecute: true,
+      });
+      expect(startRes.astResult.handled).toBe(true);
+      const takePrompt = room.clients[0].send.mock.calls.filter(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION).pop();
+      expect(takePrompt).toBeTruthy();
+      expect(takePrompt[1].action).toBe(AST_ACTIONS.TAKE);
+      expect(takePrompt[1].eligibleCardIds).toEqual(["div_d1", "div_d2", "div_d3", "div_d4", "div_d5", "div_d6"]);
+      expect(takePrompt[1].pileCards.map((c) => c.id)).toEqual(["div_d1", "div_d2", "div_d3", "div_d4", "div_d5", "div_d6"]);
+      expect(takePrompt[1].minTargets).toBe(0);
+      expect(takePrompt[1].maxTargets).toBe(1);
+
+      // Pick div_d2 -> moves to hand, then Step 2 automatically underdecks the remaining 5 cards
+      const takeCmd = new SelectTargetCommand(room, room.clients[0]);
+      takeCmd.execute({ itemId: takePrompt[1].itemId, abilityId: divAbility.ability_id, selectedCardIds: ["div_d2"] });
+      expect(p1.hand.map((c) => c.id)).toEqual(["div_d2"]);
+      expect(p1.deck.map((c) => c.id)).toEqual(["div_d7", "div_d8", "div_d1", "div_d3", "div_d4", "div_d5", "div_d6"]);
+      expect(state.effectChronicle.items).toHaveLength(0);
+
+      // Undo reverses the take + underdeck cleanly back to the exact original deck order
+      takeCmd.undo();
+      expect(p1.hand).toHaveLength(0);
+      expect(p1.deck.map((c) => c.id)).toEqual(["div_d1", "div_d2", "div_d3", "div_d4", "div_d5", "div_d6", "div_d7", "div_d8"]);
+
+      // Choosing 0 cards takes nothing and underdecks all 6 looked cards
+      const takeZeroCmd = new SelectTargetCommand(room, room.clients[0]);
+      takeZeroCmd.execute({ itemId: takePrompt[1].itemId, abilityId: divAbility.ability_id, selectedCardIds: [] });
+      expect(p1.hand).toHaveLength(0);
+      expect(p1.deck.map((c) => c.id)).toEqual(["div_d7", "div_d8", "div_d1", "div_d2", "div_d3", "div_d4", "div_d5", "div_d6"]);
+    } finally {
+      hasLogicSpy.mockRestore();
       resolveSpy.mockRestore();
     }
   });

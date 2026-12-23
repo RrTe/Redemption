@@ -21,6 +21,14 @@ const { RestrictService } = require("../../services/RestrictService");
 const { formatCardLink } = require("../../utils/gameLogFormatter");
 const logger = require("../../utils/logger");
 
+const NON_PLAY_ZONES = new Set([
+  ZONES.HAND,
+  ZONES.DECK,
+  ZONES.RESERVE,
+  ZONES.DISCARD,
+  ZONES.BANISH,
+]);
+
 /**
  * Handler for AST `play` abilities (REG v11.1.0 S. 61, 117; Rulebook S. 16, 21).
  * Validates play legality via PlayLegalityHelper, moves cards into Battle/Territory,
@@ -212,7 +220,7 @@ class PlayHandler {
         );
         if (entryRec?.entryId) battleEntryIds.push(entryRec.entryId);
         battlePlayedCards.push({ card: actualCard, fromZone });
-      } else if (CombatRules.isDominant(actualCard)) {
+      } else if (CombatRules.isDominant(actualCard) && !NON_PLAY_ZONES.has(finalZone)) {
         dominantPlayedCards.push({ card: actualCard, fromZone, toZone: finalZone });
       } else if (finalZone === ZONES.TERRITORY || finalZone === ZONES.SET_ASIDE) {
         territoryPlayedCards.push({ card: actualCard, fromZone, toZone: finalZone });
@@ -257,6 +265,7 @@ class PlayHandler {
     }
 
     this._triggerPlayedAbilities(room, player, battlePlayedCards, dominantPlayedCards, territoryPlayedCards, sourceCard);
+    BattleService.syncBattleTypeOnLostSoulMove(room, movedCards);
 
     const snapshot = {
       action: AST_ACTIONS.PLAY,
@@ -284,19 +293,20 @@ class PlayHandler {
   static _triggerPlayedAbilities(room, player, battlePlayedCards, dominantPlayedCards, territoryPlayedCards, sourceCard = null) {
     const { BattleTriggerService } = require("../../services/BattleTriggerService");
     if (battlePlayedCards.length > 0) {
+      for (const { card, fromZone } of battlePlayedCards) {
+        BattleService.onCardEnteredBattle(room, player, card, ZONES.BATTLEFIELD, {
+          fromZone,
+          viaEffect: AST_ACTIONS.PLAY,
+          entryAlreadyRecorded: true,
+          deferTriggerEvents: true,
+        });
+      }
       BattleTriggerService.onCardEnteredBattlefield(
         room,
         player,
         battlePlayedCards.map((b) => b.card),
         { from: battlePlayedCards[0].fromZone, to: ZONES.BATTLEFIELD }
       );
-      for (const { card, fromZone } of battlePlayedCards) {
-        BattleService.onCardEnteredBattle(room, player, card, ZONES.BATTLEFIELD, {
-          fromZone,
-          viaEffect: AST_ACTIONS.PLAY,
-          entryAlreadyRecorded: true,
-        });
-      }
     }
     for (const { card, fromZone, toZone } of dominantPlayedCards) {
       BattleTriggerService.onDominantPlayed(room, player, card, { from: fromZone, to: toZone });

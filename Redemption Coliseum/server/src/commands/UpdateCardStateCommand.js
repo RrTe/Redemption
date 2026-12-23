@@ -6,6 +6,8 @@ const { AST_ACTIONS } = require("../../../shared/astConstants");
 const { ZONES } = require("../../../shared/zones");
 const logger = require("../utils/logger");
 
+const STANDARD_FLIP_ZONES = new Set([ZONES.HAND, ZONES.TERRITORY, ZONES.ARTIFACT]);
+
 class UpdateCardStateCommand extends BaseCommand {
   execute(message) {
     const { cardId, updates } = message;
@@ -19,12 +21,31 @@ class UpdateCardStateCommand extends BaseCommand {
       return;
     }
 
+    const isArena = Boolean(this.state?.isArenaMode ?? this.state?.isSandboxMode);
+    const touchesFaceDown = Object.prototype.hasOwnProperty.call(updates, "isFaceDown");
+    if (!isArena && touchesFaceDown) {
+      const isOwnCard = card.controllerId === this.client?.sessionId;
+      if (!isOwnCard || !STANDARD_FLIP_ZONES.has(card.zone)) {
+        this.client?.send?.("gameToast", {
+          message: "You can only flip your own cards in hand, territory, or artifact pile!",
+          type: "warning",
+        });
+        this.canUndo = false;
+        return;
+      }
+    }
+
     this.cardId = cardId;
     this.templateId = card.templateId || card.ImageFile;
     this.cardName = card.Name;
     this.imageFile = card.ImageFile;
     this.set = card.Set;
     this.previousState = {};
+    this._chronicleTx = null;
+    this._deactivatedArtifacts = [];
+    this._deactivatedOwnStatic = false;
+
+    const prevFaceDown = Boolean(card.isFaceDown);
 
     // Core logic for state updates while capturing previous state for undo
     for (const key in updates) {
@@ -50,6 +71,53 @@ class UpdateCardStateCommand extends BaseCommand {
         this.previousState[key] = card[key];
         card[key] = updates[key];
       }
+    }
+
+    // Keep isFaceUp synchronized when toggling an Artifact face-down/face-up
+    if (touchesFaceDown && card.zone === ZONES.ARTIFACT && Object.prototype.hasOwnProperty.call(card, "isFaceUp")) {
+      if (!Object.prototype.hasOwnProperty.call(this.previousState, "isFaceUp")) {
+        this.previousState.isFaceUp = card.isFaceUp;
+      }
+      card.isFaceUp = !Boolean(card.isFaceDown);
+    }
+
+    // Sync Standard-Mode Artifact activation/deactivation hooks (REG lines 914-940)
+    if (!isArena && touchesFaceDown && card.zone === ZONES.ARTIFACT && Boolean(card.isFaceDown) !== prevFaceDown) {
+      const ownerPlayer = this.state?.players?.get?.(card.controllerId || this.client?.sessionId);
+      const { StaticAbilityService } = require("../services/StaticAbilityService");
+      if (!card.isFaceDown) {
+        // Turning face-up: enforce single active Artifact rule, then activate immediate/static/triggered abilities
+        if (ownerPlayer) {
+          for (const existing of Array.from(ownerPlayer[ZONES.ARTIFACT] || [])) {
+            if (!existing || existing.id === card.id) continue;
+            if (!existing.isFaceDown && existing.isFaceUp !== false) {
+              this._deactivatedArtifacts.push({
+                cardId: existing.id,
+                prevIsFaceDown: Boolean(existing.isFaceDown),
+                prevIsFaceUp: Boolean(existing.isFaceUp),
+              });
+              existing.isFaceDown = true;
+              existing.isFaceUp = false;
+              StaticAbilityService.deactivateForCard(this.room, existing);
+            }
+          }
+        }
+        if (ownerPlayer && this.state?.effectChronicle) {
+          const { ChronicleRollbackService } = require("../services/ChronicleRollbackService");
+          const { TerritoryPlayTriggerService } = require("../services/TerritoryPlayTriggerService");
+          const tx = ChronicleRollbackService.beginTransaction(this.room, { command: "UpdateCardStateCommand" });
+          try {
+            TerritoryPlayTriggerService.emitArtifactActivationTriggers(this.room, ownerPlayer, [card]);
+          } finally {
+            this._chronicleTx = ChronicleRollbackService.endTransaction(this.room, tx);
+          }
+        }
+      } else {
+        // Turning face-down: deactivate continuous static abilities on this Artifact
+        const deactivatedCount = StaticAbilityService.deactivateForCard(this.room, card);
+        this._deactivatedOwnStatic = deactivatedCount > 0;
+      }
+      this._reevaluateBoardStatuses();
     }
 
     this.canUndo = true;
@@ -126,6 +194,15 @@ class UpdateCardStateCommand extends BaseCommand {
     const card = this.room.cardLookup.get(this.cardId);
     if (!card) return;
 
+    const player = this.state.players.get(this.client.sessionId);
+    if (this._chronicleTx && player) {
+      const { ChronicleRollbackService } = require("../services/ChronicleRollbackService");
+      ChronicleRollbackService.rollbackTransaction(this.room, this._chronicleTx, player, {
+        reprompt: false,
+      });
+      this._chronicleTx = null;
+    }
+
     for (const key in this.previousState) {
       if (key === "counters" && typeof this.previousState[key] === "object") {
         for (const counterKey in this.previousState[key]) {
@@ -136,7 +213,36 @@ class UpdateCardStateCommand extends BaseCommand {
       }
     }
 
-    const player = this.state.players.get(this.client.sessionId);
+    if (Array.isArray(this._deactivatedArtifacts) && this._deactivatedArtifacts.length > 0) {
+      const { StaticAbilityService } = require("../services/StaticAbilityService");
+      const reactivateCards = [];
+      for (const rec of this._deactivatedArtifacts) {
+        const art = this.room.cardLookup?.get?.(rec.cardId);
+        if (!art) continue;
+        art.isFaceDown = rec.prevIsFaceDown;
+        art.isFaceUp = rec.prevIsFaceUp;
+        if (!art.isFaceDown && art.isFaceUp !== false && art.zone === ZONES.ARTIFACT) {
+          reactivateCards.push(art);
+        }
+      }
+      this._deactivatedArtifacts = [];
+      if (reactivateCards.length > 0 && player) {
+        StaticAbilityService.activateForCards(this.room, player, reactivateCards);
+      }
+    }
+
+    if (this._deactivatedOwnStatic) {
+      this._deactivatedOwnStatic = false;
+      if (!card.isFaceDown && card.isFaceUp !== false && card.zone === ZONES.ARTIFACT && player) {
+        const { StaticAbilityService } = require("../services/StaticAbilityService");
+        StaticAbilityService.activateForCards(this.room, player, [card]);
+      }
+    }
+
+    if (Object.prototype.hasOwnProperty.call(this.previousState, "isFaceDown") && card.zone === ZONES.ARTIFACT) {
+      this._reevaluateBoardStatuses();
+    }
+
     const templateId = this.templateId || this.cardName;
     const isHidden = Boolean(card.isFaceDown || this.previousState?.isFaceDown || card.zone === ZONES.HAND);
     const cardDisplay = isHidden ? "a face-down card" : `{{${templateId}|${this.cardName}}}`;
@@ -161,6 +267,26 @@ class UpdateCardStateCommand extends BaseCommand {
     if (card.zone === ZONES.BATTLEFIELD) {
       BattleService.recalculate(this.room);
     }
+  }
+
+  /** @private */
+  _reevaluateBoardStatuses() {
+    if (!this.state) return;
+    const cardLookup = this.room?.cardLookup;
+    if (this.state._negateSuppressions?.entries?.length > 0 || this.state._abilityExecutionLedger?.entries?.length > 0) {
+      const { NegateSuppressionService } = require("../services/NegateSuppressionService");
+      NegateSuppressionService.reevaluateSuppressions(this.room, { cardLookup, skipUndo: true });
+    }
+    if (this.state._restrictions?.entries?.length > 0) {
+      const { RestrictService } = require("../services/RestrictService");
+      RestrictService.reevaluateRestrictions(this.room, { cardLookup });
+    }
+    if (this.state._preventions?.entries?.length > 0) {
+      const { PreventService } = require("../services/PreventService");
+      PreventService.reevaluatePreventions(this.room, { cardLookup });
+    }
+    const { ProtectionStatusService } = require("../services/ProtectionStatusService");
+    ProtectionStatusService.sync(this.room);
   }
 }
 

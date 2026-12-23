@@ -3,6 +3,8 @@ import { ZONES, type Zone } from "../../../shared/zones";
 import { type TypedRoom } from "./gameUI";
 import { type GameNetworkManager } from "../network/GameNetworkManager"; // ✨ NEU
 import { TargetBorderEffect } from "./effects/TargetBorderEffect";
+import { ToastManager } from "./managers/ToastManager";
+import { UI_STRINGS } from "../constants/uiStrings";
 import { DEBUG } from "../utils/logger";
 
 const SHADOW_CONFIG = {
@@ -168,6 +170,13 @@ export class PileUI extends Phaser.GameObjects.Container {
         !isOpponent &&
         pointer.leftButtonReleased()
       ) {
+        const isArenaMode = Boolean(
+          room?.state?.isArenaMode ?? (room?.state as any)?.isSandboxMode,
+        );
+        if (!isArenaMode) {
+          ToastManager.show(UI_STRINGS.TOASTS.MANUAL_DRAW_ARENA_ONLY, "warning");
+          return;
+        }
         networkManager?.sendMoveCard({
           from: ZONES.DECK,
           to: ZONES.HAND,

@@ -122,7 +122,8 @@ export function isArtifactTurnFlipAllowedInStandardMode(
   if (currentZone !== ZONES.ARTIFACT) return false;
   if (cardData.controllerId !== sessionId) return false;
   if (state.activePlayer !== sessionId) return false;
-  return ARTIFACT_TOGGLE_PHASES.has(String(state.currentPhase || ""));
+  const phase = String(state.currentPhase || "").toLowerCase().trim();
+  return ARTIFACT_TOGGLE_PHASES.has(phase);
 }
 
 /**

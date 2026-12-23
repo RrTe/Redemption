@@ -362,7 +362,7 @@ describe("Bilateral Phase Transition Handshake", () => {
     expect(room.state.phaseHoldPlayerId).toBe("p2");
   });
 
-  test("Unblocked Battle Pass: defender sets blockDeclined with undo support, attacker cannot pass block", () => {
+  test("Unblocked Battle Pass: defender pass initiates Battle Resolution (REG Rule C), attacker cannot pass block", () => {
     room.clients = [client1, client2];
     room.state.currentPhase = PHASES.BATTLE;
     room.state.battle.stateReason = BATTLE_STATE_REASON.UNBLOCKED;
@@ -374,15 +374,13 @@ describe("Bilateral Phase Transition Handshake", () => {
     // Attacker trying to pass unblocked block window is ignored
     new PassInitiativeCommand(room, client1).execute();
     expect(room.state.battle.blockDeclined).toBe(false);
+    expect(room.state.currentPhase).toBe(PHASES.BATTLE);
 
-    // Defender passes unblocked window
+    // Defender passes unblocked window -> initiates immediate Battle Resolution (non-undoable) & advances to Discard
     const defenderPass = new PassInitiativeCommand(room, client2);
     defenderPass.execute();
-    expect(room.state.battle.blockDeclined).toBe(true);
-    expect(defenderPass.canUndo).toBe(true);
-
-    defenderPass.undo();
-    expect(room.state.battle.blockDeclined).toBe(false);
+    expect(defenderPass.canUndo).toBe(false);
+    expect(room.state.currentPhase).toBe(PHASES.DISCARD);
   });
 
   test("Battle Initiative Pass takes priority over a stale phaseHoldPlayerId and clears hold with undo support", () => {

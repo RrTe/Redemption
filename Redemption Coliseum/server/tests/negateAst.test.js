@@ -253,13 +253,13 @@ describe("NegateHandler (Instant Negate & Chained Negate-on-Negate)", () => {
     const ee2 = addCard(p2, ZONES.BATTLEFIELD, { id: "ee2", Name: "Last Enh", Type: "Evil Enhancement", Alignment: "Evil" });
     const ge = addCard(p1, ZONES.BATTLEFIELD, { id: "ge1", Name: "Counter" });
 
-    moveCard(p1, room.state, room.cardLookup, ZONES.BATTLEFIELD, ZONES.DISCARD, h1.id);
+    moveCard(p1, room.state, room.cardLookup, ZONES.BATTLEFIELD, ZONES.DISCARD, h1.id, 1, null, "", "", { isAbilityAction: true });
     const rec1 = AbilityExecutionLedger.recordExecution(room, {
       cardId: ee1.id,
       controllerId: p2.sessionId,
       snapshots: [{ action: AST_ACTIONS.DISCARD, movedCards: [{ cardId: h1.id, fromZone: ZONES.BATTLEFIELD, toZone: ZONES.DISCARD, ownerId: p1.sessionId }] }],
     });
-    moveCard(p1, room.state, room.cardLookup, ZONES.BATTLEFIELD, ZONES.DISCARD, h2.id);
+    moveCard(p1, room.state, room.cardLookup, ZONES.BATTLEFIELD, ZONES.DISCARD, h2.id, 1, null, "", "", { isAbilityAction: true });
     const rec2 = AbilityExecutionLedger.recordExecution(room, {
       cardId: ee2.id,
       controllerId: p2.sessionId,
@@ -298,7 +298,7 @@ describe("NegateHandler (Instant Negate & Chained Negate-on-Negate)", () => {
 
     ec.counters.set("strength_mod", 4);
     ec.counters.set("toughness_mod", 4);
-    moveCard(p1, room.state, room.cardLookup, ZONES.BATTLEFIELD, ZONES.DISCARD, hero.id);
+    moveCard(p1, room.state, room.cardLookup, ZONES.BATTLEFIELD, ZONES.DISCARD, hero.id, 1, null, "", "", { isAbilityAction: true });
 
     const starRec = AbilityExecutionLedger.recordExecution(room, {
       cardId: ec.id,
@@ -559,5 +559,92 @@ describe("NegateHandler (Instant Negate & Chained Negate-on-Negate)", () => {
         target: { selection_mode: AST_SELECTION_MODES.AUTOMATIC_LAST, target_type: "evil_enhancement" },
       })
     ).toBe("Negate last evil enhancement");
+  });
+
+  test("chained_target with ref_step chains Step 1 negate target into Step 2 rescue (Son of God pattern)", () => {
+    const { RescueHandler } = require("../src/ast/handlers/RescueHandler");
+    const { room, p1, p2, addCard } = createMockRoom();
+    const dom = addCard(p1, ZONES.TERRITORY, {
+      id: "sog_dom",
+      Name: "Son of God",
+      Type: "Dominant",
+      Alignment: "Good",
+      IsCharacter: false,
+    });
+    const lsFirst = addCard(p2, ZONES.LAND_OF_BONDAGE, {
+      id: "ls_first",
+      Name: "Lost Soul A",
+      Type: "Lost Soul",
+      Alignment: "Neutral",
+      IsCharacter: false,
+    });
+    const lsSecond = addCard(p2, ZONES.LAND_OF_BONDAGE, {
+      id: "ls_second",
+      Name: "Lost Soul B",
+      Type: "Lost Soul",
+      Alignment: "Neutral",
+      IsCharacter: false,
+    });
+
+    const ability = {
+      ability_id: "ab_1_negate_and_rescue",
+      effects: [
+        {
+          step: 1,
+          action: AST_ACTIONS.NEGATE,
+          effect_type: "instant",
+          creates_context_scope: true,
+          target: {
+            selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+            zone_owner: "opponent",
+            scope: [ZONES.LAND_OF_BONDAGE],
+            target_type: "lost_soul",
+            count: { fixed_value: 1 },
+          },
+        },
+        {
+          step: 2,
+          action: AST_ACTIONS.RESCUE,
+          effect_type: "instant",
+          dependency: "if_previous_successful",
+          target: {
+            selection_mode: AST_SELECTION_MODES.CHAINED_TARGET,
+            zone_owner: "opponent",
+            scope: [ZONES.LAND_OF_BONDAGE],
+            target_type: "lost_soul",
+            ref_step: 1,
+          },
+          destination: ZONES.LAND_OF_REDEMPTION,
+        },
+      ],
+    };
+
+    const runRes = AstEffectRunner.runAbility(ability, {
+      room,
+      player: p1,
+      card: dom,
+      item: { id: "i_sog", cardId: dom.id },
+      options: { targetCardIds: [lsSecond.id] },
+    });
+
+    expect(runRes.handled).toBe(true);
+    expect(lsFirst.zone).toBe(ZONES.LAND_OF_BONDAGE);
+    expect(lsSecond.zone).toBe(ZONES.LAND_OF_REDEMPTION);
+    expect(p1.redeemedSouls).toBe(1);
+
+    // Empty chained context must NOT fall back to rescuing an arbitrary Lost Soul
+    const emptyRescue = RescueHandler.execute({
+      room,
+      player: p1,
+      effect: ability.effects[1],
+      item: { id: "i_sog_empty", cardId: dom.id },
+      previousSnapshot: { action: AST_ACTIONS.NEGATE, targetCardIds: [] },
+      stepSnapshots: { 1: { action: AST_ACTIONS.NEGATE, targetCardIds: [] } },
+      options: {},
+    });
+    expect(emptyRescue.success).toBe(true);
+    expect(emptyRescue.snapshot.movedCards).toHaveLength(0);
+    expect(lsFirst.zone).toBe(ZONES.LAND_OF_BONDAGE);
+    expect(p2[ZONES.LAND_OF_BONDAGE].some((c) => c.id === lsFirst.id)).toBe(true);
   });
 });

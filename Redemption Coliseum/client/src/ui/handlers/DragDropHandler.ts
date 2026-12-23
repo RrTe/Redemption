@@ -9,6 +9,8 @@ import { StackedPileUI } from "../StackedPileUI.js";
 import { type MoveCardMessage } from "../../../../shared/messages.js";
 import { ZONES, PILE_ZONES, type Zone } from "../../../../shared/zones.js";
 import { CombatClassifier } from "../../../../shared/rules/CombatClassifier.js";
+import { MovementRules } from "../../../../shared/rules/MovementRules.js";
+import { PHASES } from "../../../../shared/phases.js";
 import { log } from "../../utils/logger.js";
 import { ElementManager } from "../managers/ElementManager";
 import { TypeSelectionOverlay, type TypeSelectionOption } from "../components/TypeSelectionOverlay";
@@ -531,7 +533,7 @@ export class DragDropHandler {
     if (!isArenaMode && this.room.state?.currentPhase === "battle" && activeSiPlayerId) {
       if (activeSiPlayerId !== this.room.sessionId) {
         log("Input", `[DROP] Blocked card move during opponent's Special Initiative.`);
-        ToastManager.show("Waiting for opponent's Special Initiative!", "warning");
+        ToastManager.show(UI_STRINGS.TOASTS.WAITING_OPPONENT_SI, "warning");
         gameObject.setData("drop_action_taken", true);
         this.snapBack(gameObject);
         return;
@@ -557,6 +559,22 @@ export class DragDropHandler {
     }
 
     const currentControllerId = gameObject.cardData.controllerId;
+
+    const isArtifactOrSetAsideToOwnTerritory =
+      !isAttached &&
+      (fromZone === ZONES.ARTIFACT || fromZone === ZONES.SET_ASIDE) &&
+      toZone === ZONES.TERRITORY &&
+      (!targetOwnerId || targetOwnerId === currentControllerId);
+
+    if (isArtifactOrSetAsideToOwnTerritory) {
+      log(
+        "Input",
+        `[DROP] Card already displayed in own Territory area (${fromZone}). Snapping back.`,
+      );
+      gameObject.setData("drop_action_taken", true);
+      this.snapBack(gameObject);
+      return;
+    }
 
     const isSameZoneMove =
       !isAttached &&
@@ -605,7 +623,13 @@ export class DragDropHandler {
       };
 
       // Intercept if it's a Dual Card being played to the field
-      const isFieldMove = [ZONES.BATTLEFIELD, ZONES.TERRITORY, ZONES.LAND_OF_BONDAGE, ZONES.SET_ASIDE].includes(destinationZone);
+      const isFieldMove = [
+        ZONES.BATTLEFIELD,
+        ZONES.TERRITORY,
+        ZONES.ARTIFACT,
+        ZONES.LAND_OF_BONDAGE,
+        ZONES.SET_ASIDE,
+      ].includes(destinationZone);
       
       const staticData = staticCardData.cards.find((c: any) => 
         (gameObject.cardData.templateId && c.id === gameObject.cardData.templateId) ||
@@ -614,7 +638,84 @@ export class DragDropHandler {
         c.Set === gameObject.cardData.Set)
       );
 
-      if (isFieldMove && staticData && staticData.sides && staticData.sides.length > 1) {
+      // Redirect manual hand-to-own-territory drops for Artifacts, Covenants, and Curses to Artifact zone.
+      const resolveDropDestination = (
+        zone: Zone,
+        inGameType = "",
+        inGameAlignment = "",
+      ): Zone => {
+        if (
+          fromZone !== ZONES.HAND ||
+          zone !== ZONES.TERRITORY ||
+          (coords.targetPlayerId && coords.targetPlayerId !== this.room.sessionId)
+        ) {
+          return zone;
+        }
+        const effectiveCard = inGameType || inGameAlignment
+          ? Object.assign(Object.create(gameObject.cardData), {
+              inGameType: inGameType || gameObject.cardData.inGameType || "",
+              inGameAlignment: inGameAlignment || gameObject.cardData.inGameAlignment || "",
+            })
+          : gameObject.cardData;
+        return MovementRules.resolveArtifactDropZone(effectiveCard, fromZone, zone, {
+          actingPlayerId: this.room.sessionId,
+          targetPlayerId: coords.targetPlayerId || this.room.sessionId,
+        }) as Zone;
+      };
+
+      // Avoid importing CombatRules/BattleEntryTracker (CJS-only SideAttributeEvaluator) into browser bundle.
+      const validateStandardHandMove = (inGameType = "", inGameAlignment = "") => {
+        const effectiveCard = inGameType || inGameAlignment
+          ? Object.assign(Object.create(gameObject.cardData), {
+              inGameType: inGameType || gameObject.cardData.inGameType || "",
+              inGameAlignment: inGameAlignment || gameObject.cardData.inGameAlignment || "",
+            })
+          : gameObject.cardData;
+        const resolvedToZone = resolveDropDestination(destinationZone, inGameType, inGameAlignment);
+
+        const isLostSoulToLob =
+          resolvedToZone === ZONES.LAND_OF_BONDAGE && MovementRules.isLostSoul(effectiveCard);
+        const isOwnSi = Boolean(activeSiPlayerId && activeSiPlayerId === this.room.sessionId);
+        const chronicle = this.room.state?.effectChronicle;
+        if (
+          !isLostSoulToLob &&
+          !isOwnSi &&
+          resolvedToZone !== ZONES.DISCARD &&
+          ((chronicle?.items?.length || 0) > 0 || Boolean(chronicle?.isResolving))
+        ) {
+          return { valid: false, error: UI_STRINGS.TOASTS.ABILITIES_MUST_RESOLVE };
+        }
+
+        const movementRes = MovementRules.validate({
+          card: gameObject.cardData,
+          effectiveCard,
+          state: this.room.state,
+          cardControllerId: gameObject.cardData.controllerId || this.room.sessionId,
+          targetPlayerId: coords.targetPlayerId || this.room.sessionId,
+          fromZone,
+          toZone: resolvedToZone,
+          isArena: isArenaMode,
+          options: {
+            actingPlayerId: this.room.sessionId,
+            inGameType,
+            inGameAlignment,
+          },
+        });
+        if (!movementRes.valid) return movementRes;
+
+        if (
+          resolvedToZone === ZONES.BATTLEFIELD &&
+          this.room.state?.currentPhase !== PHASES.BATTLE
+        ) {
+          return { valid: false, error: UI_STRINGS.TOASTS.ONLY_IN_BATTLE };
+        }
+        return { valid: true };
+      };
+
+      const isDualCardWithSides =
+        isFieldMove && staticData && staticData.sides && staticData.sides.length > 1;
+
+      if (isDualCardWithSides) {
         log("Input", `[MOVE] Dual Card detected! Evaluating TypeSelectionOverlay options...`);
 
         // Build options based on card sides without duplicates
@@ -632,8 +733,11 @@ export class DragDropHandler {
           let label = type || alignment || `Option ${index + 1}`;
           let id = type || alignment || `side${index}`;
 
-          // Special case: Covenants & Curses played as Artifacts (show Trophy / Art icon)
-          if (typeUpper === "COVENANT" || typeUpper === "CURSE") {
+          // Special case: Covenants & Curses played as Artifacts outside Battle
+          if (
+            (typeUpper === "COVENANT" || typeUpper === "CURSE") &&
+            destinationZone !== ZONES.BATTLEFIELD
+          ) {
             inGameType = "Artifact";
             iconKey = "Art";
             label = "Artifact";
@@ -659,6 +763,20 @@ export class DragDropHandler {
           }
         });
 
+        // Pre-validate in Standard Mode so illegal hand plays (e.g. Draw/Upkeep) snap back with a toast
+        if (!isArenaMode && fromZone === ZONES.HAND && options.length > 0) {
+          const validationResults = options.map((opt) =>
+            validateStandardHandMove(opt.inGameType, opt.inGameAlignment),
+          );
+          if (validationResults.every((res) => !res.valid)) {
+            const firstError = validationResults.find((res) => res.error)?.error || UI_STRINGS.TOASTS.MANUAL_MOVE_RESTRICTED;
+            ToastManager.show(firstError, "warning");
+            gameObject.setData("drop_action_taken", true);
+            this.snapBack(gameObject);
+            return;
+          }
+        }
+
         if (options.length > 1) {
           log("Input", `[MOVE] Dual Card detected! Showing TypeSelectionOverlay...`);
           gameObject.setData("drop_action_taken", true);
@@ -672,9 +790,26 @@ export class DragDropHandler {
             (selectedOption: TypeSelectionOption) => {
               log("Input", `[MOVE] Dual Card option selected:`, selectedOption);
               gameObject.setData(CARD_DRAG_CONFIG.DATA_KEYS.WAITING_FOR_OVERLAY, false);
-              
+
+              if (!isArenaMode && fromZone === ZONES.HAND) {
+                const chosenCheck = validateStandardHandMove(
+                  selectedOption.inGameType,
+                  selectedOption.inGameAlignment,
+                );
+                if (!chosenCheck.valid) {
+                  ToastManager.show(chosenCheck.error || UI_STRINGS.TOASTS.MANUAL_MOVE_RESTRICTED, "warning");
+                  this.snapBack(gameObject);
+                  return;
+                }
+              }
+
               message.inGameType = selectedOption.inGameType;
               message.inGameAlignment = selectedOption.inGameAlignment;
+              message.to = resolveDropDestination(
+                destinationZone,
+                selectedOption.inGameType,
+                selectedOption.inGameAlignment,
+              );
               
               this.markPendingServerDrop(gameObject);
               this.networkManager.sendMoveCard(message);
@@ -692,8 +827,25 @@ export class DragDropHandler {
           message.inGameType = options[0].inGameType;
           message.inGameAlignment = options[0].inGameAlignment;
         }
+      } else if (!isArenaMode && fromZone === ZONES.HAND) {
+        const moveCheck = validateStandardHandMove(
+          message.inGameType || "",
+          message.inGameAlignment || "",
+        );
+        if (!moveCheck.valid) {
+          log("Input", `[DROP] Blocked illegal Standard-Mode hand move: ${moveCheck.error}`);
+          ToastManager.show(moveCheck.error || UI_STRINGS.TOASTS.MANUAL_MOVE_RESTRICTED, "warning");
+          gameObject.setData("drop_action_taken", true);
+          this.snapBack(gameObject);
+          return;
+        }
       }
 
+      message.to = resolveDropDestination(
+        destinationZone,
+        message.inGameType || "",
+        message.inGameAlignment || "",
+      );
       log(
         "Input",
         `[MOVE] Sending full moveCard message for zone change:`,

@@ -52,6 +52,7 @@ export interface RequestTargetSelectionMessage {
   targetType: "card" | "pile";
   targetZone?: Zone | string;
   isPileTarget?: boolean;
+  revealOpponentHand?: boolean;
   eligibleCardIds?: string[];
   searchedPiles?: string[];
   pileCards?: any[];

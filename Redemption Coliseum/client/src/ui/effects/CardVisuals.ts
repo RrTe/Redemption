@@ -660,7 +660,7 @@ export class CardVisuals {
     this.targetBorderEffect.show(isActive);
   }
 
-  /** Toggles the calm golden-cyan double shield frame for protected cards. */
+  /** Toggles the emerald-teal shield silhouette aura for protected cards. */
   public updateProtectedEffect(isProtected: boolean): void {
     if (isProtected) {
       this.shieldBorderEffect.setSize(this.cardUI.width, this.cardUI.height, 8);

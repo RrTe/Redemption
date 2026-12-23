@@ -849,8 +849,22 @@ describe("Phase 3: Battle System Primitives & Combat Rules (REG v11.0.0)", () =>
       BattleService.onCardEnteredBattle(room, p1, inBattleHero, ZONES.BATTLEFIELD);
       expect(state.battle.rescueAttemptOccurred).toBe(true);
 
-      // 2. Move hero back to territory -> clears isBanded, keeps rescueAttemptOccurred = true
-      const returnRes = moveCard(p1, state, room.cardLookup, ZONES.BATTLEFIELD, ZONES.TERRITORY, inBattleHero.id);
+      // Keep a blocking EC in battle so battle stays active while hero withdraws
+      const blockerEc = createCard({
+        id: "ec_keep_battle",
+        Name: "Battle Blocker",
+        Alignment: "Evil",
+        Type: "Evil Character",
+        IsCharacter: true,
+        controllerId: "p2",
+        originalOwnerId: "p2",
+        zone: ZONES.BATTLEFIELD,
+      });
+      room.cardLookup.set(blockerEc.id, blockerEc);
+      state.battlefield.push(blockerEc);
+
+      // 2. Move hero back to territory via effect -> clears isBanded, keeps rescueAttemptOccurred = true
+      const returnRes = moveCard(p1, state, room.cardLookup, ZONES.BATTLEFIELD, ZONES.TERRITORY, inBattleHero.id, 1, null, "", "", { isAbilityAction: true });
       expect(returnRes.error).toBeUndefined();
       const returnedHero = room.cardLookup.get(hero.id);
       expect(returnedHero.isBanded).toBe(false);
@@ -929,7 +943,7 @@ describe("Phase 3: Battle System Primitives & Combat Rules (REG v11.0.0)", () =>
       expect(state.battle.rescuerStrength).toBe(14); // 5 + 4 + 3 + 2
 
       // Discard Red Hero -> Red Enhancement becomes orphaned and is automatically discarded, White Enhancement stays
-      moveCard(p1, state, room.cardLookup, ZONES.BATTLEFIELD, ZONES.DISCARD, redHero.id);
+      moveCard(p1, state, room.cardLookup, ZONES.BATTLEFIELD, ZONES.DISCARD, redHero.id, 1, null, "", "", { isAbilityAction: true });
       BattleService.recalculate(room);
 
       expect(room.cardLookup.get(redEnh.id).zone).toBe(ZONES.DISCARD);
@@ -1282,9 +1296,9 @@ describe("Phase 3: Battle System Primitives & Combat Rules (REG v11.0.0)", () =>
       });
       const ec = createCard({
         id: "ec_pass_test",
-        Name: "Weak Blocker",
-        Strength: "4",
-        Toughness: "4",
+        Name: "Equal Blocker",
+        Strength: "10",
+        Toughness: "10",
         Alignment: "Evil",
         Type: "Evil Character",
         IsCharacter: true,
@@ -1296,12 +1310,13 @@ describe("Phase 3: Battle System Primitives & Combat Rules (REG v11.0.0)", () =>
       room.cardLookup.set(hero.id, hero);
       room.cardLookup.set(ec.id, ec);
       state.battlefield.push(hero, ec);
+      state.lastBattleCardPlayerId = "p1";
       BattleService.recalculate(room);
 
-      // p2 is losing by numbers (10/10 vs 4/4) -> p2 holds initiative
+      // Mutual Destruction (10/10 vs 10/10, p1 played last) -> p2 holds initiative
       expect(state.battle.initiativePlayerId).toBe("p2");
 
-      // p2 clicks Pass on BattleHUD -> initiative transfers to p1
+      // p2 clicks Pass on BattleHUD -> initiative transfers to p1 (1/3)
       const p2Client = room.clients.find((c) => c.sessionId === "p2");
       const passCmd = new PassInitiativeCommand(room, p2Client);
       passCmd.execute();

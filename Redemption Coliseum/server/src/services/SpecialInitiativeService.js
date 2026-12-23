@@ -101,9 +101,13 @@ class SpecialInitiativeService {
     }
 
     if (item && resolvedControllerId) {
+      const allTargetCardIds = removingCandidates
+        .map((cand) => (cand?.card || cand)?.id)
+        .filter(Boolean);
       item.pendingSpecialInitiative = {
         targetCardId: primaryTarget.id,
         targetCardIds: siTargetCards.map((c) => c.id),
+        allTargetCardIds: allTargetCardIds.length > 0 ? allTargetCardIds : siTargetCards.map((c) => c.id),
         targetOwnerId: resolvedControllerId,
         initiatorId: actingPlayer.sessionId,
         options,
@@ -193,6 +197,10 @@ class SpecialInitiativeService {
       }
 
       const targetIds = psi.targetCardIds || [psi.targetCardId];
+      const resumeTargetIds =
+        Array.isArray(psi.allTargetCardIds) && psi.allTargetCardIds.length > 0
+          ? psi.allTargetCardIds
+          : targetIds;
       ActionTelegraphService.send(room, {
         sourceCardId: item?.cardId,
         targetCardIds: targetIds,
@@ -205,7 +213,7 @@ class SpecialInitiativeService {
         resumeResult = room.abilityResolver.resolve(item, {
           ...psi.options,
           specialInitiativeDeclined: true,
-          targetCardIds: targetIds,
+          targetCardIds: resumeTargetIds,
         });
         if (
           resumeResult &&

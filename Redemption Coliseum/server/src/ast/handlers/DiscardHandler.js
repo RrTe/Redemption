@@ -323,9 +323,16 @@ class DiscardHandler {
 
     const candidates = [];
     const hasAnyOf = Array.isArray(targetDef.any_of) && targetDef.any_of.length > 0;
-    const zoneOwner = hasAnyOf
-      ? SelectorComposer.resolveScanZoneOwner(targetDef)
-      : (targetDef.zone_owner || "either");
+    const usesChainedOrContext =
+      explicitIds.length > 0 &&
+      (targetDef.selection_mode === AST_SELECTION_MODES.CHAINED_TARGET ||
+        targetDef.selection_mode === AST_SELECTION_MODES.CONTEXT_REMAINDER ||
+        ContextScopeHelper.hasContextScopeToken(targetDef.scope));
+    // Chained/context-scoped targets are authoritatively resolved from a prior step snapshot
+    // (e.g. Negate + Discard where schema defaults zone_owner to "controller"), so scan all players.
+    const zoneOwner = usesChainedOrContext
+      ? "either"
+      : (hasAnyOf ? SelectorComposer.resolveScanZoneOwner(targetDef) : (targetDef.zone_owner || "either"));
     let playersToScan = [];
 
     for (const p of room.state.players.values()) {

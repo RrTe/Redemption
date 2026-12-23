@@ -4,11 +4,7 @@ import { type TypedRoom } from "../gameUI";
 import { type CardUI } from "../CardUI";
 import { type CardState, type PlayerState } from "../../../../shared/types";
 import { PHASES } from "../../../../shared/phases.js"; // ✨ FIX: Import für Battle-Phase Check
-import { ZONES } from "../../../../shared/zones";
-import {
-  CARD_TYPES,
-  MANAGED_TERRITORY_TYPES,
-} from "../../../../shared/card-constants";
+import { partitionTerritoryBoardCards } from "../../../../shared/rules/BoardZoneProjection.js";
 import { log, DEBUG } from "../../utils/logger";
 import { ViewportManager } from "../managers/ViewportManager";
 
@@ -151,23 +147,14 @@ export class FieldRenderer {
     attachmentMap: Map<string, CardState[]>,
     renderedCardIds: Set<string>,
   ): number {
-    const { territory } = playerState;
-    const rootCards = territory.filter((c) => !c.attachedTo);
-
-    const heroes = rootCards.filter((card) => (card.inGameType || card.Type) === CARD_TYPES.HERO);
-    const fortresses = rootCards.filter(
-      (card) =>
-        (card.inGameType || card.Type) === CARD_TYPES.FORTRESS || (card.inGameType || card.Type) === CARD_TYPES.SITE,
-    );
-    const evilCharacters = rootCards.filter(
-      (card) => (card.inGameType || card.Type) === CARD_TYPES.EC,
-    );
-    const artifacts = rootCards.filter(
-      (card) => (card.inGameType || card.Type) === CARD_TYPES.ARTIFACT,
-    );
-    const unmanagedCards = rootCards.filter(
-      (card) => !MANAGED_TERRITORY_TYPES.includes(card.inGameType || card.Type),
-    );
+    const {
+      heroes,
+      fortresses,
+      evilCharacters,
+      artifacts,
+      unmanagedCards,
+      totalCount,
+    } = partitionTerritoryBoardCards(playerState);
 
     const areas = isOpponent
       ? {
@@ -192,7 +179,7 @@ export class FieldRenderer {
 
     this._renderUnmanagedRow(unmanagedCards, areas.unmanaged, isOpponent, attachmentMap, renderedCardIds);
 
-    return territory.length;
+    return totalCount;
   }
 
   private _renderCardRow(

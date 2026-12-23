@@ -8,6 +8,7 @@ const {
 } = require("../../../shared/card-constants");
 const { PHASES } = require("../../../shared/phases");
 const { MoveValidator } = require("../../../shared/rules/MoveValidator");
+const { MovementRules } = require("../../../shared/rules/MovementRules");
 const { SideAttributeEvaluator } = require("../../../shared/rules/SideAttributeEvaluator");
 const { ArraySchema, $changes } = require("@colyseus/schema");
 const { PlayerState } = require("../state/PlayerState");
@@ -496,7 +497,7 @@ function _moveCardById(
   const isLostSoulTerritoryRedirect = Boolean(
     isLostSoul && !options?.isUndo && options?.isAbilityAction && to === ZONES.TERRITORY
   );
-  const effectiveTo = (isDiverted || isLostSoulTerritoryRedirect) ? ZONES.LAND_OF_BONDAGE : to;
+  const initialTo = (isDiverted || isLostSoulTerritoryRedirect) ? ZONES.LAND_OF_BONDAGE : to;
 
   // Determine target player:
   // If diverted to Land of Bondage, default to the card's true owner!
@@ -511,11 +512,30 @@ function _moveCardById(
     targetPlayer = (trueOwnerId && state.players.get(trueOwnerId)) || state.players.get(controllerId) || actingPlayer;
   } else if (targetPlayerIdFromCoords) {
     targetPlayer = state.players.get(targetPlayerIdFromCoords);
-  } else if (PILE_ZONES.includes(effectiveTo) && trueOwnerId && state.players.has(trueOwnerId)) {
+  } else if (PILE_ZONES.includes(initialTo) && trueOwnerId && state.players.has(trueOwnerId)) {
     targetPlayer = state.players.get(trueOwnerId);
   } else {
     targetPlayer = actingPlayer;
   }
+
+  // Redirect manual hand-to-own-territory drops for Artifacts, Covenants, and Curses to ZONES.ARTIFACT.
+  const effectiveCardForRedirect = inGameType
+    ? {
+      ...card,
+      inGameType,
+      inGameAlignment: inGameAlignment || card.inGameAlignment,
+    }
+    : card;
+  const effectiveTo = MovementRules.resolveArtifactDropZone(
+    effectiveCardForRedirect,
+    effectiveFromZone,
+    initialTo,
+    {
+      ...options,
+      actingPlayerId: options?.actingPlayerId || actingPlayer?.sessionId || "",
+      targetPlayerId: targetPlayer?.sessionId || "",
+    },
+  );
 
   // ✨ FIX: Prevent moving the card if it's already in the target zone to avoid 
   // index corruption and double-move side effects.
@@ -575,14 +595,29 @@ function _moveCardById(
   card.controllerId = targetPlayer.sessionId;
   if (effectiveTo === ZONES.HAND || effectiveTo === ZONES.TERRITORY || effectiveTo === ZONES.LAND_OF_BONDAGE || effectiveTo === ZONES.SET_ASIDE) {
     card.isFaceUp = true;
+  } else if (
+    effectiveTo === ZONES.ARTIFACT &&
+    effectiveFromZone !== ZONES.ARTIFACT &&
+    !options?.isUndo &&
+    !options?.isAbilityAction
+  ) {
+    // Preserve player's chosen orientation (face-up activates immediately; face-down stays inactive).
+    card.isFaceDown = Boolean(card.isFaceDown);
+    card.isFaceUp = !card.isFaceDown;
   }
   if (effectiveFromZone === ZONES.BATTLEFIELD && effectiveTo !== ZONES.BATTLEFIELD) {
     card.isBanded = false;
     card.bandedTo = "";
+    const { BattleActivationOrderService } = require("./BattleActivationOrderService");
+    BattleActivationOrderService.clearCardBattleEntryActivations(state._roomRef || state, card.id, {
+      isUndo: Boolean(options?.isUndo),
+    });
   }
   card.counters.clear();
 
-  // Apply or clear inGame properties
+  // Apply or clear inGame properties and resync manual-ability indicator when side changes
+  const prevInGameType = card.inGameType || "";
+  const prevInGameAlignment = card.inGameAlignment || "";
   const isLeavingField = [ZONES.DECK, ZONES.DISCARD, ZONES.HAND, ZONES.BANISH, ZONES.RESERVE].includes(effectiveTo);
   if (isLeavingField) {
     card.inGameType = "";
@@ -590,6 +625,17 @@ function _moveCardById(
   } else {
     if (inGameType) card.inGameType = inGameType;
     if (inGameAlignment) card.inGameAlignment = inGameAlignment;
+  }
+  if (
+    (card.inGameType || "") !== prevInGameType ||
+    (card.inGameAlignment || "") !== prevInGameAlignment
+  ) {
+    try {
+      const { ManualAbilityService } = require("./ManualAbilityService");
+      ManualAbilityService.syncCardManualAbilityFlag(card);
+    } catch (_e) {
+      // Ignore during minimal unit tests without AST lookup
+    }
   }
 
   logger.debug(`[MOVE_ATOMIC] Updated properties for ${card.id}: zone=${card.zone}, isFaceUp=${card.isFaceUp}`);
@@ -686,6 +732,7 @@ function _moveCardById(
     movedCard.isNegated &&
     effectiveTo !== ZONES.BATTLEFIELD &&
     effectiveTo !== ZONES.TERRITORY &&
+    effectiveTo !== ZONES.ARTIFACT &&
     effectiveTo !== ZONES.LAND_OF_BONDAGE
   ) {
     movedCard.isNegated = false;

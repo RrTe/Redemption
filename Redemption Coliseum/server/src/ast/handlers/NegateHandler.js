@@ -230,6 +230,21 @@ class NegateHandler {
       ...reactivateRes.snapshots,
     ];
 
+    const allTargetsBlocked = Boolean(
+      affectable.length === 0 &&
+      !negatedSiContext &&
+      !createdSuppressionId &&
+      blocked.length > 0
+    );
+    const isManualSelection =
+      effect?.target?.selection_mode === AST_SELECTION_MODES.MANUAL_CONTROLLER ||
+      effect?.target?.selection_mode === AST_SELECTION_MODES.MANUAL_OPPONENT;
+    const resolvedTargetWithoutBlock = Boolean(
+      isManualSelection &&
+      resolved.targetCardIds.length > 0 &&
+      !allTargetsBlocked
+    );
+
     const snapshot = {
       action: AST_ACTIONS.NEGATE,
       timestamp: Date.now(),
@@ -242,6 +257,8 @@ class NegateHandler {
         reactivatedSnapshots,
         abortedFrameIds: revertRes.abortedFrameIds,
         negatedSiContext,
+        allTargetsBlocked,
+        resolvedTargetWithoutBlock,
       },
     };
 
@@ -338,7 +355,7 @@ class NegateHandler {
     }
     const { AbilityLookup } = require("../AbilityLookup");
     const { ZONES } = require("../../../../shared/zones");
-    const eligibleZones = new Set([ZONES.TERRITORY, ZONES.BATTLEFIELD, ZONES.ARTIFACT, ZONES.SET_ASIDE]);
+    const eligibleZones = new Set([ZONES.TERRITORY, ZONES.BATTLEFIELD, ZONES.ARTIFACT, ZONES.SET_ASIDE, ZONES.LAND_OF_BONDAGE]);
     return resolved.targetCardIds.some((cid) => {
       if (!cid || cid === sourceCard?.id) return false;
       const targetCard = room.cardLookup?.get?.(cid);
@@ -364,7 +381,7 @@ class NegateHandler {
     const { AbilityModifierService } = require("../../../../shared/rules/AbilityModifierService");
     const { AbilityLookup } = require("../AbilityLookup");
     const { ZONES } = require("../../../../shared/zones");
-    const eligibleZones = new Set([ZONES.TERRITORY, ZONES.BATTLEFIELD, ZONES.ARTIFACT, ZONES.SET_ASIDE]);
+    const eligibleZones = new Set([ZONES.TERRITORY, ZONES.BATTLEFIELD, ZONES.ARTIFACT, ZONES.SET_ASIDE, ZONES.LAND_OF_BONDAGE]);
     const blockedCardIds = new Set(
       (Array.isArray(blocked) ? blocked : [])
         .map((b) => b?.record?.cardId)

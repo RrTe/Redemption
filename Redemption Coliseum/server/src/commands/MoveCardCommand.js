@@ -13,8 +13,17 @@ const { RestrictService } = require("../services/RestrictService");
 const { AST_ACTIONS } = require("../../../shared/astConstants");
 const { VictoryService } = require("../services/VictoryService");
 const { BattleEntryTracker } = require("../../../shared/rules/BattleEntryTracker");
+const { MovementRules, PLAY_RULE_ERRORS } = require("../../../shared/rules/MovementRules");
 const { ZONES } = require("../../../shared/zones");
 const logger = require("../utils/logger");
+
+const NON_PLAY_ZONES = new Set([
+  ZONES.HAND,
+  ZONES.DECK,
+  ZONES.RESERVE,
+  ZONES.DISCARD,
+  ZONES.BANISH,
+]);
 
 class MoveCardCommand extends BaseCommand {
   constructor(room, client) {
@@ -30,6 +39,7 @@ class MoveCardCommand extends BaseCommand {
     this._redeemedSoulRollback = null;
     this._prevPhaseHoldPlayerId = "";
     this._prevHeldPhaseTransition = null;
+    this._deactivatedArtifacts = [];
     this.movedToZone = "";
     this.chronicleTx = null;
     this._undone = false;
@@ -137,10 +147,49 @@ class MoveCardCommand extends BaseCommand {
         }
       }
 
+      // Standard Mode: manual deck-to-hand draw is disabled (turn-start draws & card effects only).
+      if (!isArena && message.from === ZONES.DECK && message.to === ZONES.HAND) {
+        const drawError = PLAY_RULE_ERRORS.MANUAL_DRAW_ARENA_ONLY;
+        this.client.send("gameToast", {
+          message: drawError,
+          type: "warning",
+        });
+        if (targetCardId) {
+          this.client.send("cardMoveFailed", {
+            cardId: targetCardId,
+            from: message.from,
+            to: message.to,
+            error: drawError,
+          });
+        }
+        this.canUndo = false;
+        this.preMoveSnapshot = null;
+        return;
+      }
+
       if (message.to === ZONES.BATTLEFIELD) {
         const movedCard = targetCardId ? this.room.cardLookup.get(targetCardId) : null;
         if (movedCard && BattleTriggerService.isDominant(movedCard)) {
           message.to = ZONES.TERRITORY;
+        }
+      }
+      if (message.from === ZONES.HAND && message.to === ZONES.TERRITORY) {
+        const movedCard = targetCardId ? this.room.cardLookup.get(targetCardId) : null;
+        const targetPlayerId = message.coords?.targetPlayerId || player.sessionId;
+        if (movedCard && targetPlayerId === player.sessionId) {
+          const effectiveCard = message.inGameType
+            ? {
+              ...movedCard,
+              inGameType: message.inGameType,
+              inGameAlignment: message.inGameAlignment || movedCard.inGameAlignment,
+            }
+            : movedCard;
+          message.to = MovementRules.resolveArtifactDropZone(
+            effectiveCard,
+            message.from,
+            message.to,
+            { actingPlayerId: player.sessionId, targetPlayerId },
+          );
         }
       }
       this.movedToZone = message.to;
@@ -344,8 +393,7 @@ class MoveCardCommand extends BaseCommand {
         if (message.to === ZONES.TERRITORY && message.from !== ZONES.TERRITORY) {
           const tcPlayed = movedCards.filter((c) => {
             if (!BattleTriggerService.isGoodEnhancement(c) && !BattleTriggerService.isEvilEnhancement(c)) return false;
-            const cls = String(c.Class || c.Classes || "").toLowerCase();
-            return cls.includes("territory") && !cls.includes("weapon");
+            return MovementRules.isTerritoryClass(c) && !MovementRules.isWeaponClass(c);
           }).length;
           if (tcPlayed > 0) {
             if (!this.state._turnPlayedTerritoryEnhancements) {
@@ -379,6 +427,12 @@ class MoveCardCommand extends BaseCommand {
                 message.from,
                 message.to
               );
+              // REG Ability Activation Order Step 1: verify battle statuses before Step 2-8 abilities
+              BattleService.onCardEnteredBattle(this.room, player, card, message.to, {
+                fromZone: message.from,
+                entryAlreadyRecorded: true,
+                deferTriggerEvents: true,
+              });
             }
             const triggerResults = BattleTriggerService.onCardEnteredBattlefield(
               this.room,
@@ -387,21 +441,25 @@ class MoveCardCommand extends BaseCommand {
               triggerMessage
             );
             enqueuedAnySiTrigger = Array.isArray(triggerResults) && triggerResults.some((r) => Boolean(r?.triggered));
-            for (const card of movedCards) {
-              BattleService.onCardEnteredBattle(this.room, player, card, message.to, {
-                fromZone: message.from,
-                entryAlreadyRecorded: true,
-              });
-            }
           } else if (message.from === ZONES.BATTLEFIELD || message.to === ZONES.BATTLEFIELD) {
             BattleService.recalculate(this.room);
+          } else if (
+            (movedCards[0]?.zone || message.to) === ZONES.LAND_OF_BONDAGE
+          ) {
+            BattleService.syncBattleTypeOnLostSoulMove(
+              this.room,
+              movedCards.map((c) => ({ cardId: c.id, toZone: c.zone || message.to }))
+            );
           }
 
-          // Dominant play trigger from HAND to any zone (Territory, Discard, etc.)
+          const movedToZone = movedCards[0]?.zone || message.to;
+
+          // Dominant play trigger from HAND to play zones only (never on discard/banish/etc.)
           const dominantPlayedIds = [];
-          if (message.from === ZONES.HAND && movedCards.length > 0) {
+          if (message.from === ZONES.HAND && movedCards.length > 0 && !NON_PLAY_ZONES.has(movedToZone)) {
             for (const card of movedCards) {
-              if (BattleTriggerService.isDominant(card)) {
+              const cardZone = card.zone || movedToZone;
+              if (BattleTriggerService.isDominant(card) && !NON_PLAY_ZONES.has(cardZone)) {
                 dominantPlayedIds.push(card.id);
                 const domRes = BattleTriggerService.onDominantPlayed(this.room, player, card, triggerMessage);
                 if (domRes?.triggered) enqueuedAnySiTrigger = true;
@@ -410,7 +468,6 @@ class MoveCardCommand extends BaseCommand {
           }
 
           // Territory-play triggers (non-dominant plays into Territory or Set-Aside)
-          const movedToZone = movedCards[0]?.zone || message.to;
           if (
             (movedToZone === ZONES.TERRITORY || movedToZone === ZONES.SET_ASIDE) &&
             ![ZONES.TERRITORY, ZONES.BATTLEFIELD, ZONES.SET_ASIDE].includes(message.from) &&
@@ -424,9 +481,39 @@ class MoveCardCommand extends BaseCommand {
           } else if (movedToZone === ZONES.ARTIFACT && movedCards.length > 0) {
             const activeArtifacts = movedCards.filter((c) => c && !c.isFaceDown && c.isFaceUp !== false);
             if (activeArtifacts.length > 0) {
-              const { StaticAbilityService } = require("../services/StaticAbilityService");
-              StaticAbilityService.activateForCards(this.room, player, activeArtifacts);
+              if (!isArena) {
+                const activeIds = new Set(activeArtifacts.map((c) => c.id));
+                const { StaticAbilityService } = require("../services/StaticAbilityService");
+                for (const existing of Array.from(player[ZONES.ARTIFACT] || [])) {
+                  if (!existing || activeIds.has(existing.id)) continue;
+                  if (!existing.isFaceDown && existing.isFaceUp !== false) {
+                    this._deactivatedArtifacts.push({
+                      cardId: existing.id,
+                      prevIsFaceDown: Boolean(existing.isFaceDown),
+                      prevIsFaceUp: Boolean(existing.isFaceUp),
+                    });
+                    existing.isFaceDown = true;
+                    existing.isFaceUp = false;
+                    StaticAbilityService.deactivateForCard(this.room, existing);
+                  }
+                }
+              }
+              const { TerritoryPlayTriggerService } = require("../services/TerritoryPlayTriggerService");
+              TerritoryPlayTriggerService.emitArtifactActivationTriggers(this.room, player, activeArtifacts, {
+                enteredPlayCards: message.from !== ZONES.ARTIFACT ? activeArtifacts : [],
+              });
             }
+          } else if (
+            !isArena &&
+            message.from === ZONES.HAND &&
+            movedToZone === ZONES.DISCARD &&
+            movedCards.length > 0
+          ) {
+            const { AST_TRIGGER_EVENTS } = require("../../../shared/astConstants");
+            const { TriggeredEffectService } = require("../services/TriggeredEffectService");
+            const trigCtx = { subjectCards: movedCards, triggerSourceCard: null, extraSourceCards: movedCards };
+            TriggeredEffectService.emitEvent(this.room, AST_TRIGGER_EVENTS.ON_DISCARD, trigCtx);
+            TriggeredEffectService.emitEvent(this.room, AST_TRIGGER_EVENTS.ON_DISCARDED, trigCtx);
           }
 
           // If an SI play enqueued nothing while other Chronicle items remain, advance Chronicle so it never stalls
@@ -512,6 +599,24 @@ class MoveCardCommand extends BaseCommand {
 
     if (this.preMoveSnapshot) {
       MoveCardSnapshotHelper.undoSingleCard(this.room, this.state, this.preMoveSnapshot, player);
+    }
+
+    if (this._deactivatedArtifacts.length > 0) {
+      const { StaticAbilityService } = require("../services/StaticAbilityService");
+      const reactivateCards = [];
+      for (const rec of this._deactivatedArtifacts) {
+        const art = this.room.cardLookup?.get?.(rec.cardId);
+        if (!art) continue;
+        art.isFaceDown = rec.prevIsFaceDown;
+        art.isFaceUp = rec.prevIsFaceUp;
+        if (!art.isFaceDown && art.isFaceUp !== false && art.zone === ZONES.ARTIFACT) {
+          reactivateCards.push(art);
+        }
+      }
+      this._deactivatedArtifacts = [];
+      if (reactivateCards.length > 0) {
+        StaticAbilityService.activateForCards(this.room, player, reactivateCards);
+      }
     }
 
     if (this.attachedMoveDescriptors.length > 0 || this.attachedAttachmentChanges.length > 0) {

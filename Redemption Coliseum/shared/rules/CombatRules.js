@@ -8,6 +8,7 @@ import { PHASES } from "../phases.js";
 import { BATTLE_ENTRY_EFFECTS } from "../battleConstants.js";
 import { CombatClassifier } from "./CombatClassifier.js";
 import { BattleEntryTracker } from "./BattleEntryTracker.js";
+import { MovementRules, PLAY_RULE_ERRORS } from "./MovementRules.js";
 
 const VALID_BATTLE_ENTRY_EFFECTS = new Set(Object.values(BATTLE_ENTRY_EFFECTS));
 const MANUAL_CHARACTER_ENTRY_ZONES = new Set([ZONES.HAND, ZONES.TERRITORY, ZONES.BATTLEFIELD]);
@@ -22,6 +23,60 @@ function _getCounter(card, key) {
   if (!card || !card.counters) return 0;
   if (typeof card.counters.get === "function") return card.counters.get(key) || 0;
   return card.counters[key] || 0;
+}
+
+/**
+ * Checks whether a Site currently holds an attached card (e.g. a Lost Soul).
+ * Pure helper safe for browser bundle without importing server modules.
+ * @param {object} card
+ * @param {object} state
+ * @returns {boolean}
+ */
+function _isSiteOccupied(card, state) {
+  if (!card) return false;
+  if (card.isOccupied) return true;
+  if (Array.isArray(card.ORDIR) && card.ORDIR.some((o) => String(o || "").trim().toLowerCase() === "occupied")) {
+    return true;
+  }
+  if (!card.id || !state) return false;
+  const hasAttached = (list) => {
+    if (!list) return false;
+    for (const c of list) {
+      if (c && c.attachedTo === card.id) return true;
+    }
+    return false;
+  };
+  if (hasAttached(state.battlefield)) return true;
+  const players = state.players;
+  if (players) {
+    const iter = typeof players.values === "function" ? players.values() : Object.values(players);
+    for (const p of iter) {
+      if (hasAttached(p?.[ZONES.TERRITORY]) || hasAttached(p?.[ZONES.LAND_OF_BONDAGE])) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Returns true if the attacking player may move an unoccupied Site from their Territory
+ * into the Field of Battle (REG v11.1.0 Sites: "The attacking player may add an unoccupied
+ * Site to battle from their territory any time they control a Hero in battle.").
+ * @param {object} ctx
+ * @returns {boolean}
+ */
+function _canAttackerEnterUnoccupiedSite(ctx) {
+  const card = ctx.effectiveCard || ctx.card;
+  if (!card || ctx.fromZone !== ZONES.TERRITORY || ctx.toZone !== ZONES.BATTLEFIELD) return false;
+  if (!MovementRules.isSiteCard(card)) return false;
+  const isAttacker = ctx.targetPlayerId === ctx.state?.activePlayer;
+  if (!isAttacker) return false;
+  const hasHeroInBattle = (ctx.state?.battlefield || []).some(
+    (c) => c && c.controllerId === ctx.state?.activePlayer && CombatClassifier.isHero(c)
+  );
+  if (!hasHeroInBattle) return false;
+  return !_isSiteOccupied(card, ctx.state);
 }
 
 export class CombatRules {
@@ -54,13 +109,20 @@ export class CombatRules {
 
   static chronicleLockRule(ctx) {
     const isArena = Boolean(ctx.isArena ?? (ctx.state?.isArenaMode ?? ctx.state?.isSandboxMode));
-    const isPlayingCard = ctx.toZone === ZONES.BATTLEFIELD || (ctx.fromZone === ZONES.HAND && ctx.toZone !== ZONES.DISCARD);
+    const card = ctx.effectiveCard || ctx.card;
+    // Lost Souls placed into Land of Bondage are diverted by rule, not ability plays.
+    const isLostSoulToLob =
+      ctx.toZone === ZONES.LAND_OF_BONDAGE && MovementRules.isLostSoul(card);
+    const isPlayingCard =
+      !isLostSoulToLob &&
+      (ctx.toZone === ZONES.BATTLEFIELD || (ctx.fromZone === ZONES.HAND && ctx.toZone !== ZONES.DISCARD));
     const isSpecialInitiativeActive = Boolean(
       ctx.state?.battle?.specialInitiativePlayerId && ctx.state.battle.specialInitiativePlayerId === ctx.targetPlayerId
     );
-    if (isPlayingCard && ctx.state?.currentPhase === PHASES.BATTLE && !isArena && !ctx.options?.isAbilityAction && !isSpecialInitiativeActive) {
+    if (isPlayingCard && !isArena && !ctx.options?.isAbilityAction && !isSpecialInitiativeActive) {
       const chronicleItems = ctx.state?.effectChronicle?.items || [];
-      if (chronicleItems.length > 0) {
+      const isResolving = Boolean(ctx.state?.effectChronicle?.isResolving);
+      if (chronicleItems.length > 0 || isResolving) {
         return { valid: false, error: "Abilities must resolve first!" };
       }
     }
@@ -70,8 +132,19 @@ export class CombatRules {
   static phaseLockRule(ctx) {
     const isArena = Boolean(ctx.isArena ?? (ctx.state?.isArenaMode ?? ctx.state?.isSandboxMode));
     if (ctx.toZone === ZONES.BATTLEFIELD && !isArena) {
-      if (ctx.state?.currentPhase !== PHASES.BATTLE) {
-        return { valid: false, error: "Only allowed during Battle!" };
+      const phase = String(ctx.state?.currentPhase || "").toLowerCase().trim();
+      if (phase !== PHASES.BATTLE) {
+        const card = ctx.effectiveCard || ctx.card;
+        if (
+          ctx.fromZone === ZONES.HAND &&
+          (phase === PHASES.DRAW || phase === PHASES.UPKEEP) &&
+          !ctx.options?.isAbilityAction &&
+          !CombatClassifier.isDominant(card) &&
+          !MovementRules.isLostSoul(card)
+        ) {
+          return { valid: false, error: PLAY_RULE_ERRORS.DRAW_UPKEEP_RESTRICTED };
+        }
+        return { valid: false, error: PLAY_RULE_ERRORS.ONLY_IN_BATTLE };
       }
     }
     return { valid: true };
@@ -103,13 +176,38 @@ export class CombatRules {
       const isEvilEnh = CombatClassifier.isEvilEnhancement(card);
       const isAttacker = ctx.targetPlayerId === ctx.state?.activePlayer;
 
+      const isBoardPermanent =
+        MovementRules.isPureArtifactCard(card) ||
+        MovementRules.isFortressCard(card) ||
+        MovementRules.isSiteCard(card);
+
       if (isAttacker) {
         if (!isHero && !isGoodEnh) {
+          if (_canAttackerEnterUnoccupiedSite(ctx)) {
+            return { valid: true };
+          }
+          if (isBoardPermanent && ctx.fromZone === ZONES.HAND && !ctx.options?.isAbilityAction) {
+            return { valid: false, error: PLAY_RULE_ERRORS.BATTLE_PERMANENT_BLOCKED };
+          }
+          if (MovementRules.isSiteCard(card) && ctx.fromZone === ZONES.TERRITORY && !ctx.options?.isAbilityAction) {
+            const hasHero = (ctx.state?.battlefield || []).some(
+              (c) => c && c.controllerId === ctx.state?.activePlayer && CombatClassifier.isHero(c)
+            );
+            if (!hasHero) {
+              return { valid: false, error: "You must control a Hero in battle to add a Site!" };
+            }
+            if (_isSiteOccupied(card, ctx.state)) {
+              return { valid: false, error: "Only an unoccupied Site can enter battle from Territory!" };
+            }
+          }
           if (isEvilEnh || isEvilChar) return { valid: false, error: "Evil cards cannot attack!" };
           return { valid: false, error: "Invalid card for battle!" };
         }
       } else {
         if (!isEvilChar && !isEvilEnh) {
+          if (isBoardPermanent && ctx.fromZone === ZONES.HAND && !ctx.options?.isAbilityAction) {
+            return { valid: false, error: PLAY_RULE_ERRORS.BATTLE_PERMANENT_BLOCKED };
+          }
           if (isGoodEnh || isHero) return { valid: false, error: "Good cards cannot block!" };
           return { valid: false, error: "Invalid card for battle!" };
         }
@@ -227,6 +325,7 @@ export class CombatRules {
       const hasRegInit = ctx.state?.battle?.initiativePlayerId === ctx.targetPlayerId;
 
       if (isAttacker) {
+        if (_canAttackerEnterUnoccupiedSite(ctx)) return { valid: true };
         const heroes = (ctx.state?.battlefield || []).filter((c) => c.controllerId === ctx.state?.activePlayer && CombatClassifier.isHero(c));
         const rescueAttemptOccurred = Boolean(ctx.state?.battle?.rescueAttemptOccurred);
         const isInitialHero = CombatClassifier.isHero(card) && heroes.length === 0 && !rescueAttemptOccurred;
