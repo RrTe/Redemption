@@ -108,23 +108,40 @@ class StaticAbilityService {
 
         const key = `${card.id}:${ability.choice_group || ability.ability_id}`;
         if (dedupeKeys.has(key)) continue;
-        if (this.hasActiveStaticAbility(room, card.id, ability.ability_id)) continue;
-        if (NegateSuppressionService.isAbilitySuppressed(room, card, ability)) continue;
 
-        const isProtectionOnly = ability.effects.every((eff) => PROTECTION_ACTIONS.has(eff?.action));
-        if (!isProtectionOnly && !ConditionEvaluator.evaluate(ability.conditions, { room, player, card }).valid) {
-          continue;
-        }
-        if (!AbilityActivationTracker.canActivate(room, { playerId: player?.sessionId, card, ability }).allowed) {
-          continue;
-        }
+        const groupAbilities = ability.choice_group
+          ? abilities.filter(
+              (a) =>
+                a.choice_group === ability.choice_group &&
+                this.isContinuousStaticAbility(a, card) &&
+                a.effects.some((eff) => AstEffectRunner.isActionSupported(eff?.action))
+            )
+          : [ability];
+        if (groupAbilities.some((a) => this.hasActiveStaticAbility(room, card.id, a.ability_id))) continue;
+        const isChoice = groupAbilities.length > 1;
+        const unsuppressedGroup = groupAbilities.filter(
+          (a) => !NegateSuppressionService.isAbilitySuppressed(room, card, a)
+        );
+        if (unsuppressedGroup.length === 0) continue;
+
+        const anyEligible = unsuppressedGroup.some((a) => {
+          const isProtOnly = a.effects.every((eff) => PROTECTION_ACTIONS.has(eff?.action));
+          const condOk = isProtOnly || ConditionEvaluator.evaluate(a.conditions, { room, player, card }).valid;
+          return condOk && AbilityActivationTracker.canActivate(room, { playerId: player?.sessionId, card, ability: a }).allowed;
+        });
+        if (!anyEligible) continue;
 
         dedupeKeys.add(key);
         entries.push({
           card,
-          abilityId: ability.ability_id,
-          isOptional: Boolean(ability.is_optional),
-          effectLabel: EffectLabelFormatter.formatAbilityChoiceLabel(ability, card),
+          abilityId: isChoice ? "" : ability.ability_id,
+          choiceGroup: isChoice ? ability.choice_group : "",
+          isOptional: isChoice
+            ? unsuppressedGroup.some((a) => Boolean(a.is_optional))
+            : Boolean(ability.is_optional),
+          effectLabel: isChoice
+            ? EffectLabelFormatter.formatChoiceGroupLabel(unsuppressedGroup, card)
+            : EffectLabelFormatter.formatAbilityChoiceLabel(ability, card),
         });
       }
     }

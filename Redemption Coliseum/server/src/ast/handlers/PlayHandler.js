@@ -123,8 +123,8 @@ class PlayHandler {
     const battleEntryIds = [];
     const phasePlaySeqs = [];
     const logNames = [];
-    let trackedEnhCount = 0;
-    let trackedTcEnhCount = 0;
+    const trackedEnhByPlayer = new Map();
+    const trackedTcEnhByPlayer = new Map();
 
     for (const { card, owner, toZone } of targets) {
       const fromZone = card.zone;
@@ -134,15 +134,12 @@ class PlayHandler {
       const fromIndex = coll?.findIndex ? coll.findIndex((c) => c.id === card.id) : -1;
       const cardSnapshot = MoveCardSnapshotHelper.createSnapshot(card, fromZone, prevOwner, fromIndex);
 
-      const destPlayer =
-        toZone === ZONES.LAND_OF_BONDAGE
-          ? (room.state.players?.get(card.originalOwnerId || card.ownerId) || player)
-          : player;
+      const destPlayer = PlayLegalityHelper.resolveDestinationPlayer(room, player, card, effect, toZone);
 
       let inGameType = card.inGameType || "";
       let inGameAlignment = card.inGameAlignment || "";
       if (toZone === ZONES.BATTLEFIELD && !inGameType && !inGameAlignment) {
-        const isAttacker = player.sessionId === room.state?.activePlayer;
+        const isAttacker = destPlayer.sessionId === room.state?.activePlayer;
         if (BattleCharacterClassifier.isHero(card) && BattleCharacterClassifier.isEvilCharacter(card)) {
           inGameType = isAttacker ? CARD_TYPES.HERO : CARD_TYPES.EVIL_CHARACTER;
           inGameAlignment = isAttacker ? ALIGNMENTS.GOOD : ALIGNMENTS.EVIL;
@@ -172,7 +169,7 @@ class PlayHandler {
         toZone,
         card.id,
         1,
-        {},
+        { targetPlayerId: destPlayer.sessionId },
         inGameType,
         inGameAlignment,
         { isAbilityAction: true, battleEntryEffect: AST_ACTIONS.PLAY }
@@ -187,14 +184,14 @@ class PlayHandler {
       actualCard.isFaceDown = false;
       actualCard.isFaceUp = true;
 
-      const seq = PhasePlayTracker.recordCardPlayed(room, actualCard, player.sessionId, {
+      const seq = PhasePlayTracker.recordCardPlayed(room, actualCard, destPlayer.sessionId, {
         fromZone,
         toZone: actualCard.zone || toZone,
       });
       if (seq) phasePlaySeqs.push(seq);
       RestrictService.recordActionUsage(room, {
         action: AST_ACTIONS.PLAY,
-        playerId: player.sessionId,
+        playerId: destPlayer.sessionId,
         card: actualCard,
         fromZone,
         toZone: actualCard.zone || toZone,
@@ -202,28 +199,34 @@ class PlayHandler {
 
       const finalZone = actualCard.zone || toZone;
       if (BattleCharacterClassifier.isGoodEnhancement(actualCard) || BattleCharacterClassifier.isEvilEnhancement(actualCard)) {
-        trackedEnhCount++;
+        trackedEnhByPlayer.set(
+          destPlayer.sessionId,
+          (trackedEnhByPlayer.get(destPlayer.sessionId) || 0) + 1
+        );
         const cls = String(actualCard.Class || actualCard.Classes || "").toLowerCase();
         if (finalZone === ZONES.TERRITORY && cls.includes("territory") && !cls.includes("weapon")) {
-          trackedTcEnhCount++;
+          trackedTcEnhByPlayer.set(
+            destPlayer.sessionId,
+            (trackedTcEnhByPlayer.get(destPlayer.sessionId) || 0) + 1
+          );
         }
       }
 
       if (finalZone === ZONES.BATTLEFIELD) {
         const entryRec = BattleService.recordCharacterEnteredBattle(
           room,
-          player,
+          destPlayer,
           actualCard,
           fromZone,
           ZONES.BATTLEFIELD,
           AST_ACTIONS.PLAY
         );
         if (entryRec?.entryId) battleEntryIds.push(entryRec.entryId);
-        battlePlayedCards.push({ card: actualCard, fromZone });
+        battlePlayedCards.push({ card: actualCard, fromZone, destPlayer });
       } else if (CombatRules.isDominant(actualCard) && !NON_PLAY_ZONES.has(finalZone)) {
-        dominantPlayedCards.push({ card: actualCard, fromZone, toZone: finalZone });
+        dominantPlayedCards.push({ card: actualCard, fromZone, toZone: finalZone, destPlayer });
       } else if (finalZone === ZONES.TERRITORY || finalZone === ZONES.SET_ASIDE) {
-        territoryPlayedCards.push({ card: actualCard, fromZone, toZone: finalZone });
+        territoryPlayedCards.push({ card: actualCard, fromZone, toZone: finalZone, destPlayer });
       }
 
       movedCards.push({
@@ -240,15 +243,18 @@ class PlayHandler {
       logNames.push(formatCardLink(actualCard));
     }
 
-    if (trackedEnhCount > 0) {
+    if (trackedEnhByPlayer.size > 0) {
       if (!room._turnPlayedEnhancements) room._turnPlayedEnhancements = {};
-      room._turnPlayedEnhancements[player.sessionId] =
-        (room._turnPlayedEnhancements[player.sessionId] || 0) + trackedEnhCount;
+      for (const [pid, delta] of trackedEnhByPlayer.entries()) {
+        room._turnPlayedEnhancements[pid] = (room._turnPlayedEnhancements[pid] || 0) + delta;
+      }
     }
-    if (trackedTcEnhCount > 0 && room.state) {
+    if (trackedTcEnhByPlayer.size > 0 && room.state) {
       if (!room.state._turnPlayedTerritoryEnhancements) room.state._turnPlayedTerritoryEnhancements = {};
-      room.state._turnPlayedTerritoryEnhancements[player.sessionId] =
-        (room.state._turnPlayedTerritoryEnhancements[player.sessionId] || 0) + trackedTcEnhCount;
+      for (const [pid, delta] of trackedTcEnhByPlayer.entries()) {
+        room.state._turnPlayedTerritoryEnhancements[pid] =
+          (room.state._turnPlayedTerritoryEnhancements[pid] || 0) + delta;
+      }
     }
 
     for (const deckOwner of deckOwnersToShuffle.values()) {
@@ -293,38 +299,46 @@ class PlayHandler {
   static _triggerPlayedAbilities(room, player, battlePlayedCards, dominantPlayedCards, territoryPlayedCards, sourceCard = null) {
     const { BattleTriggerService } = require("../../services/BattleTriggerService");
     if (battlePlayedCards.length > 0) {
-      for (const { card, fromZone } of battlePlayedCards) {
-        BattleService.onCardEnteredBattle(room, player, card, ZONES.BATTLEFIELD, {
-          fromZone,
+      for (const entry of battlePlayedCards) {
+        BattleService.onCardEnteredBattle(room, entry.destPlayer || player, entry.card, ZONES.BATTLEFIELD, {
+          fromZone: entry.fromZone,
           viaEffect: AST_ACTIONS.PLAY,
           entryAlreadyRecorded: true,
           deferTriggerEvents: true,
         });
       }
-      BattleTriggerService.onCardEnteredBattlefield(
-        room,
-        player,
-        battlePlayedCards.map((b) => b.card),
-        { from: battlePlayedCards[0].fromZone, to: ZONES.BATTLEFIELD }
-      );
+      const battleByOwner = new Map();
+      for (const entry of battlePlayedCards) {
+        const owner = entry.destPlayer || player;
+        if (!battleByOwner.has(owner.sessionId)) battleByOwner.set(owner.sessionId, { owner, entries: [] });
+        battleByOwner.get(owner.sessionId).entries.push(entry);
+      }
+      for (const { owner, entries } of battleByOwner.values()) {
+        BattleTriggerService.onCardEnteredBattlefield(
+          room,
+          owner,
+          entries.map((b) => b.card),
+          { from: entries[0].fromZone, to: ZONES.BATTLEFIELD }
+        );
+      }
     }
-    for (const { card, fromZone, toZone } of dominantPlayedCards) {
-      BattleTriggerService.onDominantPlayed(room, player, card, { from: fromZone, to: toZone });
+    for (const { card, fromZone, toZone, destPlayer } of dominantPlayedCards) {
+      BattleTriggerService.onDominantPlayed(room, destPlayer || player, card, { from: fromZone, to: toZone });
     }
     if (territoryPlayedCards.length > 0) {
       const { TerritoryPlayTriggerService } = require("../../services/TerritoryPlayTriggerService");
-      const terrCards = territoryPlayedCards.filter((t) => t.toZone !== ZONES.SET_ASIDE).map((t) => t.card);
-      const setAsideCards = territoryPlayedCards.filter((t) => t.toZone === ZONES.SET_ASIDE).map((t) => t.card);
-      if (terrCards.length > 0) {
-        TerritoryPlayTriggerService.emitTerritoryPlayTriggers(room, player, terrCards, {
-          triggerSourceCard: sourceCard,
-          toZone: ZONES.TERRITORY,
-        });
+      const terrByOwner = new Map();
+      for (const entry of territoryPlayedCards) {
+        const owner = entry.destPlayer || player;
+        const zone = entry.toZone === ZONES.SET_ASIDE ? ZONES.SET_ASIDE : ZONES.TERRITORY;
+        const key = `${owner.sessionId}:${zone}`;
+        if (!terrByOwner.has(key)) terrByOwner.set(key, { owner, zone, cards: [] });
+        terrByOwner.get(key).cards.push(entry.card);
       }
-      if (setAsideCards.length > 0) {
-        TerritoryPlayTriggerService.emitTerritoryPlayTriggers(room, player, setAsideCards, {
+      for (const { owner, zone, cards } of terrByOwner.values()) {
+        TerritoryPlayTriggerService.emitTerritoryPlayTriggers(room, owner, cards, {
           triggerSourceCard: sourceCard,
-          toZone: ZONES.SET_ASIDE,
+          toZone: zone,
         });
       }
     }
@@ -338,7 +352,8 @@ class PlayHandler {
     if (targetDef.selection_mode === AST_SELECTION_MODES.AUTOMATIC_SELF && sourceCard) {
       if (!SpecialTargetingRules.matchesSelfTarget(sourceCard, targetDef)) return [];
       const toZone = PlayLegalityHelper.resolvePlayDestination(sourceCard, effect, room, actingPlayer);
-      if (!PlayLegalityHelper.validatePlayLegality(sourceCard, toZone, room, actingPlayer, { fromZone: sourceCard.zone, sourceCard, allowSelfPlay: true }).valid) {
+      const destPlayer = PlayLegalityHelper.resolveDestinationPlayer(room, actingPlayer, sourceCard, effect, toZone);
+      if (!PlayLegalityHelper.validatePlayLegality(sourceCard, toZone, room, destPlayer, { fromZone: sourceCard.zone, sourceCard, allowSelfPlay: true }).valid) {
         return [];
       }
       const owner = room.state.players?.get(sourceCard.controllerId || sourceCard.ownerId) || actingPlayer;
@@ -384,7 +399,8 @@ class PlayHandler {
           };
           if (!TargetSelectionService.matchesFilter(card, targetDef, filterCtx)) continue;
           const toZone = PlayLegalityHelper.resolvePlayDestination(card, effect, room, actingPlayer);
-          if (!PlayLegalityHelper.validatePlayLegality(card, toZone, room, actingPlayer, { fromZone: zName, sourceCard }).valid) continue;
+          const destPlayer = PlayLegalityHelper.resolveDestinationPlayer(room, actingPlayer, card, effect, toZone);
+          if (!PlayLegalityHelper.validatePlayLegality(card, toZone, room, destPlayer, { fromZone: zName, sourceCard }).valid) continue;
           candidates.push({ card, owner: p, toZone });
           if (!hasDynamic && explicitIds.length === 0 && candidates.length >= count) {
             return candidates;

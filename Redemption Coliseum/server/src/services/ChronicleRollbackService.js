@@ -158,6 +158,29 @@ class ChronicleRollbackService {
               : {},
           }
         : null,
+      _pendingReplacementSelection: item._pendingReplacementSelection
+        ? {
+            ...item._pendingReplacementSelection,
+            eligibleCardIds: Array.isArray(item._pendingReplacementSelection.eligibleCardIds)
+              ? [...item._pendingReplacementSelection.eligibleCardIds]
+              : [],
+            alreadyReplacedIds: Array.isArray(item._pendingReplacementSelection.alreadyReplacedIds)
+              ? [...item._pendingReplacementSelection.alreadyReplacedIds]
+              : [],
+            accumulatedReplacementSnapshots: Array.isArray(item._pendingReplacementSelection.accumulatedReplacementSnapshots)
+              ? [...item._pendingReplacementSelection.accumulatedReplacementSnapshots]
+              : [],
+            accumulatedLogEntries: Array.isArray(item._pendingReplacementSelection.accumulatedLogEntries)
+              ? [...item._pendingReplacementSelection.accumulatedLogEntries]
+              : [],
+            visitedKeys: Array.isArray(item._pendingReplacementSelection.visitedKeys)
+              ? [...item._pendingReplacementSelection.visitedKeys]
+              : [],
+            resumeOptions: item._pendingReplacementSelection.resumeOptions
+              ? { ...item._pendingReplacementSelection.resumeOptions }
+              : {},
+          }
+        : null,
       _acceptedReplacementKeys: Array.isArray(item._acceptedReplacementKeys)
         ? [...item._acceptedReplacementKeys]
         : null,
@@ -215,6 +238,29 @@ class ChronicleRollbackService {
         ...data._pendingReplacement,
         resumeOptions: data._pendingReplacement.resumeOptions
           ? { ...data._pendingReplacement.resumeOptions }
+          : {},
+      };
+    }
+    if (data._pendingReplacementSelection) {
+      item._pendingReplacementSelection = {
+        ...data._pendingReplacementSelection,
+        eligibleCardIds: Array.isArray(data._pendingReplacementSelection.eligibleCardIds)
+          ? [...data._pendingReplacementSelection.eligibleCardIds]
+          : [],
+        alreadyReplacedIds: Array.isArray(data._pendingReplacementSelection.alreadyReplacedIds)
+          ? [...data._pendingReplacementSelection.alreadyReplacedIds]
+          : [],
+        accumulatedReplacementSnapshots: Array.isArray(data._pendingReplacementSelection.accumulatedReplacementSnapshots)
+          ? [...data._pendingReplacementSelection.accumulatedReplacementSnapshots]
+          : [],
+        accumulatedLogEntries: Array.isArray(data._pendingReplacementSelection.accumulatedLogEntries)
+          ? [...data._pendingReplacementSelection.accumulatedLogEntries]
+          : [],
+        visitedKeys: Array.isArray(data._pendingReplacementSelection.visitedKeys)
+          ? [...data._pendingReplacementSelection.visitedKeys]
+          : [],
+        resumeOptions: data._pendingReplacementSelection.resumeOptions
+          ? { ...data._pendingReplacementSelection.resumeOptions }
           : {},
       };
     }

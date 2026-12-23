@@ -6,13 +6,49 @@ const { MovementRules, PLAY_RULE_ERRORS } = require("../../../shared/rules/Movem
 const { BattleEntryTracker } = require("../../../shared/rules/BattleEntryTracker");
 const { BattleCharacterClassifier } = require("../services/BattleCharacterClassifier");
 const { RestrictService } = require("../services/RestrictService");
-const { AST_ACTIONS } = require("../../../shared/astConstants");
+const { AST_ACTIONS, AST_ZONE_OWNERS } = require("../../../shared/astConstants");
 
 /**
  * Pure helper evaluating Redemption destination resolution and play legality
  * for AST `play` effects (REG v11.1.0 S. 61, 117; Rulebook S. 16, 21).
  */
 class PlayLegalityHelper {
+  /**
+   * Resolves the destination player who receives `card` when played into `toZone`.
+   * Honors explicit `effect.destination_owner` ("opponent", "owner", "controller").
+   *
+   * @param {object|null} room Active game room.
+   * @param {object|null} actingPlayer Player executing the play effect.
+   * @param {object|null} card Card instance being played.
+   * @param {object} [effect={}] AST play effect definition.
+   * @param {string} [toZone=""] Resolved destination zone constant from `ZONES`.
+   * @returns {object|null} Player state receiving the played card.
+   */
+  static resolveDestinationPlayer(room, actingPlayer, card, effect = {}, toZone = "") {
+    const destOwner = String(effect?.destination_owner || "").toLowerCase().trim();
+    const players = room?.state?.players;
+    const findOpponent = () =>
+      players && actingPlayer
+        ? Array.from(players.values()).find((p) => p.sessionId !== actingPlayer.sessionId) || null
+        : null;
+    const cardOwnerId = card?.originalOwnerId || card?.ownerId;
+    const cardOwner = (cardOwnerId && players?.get?.(cardOwnerId)) || null;
+
+    if (destOwner === AST_ZONE_OWNERS.OPPONENT) {
+      return findOpponent() || actingPlayer;
+    }
+    if (destOwner === AST_ZONE_OWNERS.OWNER) {
+      return cardOwner || actingPlayer;
+    }
+    if (destOwner === AST_ZONE_OWNERS.CONTROLLER) {
+      return actingPlayer;
+    }
+    if (toZone === ZONES.LAND_OF_BONDAGE) {
+      return cardOwner || actingPlayer;
+    }
+    return actingPlayer;
+  }
+
   /**
    * Resolves the effective destination zone for playing `card`.
    *

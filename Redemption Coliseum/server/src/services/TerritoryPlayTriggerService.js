@@ -243,29 +243,50 @@ class TerritoryPlayTriggerService {
         if (AbilityLookup.isPassiveModifierAbility(ability)) continue;
         const key = `${card.id}:${ability.choice_group || ability.ability_id}`;
         if (dedupeKeys.has(key)) continue;
-        if (NegateSuppressionService.isAbilitySuppressed(room, card, ability)) continue;
+
+        const groupAbilities = ability.choice_group
+          ? abilities.filter(
+              (a) =>
+                a.choice_group === ability.choice_group &&
+                a.activation_mode === AST_ACTIVATION_MODES.IMMEDIATE &&
+                !AbilityLookup.isStarAbility(a, { isStarCard: Boolean(card.IsStarCard) }) &&
+                !AbilityLookup.isPassiveModifierAbility(a)
+            )
+          : [ability];
+        const isChoice = groupAbilities.length > 1;
+        const unsuppressedGroup = groupAbilities.filter(
+          (a) => !NegateSuppressionService.isAbilitySuppressed(room, card, a)
+        );
+        if (unsuppressedGroup.length === 0) continue;
+
         const { TargetSelectionService } = require("../ast/TargetSelectionService");
-        if (
-          !cardHasQueuedImmediate &&
-          !ConditionEvaluator.evaluate(ability.conditions, {
-            room,
-            player,
-            card,
-            sourceCard: card,
-            actionType,
-            targetSelectionService: opts.targetSelectionService || TargetSelectionService,
-          }).valid
-        ) {
-          continue;
-        }
-        if (!AbilityActivationTracker.canActivate(room, { playerId: player?.sessionId, card, ability }).allowed) continue;
+        const anyEligible = unsuppressedGroup.some((a) => {
+          const condOk =
+            cardHasQueuedImmediate ||
+            ConditionEvaluator.evaluate(a.conditions, {
+              room,
+              player,
+              card,
+              sourceCard: card,
+              actionType,
+              targetSelectionService: opts.targetSelectionService || TargetSelectionService,
+            }).valid;
+          return condOk && AbilityActivationTracker.canActivate(room, { playerId: player?.sessionId, card, ability: a }).allowed;
+        });
+        if (!anyEligible) continue;
+
         dedupeKeys.add(key);
         cardHasQueuedImmediate = true;
         entries.push({
           card,
-          abilityId: ability.ability_id,
-          isOptional: Boolean(ability.is_optional),
-          effectLabel: EffectLabelFormatter.formatAbilityChoiceLabel(ability, card),
+          abilityId: isChoice ? "" : ability.ability_id,
+          choiceGroup: isChoice ? ability.choice_group : "",
+          isOptional: isChoice
+            ? unsuppressedGroup.some((a) => Boolean(a.is_optional))
+            : Boolean(ability.is_optional),
+          effectLabel: isChoice
+            ? EffectLabelFormatter.formatChoiceGroupLabel(unsuppressedGroup, card)
+            : EffectLabelFormatter.formatAbilityChoiceLabel(ability, card),
         });
       }
     }

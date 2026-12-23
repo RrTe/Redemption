@@ -574,4 +574,119 @@ describe("AST Play Handler (REG v11.1.0)", () => {
     expect(selfAttempt.snapshots[0].movedCards).toHaveLength(0);
     expect(room.cardLookup.get("mask_a").zone).toBe(ZONES.HAND);
   });
+
+  test("Plays Lost Soul and Evil Character from opponent deck into opponent zones when destination_owner is 'opponent', with Undo and Reapply", () => {
+    state.currentPhase = PHASES.PREPARATION;
+    const source = createCard({
+      id: "src_dp",
+      Name: "David's Prayer [K]",
+      Type: "Good Enhancement",
+      Alignment: "Good",
+      Class: "Territory",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.TERRITORY,
+    });
+    const oppFillerTop = createCard({
+      id: "opp_top",
+      Name: "Opponent Filler Top",
+      Type: "Hero",
+      Alignment: "Good",
+      controllerId: "p2",
+      originalOwnerId: "p2",
+      zone: ZONES.DECK,
+    });
+    const oppLs = createCard({
+      id: "opp_ls",
+      Name: "Opponent Lost Soul",
+      Type: "Lost Soul",
+      controllerId: "p2",
+      originalOwnerId: "p2",
+      zone: ZONES.DECK,
+    });
+    const oppEc = createCard({
+      id: "opp_ec",
+      Name: "Opponent Evil Character",
+      Type: "Evil Character",
+      Alignment: "Evil",
+      IsCharacter: true,
+      controllerId: "p2",
+      originalOwnerId: "p2",
+      zone: ZONES.DECK,
+    });
+    const oppFillerBot = createCard({
+      id: "opp_bot",
+      Name: "Opponent Filler Bottom",
+      Type: "Enhancement",
+      controllerId: "p2",
+      originalOwnerId: "p2",
+      zone: ZONES.DECK,
+    });
+    [source, oppFillerTop, oppLs, oppEc, oppFillerBot].forEach((c) => room.cardLookup.set(c.id, c));
+    p1.territory.push(source);
+    p2.deck.push(oppFillerTop, oppLs, oppEc, oppFillerBot);
+
+    const res = AstEffectRunner.runAbility(
+      {
+        ability_id: "davids_prayer_play_lost_soul_and_evil_character",
+        effects: [
+          {
+            step: 1,
+            action: AST_ACTIONS.PLAY,
+            destination: "in_play",
+            destination_owner: AST_ZONE_OWNERS.OPPONENT,
+            target: {
+              selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+              zone_owner: AST_ZONE_OWNERS.OPPONENT,
+              scope: [AST_SCOPES.DECK],
+              target_type: "lost_soul",
+              count: { fixed_value: 1 },
+            },
+          },
+          {
+            step: 2,
+            action: AST_ACTIONS.PLAY,
+            destination: "in_play",
+            destination_owner: AST_ZONE_OWNERS.OPPONENT,
+            dependency: "if_you_do",
+            target: {
+              selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+              zone_owner: AST_ZONE_OWNERS.OPPONENT,
+              scope: [AST_SCOPES.DECK],
+              target_type: "evil_character",
+              alignment: "evil",
+              count: { fixed_value: 1 },
+            },
+          },
+        ],
+      },
+      { room, player: p1, card: source, item: { cardId: source.id } }
+    );
+
+    expect(res.handled).toBe(true);
+    expect(p1.territory.map((c) => c.id)).toEqual(["src_dp"]);
+    expect(p2[ZONES.LAND_OF_BONDAGE].map((c) => c.id)).toEqual(["opp_ls"]);
+    expect(p2.territory.map((c) => c.id)).toEqual(["opp_ec"]);
+    expect(room.cardLookup.get("opp_ec").controllerId).toBe("p2");
+    expect(room.cardLookup.get("opp_ls").controllerId).toBe("p2");
+
+    // Undo restores both cards back to p2.deck in exact original order
+    for (let i = res.snapshots.length - 1; i >= 0; i--) {
+      EffectMutationReverser.revertSnapshot(room, res.snapshots[i], p1, { isUndo: true });
+    }
+    expect(p2.territory).toHaveLength(0);
+    expect(p2[ZONES.LAND_OF_BONDAGE]).toHaveLength(0);
+    expect(p2.deck.map((c) => c.id)).toEqual(["opp_top", "opp_ls", "opp_ec", "opp_bot"]);
+    expect(room.cardLookup.get("opp_ec").controllerId).toBe("p2");
+
+    // Reapply moves both cards back into opponent zones with opponent controllerId
+    const { EffectMutationReapplier } = require("../src/ast/EffectMutationReapplier");
+    for (let i = 0; i < res.snapshots.length; i++) {
+      EffectMutationReapplier.reapplySnapshot(room, res.snapshots[i], p1);
+    }
+    expect(p1.territory.map((c) => c.id)).toEqual(["src_dp"]);
+    expect(p2[ZONES.LAND_OF_BONDAGE].map((c) => c.id)).toEqual(["opp_ls"]);
+    expect(p2.territory.map((c) => c.id)).toEqual(["opp_ec"]);
+    expect(room.cardLookup.get("opp_ec").controllerId).toBe("p2");
+  });
 });

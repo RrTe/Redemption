@@ -150,10 +150,13 @@ class ZoneTransferHandler {
         }
         return events;
       },
-      { item, sourceCard, originalAction: action, options }
+      { item, sourceCard, ability: context.ability || null, originalAction: action, options }
     );
     if (replRes.awaitingConfirmation) {
       return { success: true, handled: true, awaitingConfirmation: true };
+    }
+    if (replRes.awaitingTargetSelection) {
+      return { success: true, handled: true, awaitingTargetSelection: true };
     }
     const effectiveTargets = replRes.remainingTargets;
     const searchSeq = SearchTracker.isImplicitSearchTarget(targetDef, effect)

@@ -91,6 +91,7 @@ class ModifyNumbersHandler {
         {
           item,
           sourceCard,
+          ability: context.ability || null,
           originalAction: AST_ACTIONS.DISCARD,
           options,
           extraResumeOptions: { zeroToughnessDiscardOnly: true },
@@ -98,6 +99,9 @@ class ModifyNumbersHandler {
       );
       if (replRes.awaitingConfirmation) {
         return { success: true, handled: true, awaitingConfirmation: true };
+      }
+      if (replRes.awaitingTargetSelection) {
+        return { success: true, handled: true, awaitingTargetSelection: true };
       }
       const remainingDefeated = replRes.remainingTargets;
       if (replRes.logEntries.length > 0) logEntries.push(...replRes.logEntries);

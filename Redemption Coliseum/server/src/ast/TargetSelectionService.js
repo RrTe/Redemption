@@ -624,7 +624,8 @@ class TargetSelectionService {
           }
           if (action === AST_ACTIONS.PLAY) {
             const playDest = PlayLegalityHelper.resolvePlayDestination(card, context.effect, room, actingPlayer);
-            if (!PlayLegalityHelper.validatePlayLegality(card, playDest, room, actingPlayer, { fromZone: zName, sourceCard: context.sourceCard }).valid) {
+            const playDestPlayer = PlayLegalityHelper.resolveDestinationPlayer(room, actingPlayer, card, context.effect, playDest);
+            if (!PlayLegalityHelper.validatePlayLegality(card, playDest, room, playDestPlayer, { fromZone: zName, sourceCard: context.sourceCard }).valid) {
               continue;
             }
           }

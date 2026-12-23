@@ -799,4 +799,216 @@ describe("Choice Group & Universal Pile Targeting (Transitional Solution)", () =
       ]);
     });
   });
+
+  describe("6. Multi-Pile Territory Immediate Trigger (deck + reserve_pile) with Undo & Reapply", () => {
+    beforeEach(() => {
+      AbilityLookup._loadData();
+      AbilityLookup._cardsLogic["multi_pile_terr_topdeck_test"] = {
+        card_id: "multi_pile_terr_topdeck_test",
+        card_name: "Bravery of David Test",
+        sides: {
+          top: {
+            classes: ["Territory"],
+            abilities: [
+              {
+                ability_id: "ab_1_topdeck",
+                activation_mode: "immediate",
+                is_optional: true,
+                conditions: [],
+                costs: [],
+                effects: [
+                  {
+                    step: 1,
+                    action: AST_ACTIONS.TOPDECK,
+                    destination: "deck",
+                    destination_position: "top",
+                    target: {
+                      selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+                      zone_owner: "controller",
+                      scope: [AST_SCOPES.DECK, AST_SCOPES.RESERVE_PILE],
+                      target_type: "enhancement",
+                      alignment: "good",
+                      references: ["I Samuel"],
+                      count: { fixed_value: 1 },
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      };
+    });
+
+    test("TerritoryPlayTriggerService exposes both deck and reserve choices when deck has no matches and reserve has a valid target, and Undo/Reapply restore exact positions", () => {
+      const { TerritoryPlayTriggerService } = require("../src/services/TerritoryPlayTriggerService");
+      const { EffectMutationReverser } = require("../src/ast/EffectMutationReverser");
+      const { EffectMutationReapplier } = require("../src/ast/EffectMutationReapplier");
+
+      state.currentPhase = PHASES.PREPARATION;
+      state.round = 2;
+
+      const source = createCard({
+        id: "bod_src",
+        templateId: "multi_pile_terr_topdeck_test",
+        Name: "Bravery of David Test",
+        Type: "Good Enhancement",
+        Alignment: "Good",
+        Class: "Territory",
+        controllerId: "p1",
+        originalOwnerId: "p1",
+        zone: ZONES.TERRITORY,
+      });
+      const deckFiller = createCard({
+        id: "deck_nonmatch",
+        Name: "Non-Matching Card",
+        Type: "Hero",
+        Alignment: "Good",
+        Reference: "Genesis 1:1",
+        controllerId: "p1",
+        originalOwnerId: "p1",
+        zone: ZONES.DECK,
+      });
+      const reserveFiller = createCard({
+        id: "res_filler",
+        Name: "Reserve Filler",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Reference: "Exodus 1:1",
+        controllerId: "p1",
+        originalOwnerId: "p1",
+        zone: ZONES.RESERVE,
+      });
+      const reserveMatch = createCard({
+        id: "res_isam_enh",
+        Name: "Sling Stones",
+        Type: "GE",
+        Alignment: "Good",
+        Reference: "I Samuel 17:40",
+        IsEnhancement: true,
+        controllerId: "p1",
+        originalOwnerId: "p1",
+        zone: ZONES.RESERVE,
+      });
+      [source, deckFiller, reserveFiller, reserveMatch].forEach((c) => room.cardLookup.set(c.id, c));
+      p1.territory.push(source);
+      p1.deck.push(deckFiller);
+      p1.reserve.push(reserveFiller, reserveMatch);
+
+      TerritoryPlayTriggerService.emitTerritoryPlayTriggers(room, p1, [source], {
+        toZone: ZONES.TERRITORY,
+      });
+
+      expect(state.effectChronicle.items).toHaveLength(1);
+      const item = state.effectChronicle.items[0];
+      expect(item.abilityId).toBe("");
+      expect(item._choiceGroup).toBe("ab_1_topdeck_pile_choice");
+
+      const clientP1 = room.clients.find((c) => c.sessionId === "p1");
+      const optCall = clientP1.send.mock.calls.find(([m]) => m === AST_MESSAGES.REQUEST_OPTIONAL_ABILITY);
+      expect(optCall).toBeDefined();
+      expect(optCall[1].action).toBe("choose");
+      expect(optCall[1].choices).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            abilityId: "ab_1_topdeck__scope_deck",
+            disabled: false,
+          }),
+          expect.objectContaining({
+            abilityId: "ab_1_topdeck__scope_reserve_pile",
+            disabled: false,
+          }),
+        ])
+      );
+
+      // Selecting the reserve option targets ZONES.RESERVE with the valid I Samuel enhancement
+      clientP1.send.mockClear();
+      const targetPromptRes = resolver.resolve(item, {
+        accepted: true,
+        chosenAbilityId: "ab_1_topdeck__scope_reserve_pile",
+      });
+      expect(targetPromptRes.awaitingTargetSelection).toBe(true);
+      const targetCall = clientP1.send.mock.calls.find(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+      expect(targetCall).toBeDefined();
+      expect(targetCall[1].targetZone).toBe(ZONES.RESERVE);
+      expect(targetCall[1].isPileTarget).toBe(true);
+      expect(targetCall[1].eligibleCardIds).toEqual(["res_isam_enh"]);
+
+      // Executing the chosen reserve target topdecks it onto p1.deck[0]
+      const execRes = resolver.resolve(item, {
+        accepted: true,
+        targetCardIds: ["res_isam_enh"],
+      });
+      expect(execRes.handled).toBe(true);
+      expect(p1.deck.map((c) => c.id)).toEqual(["res_isam_enh", "deck_nonmatch"]);
+      expect(p1.reserve.map((c) => c.id)).toEqual(["res_filler"]);
+
+      // Undo restores card back to original index in reserve
+      EffectMutationReverser.revertSnapshot(room, execRes.snapshots[0], p1, { isUndo: true });
+      expect(p1.deck.map((c) => c.id)).toEqual(["deck_nonmatch"]);
+      expect(p1.reserve.map((c) => c.id)).toEqual(["res_filler", "res_isam_enh"]);
+      expect(room.cardLookup.get("res_isam_enh").zone).toBe(ZONES.RESERVE);
+
+      // Reapply puts the card back on top of deck
+      EffectMutationReapplier.reapplySnapshot(room, execRes.snapshots[0], p1);
+      expect(p1.deck.map((c) => c.id)).toEqual(["res_isam_enh", "deck_nonmatch"]);
+      expect(p1.reserve.map((c) => c.id)).toEqual(["res_filler"]);
+      expect(room.cardLookup.get("res_isam_enh").zone).toBe(ZONES.DECK);
+    });
+
+    test("TargetSelectionService maps reserve_pile -> ZONES.RESERVE in unexpanded multi-pile queries", () => {
+      state.round = 2;
+      const deckCard = createCard({
+        id: "d_only",
+        Name: "Deck Card",
+        Type: "Hero",
+        Alignment: "Good",
+        controllerId: "p1",
+        originalOwnerId: "p1",
+        zone: ZONES.DECK,
+      });
+      const resEnh = createCard({
+        id: "r_match",
+        Name: "David's Sling",
+        Type: "GE",
+        Alignment: "Good",
+        Reference: "I Samuel 17:40",
+        IsEnhancement: true,
+        controllerId: "p1",
+        originalOwnerId: "p1",
+        zone: ZONES.RESERVE,
+      });
+      p1.deck.push(deckCard);
+      p1.reserve.push(resEnh);
+      room.cardLookup.set(deckCard.id, deckCard);
+      room.cardLookup.set(resEnh.id, resEnh);
+
+      const targetDef = {
+        selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+        zone_owner: "controller",
+        scope: [AST_SCOPES.DECK, AST_SCOPES.RESERVE_PILE],
+        target_type: "enhancement",
+        alignment: "good",
+        references: ["I Samuel"],
+        count: { fixed_value: 1 },
+      };
+
+      const twoStep = TargetSelectionService.resolveEligibleTargets(room, p1, targetDef, {
+        room,
+        actionType: AST_ACTIONS.TOPDECK,
+      });
+      expect(twoStep.targetType).toBe("pile");
+      expect(twoStep.isTwoStepPileChoice).toBe(true);
+      expect(twoStep.eligiblePiles.map((p) => p.id)).toEqual([`p1:${ZONES.DECK}`, `p1:${ZONES.RESERVE}`]);
+
+      const chosenReserve = TargetSelectionService.resolveEligibleTargets(room, p1, targetDef, {
+        room,
+        actionType: AST_ACTIONS.TOPDECK,
+        selectedPileId: `p1:${ZONES.RESERVE}`,
+      });
+      expect(chosenReserve.targetType).toBe("card");
+      expect(chosenReserve.targetZone).toBe(ZONES.RESERVE);
+      expect(chosenReserve.eligibleCardIds).toEqual(["r_match"]);
+    });
+  });
 });

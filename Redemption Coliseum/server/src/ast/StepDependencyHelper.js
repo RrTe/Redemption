@@ -129,7 +129,9 @@ class StepDependencyHelper {
       snapshot.phaseChanged ||
       snapshot.battleEnded ||
       snapshot.restrictionApplied ||
-      snapshot.negateRecord?.resolvedTargetWithoutBlock
+      snapshot.negateRecord?.resolvedTargetWithoutBlock ||
+      (Array.isArray(snapshot.replacementSnapshots) &&
+        snapshot.replacementSnapshots.some((rs) => AstEffectRunner.isCostSnapshotPaid(rs)))
     );
   }
 

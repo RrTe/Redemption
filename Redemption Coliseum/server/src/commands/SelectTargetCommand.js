@@ -67,6 +67,102 @@ class SelectTargetCommand extends BaseCommand {
 
     const tx = ChronicleRollbackService.beginTransaction(this.room, { command: "SelectTargetCommand" });
     try {
+      if (item._pendingReplacementSelection) {
+        const { ReplacementEffectService } = require("../services/ReplacementEffectService");
+        const pendingRepl = item._pendingReplacementSelection;
+        const controllerPlayer = this.state.players.get(item.controllerId) || player;
+        const card = this.room.cardLookup.get(item.cardId);
+
+        if (cancelled) {
+          if (!pendingRepl.isOptional) {
+            ReplacementEffectService.sendPendingReplacementSelectionPrompt(this.room, item);
+            return;
+          }
+          item._pendingReplacementSelection = null;
+          if (!Array.isArray(item._declinedReplacementKeys)) item._declinedReplacementKeys = [];
+          if (pendingRepl.key && !item._declinedReplacementKeys.includes(pendingRepl.key)) {
+            item._declinedReplacementKeys.push(pendingRepl.key);
+          }
+          chronicle.priorityPlayerId = item.controllerId;
+          const astResult = EffectChronicleService.runWithExecutingItem(this.room, item, () =>
+            this.room.abilityResolver.resolve(item, {
+              ...(pendingRepl.resumeOptions || {}),
+              accepted: true,
+              resumingFromReplacement: true,
+              declinedReplacementKeys: [...(item._declinedReplacementKeys || [])],
+              alreadyReplacedIds: pendingRepl.alreadyReplacedIds || [],
+              replacementSnapshots: pendingRepl.accumulatedReplacementSnapshots || [],
+              replacementLogEntries: pendingRepl.accumulatedLogEntries || [],
+            })
+          );
+          this._finalizeResolvedAstResult(astResult, {
+            chronicle,
+            item,
+            index,
+            card,
+            controllerPlayer,
+            preItemData,
+          });
+          return;
+        }
+
+        const replEligible = {
+          targetType: "card",
+          targetZone: pendingRepl.targetZone,
+          eligibleCardIds: pendingRepl.eligibleCardIds || [],
+          eligiblePiles: [],
+          minTargets: pendingRepl.minTargets || 1,
+          maxTargets: pendingRepl.maxTargets || 1,
+          canCancel: Boolean(pendingRepl.isOptional),
+        };
+        const replValidation = TargetSelectionService.validateSelection(
+          { selectedCardIds, selectedPileId },
+          replEligible
+        );
+        if (!replValidation.valid) {
+          logger.warn(`[SelectTargetCommand] Invalid replacement target submitted: ${replValidation.reason}`);
+          this.client.send(AST_MESSAGES.REQUEST_TARGET_SELECTION, {
+            abilityId: pendingRepl.abilityId || "",
+            itemId: item.id,
+            sourceCardId: pendingRepl.watcherCardId || item.cardId || "",
+            action: pendingRepl.replacementEffects?.[0]?.action || pendingRepl.originalAction || "",
+            promptText: pendingRepl.promptText,
+            targetType: "card",
+            targetZone: pendingRepl.targetZone,
+            isPileTarget: false,
+            eligibleCardIds: replEligible.eligibleCardIds,
+            eligiblePiles: [],
+            minTargets: replEligible.minTargets,
+            maxTargets: replEligible.maxTargets,
+            canCancel: replEligible.canCancel,
+            isReplacement: true,
+            retryReason: replValidation.reason || "INVALID_TARGET",
+            rejectedCardIds: Array.isArray(selectedCardIds) ? selectedCardIds : [],
+          });
+          return;
+        }
+
+        chronicle.priorityPlayerId = item.controllerId;
+        const done = ReplacementEffectService.completePendingSelection(
+          this.room,
+          item,
+          selectedCardIds,
+          player
+        );
+        const astResult = EffectChronicleService.runWithExecutingItem(this.room, item, () =>
+          this.room.abilityResolver.resolve(item, done.resumeOptions)
+        );
+        this._finalizeResolvedAstResult(astResult, {
+          chronicle,
+          item,
+          index,
+          card,
+          controllerPlayer,
+          preItemData,
+        });
+        return;
+      }
+
       if (item._awaitingVisibilityDismiss) {
         if (Array.isArray(item._openedVisibilitySessionIds) && item._openedVisibilitySessionIds.length > 0) {
           CardVisibilityService.closeAbilitySessions(this.room, item._openedVisibilitySessionIds);

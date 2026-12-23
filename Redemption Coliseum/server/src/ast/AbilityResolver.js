@@ -265,6 +265,7 @@ class AbilityResolver {
       Boolean(
         item._pendingStepOptional ||
         item._pendingReplacement ||
+        item._pendingReplacementSelection ||
         options.resumingFromReplacement ||
         options.targetCardIds ||
         options.targetPileId ||
@@ -891,6 +892,15 @@ class AbilityResolver {
       }
       ReplacementEffectService.sendPendingReplacementPrompt(this.room, item);
       return { reprompted: true, kind: "replacement" };
+    }
+
+    if (item._pendingReplacementSelection) {
+      const { ReplacementEffectService } = require("../services/ReplacementEffectService");
+      if (chronicle && item._pendingReplacementSelection.controllerId) {
+        chronicle.priorityPlayerId = item._pendingReplacementSelection.controllerId;
+      }
+      ReplacementEffectService.sendPendingReplacementSelectionPrompt(this.room, item);
+      return { reprompted: true, kind: "replacement_selection" };
     }
 
     if (item.pendingSpecialInitiative) {

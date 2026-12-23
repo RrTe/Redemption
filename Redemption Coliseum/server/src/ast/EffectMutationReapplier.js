@@ -492,7 +492,7 @@ class EffectMutationReapplier {
       appliedAny = true;
     }
 
-    for (const key of ["repeatedSnapshots", "copiedSnapshots", "activatedSnapshots"]) {
+    for (const key of ["repeatedSnapshots", "copiedSnapshots", "activatedSnapshots", "replacementSnapshots"]) {
       const list = Array.isArray(snapshot[key]) ? snapshot[key] : [];
       if (list.length === 0) continue;
       const replayedList = [];
