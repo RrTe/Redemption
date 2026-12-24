@@ -480,10 +480,18 @@ class AbilityControlHelper {
     }
 
     const ordered = Array.from(uniqueMap.values()).sort((a, b) => (a.seq || 0) - (b.seq || 0));
+    const visitedExecIds = options.visitedExecIds instanceof Set ? options.visitedExecIds : new Set();
+    const cascadeDepth = Number(options.cascadeDepth || 0);
 
     room._isReactivatingEffects = (room._isReactivatingEffects || 0) + 1;
     try {
       for (const rec of ordered) {
+        if (visitedExecIds.has(rec.execId)) {
+          result.skippedExecIds.push({ execId: rec.execId, reason: "CYCLE_GUARD" });
+          continue;
+        }
+        visitedExecIds.add(rec.execId);
+
         if (typeof options.validateRecord === "function") {
           const check = options.validateRecord(room, rec);
           if (!check?.valid) {
@@ -506,6 +514,12 @@ class AbilityControlHelper {
         for (const step of sortedSteps) {
           if (!step) continue;
           if (options.onlyRevertedSteps && !step.reverted) continue;
+          if (
+            options.skipControlSteps &&
+            (step.action === AST_ACTIONS.NEGATE || step.action === AST_ACTIONS.INTERRUPT)
+          ) {
+            continue;
+          }
 
           const isInterruptStep = step.action === AST_ACTIONS.INTERRUPT;
           const isAutoAll = step.selectionMode === AST_SELECTION_MODES.AUTOMATIC_ALL;
@@ -528,6 +542,8 @@ class AbilityControlHelper {
               skipDivertedLostSouls: true,
               restoreAsMuchAsPossible: Boolean(options.restoreAsMuchAsPossible),
               sourceExecId: rec.execId,
+              visitedExecIds,
+              cascadeDepth,
             });
             if (reapplyRes?.snapshot) {
               step.snapshot = reapplyRes.snapshot;

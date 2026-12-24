@@ -391,6 +391,12 @@ class ChronicleRollbackService {
     tx.entries.push({ type: "BATTLE_ENTRY_ACTIVATION", delta });
   }
 
+  static recordSiMutation(room, delta) {
+    const tx = this.getActiveTransaction(room);
+    if (!tx || !delta) return;
+    tx.entries.push({ type: "SI_MUTATION", delta });
+  }
+
   /**
    * Clears the phase-scoped resolved effect registry on phase transitions.
    *
@@ -510,6 +516,12 @@ class ChronicleRollbackService {
           break;
         }
 
+        case "SI_MUTATION": {
+          const { SpecialInitiativeRuleHelper } = require("./SpecialInitiativeRuleHelper");
+          SpecialInitiativeRuleHelper.applyUndoDelta(room, entry.delta);
+          break;
+        }
+
         case "ITEM_MUTATION": {
           this._rollbackItemMutation(room, chronicle, entry);
           break;
@@ -521,16 +533,13 @@ class ChronicleRollbackService {
           extraDetails.push(...res.extraDetails);
           if (res.battlefieldAffected) battlefieldAffected = true;
 
-          // Re-apply negated/interrupted non-control abilities when undoing a Negate or Interrupt resolution
-          const hadReactivatedSnaps = Array.isArray(entry.snapshots) &&
-            entry.snapshots.some(
-              (s) =>
-                (s?.negateRecord?.reactivatedSnapshots?.length || 0) > 0 ||
-                (s?.interruptRecord?.reactivatedSnapshots?.length || 0) > 0
-            );
-          if (res.reactivateExecIds?.length > 0 && !hadReactivatedSnaps) {
+          // Re-apply reverted non-control abilities (including sibling steps & deep chain effects)
+          // when undoing a Negate or Interrupt resolution, skipping pure control records whose
+          // downstream state is already rolled back by reactivatedSnapshots and ledger/suppression/SI deltas.
+          if (res.reactivateExecIds?.length > 0) {
             const { AbilityControlHelper } = require("../ast/handlers/AbilityControlHelper");
-            const restoreIds = res.reactivateExecIds.filter((eid) => {
+            const uniqueIds = Array.from(new Set(res.reactivateExecIds));
+            const restoreIds = uniqueIds.filter((eid) => {
               const rec = AbilityExecutionLedger.getById(room, eid);
               return rec && !rec.steps?.every((st) => st.action === "negate" || st.action === "interrupt");
             });
@@ -539,6 +548,7 @@ class ChronicleRollbackService {
                 onlyRevertedSteps: false,
                 skipSpecialInitiative: true,
                 preserveExactTargets: true,
+                skipControlSteps: true,
                 skipUndo: true,
               });
               if (reactRes.battlefieldAffected) battlefieldAffected = true;

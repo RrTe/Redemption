@@ -1344,4 +1344,152 @@ describe("Triggered Effects — Slice 1 (Dispatcher, Queue, Priority, Rollback) 
     new MoveCardCommand(room, c1).execute({ from: ZONES.HAND, to: ZONES.TERRITORY, cardId: terrHero.id });
     expect(StaticAbilityService.hasActiveStaticAbility(room, terrHero.id, "terr_static_protect")).toBe(true);
   });
+
+  test("Lost Soul 'on_rescued' routes optional prompt and effect to the Lost Soul owner/previous LoB controller (with Undo) while watchers keep their own controller", () => {
+    const { AST_MESSAGES } = require("../../shared/astConstants");
+    const { RescueHandler } = require("../src/ast/handlers/RescueHandler");
+
+    // Watcher controlled by p1 reacting to on_rescued must STILL belong to p1
+    registerTemplate("tpl_rescuer_watcher", CARD_TYPES.HERO, [
+      makeDrawAbility("rw_draw", AST_TRIGGER_EVENTS.ON_RESCUED, {
+        isOptional: false,
+        triggerSubject: { target_type: "lost_soul" },
+      }),
+    ]);
+
+    const watcher = makeCard({
+      id: "hero_watcher_p1",
+      Name: "Rescuer Watcher",
+      Type: CARD_TYPES.HERO,
+      IsCharacter: true,
+      templateId: "tpl_rescuer_watcher",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.TERRITORY,
+    });
+    const lsFatBattle = makeCard({
+      id: "ls_fat_battle",
+      Name: 'Lost Soul "Fat" [I Samuel 2:29 - L]',
+      Type: CARD_TYPES.LOST_SOUL,
+      Alignment: ALIGNMENTS.NEUTRAL,
+      isLostSoul: true,
+      templateId: "1895807742",
+      controllerId: "p2",
+      originalOwnerId: "p2",
+      zone: ZONES.LAND_OF_BONDAGE,
+    });
+    const heroInBattle = makeCard({
+      id: "hero_rescuer_p1",
+      Name: "David",
+      Type: CARD_TYPES.HERO,
+      IsCharacter: true,
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.BATTLEFIELD,
+    });
+    state.battle.rescueAttemptOccurred = true;
+    state.battle.blockOccurred = false;
+
+    const p1HandBefore = p1.hand.length;
+    const p2HandBefore = p2.hand.length;
+
+    // 1. Battle Resolution rescue: p1 rescues p2's Lost Soul "Fat"
+    const advanceFn = jest.fn();
+    BattleResolutionService.resolveBattleAndAdvance(room, state, p1, advanceFn);
+
+    expect(lsFatBattle.zone).toBe(ZONES.LAND_OF_REDEMPTION);
+    expect(lsFatBattle.controllerId).toBe("p1"); // Moved into rescuer's LoR
+
+    // Watcher belonging to p1 auto-resolved for p1
+    expect(p1.hand.length).toBe(p1HandBefore + 1);
+    expect(p2.hand.length).toBe(p2HandBefore);
+    expect(watcher.controllerId).toBe("p1");
+
+    // Lost Soul "Fat"'s optional prompt MUST go to p2 (owner / previous LoB controller), NOT p1!
+    const pendingItem = state.effectChronicle.items[0];
+    expect(pendingItem).toBeDefined();
+    expect(pendingItem.cardId).toBe(lsFatBattle.id);
+    expect(pendingItem.controllerId).toBe("p2");
+    expect(state.effectChronicle.priorityPlayerId).toBe("p2");
+
+    const p1OptPrompts = c1.send.mock.calls.filter(([msg]) => msg === AST_MESSAGES.REQUEST_OPTIONAL_ABILITY);
+    const p2OptPrompts = c2.send.mock.calls.filter(([msg]) => msg === AST_MESSAGES.REQUEST_OPTIONAL_ABILITY);
+    expect(p1OptPrompts).toHaveLength(0);
+    expect(p2OptPrompts).toHaveLength(1);
+    expect(p2OptPrompts[0][1].itemId).toBe(pendingItem.id);
+
+    // Accepting by p2 gives the draw to p2 (NOT p1)
+    const acceptCmd = new RespondOptionalAbilityCommand(room, c2);
+    acceptCmd.execute({ itemId: pendingItem.id, accepted: true });
+    expect(p2.hand.length).toBe(p2HandBefore + 1);
+    expect(p1.hand.length).toBe(p1HandBefore + 1);
+    expect(advanceFn).toHaveBeenCalledTimes(1);
+
+    // Undo reverts p2's drawn card and restores the optional item owned by p2
+    expect(acceptCmd.canUndo).toBe(true);
+    acceptCmd.undo();
+    expect(p2.hand.length).toBe(p2HandBefore);
+    expect(state.effectChronicle.items[0]?.cardId).toBe(lsFatBattle.id);
+    expect(state.effectChronicle.items[0]?.controllerId).toBe("p2");
+    expect(state.effectChronicle.priorityPlayerId).toBe("p2");
+
+    // Decline clears the pending item cleanly
+    new RespondOptionalAbilityCommand(room, c2).execute({ itemId: state.effectChronicle.items[0].id, accepted: false });
+    expect(p2.hand.length).toBe(p2HandBefore);
+
+    // 2. Direct RescueHandler rescue (e.g. Son of God): same owner/previous LoB controller routing
+    const lsFatDirect = makeCard({
+      id: "ls_fat_direct",
+      Name: 'Lost Soul "Fat" [I Samuel 2:29 - L]',
+      Type: CARD_TYPES.LOST_SOUL,
+      Alignment: ALIGNMENTS.NEUTRAL,
+      isLostSoul: true,
+      templateId: "1895807742",
+      controllerId: "p2",
+      originalOwnerId: "p2",
+      zone: ZONES.LAND_OF_BONDAGE,
+    });
+    const sogCard = makeCard({
+      id: "sog_p1",
+      Name: "Son of God [K]",
+      Type: CARD_TYPES.DOMINANT,
+      Alignment: ALIGNMENTS.GOOD,
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.TERRITORY,
+    });
+    c1.send.mockClear();
+    c2.send.mockClear();
+    const p1HandBeforeDirect = p1.hand.length;
+    const p2HandBeforeDirect = p2.hand.length;
+
+    const rescueRes = RescueHandler.execute({
+      room,
+      player: p1,
+      item: { id: "sog_item", cardId: sogCard.id },
+      effect: {
+        action: AST_ACTIONS.RESCUE,
+        count: 1,
+        target: {
+          selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+          zone_owner: AST_ZONE_OWNERS.OPPONENT,
+          scope: [AST_SCOPES.LAND_OF_BONDAGE],
+          target_type: "lost_soul",
+        },
+      },
+      options: { targetCardIds: [lsFatDirect.id] },
+    });
+    expect(rescueRes.success).toBe(true);
+    expect(lsFatDirect.zone).toBe(ZONES.LAND_OF_REDEMPTION);
+    expect(state.effectChronicle.items[0]?.cardId).toBe(lsFatDirect.id);
+    expect(state.effectChronicle.items[0]?.controllerId).toBe("p2");
+    expect(c1.send.mock.calls.filter(([msg]) => msg === AST_MESSAGES.REQUEST_OPTIONAL_ABILITY)).toHaveLength(0);
+    expect(c2.send.mock.calls.filter(([msg]) => msg === AST_MESSAGES.REQUEST_OPTIONAL_ABILITY)).toHaveLength(1);
+
+    // Accepting by p2 draws 1 for p2; p1 gets only the watcher draw (+1)
+    new RespondOptionalAbilityCommand(room, c2).execute({ itemId: state.effectChronicle.items[0].id, accepted: true });
+    expect(p2.hand.length).toBe(p2HandBeforeDirect + 1);
+    expect(p1.hand.length).toBe(p1HandBeforeDirect + 1);
+    expect(heroInBattle.zone).toBe(ZONES.TERRITORY);
+  });
 });

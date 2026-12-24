@@ -134,6 +134,7 @@ class EffectMutationReverser {
       removedSuppressionIds: [],
       abortedFrameIds: [],
       retriggerSiContexts: [],
+      cancelRetriggeredSiContexts: [],
     };
     if (!room || !room.state || !snapshot) return emptyResult;
 
@@ -157,6 +158,7 @@ class EffectMutationReverser {
     const removedSuppressionIds = [];
     const abortedFrameIds = [];
     const retriggerSiContexts = [];
+    const cancelRetriggeredSiContexts = [];
     let battlefieldAffected = false;
 
     // 1. Reverse card zone movements in reverse execution order
@@ -801,23 +803,38 @@ class EffectMutationReverser {
       PreventService.decrementUsage(room, snapshot.preventedByEntry.id, snapshot.preventedByEntry);
     }
 
-    // 8. Chained Negate / Interrupt snapshot reversal (Negate-on-Negate, Negate-on-Interrupt, Undo)
+    // 8. Chained Negate / Interrupt snapshot reversal (arbitrary depth N Negate chains & Undo)
     if (snapshot.negateRecord) {
       const { AbilityExecutionLedger } = require("../services/AbilityExecutionLedger");
       const reactivatedSnaps = Array.isArray(snapshot.negateRecord.reactivatedSnapshots)
         ? snapshot.negateRecord.reactivatedSnapshots
         : [];
-      for (let i = reactivatedSnaps.length - 1; i >= 0; i--) {
-        const subRes = this.revertSnapshot(room, reactivatedSnaps[i], actingPlayer, {
-          ...options,
-          actionFilter: null,
-        });
-        reversedMovements.push(...subRes.reversedMovements);
-        extraDetails.push(...subRes.extraDetails);
-        if (subRes.battlefieldAffected) battlefieldAffected = true;
+      const affectedExecs = Array.isArray(snapshot.negateRecord.affectedExecs)
+        ? snapshot.negateRecord.affectedExecs
+        : [];
+
+      // During Undo (or when no affectedExecs will reactivate downstream negates),
+      // revert reactivatedSnapshots in reverse order and propagate nested non-control execIds
+      // so deep-chain Undo re-applies reverted downstream effects accurately.
+      // During live Negate-on-Negate with affectedExecs, downstream reactivated effects are
+      // cleanly re-negated once when the restored prior Negate reactivates in applyNegateCascade.
+      const shouldRevertReactivatedSnaps = Boolean(options.isUndo) || affectedExecs.length === 0;
+      if (shouldRevertReactivatedSnaps) {
+        for (let i = reactivatedSnaps.length - 1; i >= 0; i--) {
+          const subRes = this.revertSnapshot(room, reactivatedSnaps[i], actingPlayer, {
+            ...options,
+            actionFilter: null,
+          });
+          reversedMovements.push(...subRes.reversedMovements);
+          extraDetails.push(...subRes.extraDetails);
+          if (subRes.battlefieldAffected) battlefieldAffected = true;
+          if (options.isUndo && subRes.reactivateExecIds?.length) {
+            reactivateExecIds.push(...subRes.reactivateExecIds);
+          }
+        }
       }
 
-      for (const aff of snapshot.negateRecord.affectedExecs || []) {
+      for (const aff of affectedExecs) {
         if (!aff?.execId) continue;
         AbilityExecutionLedger.setStatus(room, aff.execId, aff.prevStatus, {
           stepIndices: Array.isArray(aff.stepIndices) && aff.stepIndices.length > 0 ? aff.stepIndices : null,
@@ -834,6 +851,11 @@ class EffectMutationReverser {
       }
       if (!options.isUndo && snapshot.negateRecord.negatedSiContext) {
         retriggerSiContexts.push(snapshot.negateRecord.negatedSiContext);
+      }
+      if (!options.isUndo && Array.isArray(snapshot.negateRecord.retriggeredSiContexts)) {
+        for (const siCtx of snapshot.negateRecord.retriggeredSiContexts) {
+          if (siCtx) cancelRetriggeredSiContexts.push(siCtx);
+        }
       }
     }
 
@@ -897,6 +919,7 @@ class EffectMutationReverser {
       removedSuppressionIds,
       abortedFrameIds,
       retriggerSiContexts,
+      cancelRetriggeredSiContexts,
     };
   }
 
@@ -920,6 +943,7 @@ class EffectMutationReverser {
     const removedSuppressionIds = [];
     const abortedFrameIds = [];
     const retriggerSiContexts = [];
+    const cancelRetriggeredSiContexts = [];
     let battlefieldAffected = false;
 
     if (!Array.isArray(snapshots) || snapshots.length === 0) {
@@ -930,6 +954,8 @@ class EffectMutationReverser {
         reactivateExecIds,
         removedSuppressionIds,
         abortedFrameIds,
+        retriggerSiContexts,
+        cancelRetriggeredSiContexts,
       };
     }
 
@@ -941,6 +967,8 @@ class EffectMutationReverser {
       if (res.reactivateExecIds?.length) reactivateExecIds.push(...res.reactivateExecIds);
       if (res.removedSuppressionIds?.length) removedSuppressionIds.push(...res.removedSuppressionIds);
       if (res.abortedFrameIds?.length) abortedFrameIds.push(...res.abortedFrameIds);
+      if (res.retriggerSiContexts?.length) retriggerSiContexts.push(...res.retriggerSiContexts);
+      if (res.cancelRetriggeredSiContexts?.length) cancelRetriggeredSiContexts.push(...res.cancelRetriggeredSiContexts);
     }
 
     return {
@@ -951,6 +979,7 @@ class EffectMutationReverser {
       removedSuppressionIds,
       abortedFrameIds,
       retriggerSiContexts,
+      cancelRetriggeredSiContexts,
     };
   }
 

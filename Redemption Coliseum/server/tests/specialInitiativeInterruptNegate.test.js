@@ -1877,4 +1877,426 @@ describe("Slice 6 — Special Initiative Play Validation & Interrupt/Negate Inte
       resolveSpy.mockRestore();
     }
   });
+
+  test("3-level real-card Negate chain (Egyptian Spear [K] -> Observe the Sabbath [L] -> Moses kills Egyptian [K]) restores paused SI, supports Undo, and resolves on SI Pass", () => {
+    const { AST_MESSAGES } = require("../../shared/astConstants");
+    const { DeckService } = require("../src/services/DeckService");
+    const { CardFactory } = require("../src/factories/CardFactory");
+    const { CardRepository } = require("../../shared/CardRepository");
+    const { EffectChronicleState } = require("../src/state/EffectChronicleState");
+    const { AbilityResolver } = require("../src/ast/AbilityResolver");
+    const { RespondOptionalAbilityCommand } = require("../src/commands/RespondOptionalAbilityCommand");
+    const { SelectTargetCommand } = require("../src/commands/SelectTargetCommand");
+    DeckService.initDatabase();
+
+    const { room, state, p1, p2, client1, client2, placeCard } = makeBattleRoom();
+    // Use real Colyseus ArraySchema EffectChronicleState to guard against ArraySchema.unshift bugs
+    state.effectChronicle = new EffectChronicleState();
+    room.abilityResolver = new AbilityResolver(room);
+
+    const battleHero = placeCard(
+      makeCard({ id: "c_hero_bf", Name: "Clay Hero", Type: "Hero", Alignment: "Good", Brigade: "Clay/Gold", controllerId: "p1" }),
+      ZONES.BATTLEFIELD
+    );
+    // Second Hero in territory ensures advanceChronicle would mis-prompt if SI pause guard were missing
+    const territoryHero = placeCard(
+      makeCard({ id: "c_hero_terr", Name: "Backup Hero", Type: "Hero", Alignment: "Good", Brigade: "White", controllerId: "p1" }),
+      ZONES.TERRITORY
+    );
+    expect(territoryHero.zone).toBe(ZONES.TERRITORY);
+
+    const ec = placeCard(
+      makeCard({ id: "c_ec_bf", Name: "Egyptian Guard", Type: "Evil Character", Alignment: "Evil", Brigade: "Pale Green/Black", controllerId: "p2" }),
+      ZONES.BATTLEFIELD
+    );
+
+    const spear = placeCard(
+      CardFactory.createCard(CardRepository.getById("798028487"), "p2", "c_spear", ZONES.HAND),
+      ZONES.HAND
+    );
+    const observeSabbath = placeCard(
+      CardFactory.createCard(CardRepository.getById("-1026982067"), "p1", "c_ots", ZONES.HAND),
+      ZONES.HAND
+    );
+    const mosesKills = placeCard(
+      CardFactory.createCard(CardRepository.getById("518143325"), "p2", "c_moses", ZONES.HAND),
+      ZONES.HAND
+    );
+    const evilInHand = placeCard(
+      CardFactory.createCard(CardRepository.getById("-1753313773"), "p2", "c_evil_hand", ZONES.HAND),
+      ZONES.HAND
+    );
+    battleHero.Brigade = "Clay/Gold";
+    battleHero.inGameBrigade = "Clay/Gold";
+    ec.Brigade = "Pale Green/Black";
+    ec.inGameBrigade = "Pale Green/Black";
+
+    const live = (c) => room.cardLookup.get(c.id);
+
+    // 1. P2 plays Egyptian Spear [K] -> accepts Cost (self-discard) -> selects battleHero -> triggers SI for P1
+    state.battle.initiativePlayerId = "p2";
+    client2.send.mockClear();
+    new MoveCardCommand(room, client2).execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: spear.id });
+    const optSpear = client2.send.mock.calls.find(([m]) => m === AST_MESSAGES.REQUEST_OPTIONAL_ABILITY);
+    expect(optSpear).toBeTruthy();
+
+    client2.send.mockClear();
+    new RespondOptionalAbilityCommand(room, client2).execute({ itemId: optSpear[1].itemId, accepted: true });
+    expect(live(spear).zone).toBe(ZONES.DISCARD);
+
+    const selSpearTarget = client2.send.mock.calls.find(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+    expect(selSpearTarget).toBeTruthy();
+    new SelectTargetCommand(room, client2).execute({
+      itemId: selSpearTarget[1].itemId,
+      abilityId: selSpearTarget[1].abilityId,
+      selectedCardIds: [battleHero.id],
+    });
+    expect(state.battle.specialInitiativePlayerId).toBe("p1");
+    expect(live(battleHero).zone).toBe(ZONES.BATTLEFIELD);
+
+    // 2. P1 plays Observe the Sabbath [L] in SI -> target picker MUST include self-discarded Egyptian Spear alongside EC
+    client1.send.mockClear();
+    client2.send.mockClear();
+    new MoveCardCommand(room, client1).execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: observeSabbath.id });
+    expect(live(observeSabbath).zone).toBe(ZONES.BATTLEFIELD);
+    const selOtsNeg = client1.send.mock.calls.find(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+    expect(selOtsNeg).toBeTruthy();
+    expect(selOtsNeg[1].eligibleCardIds).toContain(spear.id);
+
+    client2.send.mockClear();
+    new SelectTargetCommand(room, client1).execute({
+      itemId: selOtsNeg[1].itemId,
+      abilityId: selOtsNeg[1].abilityId,
+      selectedCardIds: [spear.id],
+    });
+    expect(live(spear).zone).toBe(ZONES.BATTLEFIELD);
+    expect(live(spear).isNegated).toBe(true);
+
+    // Step 2 of Observe the Sabbath: opponent (P2) topdecks an evil card from hand
+    const selOtsTop = client2.send.mock.calls.find(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+    expect(selOtsTop).toBeTruthy();
+    new SelectTargetCommand(room, client2).execute({
+      itemId: selOtsTop[1].itemId,
+      abilityId: selOtsTop[1].abilityId,
+      selectedCardIds: [evilInHand.id],
+    });
+    expect(live(evilInHand).zone).toBe(ZONES.DECK);
+    expect(state.effectChronicle.items).toHaveLength(0);
+
+    // 3. P2 plays Moses kills Egyptian [K] -> chooses negate_good_enhancement -> targets Observe the Sabbath [L]
+    state.battle.initiativePlayerId = "p2";
+    client2.send.mockClear();
+    new MoveCardCommand(room, client2).execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: mosesKills.id });
+    const choiceMoses = client2.send.mock.calls.find(([m]) => m === AST_MESSAGES.REQUEST_OPTIONAL_ABILITY);
+    expect(choiceMoses).toBeTruthy();
+
+    client2.send.mockClear();
+    new RespondOptionalAbilityCommand(room, client2).execute({
+      itemId: choiceMoses[1].itemId,
+      accepted: true,
+      chosenAbilityId: "negate_good_enhancement",
+    });
+    const selMoses = client2.send.mock.calls.find(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+    expect(selMoses).toBeTruthy();
+    expect(selMoses[1].eligibleCardIds).toContain(observeSabbath.id);
+
+    client2.send.mockClear();
+    const mosesSelectCmd = new SelectTargetCommand(room, client2);
+    mosesSelectCmd.execute({
+      itemId: selMoses[1].itemId,
+      abilityId: selMoses[1].abilityId,
+      selectedCardIds: [observeSabbath.id],
+    });
+
+    // Verify Depth 3 restoration: OtS topdeck undone, Spear cost re-paid, SI re-triggered for P1 without mis-prompting P2
+    expect(live(evilInHand).zone).toBe(ZONES.HAND);
+    expect(live(spear).zone).toBe(ZONES.DISCARD);
+    expect(live(spear).isNegated).toBe(false);
+    expect(live(observeSabbath).isNegated).toBe(true);
+    expect(live(battleHero).zone).toBe(ZONES.BATTLEFIELD);
+    expect(state.battle.specialInitiativePlayerId).toBe("p1");
+    expect(state.effectChronicle.priorityPlayerId).toBe("p1");
+    expect(state.effectChronicle.isResolving).toBe(true);
+    expect(state.effectChronicle.items).toHaveLength(1);
+    expect(state.effectChronicle.items[0].pendingSpecialInitiative).toBeTruthy();
+    expect(client2.send.mock.calls.filter(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION)).toHaveLength(0);
+
+    // 4. Undo Moses kills Egyptian target selection -> restores Depth 2 state atomically (including OtS topdeck!)
+    mosesSelectCmd.undo();
+    expect(live(evilInHand).zone).toBe(ZONES.DECK);
+    expect(live(spear).zone).toBe(ZONES.BATTLEFIELD);
+    expect(live(spear).isNegated).toBe(true);
+    expect(live(observeSabbath).isNegated).toBe(false);
+    expect(state.battle.specialInitiativePlayerId).toBe("");
+    expect(state.effectChronicle.items[0].cardId).toBe(mosesKills.id);
+
+    // 5. Re-execute Moses kills Egyptian -> SI re-triggers again -> P1 passes SI -> battleHero is discarded!
+    new SelectTargetCommand(room, client2).execute({
+      itemId: state.effectChronicle.items[0].id,
+      abilityId: "negate_good_enhancement",
+      selectedCardIds: [observeSabbath.id],
+    });
+    expect(state.battle.specialInitiativePlayerId).toBe("p1");
+
+    SpecialInitiativeService.resolveSpecialInitiativePass(room, p1);
+    expect(live(battleHero).zone).toBe(ZONES.DISCARD);
+    expect(state.battle.specialInitiativePlayerId).toBe("");
+    expect(state.effectChronicle.items).toHaveLength(0);
+    expect(state.effectChronicle.isResolving).toBe(false);
+  });
+
+  test("4-level & 5-level Negate chain with Special Initiative and Undo toggles Spear/OtS/Moses cleanly at every depth", () => {
+    const { AST_MESSAGES } = require("../../shared/astConstants");
+    const { DeckService } = require("../src/services/DeckService");
+    const { CardFactory } = require("../src/factories/CardFactory");
+    const { CardRepository } = require("../../shared/CardRepository");
+    const { EffectChronicleState } = require("../src/state/EffectChronicleState");
+    const { AbilityResolver } = require("../src/ast/AbilityResolver");
+    const { AbilityLookup } = require("../src/ast/AbilityLookup");
+    const { RespondOptionalAbilityCommand } = require("../src/commands/RespondOptionalAbilityCommand");
+    const { SelectTargetCommand } = require("../src/commands/SelectTargetCommand");
+    DeckService.initDatabase();
+
+    const { room, state, client1, client2, placeCard } = makeBattleRoom();
+    state.effectChronicle = new EffectChronicleState();
+    room.abilityResolver = new AbilityResolver(room);
+
+    const battleHero = placeCard(
+      makeCard({ id: "c_hero_4", Name: "Clay Hero 4", Type: "Hero", Alignment: "Good", Brigade: "Clay/Gold", controllerId: "p1" }),
+      ZONES.BATTLEFIELD
+    );
+    const ec = placeCard(
+      makeCard({ id: "c_ec_4", Name: "Egyptian Guard 4", Type: "Evil Character", Alignment: "Evil", Brigade: "Pale Green/Black", controllerId: "p2" }),
+      ZONES.BATTLEFIELD
+    );
+
+    const spear = placeCard(
+      CardFactory.createCard(CardRepository.getById("798028487"), "p2", "c_spear_4", ZONES.HAND),
+      ZONES.HAND
+    );
+    const observeSabbath = placeCard(
+      CardFactory.createCard(CardRepository.getById("-1026982067"), "p1", "c_ots_4", ZONES.HAND),
+      ZONES.HAND
+    );
+    const mosesKills = placeCard(
+      CardFactory.createCard(CardRepository.getById("518143325"), "p2", "c_moses_4", ZONES.HAND),
+      ZONES.HAND
+    );
+    const evilInHand = placeCard(
+      CardFactory.createCard(CardRepository.getById("-1753313773"), "p2", "c_evil_hand_4", ZONES.HAND),
+      ZONES.HAND
+    );
+    battleHero.Brigade = "Clay/Gold";
+    battleHero.inGameBrigade = "Clay/Gold";
+    ec.Brigade = "Pale Green/Black";
+    ec.inGameBrigade = "Pale Green/Black";
+    const counter4Good = placeCard(
+      makeCard({
+        id: "c_counter4",
+        templateId: "tpl_counter4_good",
+        Name: "Good Counter Negate 4",
+        Type: "GE",
+        Alignment: "Good",
+        Brigade: "Gold",
+        IsEnhancement: true,
+        IsCharacter: false,
+        controllerId: "p1",
+      }),
+      ZONES.HAND
+    );
+    const counter5Evil = placeCard(
+      makeCard({
+        id: "c_counter5",
+        templateId: "tpl_counter5_evil",
+        Name: "Evil Counter Negate 5",
+        Type: "EE",
+        Alignment: "Evil",
+        Brigade: "Black",
+        IsEnhancement: true,
+        IsCharacter: false,
+        controllerId: "p2",
+      }),
+      ZONES.HAND
+    );
+
+    const counter4Ab = {
+      ability_id: "ab_counter4_negate_evil",
+      activation_mode: "immediate",
+      is_optional: false,
+      effects: [
+        {
+          step: 1,
+          action: AST_ACTIONS.NEGATE,
+          effect_type: AST_EFFECT_TYPES.INSTANT,
+          duration: "instant",
+          target: {
+            selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+            zone_owner: "both",
+            scope: ["in_play", "set_aside"],
+            target_type: "enhancement",
+            alignment: "evil",
+            count: { fixed_value: 1 },
+          },
+        },
+      ],
+    };
+    const counter5Ab = {
+      ability_id: "ab_counter5_negate_good",
+      activation_mode: "immediate",
+      is_optional: false,
+      effects: [
+        {
+          step: 1,
+          action: AST_ACTIONS.NEGATE,
+          effect_type: AST_EFFECT_TYPES.INSTANT,
+          duration: "instant",
+          target: {
+            selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+            zone_owner: "both",
+            scope: ["in_play", "set_aside"],
+            target_type: "enhancement",
+            alignment: "good",
+            count: { fixed_value: 1 },
+          },
+        },
+      ],
+    };
+
+    const origHasLogic = AbilityLookup.hasLogic.bind(AbilityLookup);
+    const origResolve = AbilityLookup.resolveAbilities.bind(AbilityLookup);
+    const hasLogicSpy = jest.spyOn(AbilityLookup, "hasLogic").mockImplementation((id) =>
+      id === "tpl_counter4_good" || id === "tpl_counter5_evil" || origHasLogic(id)
+    );
+    const resolveSpy = jest.spyOn(AbilityLookup, "resolveAbilities").mockImplementation((id, opts) => {
+      if (id === "tpl_counter4_good") return [counter4Ab];
+      if (id === "tpl_counter5_evil") return [counter5Ab];
+      return origResolve(id, opts);
+    });
+
+    const live = (c) => room.cardLookup.get(c.id);
+
+    try {
+      // Depth 1: Egyptian Spear -> triggers SI for P1
+      state.battle.initiativePlayerId = "p2";
+      client2.send.mockClear();
+      new MoveCardCommand(room, client2).execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: spear.id });
+      const optSpear = client2.send.mock.calls.find(([m]) => m === AST_MESSAGES.REQUEST_OPTIONAL_ABILITY);
+      new RespondOptionalAbilityCommand(room, client2).execute({ itemId: optSpear[1].itemId, accepted: true });
+      expect(live(spear).zone).toBe(ZONES.DISCARD);
+      expect(state.battle.specialInitiativePlayerId).toBe("p1");
+
+      // Depth 2: Observe the Sabbath in SI -> negates Spear + topdecks evilInHand
+      client1.send.mockClear();
+      new MoveCardCommand(room, client1).execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: observeSabbath.id });
+      const selOtsNeg = client1.send.mock.calls.find(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+      client2.send.mockClear();
+      new SelectTargetCommand(room, client1).execute({
+        itemId: selOtsNeg[1].itemId,
+        abilityId: selOtsNeg[1].abilityId,
+        selectedCardIds: [spear.id],
+      });
+      const selOtsTop = client2.send.mock.calls.find(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+      new SelectTargetCommand(room, client2).execute({
+        itemId: selOtsTop[1].itemId,
+        abilityId: selOtsTop[1].abilityId,
+        selectedCardIds: [evilInHand.id],
+      });
+      expect(live(spear).zone).toBe(ZONES.BATTLEFIELD);
+      expect(live(evilInHand).zone).toBe(ZONES.DECK);
+
+      // Depth 3: Moses kills Egyptian -> negates Observe the Sabbath -> Spear re-paid & SI re-triggers for P1!
+      state.battle.initiativePlayerId = "p2";
+      client2.send.mockClear();
+      new MoveCardCommand(room, client2).execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: mosesKills.id });
+      const optMoses = client2.send.mock.calls.find(([m]) => m === AST_MESSAGES.REQUEST_OPTIONAL_ABILITY);
+      client2.send.mockClear();
+      new RespondOptionalAbilityCommand(room, client2).execute({
+        itemId: optMoses[1].itemId,
+        accepted: true,
+        chosenAbilityId: "negate_good_enhancement",
+      });
+      const selMoses = client2.send.mock.calls.find(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+      new SelectTargetCommand(room, client2).execute({
+        itemId: selMoses[1].itemId,
+        abilityId: selMoses[1].abilityId,
+        selectedCardIds: [observeSabbath.id],
+      });
+      expect(live(spear).zone).toBe(ZONES.DISCARD);
+      expect(live(evilInHand).zone).toBe(ZONES.HAND);
+      expect(state.battle.specialInitiativePlayerId).toBe("p1");
+
+      // Depth 4: P1 plays Counter 4 in re-triggered SI targeting Moses kills Egyptian!
+      client1.send.mockClear();
+      new MoveCardCommand(room, client1).execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: counter4Good.id });
+      const selC4 = client1.send.mock.calls.find(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+      expect(selC4).toBeTruthy();
+      expect(selC4[1].eligibleCardIds).toContain(mosesKills.id);
+
+      const c4SelectCmd = new SelectTargetCommand(room, client1);
+      c4SelectCmd.execute({
+        itemId: selC4[1].itemId,
+        abilityId: selC4[1].abilityId,
+        selectedCardIds: [mosesKills.id],
+      });
+
+      // Depth 4 assertions: Moses negated, OtS reactivated (topdeck re-applied + Spear re-negated & returned), SI cancelled!
+      expect(live(mosesKills).isNegated).toBe(true);
+      expect(live(observeSabbath).isNegated).toBe(false);
+      expect(live(spear).zone).toBe(ZONES.BATTLEFIELD);
+      expect(live(spear).isNegated).toBe(true);
+      expect(live(evilInHand).zone).toBe(ZONES.DECK);
+      expect(live(battleHero).zone).toBe(ZONES.BATTLEFIELD);
+      expect(state.battle.specialInitiativePlayerId).toBe("");
+      expect(state.effectChronicle.items).toHaveLength(0);
+      expect(room._activeSpecialInitiativeContext).toBeNull();
+
+      // Undo Depth 4 -> restores exact Depth 3 state cleanly!
+      c4SelectCmd.undo();
+      expect(live(spear).zone).toBe(ZONES.DISCARD);
+      expect(live(spear).isNegated).toBe(false);
+      expect(live(evilInHand).zone).toBe(ZONES.HAND);
+      expect(live(mosesKills).isNegated).toBe(false);
+      expect(live(observeSabbath).isNegated).toBe(true);
+      expect(room._activeSpecialInitiativeContext).toBeTruthy();
+
+      // Re-apply Depth 4
+      new SelectTargetCommand(room, client1).execute({
+        itemId: state.effectChronicle.items[0].id,
+        abilityId: counter4Ab.ability_id,
+        selectedCardIds: [mosesKills.id],
+      });
+      expect(live(spear).zone).toBe(ZONES.BATTLEFIELD);
+      expect(live(evilInHand).zone).toBe(ZONES.DECK);
+      expect(state.battle.specialInitiativePlayerId).toBe("");
+
+      // Depth 5: P2 plays Counter 5 targeting Counter 4 -> Moses reactivates -> OtS negated again -> Spear re-paid & SI re-triggers AGAIN!
+      state.battle.initiativePlayerId = "p2";
+      client2.send.mockClear();
+      new MoveCardCommand(room, client2).execute({ from: ZONES.HAND, to: ZONES.BATTLEFIELD, cardId: counter5Evil.id });
+      const selC5 = client2.send.mock.calls.find(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+      expect(selC5).toBeTruthy();
+      expect(selC5[1].eligibleCardIds).toContain(counter4Good.id);
+
+      new SelectTargetCommand(room, client2).execute({
+        itemId: selC5[1].itemId,
+        abilityId: selC5[1].abilityId,
+        selectedCardIds: [counter4Good.id],
+      });
+
+      expect(live(counter4Good).isNegated).toBe(true);
+      expect(live(mosesKills).isNegated).toBe(false);
+      expect(live(observeSabbath).isNegated).toBe(true);
+      expect(live(evilInHand).zone).toBe(ZONES.HAND);
+      expect(live(spear).zone).toBe(ZONES.DISCARD);
+      expect(live(spear).isNegated).toBe(false);
+      expect(live(battleHero).zone).toBe(ZONES.BATTLEFIELD);
+      expect(state.battle.specialInitiativePlayerId).toBe("p1");
+      expect(state.effectChronicle.priorityPlayerId).toBe("p1");
+      expect(state.effectChronicle.items).toHaveLength(1);
+      expect(state.effectChronicle.items[0].pendingSpecialInitiative).toBeTruthy();
+    } finally {
+      hasLogicSpy.mockRestore();
+      resolveSpy.mockRestore();
+    }
+  });
 });

@@ -774,5 +774,144 @@ describe("Standard-Mode Hand Play Phase Matrix (REG v11.1.0 & 5th Ed. Rulebook)"
       expect(p1[ZONES.TERRITORY].map((c) => c.id)).toContain(site.id);
       expect(p1[ZONES.DISCARD].map((c) => c.id)).not.toContain(site.id);
     });
+
+    test("REG Site activation: Non-Rainbow Sites activate in Territory; Rainbow Sites (Multi/Rainbow) activate only on Battle entry and support Undo", () => {
+      const { AbilityLookup } = require("../src/ast/AbilityLookup");
+      const { AbilityResolver } = require("../src/ast/AbilityResolver");
+      const { BattleService } = require("../src/services/BattleService");
+      const { BattleCharacterClassifier } = require("../src/services/BattleCharacterClassifier");
+      const { AST_ACTIONS, AST_ACTIVATION_MODES, AST_SCOPES, AST_ZONE_OWNERS } = require("../../shared/astConstants");
+
+      const map = AbilityLookup._loadData();
+      const nonRainbowTpl = "test_non_rainbow_site_draw";
+      const rainbowTpl = "test_rainbow_site_draw";
+      const makeDrawSiteLogic = (id, abId) => ({
+        card_id: id,
+        name: id,
+        sides: {
+          top: {
+            type: CARD_TYPES.SITE,
+            abilities: [
+              {
+                ability_id: abId,
+                is_star: false,
+                activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+                is_optional: false,
+                conditions: [],
+                costs: [],
+                effects: [
+                  {
+                    step: 1,
+                    action: AST_ACTIONS.DRAW,
+                    effect_type: "instant",
+                    duration: "instant",
+                    count: 1,
+                    target: {
+                      selection_mode: "automatic_next",
+                      target_type: "deck",
+                      scope: [AST_SCOPES.DECK],
+                      zone_owner: AST_ZONE_OWNERS.CONTROLLER,
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      });
+      map[nonRainbowTpl] = makeDrawSiteLogic(nonRainbowTpl, "nr_draw");
+      map[rainbowTpl] = makeDrawSiteLogic(rainbowTpl, "rb_draw");
+
+      try {
+        const { room, state, p1, makeClient, addCard } = createFixture({ phase: PHASES.PREP, activePlayer: "p1" });
+        room.abilityResolver = new AbilityResolver(room);
+        const c1 = makeClient("p1");
+
+        // Seed deck cards for immediate draw verification
+        addCard(p1, ZONES.DECK, { ...makeCardSpecs().hero, id: "d_site_1" });
+        addCard(p1, ZONES.DECK, { ...makeCardSpecs().hero, id: "d_site_2" });
+        addCard(p1, ZONES.DECK, { ...makeCardSpecs().hero, id: "d_site_3" });
+
+        // 1. Non-Rainbow Site activates immediately upon hand -> territory
+        const nonRainbowSite = addCard(p1, ZONES.HAND, {
+          id: "site_non_rainbow",
+          Name: "Babylon",
+          Type: CARD_TYPES.SITE,
+          Alignment: ALIGNMENTS.EVIL,
+          Brigade: "Black",
+          templateId: nonRainbowTpl,
+        });
+        expect(BattleCharacterClassifier.isRainbowSite(nonRainbowSite)).toBe(false);
+        const playNrCmd = new MoveCardCommand(room, c1);
+        playNrCmd.execute({ from: ZONES.HAND, to: ZONES.TERRITORY, cardId: nonRainbowSite.id });
+        expect(room.cardLookup.get(nonRainbowSite.id).zone).toBe(ZONES.TERRITORY);
+        expect(p1[ZONES.HAND]).toHaveLength(1);
+
+        // 2. Rainbow Site (Brigade: "Multi", matching carddata.json for The Ends of the Earth (RoJ))
+        // must NOT activate upon hand -> territory
+        const rainbowSite = addCard(p1, ZONES.HAND, {
+          id: "site_rainbow_multi",
+          Name: "The Ends of the Earth (RoJ)",
+          Type: CARD_TYPES.SITE,
+          Alignment: ALIGNMENTS.NEUTRAL,
+          Brigade: "Multi",
+          templateId: rainbowTpl,
+        });
+        const realEndsOfEarth = {
+          Name: "The Ends of the Earth (RoJ)",
+          Type: CARD_TYPES.SITE,
+          Brigade: "Multi",
+          templateId: "1600921170",
+        };
+        const dualMultiSite = {
+          Name: "New Jerusalem Bride of Christ (RoJ)",
+          Type: CARD_TYPES.SITE,
+          Brigade: "Multi (Multi)",
+        };
+        const literalRainbowSite = {
+          Name: "Synthetic Rainbow Site",
+          Type: CARD_TYPES.SITE,
+          Brigade: "Rainbow",
+        };
+        expect(BattleCharacterClassifier.isRainbowSite(rainbowSite)).toBe(true);
+        expect(BattleCharacterClassifier.isRainbowSite(realEndsOfEarth)).toBe(true);
+        expect(BattleCharacterClassifier.isRainbowSite(dualMultiSite)).toBe(true);
+        expect(BattleCharacterClassifier.isRainbowSite(literalRainbowSite)).toBe(true);
+
+        const playRbCmd = new MoveCardCommand(room, c1);
+        playRbCmd.execute({ from: ZONES.HAND, to: ZONES.TERRITORY, cardId: rainbowSite.id });
+        expect(room.cardLookup.get(rainbowSite.id).zone).toBe(ZONES.TERRITORY);
+        expect(p1[ZONES.HAND]).toHaveLength(1); // Did NOT fire in Territory!
+
+        // 3. Moving the unoccupied Rainbow Site into Battle (with Hero in battle) DOES activate it
+        state.currentPhase = PHASES.BATTLE;
+        addCard(p1, ZONES.BATTLEFIELD, { ...makeCardSpecs().hero, id: "h_for_rainbow" });
+        const enterNrCmd = new MoveCardCommand(room, c1);
+        enterNrCmd.execute({ from: ZONES.TERRITORY, to: ZONES.BATTLEFIELD, cardId: nonRainbowSite.id });
+        expect(p1[ZONES.HAND]).toHaveLength(1); // Non-Rainbow immediate ability does NOT re-fire on battle entry
+
+        const enterRbCmd = new MoveCardCommand(room, c1);
+        enterRbCmd.execute({ from: ZONES.TERRITORY, to: ZONES.BATTLEFIELD, cardId: rainbowSite.id });
+        expect(room.cardLookup.get(rainbowSite.id).zone).toBe(ZONES.BATTLEFIELD);
+        expect(p1[ZONES.HAND]).toHaveLength(2); // Rainbow Site fired upon entering battle!
+
+        // 4. Undo reverts both the Rainbow Site battle entry and its drawn card
+        enterRbCmd.undo();
+        expect(room.cardLookup.get(rainbowSite.id).zone).toBe(ZONES.TERRITORY);
+        expect(p1[ZONES.HAND]).toHaveLength(1);
+
+        // 5. Re-enter and reset battle -> Rainbow Site returns to Territory (not Discard)
+        const reenterRbCmd = new MoveCardCommand(room, c1);
+        reenterRbCmd.execute({ from: ZONES.TERRITORY, to: ZONES.BATTLEFIELD, cardId: rainbowSite.id });
+        expect(p1[ZONES.HAND]).toHaveLength(2);
+        BattleService.reset(room);
+        expect(room.cardLookup.get(rainbowSite.id).zone).toBe(ZONES.TERRITORY);
+        expect(p1[ZONES.TERRITORY].map((c) => c.id)).toContain(rainbowSite.id);
+        expect(p1[ZONES.DISCARD].map((c) => c.id)).not.toContain(rainbowSite.id);
+      } finally {
+        delete map[nonRainbowTpl];
+        delete map[rainbowTpl];
+      }
+    });
   });
 });

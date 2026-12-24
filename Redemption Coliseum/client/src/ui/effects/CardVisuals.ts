@@ -660,12 +660,18 @@ export class CardVisuals {
     this.targetBorderEffect.show(isActive);
   }
 
-  /** Toggles the emerald-teal shield silhouette aura for protected cards. */
+  /** Toggles the emerald shield aura and corner brackets for protected cards. */
   public updateProtectedEffect(isProtected: boolean): void {
     if (isProtected) {
       this.shieldBorderEffect.setSize(this.cardUI.width, this.cardUI.height, 8);
     }
     this.shieldBorderEffect.show(isProtected, this.areEffectsEnabled());
+  }
+
+  /** Plays a single diagonal shimmer sweep on a protected card (e.g. on hover). */
+  public playProtectedShimmer(): void {
+    if (!this.areEffectsEnabled()) return;
+    this.shieldBorderEffect.playShimmer();
   }
 
   /** Schaltet das Focal Dimming für nicht-wählbare Karten ein oder aus. */
@@ -929,6 +935,7 @@ export class CardVisuals {
         this.cardUI.scaleY,
       );
     }
+    this.shieldBorderEffect.syncMask();
   }
 
   public destroy() {

@@ -68,8 +68,7 @@ class TerritoryPlayTriggerService {
     const isFortress = matchesCardType(cardType, "fortress");
     const isSite = matchesCardType(cardType, "site");
     const isArtifact = matchesCardType(cardType, "artifact");
-    const isRainbowSite =
-      isSite && BattleCharacterClassifier.getBrigades(card).some((b) => b === "rainbow" || b.includes("rainbow"));
+    const isRainbowSite = isSite && BattleCharacterClassifier.isRainbowSite(card);
     const isBoardPermanent = isFortress || (isSite && !isRainbowSite) || isArtifact;
     const isTerritoryClass = opts.isTerritoryClassPlay !== false && this._hasTerritoryClass(card);
 

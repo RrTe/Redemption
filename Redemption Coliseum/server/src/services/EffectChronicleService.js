@@ -422,11 +422,14 @@ class EffectChronicleService {
 
     if (chronicle.items.length === 0) {
       this.finishChronicle(room);
+    } else if (chronicle.items[0]?.pendingSpecialInitiative) {
+      this._pauseForPendingSpecialInitiative(room, chronicle, chronicle.items[0]);
     } else if (options.autoExecute || options.autoExecuteSupported) {
       const nextItem = chronicle.items[0];
       chronicle.priorityPlayerId = nextItem.controllerId;
       const nextClient = room.clients?.find(c => c.sessionId === nextItem.controllerId) || { sessionId: nextItem.controllerId };
-      this.executeItem(room, nextClient, nextItem.id, { ...options, _isInteractiveRoot: false });
+      const resumeOpts = this._consumeResumeTargetOptions(nextItem);
+      this.executeItem(room, nextClient, nextItem.id, { ...options, ...resumeOpts, _isInteractiveRoot: false });
     }
 
     return { item, astResult, index };
@@ -974,6 +977,11 @@ class EffectChronicleService {
     }
 
     const nextItem = chronicle.items[0];
+    if (nextItem?.pendingSpecialInitiative) {
+      this._pauseForPendingSpecialInitiative(room, chronicle, nextItem);
+      return;
+    }
+
     chronicle.priorityPlayerId = nextItem.controllerId;
     const nextClient =
       room.clients?.find((c) => c.sessionId === nextItem.controllerId) ||
@@ -984,13 +992,48 @@ class EffectChronicleService {
       (room.state?.drawStep && room.state.drawStep !== DRAW_STEPS.NONE) ||
       nextItem.actionType === ActionType.ACTIVATE_STAR_ABILITY
     );
+    const resumeOpts = this._consumeResumeTargetOptions(nextItem);
 
     this.executeItem(room, nextClient, nextItem.id, {
       ...options,
+      ...resumeOpts,
       _isInteractiveRoot: false,
       autoExecute: options.autoExecute !== undefined ? options.autoExecute : !isDrawSequenceActive,
       autoExecuteSupported: true,
     });
+  }
+
+  /**
+   * Preserves an active/re-triggered Special Initiative pause at the head of the Chronicle
+   * without overwriting the defender's priority or prematurely re-executing the paused item.
+   *
+   * @private
+   */
+  static _pauseForPendingSpecialInitiative(room, chronicle, item) {
+    const psi = item?.pendingSpecialInitiative;
+    if (!psi) return;
+    chronicle.isResolving = true;
+    if (psi.targetOwnerId) {
+      chronicle.priorityPlayerId = psi.targetOwnerId;
+      if (room.state?.battle) {
+        room.state.battle.specialInitiativePlayerId = psi.targetOwnerId;
+      }
+    }
+    room._pendingSpecialInitiativeItem = item;
+  }
+
+  /**
+   * Consumes one-shot preserved target IDs when a paused SI item resumes normally without SI.
+   *
+   * @private
+   */
+  static _consumeResumeTargetOptions(item) {
+    if (!Array.isArray(item?._resumeTargetCardIds) || item._resumeTargetCardIds.length === 0) {
+      return {};
+    }
+    const targetCardIds = [...item._resumeTargetCardIds];
+    delete item._resumeTargetCardIds;
+    return { targetCardIds, accepted: true };
   }
 }
 

@@ -283,6 +283,13 @@ export class CardUI extends Phaser.GameObjects.Container {
   }
 
   /**
+   * Plays a one-shot diagonal emerald shimmer sweep when this card is protected.
+   */
+  public playProtectedShimmer(): void {
+    this.visuals.playProtectedShimmer();
+  }
+
+  /**
    * ✨ NEU: Aktualisiert den Zustand des Schattens (Position, Alpha, Scale).
    * Wird vom PhysicsHandler verwendet.
    * Dadurch bleibt der Schatten immer "unten rechts" vom Betrachter aus gesehen (Lichtquelle oben links),

@@ -23,6 +23,7 @@ class BattleResolutionTriggerHelper {
     attackerPlayer = null,
     defenderPlayer = null,
     rescuedSouls = [],
+    rescuedSoulControllers = null,
     onComplete = null,
   }) {
     const isArena = Boolean(room?.state?.isArenaMode ?? room?.state?.isSandboxMode);
@@ -40,10 +41,21 @@ class BattleResolutionTriggerHelper {
       TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_DEFEAT, ctx);
     }
 
-    // 2. Rescued Lost Souls
+    // 2. Rescued Lost Souls — `on_rescued` belongs to the Lost Soul's previous Land of Bondage controller/owner.
     for (const soul of rescuedSouls) {
       if (!soul) continue;
-      const ctx = { subjectCard: soul, extraSourceCards, deferToPending: true };
+      const prevOwnerId =
+        rescuedSoulControllers?.[soul.id] ||
+        defenderPlayer?.sessionId ||
+        soul.originalOwnerId ||
+        soul.ownerId ||
+        "";
+      const ctx = {
+        subjectCard: soul,
+        extraSourceCards,
+        deferToPending: true,
+        subjectControllerOverrides: prevOwnerId ? { [soul.id]: prevOwnerId } : null,
+      };
       TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_RESCUED, ctx);
       TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_RESCUE, ctx);
     }

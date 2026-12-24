@@ -288,6 +288,9 @@ export class CardInteractionHandler {
       this.animationManager.playTerritoryHoverAnimation(card);
     }
     card.startGlow();
+    if (card.cardData?.isProtected && !card.isCurrentlyFaceDown()) {
+      card.playProtectedShimmer();
+    }
   }
 
   /**

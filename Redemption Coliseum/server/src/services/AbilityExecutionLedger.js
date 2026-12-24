@@ -328,6 +328,7 @@ class AbilityExecutionLedger {
       removedSuppressionIds: [],
       abortedFrameIds: [],
       retriggerSiContexts: [],
+      cancelRetriggeredSiContexts: [],
       affectedExecs: [],
     };
     if (!Array.isArray(records) || records.length === 0) return aggregated;
@@ -369,6 +370,9 @@ class AbilityExecutionLedger {
         if (res.removedSuppressionIds?.length) aggregated.removedSuppressionIds.push(...res.removedSuppressionIds);
         if (res.abortedFrameIds?.length) aggregated.abortedFrameIds.push(...res.abortedFrameIds);
         if (res.retriggerSiContexts?.length) aggregated.retriggerSiContexts.push(...res.retriggerSiContexts);
+        if (res.cancelRetriggeredSiContexts?.length) {
+          aggregated.cancelRetriggeredSiContexts.push(...res.cancelRetriggeredSiContexts);
+        }
         revertedStepIndices.push(s);
       }
 

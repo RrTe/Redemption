@@ -1,5 +1,6 @@
 // server/src/services/BattleCharacterClassifier.js
 const { ActionType } = require("../../../shared/actions");
+const { matchesTargetType } = require("../../../shared/cardHierarchy");
 const { AbilityLookup } = require("../ast/AbilityLookup");
 const { CombatClassifier } = require("../../../shared/rules/CombatClassifier");
 
@@ -96,6 +97,21 @@ class BattleCharacterClassifier {
         .filter(Boolean);
     }
     return [];
+  }
+
+  /**
+   * Determines whether a card is a Rainbow Site under REG v11.1.0.
+   * Official card data encodes rainbow-colored Site icon boxes as `"Multi"` (or `"Multi (Multi)"`
+   * on dual-side cards) rather than `"Rainbow"`, so both tokens are matched cleanly.
+   *
+   * @param {object} card Card instance.
+   * @returns {boolean} True if the card is a Site with Rainbow/Multi brigade.
+   */
+  static isRainbowSite(card) {
+    if (!card || !matchesTargetType(card, "site", card.inGameType || card.Type || "")) {
+      return false;
+    }
+    return this.getBrigades(card).some((b) => /\b(rainbow|multi)\b/.test(b));
   }
 
   /**

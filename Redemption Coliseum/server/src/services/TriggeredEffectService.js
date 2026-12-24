@@ -3,6 +3,7 @@ const { AST_ACTIVATION_MODES, AST_TRIGGER_EVENTS } = require("../../../shared/as
 const { ActionType } = require("../../../shared/actions");
 const { ZONES } = require("../../../shared/zones");
 const { AbilityActivationTracker } = require("../../../shared/rules/AbilityActivationTracker");
+const { MovementRules } = require("../../../shared/rules/MovementRules");
 const { AbilityLookup } = require("../ast/AbilityLookup");
 const { ConditionEvaluator } = require("../ast/ConditionEvaluator");
 const { EffectLabelFormatter } = require("../ast/EffectLabelFormatter");
@@ -187,6 +188,28 @@ class TriggeredEffectService {
     return cards;
   }
 
+  /**
+   * Resolves the controller responsible for a card's triggered ability.
+   * For a rescued Lost Soul's own `on_rescued`/`on_rescue` ability, `moveCard` has already
+   * transferred `controllerId` to the rescuer; REG assigns the ability to its previous
+   * Land of Bondage controller / owner instead.
+   *
+   * @private
+   */
+  static _resolveTriggerControllerId(card, normalizedEvent, subjectCards, context) {
+    const isRescuedEvent =
+      normalizedEvent === AST_TRIGGER_EVENTS.ON_RESCUED ||
+      normalizedEvent === AST_TRIGGER_EVENTS.ON_RESCUE;
+    const isSelfSubject = subjectCards.some((sc) => sc && sc.id === card.id);
+    if (isRescuedEvent && isSelfSubject && MovementRules.isLostSoul(card)) {
+      const override = context?.subjectControllerOverrides?.[card.id];
+      if (override) return override;
+      if (card.ownerId) return card.ownerId;
+      if (card.originalOwnerId) return card.originalOwnerId;
+    }
+    return card.controllerId || card.ownerId || card.originalOwnerId || "";
+  }
+
   /** @private */
   static _collectCardDescriptors(room, card, normalizedEvent, subjectCards, context) {
     const resolveOpts = {
@@ -197,7 +220,7 @@ class TriggeredEffectService {
       card,
     };
     const abilities = AbilityLookup.resolveAbilities(card.templateId, resolveOpts);
-    const controllerId = card.controllerId || card.ownerId || "";
+    const controllerId = this._resolveTriggerControllerId(card, normalizedEvent, subjectCards, context);
     const cardOwner = room.state.players?.get(controllerId) || null;
     if (!abilities?.length || !cardOwner) return [];
 

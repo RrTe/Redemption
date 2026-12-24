@@ -234,7 +234,7 @@ class EffectMutationReapplier {
     }
 
     if (snapshot.negateRecord) {
-      const ctrlRes = this._reapplyNegateRecord(room, snapshot, actingPlayer);
+      const ctrlRes = this._reapplyNegateRecord(room, snapshot, actingPlayer, options);
       if (ctrlRes.negateRecord) {
         reapplied.negateRecord = ctrlRes.negateRecord;
         appliedAny = true;
@@ -814,43 +814,96 @@ class EffectMutationReapplier {
   }
 
   /** @private */
-  static _reapplyNegateRecord(room, snapshot, actingPlayer) {
+  static _reapplyNegateRecord(room, snapshot, actingPlayer, options = {}) {
     const { AbilityExecutionLedger, EXECUTION_STATUS } = require("../services/AbilityExecutionLedger");
-    const ids = (Array.isArray(snapshot.negateRecord?.affectedExecs) ? snapshot.negateRecord.affectedExecs : [])
-      .map((a) => a?.execId)
-      .filter(Boolean);
-    const targets = ids
-      .map((eid) => AbilityExecutionLedger.getById(room, eid))
-      .filter((r) => r && (r.status === EXECUTION_STATUS.ACTIVE || r.status === EXECUTION_STATUS.COMPLETED));
+    const { NegateHandler } = require("./handlers/NegateHandler");
+    const { SpecialInitiativeRuleHelper } = require("../services/SpecialInitiativeRuleHelper");
+    const { NegateStatusService } = require("../services/NegateStatusService");
 
-    if (targets.length === 0) {
-      return {
-        negateRecord: {
-          affectedExecs: [],
-          createdSuppressionId: null,
-          reactivatedSnapshots: [],
-          abortedFrameIds: [],
-        },
-        battlefieldAffected: false,
-      };
+    const origRecord = snapshot.negateRecord || {};
+    const targetIdSet = new Set(
+      (Array.isArray(origRecord.affectedExecs) ? origRecord.affectedExecs : [])
+        .map((a) => a?.execId)
+        .filter(Boolean)
+    );
+
+    // If a previously negated SI item settled into a live ledger record while this Negate was negated
+    // (e.g. defender passed the re-triggered SI before Depth 4 reactivated this Negate), include it too.
+    const siCtx = origRecord.negatedSiContext || null;
+    if (siCtx?.siItem?.id) {
+      const settledSiRecs = AbilityExecutionLedger.queryEntries(room, {
+        cardId: siCtx.sourceCardId || undefined,
+        statuses: [EXECUTION_STATUS.ACTIVE, EXECUTION_STATUS.COMPLETED],
+      }).filter((r) => r && r.chronicleItemId === siCtx.siItem.id);
+      for (const rec of settledSiRecs) {
+        targetIdSet.add(rec.execId);
+      }
     }
 
-    const revertRes = AbilityExecutionLedger.revertRecordsSimultaneously(room, targets, actingPlayer, {
-      targetStatus: EXECUTION_STATUS.NEGATED,
-      refundActivation: true,
-      requireCurrentZoneMatch: true,
-      skipDivertedLostSouls: true,
-      refundReason: "negated",
-    });
+    const targets = Array.from(targetIdSet)
+      .map((eid) => AbilityExecutionLedger.getById(room, eid))
+      .filter(
+        (r) =>
+          r &&
+          r.execId !== options.sourceExecId &&
+          (r.status === EXECUTION_STATUS.ACTIVE || r.status === EXECUTION_STATUS.COMPLETED)
+      );
+
+    let revertRes = {
+      affectedExecs: [],
+      removedSuppressionIds: [],
+      abortedFrameIds: [],
+      reactivateExecIds: [],
+      retriggerSiContexts: [],
+      cancelRetriggeredSiContexts: [],
+      battlefieldAffected: false,
+    };
+    let cascadeRes = {
+      reactivatedSnapshots: [],
+      retriggeredSiContexts: [],
+      battlefieldAffected: false,
+    };
+
+    if (targets.length > 0) {
+      revertRes = AbilityExecutionLedger.revertRecordsSimultaneously(room, targets, actingPlayer, {
+        targetStatus: EXECUTION_STATUS.NEGATED,
+        refundActivation: true,
+        requireCurrentZoneMatch: true,
+        skipDivertedLostSouls: true,
+        refundReason: "negated",
+      });
+      cascadeRes = NegateHandler.applyNegateCascade(room, actingPlayer, revertRes, {
+        sourceCardId: snapshot.cardId || "",
+        sourceExecId: options.sourceExecId || "",
+        visitedExecIds: options.visitedExecIds,
+        cascadeDepth: Number(options.cascadeDepth || 0) + 1,
+      });
+    }
+
+    // Re-negate the originally negated Special Initiative context (even if targets.length === 0)
+    if (siCtx) {
+      SpecialInitiativeRuleHelper.markSiNegated(room, siCtx, { skipHistory: true });
+    }
+
+    // Re-register ongoing/prevent suppression so card.isNegated and ongoing suppression restore cleanly
+    let createdSuppressionId = null;
+    if (origRecord.suppressionSpec) {
+      createdSuppressionId = NegateHandler.registerSuppressionFromSpec(room, origRecord.suppressionSpec, targets);
+    }
+
+    NegateStatusService.sync(room);
 
     return {
       negateRecord: {
         affectedExecs: revertRes.affectedExecs,
-        createdSuppressionId: null,
-        reactivatedSnapshots: [],
+        createdSuppressionId,
+        suppressionSpec: origRecord.suppressionSpec || null,
+        reactivatedSnapshots: cascadeRes.reactivatedSnapshots,
         abortedFrameIds: revertRes.abortedFrameIds,
+        negatedSiContext: siCtx,
+        retriggeredSiContexts: cascadeRes.retriggeredSiContexts,
       },
-      battlefieldAffected: Boolean(revertRes.battlefieldAffected),
+      battlefieldAffected: Boolean(revertRes.battlefieldAffected || cascadeRes.battlefieldAffected),
     };
   }
 }

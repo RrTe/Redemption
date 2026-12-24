@@ -647,4 +647,134 @@ describe("NegateHandler (Instant Negate & Chained Negate-on-Negate)", () => {
     expect(lsFirst.zone).toBe(ZONES.LAND_OF_BONDAGE);
     expect(p2[ZONES.LAND_OF_BONDAGE].some((c) => c.id === lsFirst.id)).toBe(true);
   });
+
+  test("arbitrary-depth Negate chain (E1 <- N2 <- N3 <- N4 <- N5) toggles effects cleanly and supports Undo at Depth 4 and 5", () => {
+    const { room, p1, p2, addCard } = createMockRoom();
+    const hero = addCard(p1, ZONES.BATTLEFIELD, { id: "h_n", Name: "Joshua", Type: "Hero", Alignment: "Good" });
+    const e1Card = addCard(p2, ZONES.BATTLEFIELD, { id: "ee_1", Name: "Evil Strike", Type: "Evil Enhancement", Alignment: "Evil" });
+    const n2Card = addCard(p1, ZONES.BATTLEFIELD, { id: "ge_2", Name: "Good Negate 2", Type: "Good Enhancement", Alignment: "Good" });
+    const n3Card = addCard(p2, ZONES.BATTLEFIELD, { id: "ee_3", Name: "Evil Negate 3", Type: "Evil Enhancement", Alignment: "Evil" });
+    const n4Card = addCard(p1, ZONES.BATTLEFIELD, { id: "ge_4", Name: "Good Negate 4", Type: "Good Enhancement", Alignment: "Good" });
+    const n5Card = addCard(p2, ZONES.BATTLEFIELD, { id: "ee_5", Name: "Evil Negate 5", Type: "Evil Enhancement", Alignment: "Evil" });
+
+    // E1: P2 discards Joshua
+    const e1Ab = {
+      ability_id: "ab-e1-depth",
+      effects: [
+        {
+          action: AST_ACTIONS.DISCARD,
+          effect_type: "instant",
+          target: { selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER, scope: [AST_SCOPES.BATTLE], target_type: "hero", zone_owner: "opponent" },
+        },
+      ],
+    };
+    const e1Run = AstEffectRunner.runAbility(e1Ab, {
+      room,
+      player: p2,
+      card: e1Card,
+      item: { id: "i-e1", cardId: e1Card.id },
+      options: { targetCardIds: [hero.id], specialInitiativeDeclined: true },
+    });
+    const e1Rec = AbilityExecutionLedger.recordExecution(room, {
+      chronicleItemId: "i-e1",
+      cardId: e1Card.id,
+      controllerId: p2.sessionId,
+      ability: e1Ab,
+      snapshots: e1Run.snapshots,
+    });
+    expect(room.cardLookup.get(hero.id).zone).toBe(ZONES.DISCARD);
+
+    const runManualNegate = (id, actor, sourceCard, targetCard, withTx = false) => {
+      const ab = {
+        ability_id: `ab-${id}`,
+        effects: [
+          {
+            action: AST_ACTIONS.NEGATE,
+            effect_type: "instant",
+            target: {
+              selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+              scope: [AST_SCOPES.BATTLE],
+              zone_owner: "opponent",
+            },
+          },
+        ],
+      };
+      const tx = withTx ? ChronicleRollbackService.beginTransaction(room, { command: id }) : null;
+      const run = AstEffectRunner.runAbility(ab, {
+        room,
+        player: actor,
+        card: sourceCard,
+        item: { id: `item-${id}`, cardId: sourceCard.id },
+        options: { targetCardIds: [targetCard.id] },
+      });
+      if (withTx) {
+        ChronicleRollbackService.recordResolution(room, {
+          itemData: { id: `item-${id}`, cardId: sourceCard.id, controllerId: actor.sessionId, actionType: AST_ACTIONS.NEGATE },
+          historyItemId: `item-${id}`,
+          snapshots: run.snapshots,
+          action: AST_ACTIONS.NEGATE,
+          targetCardIds: [targetCard.id],
+          ability: ab,
+        });
+        ChronicleRollbackService.endTransaction(room, tx);
+        const rec = AbilityExecutionLedger.queryEntries(room, { cardId: sourceCard.id }).pop();
+        return { run, rec, tx };
+      }
+      const rec = AbilityExecutionLedger.recordExecution(room, {
+        chronicleItemId: `item-${id}`,
+        cardId: sourceCard.id,
+        controllerId: actor.sessionId,
+        ability: ab,
+        snapshots: run.snapshots,
+      });
+      return { run, rec, tx: null };
+    };
+
+    // Depth 2 (N2 negates E1) -> Joshua returns to Battlefield
+    const { rec: n2Rec } = runManualNegate("n2", p1, n2Card, e1Card);
+    expect(e1Rec.status).toBe(EXECUTION_STATUS.NEGATED);
+    expect(room.cardLookup.get(hero.id).zone).toBe(ZONES.BATTLEFIELD);
+
+    // Depth 3 (N3 negates N2) -> E1 reactivates, Joshua returns to Discard
+    const { rec: n3Rec } = runManualNegate("n3", p2, n3Card, n2Card);
+    expect(n2Rec.status).toBe(EXECUTION_STATUS.NEGATED);
+    expect(e1Rec.status).toBe(EXECUTION_STATUS.COMPLETED);
+    expect(room.cardLookup.get(hero.id).zone).toBe(ZONES.DISCARD);
+
+    // Depth 4 (N4 negates N3) -> N2 reactivates, E1 re-negated, Joshua returns to Battlefield!
+    const { rec: n4Rec, tx: tx4 } = runManualNegate("n4", p1, n4Card, n3Card, true);
+    expect(n3Rec.status).toBe(EXECUTION_STATUS.NEGATED);
+    expect(n2Rec.status).toBe(EXECUTION_STATUS.COMPLETED);
+    expect(e1Rec.status).toBe(EXECUTION_STATUS.NEGATED);
+    expect(room.cardLookup.get(hero.id).zone).toBe(ZONES.BATTLEFIELD);
+
+    // Undo Depth 4 -> restores Depth 3 (N3 completed, N2 negated, E1 completed, Joshua in Discard!)
+    ChronicleRollbackService.rollbackTransaction(room, tx4, p1, { reprompt: false });
+    expect(n3Rec.status).toBe(EXECUTION_STATUS.COMPLETED);
+    expect(n2Rec.status).toBe(EXECUTION_STATUS.NEGATED);
+    expect(e1Rec.status).toBe(EXECUTION_STATUS.COMPLETED);
+    expect(room.cardLookup.get(hero.id).zone).toBe(ZONES.DISCARD);
+
+    // Re-apply Depth 4 -> Joshua back to Battlefield
+    const { rec: n4Rec2 } = runManualNegate("n4b", p1, n4Card, n3Card);
+    expect(n4Rec2.status).toBe(EXECUTION_STATUS.COMPLETED);
+    expect(e1Rec.status).toBe(EXECUTION_STATUS.NEGATED);
+    expect(room.cardLookup.get(hero.id).zone).toBe(ZONES.BATTLEFIELD);
+
+    // Depth 5 (N5 negates N4) -> N3 reactivates -> N2 re-negated -> E1 reactivates -> Joshua back to Discard!
+    const { tx: tx5 } = runManualNegate("n5", p2, n5Card, n4Card, true);
+    expect(n4Rec2.status).toBe(EXECUTION_STATUS.NEGATED);
+    expect(n3Rec.status).toBe(EXECUTION_STATUS.COMPLETED);
+    expect(n2Rec.status).toBe(EXECUTION_STATUS.NEGATED);
+    expect(e1Rec.status).toBe(EXECUTION_STATUS.COMPLETED);
+    expect(room.cardLookup.get(hero.id).zone).toBe(ZONES.DISCARD);
+
+    // Undo Depth 5 -> restores Depth 4 (N4 completed, N3 negated, N2 completed, E1 negated, Joshua on Battlefield!)
+    ChronicleRollbackService.rollbackTransaction(room, tx5, p2, { reprompt: false });
+    expect(n4Rec2.status).toBe(EXECUTION_STATUS.COMPLETED);
+    expect(n3Rec.status).toBe(EXECUTION_STATUS.NEGATED);
+    expect(n2Rec.status).toBe(EXECUTION_STATUS.COMPLETED);
+    expect(e1Rec.status).toBe(EXECUTION_STATUS.NEGATED);
+    expect(room.cardLookup.get(hero.id).zone).toBe(ZONES.BATTLEFIELD);
+  });
 });

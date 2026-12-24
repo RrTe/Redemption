@@ -523,15 +523,12 @@ class AbilityResolver {
 
       const isChainedOrSelf =
         currentEffect.action === AST_ACTIONS.DRAW ||
+        currentEffect.action === AST_ACTIONS.NEGATE ||
+        currentEffect.action === AST_ACTIONS.INTERRUPT ||
         currentEffect.target?.selection_mode === AST_SELECTION_MODES.CHAINED_TARGET ||
         currentEffect.target?.selection_mode === AST_SELECTION_MODES.CONTEXT_REMAINDER ||
         currentEffect.target?.selection_mode === AST_SELECTION_MODES.AUTOMATIC_SELF ||
-        currentEffect.target?.selection_mode === AST_SELECTION_MODES.AUTOMATIC_LAST ||
-        (
-          (currentEffect.action === AST_ACTIONS.NEGATE || currentEffect.action === AST_ACTIONS.INTERRUPT) &&
-          currentEffect.target?.selection_mode !== AST_SELECTION_MODES.MANUAL_CONTROLLER &&
-          currentEffect.target?.selection_mode !== AST_SELECTION_MODES.MANUAL_OPPONENT
-        );
+        currentEffect.target?.selection_mode === AST_SELECTION_MODES.AUTOMATIC_LAST;
 
       if (currentEffect.target && !hasExplicitTargets && !isChainedOrSelf) {
         const isStagedOptionalExchange =
@@ -1064,7 +1061,7 @@ class AbilityResolver {
           activeEffect.action === AST_ACTIONS.EXCHANGE &&
           item?._previousSnapshot?.exchangePhase === "staged" &&
           Boolean(targetAbility?.is_optional || item.isOptional || isStepManagedOptional);
-        const eligible = TargetSelectionService.resolveEligibleTargets(
+        let eligible = TargetSelectionService.resolveEligibleTargets(
           this.room,
           player,
           activeEffect.target,
@@ -1085,6 +1082,22 @@ class AbilityResolver {
           }
         );
 
+        const isControlAction =
+          activeEffect.action === AST_ACTIONS.NEGATE || activeEffect.action === AST_ACTIONS.INTERRUPT;
+        if (isControlAction) {
+          const { AbilityControlHelper } = require("./handlers/AbilityControlHelper");
+          const ctrlResolved = AbilityControlHelper.resolveTargetRecords(this.room, player, activeEffect, {
+            sourceCard: card,
+            ability: targetAbility,
+            previousSnapshot: item._previousSnapshot || null,
+            stepSnapshots: item._stepSnapshots || null,
+            action: activeEffect.action,
+          });
+          if (ctrlResolved?.eligible) {
+            eligible = ctrlResolved.eligible;
+          }
+        }
+
         if (eligible.eligibleCardIds.length === 0 && eligible.canInspectOpponentReserve) {
           this._sendReserveInspectPrompt(player, card, item, targetAbility, eligible);
           return { reprompted: true, kind: "target" };
@@ -1100,7 +1113,9 @@ class AbilityResolver {
           return { reprompted: true, kind: "target" };
         }
 
-        const isAutoTarget = this._shouldAutoTarget(activeEffect, eligible, targetAbility || {}, item, stepIdx, isFallbackBand);
+        const isAutoTarget =
+          !isControlAction &&
+          this._shouldAutoTarget(activeEffect, eligible, targetAbility || {}, item, stepIdx, isFallbackBand);
         if (eligible.requiresSelection && !isAutoTarget) {
           this._sendTargetSelectionPrompt(player, card, item, targetAbility || {}, activeEffect, eligible, stepIdx);
           return { reprompted: true, kind: "target" };

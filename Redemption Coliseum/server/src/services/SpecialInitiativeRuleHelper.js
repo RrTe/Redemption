@@ -11,6 +11,8 @@ const { BattleCharacterClassifier } = require("./BattleCharacterClassifier");
 const { ChronicleHistoryService } = require("./ChronicleHistoryService");
 const { BattleService } = require("./BattleService");
 const { NegateSuppressionService } = require("./NegateSuppressionService");
+const { ActionTelegraphService } = require("./ActionTelegraphService");
+const { replaceArraySchemaOrder } = require("./cardService");
 const { formatCardLink } = require("../utils/gameLogFormatter");
 const logger = require("../utils/logger");
 
@@ -79,9 +81,13 @@ class SpecialInitiativeRuleHelper {
         (siItem?.abilityId && allSourceAbilities.find((a) => a.ability_id === siItem.abilityId)) ||
         allSourceAbilities[0];
     }
-    const firstStep = sourceAbility ? AbilityLookup.getOrderedAbilitySteps(sourceAbility)[0] : null;
+    const orderedSteps = sourceAbility ? AbilityLookup.getOrderedAbilitySteps(sourceAbility) : [];
+    const activeStep =
+      typeof siItem?.effectStepIndex === "number" && siItem.effectStepIndex >= 0
+        ? orderedSteps[siItem.effectStepIndex] || orderedSteps[0] || null
+        : orderedSteps[0] || null;
     const sourceAction = String(
-      firstStep?.action || siItem?.pendingSpecialInitiative?.action || siItem?.actionType || ""
+      activeStep?.action || siItem?.pendingSpecialInitiative?.action || siItem?.actionType || ""
     ).toLowerCase();
 
     return { sourceCard, sourceAbility, allSourceAbilities, sourceAction };
@@ -237,6 +243,21 @@ class SpecialInitiativeRuleHelper {
     }
 
     const siSource = this.resolvePausedSiSource(room, siItem);
+    const retriggerCard = siItem?._retriggeredByCardId
+      ? room.cardLookup?.get?.(siItem._retriggeredByCardId) || null
+      : null;
+    const retriggerSource = retriggerCard
+      ? (() => {
+          const { abilities: retAbs } = this.resolveCardAbilities(retriggerCard);
+          return {
+            sourceCard: retriggerCard,
+            sourceAbility: retAbs[0] || null,
+            allSourceAbilities: retAbs,
+            sourceAction: AST_ACTIONS.NEGATE,
+          };
+        })()
+      : null;
+
     let anyBlockedByModifier = false;
     for (const { ability, effect } of activeCtrlPairs) {
       const check = this.canControlEffectTargetSiSource(room, player, card, ability, effect, siSource);
@@ -245,6 +266,14 @@ class SpecialInitiativeRuleHelper {
       }
       if (check.blockedByModifier) {
         anyBlockedByModifier = true;
+      }
+      // REG Special Initiative (L4638-4640): After a counter-negate re-triggers SI,
+      // an Enhancement that can negate/interrupt the re-triggering negate also stops the removal.
+      if (retriggerSource) {
+        const retCheck = this.canControlEffectTargetSiSource(room, player, card, ability, effect, retriggerSource);
+        if (retCheck.canAffect) {
+          return { valid: true, isAstControlPlay: true };
+        }
       }
     }
 
@@ -356,26 +385,192 @@ class SpecialInitiativeRuleHelper {
   }
 
   /**
-   * Marks the paused Special Initiative removal as permanently negated.
+   * Marks the paused Special Initiative removal as permanently negated and cleans up
+   * any live Chronicle / Battle SI pointers with transactional Undo tracking.
    *
    * @param {object} room Active GameRoom.
-   * @param {object} siCtx Active SI context.
+   * @param {object} siCtx Active or re-triggered SI context.
+   * @param {object} [options={}] Optional `{ skipHistory, skipUndo }`.
    */
-  static markSiNegated(room, siCtx) {
+  static markSiNegated(room, siCtx, options = {}) {
     if (!room || !siCtx) return;
+
+    const chronicle = room.state?.effectChronicle;
+    const prevState = siCtx.state;
+    const prevActiveCtx = room._activeSpecialInitiativeContext || null;
+    const prevPendingItem = room._pendingSpecialInitiativeItem || null;
+    const prevSiPlayerId = room.state?.battle?.specialInitiativePlayerId || "";
+    const prevPriorityPlayerId = chronicle?.priorityPlayerId || "";
+    const prevIsResolving = Boolean(chronicle?.isResolving);
+    const prevItemPsi = siCtx.siItem?.pendingSpecialInitiative
+      ? { ...siCtx.siItem.pendingSpecialInitiative }
+      : null;
+
+    let aliasActiveCtx = null;
+    let prevAliasState = "";
+    if (
+      prevActiveCtx &&
+      prevActiveCtx !== siCtx &&
+      siCtx.siItem?.id &&
+      prevActiveCtx.siItem?.id === siCtx.siItem.id
+    ) {
+      aliasActiveCtx = prevActiveCtx;
+      prevAliasState = prevActiveCtx.state;
+      prevActiveCtx.state = "NEGATED";
+      room._activeSpecialInitiativeContext = null;
+    }
+
     siCtx.state = "NEGATED";
     if (room._activeSpecialInitiativeContext === siCtx) {
       room._activeSpecialInitiativeContext = null;
     }
-    const chronicle = room.state?.effectChronicle;
-    if (chronicle && siCtx.siItem) {
-      ChronicleHistoryService.recordHistory(
+
+    let removedFromChronicle = false;
+    if (chronicle?.items && siCtx.siItem?.id) {
+      const idx = chronicle.items.findIndex((i) => i && i.id === siCtx.siItem.id);
+      if (idx !== -1) {
+        chronicle.items.splice(idx, 1);
+        chronicle.items.forEach((it, ord) => {
+          if (it) it.order = ord + 1;
+        });
+        removedFromChronicle = true;
+      }
+    }
+    if (siCtx.siItem) {
+      siCtx.siItem.pendingSpecialInitiative = null;
+    }
+    if (room._pendingSpecialInitiativeItem === siCtx.siItem || (siCtx.siItem?.id && room._pendingSpecialInitiativeItem?.id === siCtx.siItem.id)) {
+      room._pendingSpecialInitiativeItem = null;
+    }
+    if (room.state?.battle && siCtx.psi?.targetOwnerId && room.state.battle.specialInitiativePlayerId === siCtx.psi.targetOwnerId) {
+      room.state.battle.specialInitiativePlayerId = "";
+    }
+    if (siCtx.siItem?.cardId) {
+      ActionTelegraphService.clear(room, { sourceCardId: siCtx.siItem.cardId });
+    }
+
+    let historyItemId = "";
+    if (!options.skipHistory && chronicle && siCtx.siItem) {
+      const histRec = ChronicleHistoryService.recordHistory(
         chronicle,
         siCtx.siItem,
         CHRONICLE_STATUS.COMPLETED,
         "Negated in Special Initiative"
       );
+      historyItemId = histRec?.id || siCtx.siItem.id || "";
     }
+
+    if (!options.skipUndo) {
+      this._recordSiUndoDelta(room, {
+        op: "MARK_NEGATED",
+        siCtx,
+        aliasActiveCtx,
+        prevAliasState,
+        prevState,
+        prevActiveCtx,
+        prevPendingItem,
+        prevSiPlayerId,
+        prevPriorityPlayerId,
+        prevIsResolving,
+        prevItemPsi,
+        removedFromChronicle,
+        historyItemId,
+      });
+    }
+  }
+
+  /**
+   * Cancels a Special Initiative window that was opened by a counter-Negate when that
+   * counter-Negate is itself negated (Depth 4, 6, ...), cleanly removing the pending item
+   * and battle SI lock with Undo tracking.
+   *
+   * @param {object} room Active GameRoom.
+   * @param {object} siCtx Previously re-triggered SI context.
+   * @param {object} [options={}] Optional `{ skipUndo }`.
+   * @returns {{ cancelled: boolean }}
+   */
+  static cancelRetriggeredSpecialInitiative(room, siCtx, options = {}) {
+    if (!room || !siCtx) return { cancelled: false };
+
+    const chronicle = room.state?.effectChronicle;
+    const prevState = siCtx.state;
+    const prevActiveCtx = room._activeSpecialInitiativeContext || null;
+    const prevPendingItem = room._pendingSpecialInitiativeItem || null;
+    const prevSiPlayerId = room.state?.battle?.specialInitiativePlayerId || "";
+    const prevPriorityPlayerId = chronicle?.priorityPlayerId || "";
+    const prevIsResolving = Boolean(chronicle?.isResolving);
+    const prevItemPsi = siCtx.siItem?.pendingSpecialInitiative
+      ? { ...siCtx.siItem.pendingSpecialInitiative }
+      : null;
+    const prevResumeTargetIds = Array.isArray(siCtx.siItem?._resumeTargetCardIds)
+      ? [...siCtx.siItem._resumeTargetCardIds]
+      : null;
+
+    let aliasActiveCtx = null;
+    let prevAliasState = "";
+    if (
+      prevActiveCtx &&
+      prevActiveCtx !== siCtx &&
+      siCtx.siItem?.id &&
+      prevActiveCtx.siItem?.id === siCtx.siItem.id
+    ) {
+      aliasActiveCtx = prevActiveCtx;
+      prevAliasState = prevActiveCtx.state;
+      prevActiveCtx.state = "NEGATED";
+      room._activeSpecialInitiativeContext = null;
+    }
+
+    let removedFromChronicle = false;
+    if (chronicle?.items && siCtx.siItem?.id) {
+      const idx = chronicle.items.findIndex((i) => i && i.id === siCtx.siItem.id);
+      if (idx !== -1) {
+        chronicle.items.splice(idx, 1);
+        chronicle.items.forEach((it, ord) => {
+          if (it) it.order = ord + 1;
+        });
+        removedFromChronicle = true;
+      }
+    }
+
+    if (siCtx.siItem) {
+      siCtx.siItem.pendingSpecialInitiative = null;
+      delete siCtx.siItem._resumeTargetCardIds;
+    }
+    if (
+      room._pendingSpecialInitiativeItem === siCtx.siItem ||
+      (siCtx.siItem?.id && room._pendingSpecialInitiativeItem?.id === siCtx.siItem.id)
+    ) {
+      room._pendingSpecialInitiativeItem = null;
+    }
+    if (room._activeSpecialInitiativeContext === siCtx) {
+      room._activeSpecialInitiativeContext = null;
+    }
+    if (room.state?.battle && siCtx.psi?.targetOwnerId && room.state.battle.specialInitiativePlayerId === siCtx.psi.targetOwnerId) {
+      room.state.battle.specialInitiativePlayerId = "";
+    }
+    if (siCtx.siItem?.cardId) {
+      ActionTelegraphService.clear(room, { sourceCardId: siCtx.siItem.cardId });
+    }
+    siCtx.state = "NEGATED";
+
+    if (!options.skipUndo) {
+      this._recordSiUndoDelta(room, {
+        op: "CANCEL_RETRIGGERED",
+        siCtx,
+        aliasActiveCtx,
+        prevAliasState,
+        prevState,
+        prevActiveCtx,
+        prevPendingItem,
+        prevSiPlayerId,
+        prevPriorityPlayerId,
+        prevIsResolving,
+        prevItemPsi,
+        prevResumeTargetIds,
+        removedFromChronicle,
+      });
+    }
+    return { cancelled: true };
   }
 
   /**
@@ -479,45 +674,125 @@ class SpecialInitiativeRuleHelper {
   /**
    * Re-triggers Special Initiative when an opponent negates the defending player's
    * SI Enhancement per REG v11.1.0 Special Initiative (L4638-4640).
+   * If surviving targets are no longer the last character in battle, re-enqueues the
+   * paused item to resume normally without Special Initiative.
    *
    * @param {object} room Active GameRoom.
    * @param {object} siCtx Previously negated/interrupted SI context.
-   * @returns {{ retriggered: boolean }}
+   * @param {object} [options={}] Optional `{ retriggeredByCardId, retriggeredByExecId, skipUndo }`.
+   * @returns {{ retriggered: boolean, resumedWithoutSi?: boolean }}
    */
-  static retriggerSpecialInitiative(room, siCtx) {
-    if (!room || !siCtx?.psi || !siCtx?.siItem) return { retriggered: false };
+  static retriggerSpecialInitiative(room, siCtx, options = {}) {
+    if (!room || !siCtx?.psi || !siCtx?.siItem) return { retriggered: false, resumedWithoutSi: false };
 
     const targetIds = siCtx.psi.targetCardIds || (siCtx.psi.targetCardId ? [siCtx.psi.targetCardId] : []);
     const survivingTargets = targetIds
       .map((id) => room.cardLookup?.get?.(id))
       .filter((c) => c && c.zone === ZONES.BATTLEFIELD);
 
-    const stillLast =
-      survivingTargets.length > 0 &&
-      BattleCharacterClassifier.isLastCharacterInBattle(
-        room.state?.battlefield || [],
-        survivingTargets,
-        siCtx.psi.targetOwnerId
-      );
+    if (survivingTargets.length === 0) {
+      return { retriggered: false, resumedWithoutSi: false };
+    }
+
+    const stillLast = BattleCharacterClassifier.isLastCharacterInBattle(
+      room.state?.battlefield || [],
+      survivingTargets,
+      siCtx.psi.targetOwnerId
+    );
+
+    const chronicle = room.state?.effectChronicle;
+    const prevState = siCtx.state;
+    const prevActiveCtx = room._activeSpecialInitiativeContext || null;
+    const prevPendingItem = room._pendingSpecialInitiativeItem || null;
+    const prevSiPlayerId = room.state?.battle?.specialInitiativePlayerId || "";
+    const prevPriorityPlayerId = chronicle?.priorityPlayerId || "";
+    const prevIsResolving = Boolean(chronicle?.isResolving);
+    const prevItemPsi = siCtx.siItem.pendingSpecialInitiative
+      ? { ...siCtx.siItem.pendingSpecialInitiative }
+      : null;
+    const prevRetriggeredByCardId = siCtx.siItem._retriggeredByCardId || "";
+    const prevRetriggeredByExecId = siCtx.siItem._retriggeredByExecId || "";
+
+    const alreadyInChronicle = Boolean(
+      chronicle?.items && chronicle.items.some((i) => i && i.id === siCtx.siItem.id)
+    );
 
     if (!stillLast) {
-      return { retriggered: false };
+      siCtx.state = "RESUMING";
+      siCtx.siItem.pendingSpecialInitiative = null;
+      siCtx.siItem._resumeTargetCardIds = survivingTargets.map((c) => c.id);
+      if (chronicle?.items && !alreadyInChronicle) {
+        this._prependItemSafe(chronicle, siCtx.siItem);
+      }
+      if (chronicle) {
+        chronicle.isResolving = true;
+      }
+      if (!options.skipUndo) {
+        this._recordSiUndoDelta(room, {
+          op: "RETRIGGER",
+          siCtx,
+          prevState,
+          prevActiveCtx,
+          prevPendingItem,
+          prevSiPlayerId,
+          prevPriorityPlayerId,
+          prevIsResolving,
+          prevItemPsi,
+          prevRetriggeredByCardId,
+          prevRetriggeredByExecId,
+          insertedIntoChronicle: !alreadyInChronicle,
+        });
+      }
+      return { retriggered: false, resumedWithoutSi: true };
     }
 
     siCtx.state = "PENDING_RESPONSE";
     siCtx.siItem.pendingSpecialInitiative = { ...siCtx.psi };
+    delete siCtx.siItem._resumeTargetCardIds;
+    if (options.retriggeredByCardId) {
+      siCtx.siItem._retriggeredByCardId = options.retriggeredByCardId;
+    }
+    if (options.retriggeredByExecId) {
+      siCtx.siItem._retriggeredByExecId = options.retriggeredByExecId;
+    }
     room._pendingSpecialInitiativeItem = siCtx.siItem;
     room._activeSpecialInitiativeContext = null;
 
     if (room.state?.battle) {
       room.state.battle.specialInitiativePlayerId = siCtx.psi.targetOwnerId;
     }
-    const chronicle = room.state?.effectChronicle;
     if (chronicle) {
       chronicle.priorityPlayerId = siCtx.psi.targetOwnerId;
-      if (chronicle.items && !chronicle.items.some((i) => i?.id === siCtx.siItem.id)) {
-        chronicle.items.unshift(siCtx.siItem);
+      chronicle.isResolving = true;
+      if (chronicle.items && !alreadyInChronicle) {
+        this._prependItemSafe(chronicle, siCtx.siItem);
       }
+    }
+
+    if (siCtx.siItem.cardId) {
+      ActionTelegraphService.send(room, {
+        sourceCardId: siCtx.siItem.cardId,
+        targetCardIds: survivingTargets.map((c) => c.id),
+        isSpecialInitiative: true,
+        persistent: true,
+      });
+    }
+
+    if (!options.skipUndo) {
+      this._recordSiUndoDelta(room, {
+        op: "RETRIGGER",
+        siCtx,
+        prevState,
+        prevActiveCtx,
+        prevPendingItem,
+        prevSiPlayerId,
+        prevPriorityPlayerId,
+        prevIsResolving,
+        prevItemPsi,
+        prevRetriggeredByCardId,
+        prevRetriggeredByExecId,
+        insertedIntoChronicle: !alreadyInChronicle,
+      });
     }
 
     if (typeof room.broadcastGameLog === "function") {
@@ -527,7 +802,107 @@ class SpecialInitiativeRuleHelper {
       );
     }
     logger.info(`[SpecialInitiativeRuleHelper] Re-triggered Special Initiative for '${siCtx.psi.targetOwnerId}'.`);
-    return { retriggered: true };
+    return { retriggered: true, resumedWithoutSi: false };
+  }
+
+  /**
+   * Reverts a recorded `SI_MUTATION` delta during Chronicle Undo rollback.
+   *
+   * @param {object} room Active GameRoom.
+   * @param {object} delta Undo delta descriptor.
+   */
+  static applyUndoDelta(room, delta) {
+    if (!room || !delta || !delta.siCtx) return;
+    const { siCtx } = delta;
+    const chronicle = room.state?.effectChronicle;
+
+    siCtx.state = delta.prevState;
+    if (delta.aliasActiveCtx) {
+      delta.aliasActiveCtx.state = delta.prevAliasState;
+    }
+    room._activeSpecialInitiativeContext = delta.prevActiveCtx || null;
+    room._pendingSpecialInitiativeItem = delta.prevPendingItem || null;
+
+    if (siCtx.siItem) {
+      siCtx.siItem.pendingSpecialInitiative = delta.prevItemPsi ? { ...delta.prevItemPsi } : null;
+      if (delta.prevRetriggeredByCardId !== undefined) {
+        siCtx.siItem._retriggeredByCardId = delta.prevRetriggeredByCardId;
+      }
+      if (delta.prevRetriggeredByExecId !== undefined) {
+        siCtx.siItem._retriggeredByExecId = delta.prevRetriggeredByExecId;
+      }
+      if (delta.prevResumeTargetIds !== undefined) {
+        if (Array.isArray(delta.prevResumeTargetIds)) {
+          siCtx.siItem._resumeTargetCardIds = [...delta.prevResumeTargetIds];
+        } else {
+          delete siCtx.siItem._resumeTargetCardIds;
+        }
+      } else {
+        delete siCtx.siItem._resumeTargetCardIds;
+      }
+    }
+
+    if (delta.op === "RETRIGGER" && delta.insertedIntoChronicle && chronicle?.items && siCtx.siItem?.id) {
+      const idx = chronicle.items.findIndex((i) => i && i.id === siCtx.siItem.id);
+      if (idx !== -1) {
+        chronicle.items.splice(idx, 1);
+        chronicle.items.forEach((it, ord) => {
+          if (it) it.order = ord + 1;
+        });
+      }
+    }
+
+    if ((delta.op === "MARK_NEGATED" || delta.op === "CANCEL_RETRIGGERED") && delta.removedFromChronicle && chronicle?.items && siCtx.siItem) {
+      if (!chronicle.items.some((i) => i && i.id === siCtx.siItem.id)) {
+        this._prependItemSafe(chronicle, siCtx.siItem);
+      }
+    }
+
+    if (delta.historyItemId && chronicle) {
+      ChronicleHistoryService.removeHistoryById(chronicle, delta.historyItemId);
+    }
+
+    if (room.state?.battle) {
+      room.state.battle.specialInitiativePlayerId = delta.prevSiPlayerId || "";
+    }
+    if (chronicle) {
+      chronicle.priorityPlayerId = delta.prevPriorityPlayerId || "";
+      chronicle.isResolving = chronicle.items.length > 0 ? true : Boolean(delta.prevIsResolving);
+    }
+
+    if (siCtx.siItem?.cardId) {
+      if (siCtx.siItem.pendingSpecialInitiative && delta.prevSiPlayerId) {
+        const psi = siCtx.siItem.pendingSpecialInitiative;
+        ActionTelegraphService.send(room, {
+          sourceCardId: siCtx.siItem.cardId,
+          targetCardIds: psi.targetCardIds || (psi.targetCardId ? [psi.targetCardId] : []),
+          isSpecialInitiative: true,
+          persistent: true,
+        });
+      } else {
+        ActionTelegraphService.clear(room, { sourceCardId: siCtx.siItem.cardId });
+      }
+    }
+  }
+
+  /** @private */
+  static _prependItemSafe(chronicle, item) {
+    if (!chronicle?.items || !item) return;
+    if (typeof chronicle.items.clear === "function") {
+      replaceArraySchemaOrder(chronicle.items, [item, ...Array.from(chronicle.items)]);
+    } else {
+      chronicle.items.unshift(item);
+    }
+    chronicle.items.forEach((it, ord) => {
+      if (it) it.order = ord + 1;
+    });
+  }
+
+  /** @private */
+  static _recordSiUndoDelta(room, delta) {
+    if (!room || !Array.isArray(room._undoTxStack) || room._undoTxStack.length === 0) return;
+    const { ChronicleRollbackService } = require("./ChronicleRollbackService");
+    ChronicleRollbackService.recordSiMutation(room, delta);
   }
 }
 

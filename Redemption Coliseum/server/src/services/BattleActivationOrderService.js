@@ -406,10 +406,7 @@ class BattleActivationOrderService {
       );
 
       if (isSite) {
-        const isRainbowSite = BattleCharacterClassifier.getBrigades(card).some(
-          (b) => b === "rainbow" || b.includes("rainbow")
-        );
-        if (!isRainbowSite) {
+        if (!BattleCharacterClassifier.isRainbowSite(card)) {
           writtenEntries = writtenEntries.filter(({ ability }) => {
             const events = BattleCharacterClassifier.normalizeTriggerEvents(ability?.trigger_event);
             if (events.some((ev) => ev === "on_enters_battle" || ev.includes("enters battle"))) {

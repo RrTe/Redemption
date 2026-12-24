@@ -188,10 +188,7 @@ class BattleTriggerService {
     const skippedBattleAbilities = [];
     let astEntries = this.findBattleEntryAstAbilities(room, player, card, actionType, skippedBattleAbilities);
     if (isSite) {
-      const isRainbowSite = BattleCharacterClassifier.getBrigades(card).some(
-        (b) => b === "rainbow" || b.includes("rainbow")
-      );
-      if (!isRainbowSite) {
+      if (!BattleCharacterClassifier.isRainbowSite(card)) {
         // REG v11.1.0 Sites: non-rainbow Sites activate when put in play; upon entering battle
         // only explicit `on_enters_battle` triggers or unactivated `static` abilities fire.
         astEntries = astEntries.filter(({ ability }) => {

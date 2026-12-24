@@ -79,6 +79,8 @@ class BattleResolutionService {
    */
   static executeLostSoulRescue(room, attackerPlayer, defenderPlayer, soulCard) {
     const attachedCards = AttachedCardService.collectAttachedCards(room, soulCard.id);
+    const previousControllerId =
+      soulCard.controllerId || defenderPlayer?.sessionId || soulCard.originalOwnerId || "";
     let movedSoul = null;
 
     if (room?.cardLookup?.has(soulCard.id)) {
@@ -134,7 +136,7 @@ class BattleResolutionService {
       reason: "souls",
     });
 
-    return { rescuedCard, victory };
+    return { rescuedCard, previousControllerId, victory };
   }
 
   /**
@@ -230,7 +232,7 @@ class BattleResolutionService {
     }
 
     if (eligibleSouls.length === 1) {
-      const { rescuedCard, victory } = this.executeLostSoulRescue(room, attackerPlayer, defenderPlayer, eligibleSouls[0]);
+      const { rescuedCard, previousControllerId, victory } = this.executeLostSoulRescue(room, attackerPlayer, defenderPlayer, eligibleSouls[0]);
       if (victory.ended) {
         BattleService.reset(room);
       } else {
@@ -240,6 +242,9 @@ class BattleResolutionService {
           attackerPlayer,
           defenderPlayer,
           rescuedSouls: rescuedCard ? [rescuedCard] : [],
+          rescuedSoulControllers: rescuedCard && previousControllerId
+            ? { [rescuedCard.id]: previousControllerId }
+            : null,
           onComplete: onCompletePhaseAdvance,
         });
         if (!deferred) onCompletePhaseAdvance();
@@ -342,7 +347,7 @@ class BattleResolutionService {
     }
 
     room._pendingBattleResolution = null;
-    const { rescuedCard, victory } = this.executeLostSoulRescue(room, attackerPlayer, defenderPlayer, chosenSoul);
+    const { rescuedCard, previousControllerId, victory } = this.executeLostSoulRescue(room, attackerPlayer, defenderPlayer, chosenSoul);
     if (victory.ended) {
       BattleService.reset(room);
       return { handled: true, valid: true, gameEnded: true };
@@ -358,6 +363,9 @@ class BattleResolutionService {
       attackerPlayer,
       defenderPlayer,
       rescuedSouls: rescuedCard ? [rescuedCard] : [],
+      rescuedSoulControllers: rescuedCard && previousControllerId
+        ? { [rescuedCard.id]: previousControllerId }
+        : null,
       onComplete: advancePhase,
     });
     if (!deferred) {

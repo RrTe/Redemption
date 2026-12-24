@@ -244,7 +244,13 @@ class RescueHandler {
           if (snap.toZone !== ZONES.LAND_OF_REDEMPTION || snap.fromZone === ZONES.LAND_OF_REDEMPTION) continue;
           const soul = room.cardLookup?.get(snap.cardId);
           if (!soul) continue;
-          const ctx = { subjectCard: soul, triggerSourceCard: sourceCard || null, extraSourceCards: [soul] };
+          const prevOwnerId = snap.previousControllerId || soul.originalOwnerId || soul.ownerId || "";
+          const ctx = {
+            subjectCard: soul,
+            triggerSourceCard: sourceCard || null,
+            extraSourceCards: [soul],
+            subjectControllerOverrides: prevOwnerId ? { [soul.id]: prevOwnerId } : null,
+          };
           TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_RESCUED, ctx);
           TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.ON_RESCUE, ctx);
         }
