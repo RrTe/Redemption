@@ -79,7 +79,11 @@ from rules.constants import (
 )
 from rules.effect_payload_rules import (
     sanitize_cannot_be_ignored_actions as _sanitize_cannot_be_ignored_actions,
+    sanitize_count_comparison_selector_count as _sanitize_count_comparison_selector_count,
     sanitize_gain_effect_payloads as _sanitize_gain_effect_payloads,
+    sanitize_protect_other_exclude_self as _sanitize_protect_other_exclude_self,
+    sanitize_reveal_colon_if_step_conditions as _sanitize_reveal_colon_if_step_conditions,
+    sanitize_static_ongoing_negate as _sanitize_static_ongoing_negate,
 )
 from rules.replacement_rules import (
     sanitize_instead_modifiers as _sanitize_instead_modifiers,
@@ -1098,6 +1102,10 @@ def verify_card_logic(
         _sanitize_merge_redundant_multi_zone_steps(side_logic)
         _sanitize_exclude_scope_and_owner(side_logic, raw_text_for_side)
         _sanitize_cannot_be_ignored_actions(side_logic)
+        _sanitize_protect_other_exclude_self(side_logic, raw_text_for_side)
+        _sanitize_static_ongoing_negate(side_logic)
+        _sanitize_reveal_colon_if_step_conditions(side_logic, raw_text_for_side)
+        _sanitize_count_comparison_selector_count(side_logic)
         _sanitize_gain_effect_payloads(
             side_logic,
             raw_text_for_side,
@@ -1250,6 +1258,8 @@ def verify_card_logic(
                     _link_stat_mod_targets(cost.toughness_mod, linker)
                 for eff in ability.effects:
                     _link_selector_targets(eff.target, linker)
+                    for eff_cond in eff.conditions or []:
+                        _link_selector_targets(eff_cond.selector, linker)
                     _link_stat_mod_targets(eff.strength_mod, linker)
                     _link_stat_mod_targets(eff.toughness_mod, linker)
                     if eff.protection_filter:
@@ -1441,6 +1451,16 @@ def verify_card_logic(
                         allowed_identifiers=allowed_idents,
                         finding_ctx=finding_ctx,
                     )
+                for eff_cond in eff.conditions or []:
+                    if eff_cond.selector:
+                        _audit_selector_invariants(
+                            eff_cond.selector,
+                            ability.ability_id,
+                            side_key,
+                            issues,
+                            allowed_identifiers=allowed_idents,
+                            finding_ctx=finding_ctx,
+                        )
                 for mod_name, mod_attr in (("strength_mod", eff.strength_mod), ("toughness_mod", eff.toughness_mod)):
                     _audit_dynamic_value(
                         mod_attr,

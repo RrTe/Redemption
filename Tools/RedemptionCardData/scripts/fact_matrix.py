@@ -342,6 +342,14 @@ def extract_ast_facts(side_logic: CardSideLogic) -> Dict[str, Any]:
                     eff.target, numbers, max_values, identifiers, entities, target_types,
                     restrict_identifiers, brigades, is_restrict=(act == "restrict")
                 )
+            for eff_cond in getattr(eff, "conditions", None) or []:
+                if eff_cond.value is not None and isinstance(eff_cond.value, int):
+                    numbers.add(eff_cond.value)
+                if eff_cond.selector:
+                    _collect_selector_facts(
+                        eff_cond.selector, numbers, max_values, identifiers, entities,
+                        target_types, restrict_identifiers, brigades,
+                    )
 
             if eff.protection_filter:
                 pf = eff.protection_filter

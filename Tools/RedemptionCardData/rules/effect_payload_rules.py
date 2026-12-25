@@ -5,7 +5,15 @@ from __future__ import annotations
 import re
 from typing import Optional
 
-from models.enums import ActionVerb, Duration, ModifierType
+from models.enums import (
+    ActionVerb,
+    ActivationMode,
+    ConditionType,
+    Duration,
+    ModifierType,
+    SelectionMode,
+    Zone,
+)
 from models.enums.brigade import ALL_BRIGADES
 from models.logic.card_logic import CardSideLogic
 from models.logic.modifier import Modifier
@@ -312,4 +320,215 @@ def sanitize_gain_effect_payloads(
             if eff_changed:
                 changed = True
 
+    return changed
+
+
+# Matches the target phrase of a 'protect <target> from ...' clause containing 'other'
+# (excluding 'protect abilities on other cards' and 'other player/opponent/than').
+_PROTECT_TARGET_OTHER_RE = re.compile(
+    r"(?<!\bnegate\s)\bprotect\b(?!\s+abilit(?:y|ies)\b)"
+    r"(?:(?!\bfrom\b|[.;]).)*\bother\b(?!\s+(?:player'?s?|opponents?'?|than)\b)"
+    r"(?:(?!\bfrom\b|[.;]).)*",
+    re.IGNORECASE,
+)
+
+# Matches 'reveal/look at [owner] hand: If ...' where the condition applies to the
+# follow-up effect after the hand has been revealed unconditionally.
+_REVEAL_HAND_COLON_IF_RE = re.compile(
+    r"\b(?:reveal|look\s+at)\s+(?:an?\s+)?(?:opponent'?s?|your|their|his|her|target\s+player'?s?)\s+hand\s*:\s*if\b",
+    re.IGNORECASE,
+)
+
+
+def sanitize_protect_other_exclude_self(
+    side_logic: CardSideLogic,
+    raw_text: str,
+) -> bool:
+    """Sets ``exclude_self=True`` on protect targets whose clause specifies ``other``.
+
+    Why: Phrases like "Protect hand and other evil cards in territory from ..."
+    explicitly exclude the source card itself. Matching strictly before ``from``
+    avoids false positives on clauses such as "from other Heroes".
+
+    Args:
+        side_logic: Parsed CardSideLogic object to normalize in place.
+        raw_text: Standard Special Ability text for the card side.
+
+    Returns:
+        True if any protect target was updated.
+    """
+    if not raw_text or not _PROTECT_TARGET_OTHER_RE.search(raw_text):
+        return False
+
+    changed = False
+    for ability in side_logic.abilities:
+        protect_effects = [
+            eff
+            for eff in ability.effects
+            if eff.action == ActionVerb.PROTECT and eff.target is not None
+        ]
+        if not protect_effects:
+            continue
+        # If one protect step in a multi-step ability already excludes self
+        # (e.g. "other X in territories and Y in set-aside area"), leave the
+        # remaining non-self-excluding branches untouched.
+        if len(protect_effects) > 1 and any(
+            bool(eff.target and eff.target.exclude_self) for eff in protect_effects
+        ):
+            continue
+        for eff in protect_effects:
+            tgt = eff.target
+            if (
+                tgt is not None
+                and tgt.selection_mode != SelectionMode.AUTOMATIC_SELF
+                and not tgt.exclude_self
+            ):
+                tgt.exclude_self = True
+                changed = True
+    return changed
+
+
+def sanitize_static_ongoing_negate(side_logic: CardSideLogic) -> bool:
+    """Converts unconditional continuous negate abilities from manual/instant to static/ongoing.
+
+    Why: Permanent card negates without costs, limits, conditions, or optionality
+    (e.g. "Negate opponents' Heroes.") apply continuously while active rather than
+    as manually triggered instant effects.
+
+    Args:
+        side_logic: Parsed CardSideLogic object to normalize in place.
+
+    Returns:
+        True if any ability or effect was updated.
+    """
+    changed = False
+    for ability in side_logic.abilities:
+        if (
+            ability.activation_mode != ActivationMode.MANUALLY_TRIGGERED
+            or ability.is_optional
+            or ability.costs
+            or ability.conditions
+            or any(m.modifier_type == ModifierType.LIMIT for m in (ability.modifiers or []))
+            or len(ability.effects) != 1
+        ):
+            continue
+        eff = ability.effects[0]
+        if (
+            eff.action == ActionVerb.NEGATE
+            and eff.target is not None
+            and eff.target.selection_mode == SelectionMode.AUTOMATIC_ALL
+            and eff.effect_type == "instant"
+            and eff.duration == Duration.INSTANT
+        ):
+            ability.activation_mode = ActivationMode.STATIC
+            eff.effect_type = "ongoing"
+            eff.duration = Duration.PERMANENT
+            changed = True
+    return changed
+
+
+def sanitize_count_comparison_selector_count(side_logic: CardSideLogic) -> bool:
+    """Hoists ``selector.count`` bounds onto ``count_comparison`` operator and value.
+
+    Why: Some AI-generated ``count_comparison`` conditions encode "at least 3" as
+    ``selector.count.min_value = 3`` with default ``operator == "=="`` and
+    ``value = None``. Engines evaluate ``operator`` and ``value`` directly.
+
+    Args:
+        side_logic: Parsed CardSideLogic object to normalize in place.
+
+    Returns:
+        True if any condition expression was updated.
+    """
+    changed = False
+
+    def _fix_conditions(conditions: Optional[list]) -> None:
+        nonlocal changed
+        for cond in conditions or []:
+            if (
+                cond.condition_type != ConditionType.COUNT_COMPARISON
+                or cond.value is not None
+                or cond.operator != "=="
+                or cond.selector is None
+                or cond.selector.count is None
+            ):
+                continue
+            cnt = cond.selector.count
+            if cnt.dynamic is not None:
+                continue
+            if cnt.min_value is not None and cnt.max_value is None and cnt.fixed_value is None:
+                cond.operator = ">="
+                cond.value = cnt.min_value
+                cond.selector.count = None
+                changed = True
+            elif cnt.max_value is not None and cnt.min_value is None and cnt.fixed_value is None:
+                cond.operator = "<="
+                cond.value = cnt.max_value
+                cond.selector.count = None
+                changed = True
+            elif cnt.fixed_value is not None and cnt.min_value is None and cnt.max_value is None:
+                cond.value = cnt.fixed_value
+                cond.selector.count = None
+                changed = True
+
+    for ability in side_logic.abilities:
+        _fix_conditions(ability.conditions)
+        for eff in ability.effects:
+            _fix_conditions(eff.conditions)
+    return changed
+
+
+def sanitize_reveal_colon_if_step_conditions(
+    side_logic: CardSideLogic,
+    raw_text: str,
+) -> bool:
+    """Moves post-reveal hand conditions from ``ability.conditions`` onto follow-up step 2.
+
+    Why: In Redemption phrasing like "Reveal opponent's hand: If X is at least 3,
+    you may take...", revealing the hand always happens first unconditionally; the
+    ``if`` clause gates only the subsequent step.
+
+    Args:
+        side_logic: Parsed CardSideLogic object to normalize in place.
+        raw_text: Standard Special Ability text for the card side.
+
+    Returns:
+        True if any condition was relocated to a follow-up effect step.
+    """
+    if not raw_text or not _REVEAL_HAND_COLON_IF_RE.search(raw_text):
+        return False
+
+    changed = False
+    for ability in side_logic.abilities:
+        if not ability.conditions or len(ability.effects) < 2:
+            continue
+        first_eff = ability.effects[0]
+        if (
+            first_eff.action not in (ActionVerb.REVEAL, ActionVerb.LOOK)
+            or first_eff.target is None
+            or Zone.HAND not in (first_eff.target.scope or [])
+        ):
+            continue
+        expected_owner = first_eff.target.zone_owner
+        moved = []
+        kept = []
+        for cond in ability.conditions:
+            sel = cond.selector
+            if (
+                sel is not None
+                and Zone.HAND in (sel.scope or [])
+                and (
+                    expected_owner not in ("controller", "opponent")
+                    or sel.zone_owner == expected_owner
+                )
+            ):
+                moved.append(cond)
+            else:
+                kept.append(cond)
+        if not moved:
+            continue
+        second_eff = ability.effects[1]
+        second_eff.conditions = list(second_eff.conditions or []) + moved
+        ability.conditions = kept
+        changed = True
     return changed

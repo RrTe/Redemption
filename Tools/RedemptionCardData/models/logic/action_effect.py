@@ -11,6 +11,7 @@ from models.enums.action_verb import ActionVerb
 from models.enums.duration import Duration
 from models.enums.selection_mode import SelectionMode
 from models.enums.zone import Zone
+from models.logic.condition_expression import ConditionExpression
 from models.logic.dynamic_value import DynamicValue
 from models.logic.target_selector import AUTOMATIC_SELF_IDENTIFIER_WHITELIST, TargetSelector
 from models.logic.protection_filter import ProtectionFilter
@@ -105,6 +106,7 @@ class ActionEffect(BaseModel):
         granted_identifiers: Identifiers/traits granted by a 'gain' effect.
         granted_alignment: Alignment granted by a 'gain' effect ('good', 'evil', 'neutral').
         granted_ability: Granted ability or rule text for non-modifier 'gain' effects.
+        conditions: Optional per-step preconditions evaluated before this effect resolves.
         creates_context_scope: True if look/reveal opens a temporary context.
         is_optional: True if the decision maker for this specific step may decline it.
         optional_by: Explicit decision maker ('controller', 'opponent', or 'both') when is_optional is True.
@@ -129,6 +131,7 @@ class ActionEffect(BaseModel):
     granted_identifiers: Optional[list[str]] = None
     granted_alignment: Optional[str] = None
     granted_ability: Optional[str] = None
+    conditions: Optional[list[ConditionExpression]] = None
     creates_context_scope: bool = False
     is_optional: bool = False
     optional_by: Optional[OptionalActor] = None
