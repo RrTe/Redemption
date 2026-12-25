@@ -435,4 +435,214 @@ describe("End-to-End Artifact & Set-Aside Board Visibility, Flip, Activation & U
     expect(boardView.allRootCardIds).toEqual(expect.arrayContaining([heroLogical.id, heroPhysical.id]));
     expect(boardView.totalCount).toBe(2);
   });
+
+  test("Active Artifact with static+ongoing negate continuously negates opponent Heroes (existing & entering) and clears immediately on deactivate/flip/discard with Undo (Confusion of Mind -629032128)", () => {
+    const { NegateSuppressionService } = require("../src/services/NegateSuppressionService");
+    const { room, state, p1, p2, c1, addCard } = createLiveRoom({ phase: PHASES.PREP, activePlayer: "p1" });
+
+    const confusion = addCard(p1, ZONES.ARTIFACT, {
+      id: "art_confusion",
+      templateId: "-629032128",
+      Name: "Confusion of Mind (Pri)",
+      Type: CARD_TYPES.CURSE,
+      inGameType: CARD_TYPES.CURSE,
+      Alignment: ALIGNMENTS.EVIL,
+      inGameAlignment: ALIGNMENTS.EVIL,
+      isFaceDown: true,
+      isFaceUp: false,
+    });
+    const oppHero1 = addCard(p2, ZONES.TERRITORY, {
+      id: "opp_hero_1",
+      Name: "Opponent Hero 1",
+      Type: CARD_TYPES.HERO,
+      Alignment: ALIGNMENTS.GOOD,
+      IsCharacter: true,
+    });
+    const oppHero2 = addCard(p2, ZONES.HAND, {
+      id: "opp_hero_2",
+      Name: "Opponent Hero 2",
+      Type: CARD_TYPES.HERO,
+      Alignment: ALIGNMENTS.GOOD,
+      IsCharacter: true,
+    });
+    const ownHero = addCard(p1, ZONES.TERRITORY, {
+      id: "own_hero_1",
+      Name: "Own Hero",
+      Type: CARD_TYPES.HERO,
+      Alignment: ALIGNMENTS.GOOD,
+      IsCharacter: true,
+    });
+
+    // 1. Face-down Artifact does not negate anything
+    expect(oppHero1.isNegated).toBe(false);
+    expect(ownHero.isNegated).toBe(false);
+
+    // 2. Flip face-up in Prep Phase -> ongoing negate activates on existing opponent Hero (not own Hero)
+    const flipUp = new UpdateCardStateCommand(room, c1);
+    flipUp.execute({ cardId: confusion.id, updates: { isFaceDown: false } });
+    expect(confusion.isFaceDown).toBe(false);
+    expect(oppHero1.isNegated).toBe(true);
+    expect(ownHero.isNegated).toBe(false);
+    expect(NegateSuppressionService.isAbilitySuppressed(room, oppHero1, { ability_id: "h1_ab" })).toBe(true);
+    expect(NegateSuppressionService.isAbilitySuppressed(room, ownHero, { ability_id: "own_ab" })).toBe(false);
+
+    // 3. New opponent Hero entering Territory is immediately negated while Confusion of Mind stays active
+    moveCard(p2, state, room.cardLookup, ZONES.HAND, ZONES.TERRITORY, oppHero2.id, 1, { targetPlayerId: "p2" }, "", "", {
+      isAbilityAction: true,
+    });
+    const liveOppHero2 = room.cardLookup.get(oppHero2.id);
+    expect(liveOppHero2.isNegated).toBe(true);
+    expect(NegateSuppressionService.isAbilitySuppressed(room, liveOppHero2, { ability_id: "h2_ab" })).toBe(true);
+
+    // 4. Flip face-down manually -> negate clears immediately from all opponent Heroes
+    const flipDown = new UpdateCardStateCommand(room, c1);
+    flipDown.execute({ cardId: confusion.id, updates: { isFaceDown: true } });
+    expect(oppHero1.isNegated).toBe(false);
+    expect(liveOppHero2.isNegated).toBe(false);
+    expect(NegateSuppressionService.isAbilitySuppressed(room, oppHero1, { ability_id: "h1_ab" })).toBe(false);
+
+    // 5. Re-activate, then deactivate via DeactivateHandler -> clears negate; Undo of Deactivate restores negate
+    new UpdateCardStateCommand(room, c1).execute({ cardId: confusion.id, updates: { isFaceDown: false } });
+    expect(oppHero1.isNegated).toBe(true);
+    expect(liveOppHero2.isNegated).toBe(true);
+
+    const deactRes = DeactivateHandler.execute({
+      room,
+      player: p2,
+      effect: {
+        action: AST_ACTIONS.DEACTIVATE,
+        target: {
+          selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+          zone_owner: "opponent",
+          scope: ["artifact_pile"],
+          target_type: "artifact",
+        },
+      },
+      options: { targetCardIds: [confusion.id] },
+    });
+    expect(deactRes.success).toBe(true);
+    expect(confusion.isFaceDown).toBe(true);
+    expect(oppHero1.isNegated).toBe(false);
+    expect(liveOppHero2.isNegated).toBe(false);
+
+    EffectMutationReverser.revertSnapshot(room, deactRes.snapshot, p2, { isUndo: true });
+    expect(confusion.isFaceDown).toBe(false);
+    expect(oppHero1.isNegated).toBe(true);
+    expect(liveOppHero2.isNegated).toBe(true);
+
+    // 6. Removing Artifact from play (discard) immediately clears negate
+    moveCard(p1, state, room.cardLookup, ZONES.ARTIFACT, ZONES.DISCARD, confusion.id, 1, { targetPlayerId: "p1" }, "", "", {
+      isAbilityAction: true,
+    });
+    expect(oppHero1.isNegated).toBe(false);
+    expect(liveOppHero2.isNegated).toBe(false);
+  });
+
+  test("Active Artifact with immediate ability triggers in own Upkeep Phase (auto + manual), respects turn limit & Undo, and stays silent on opponent turn (Joshua's Covenant 785672833)", () => {
+    const { PhaseTransitionService } = require("../src/services/PhaseTransitionService");
+    const { RespondOptionalAbilityCommand } = require("../src/commands/RespondOptionalAbilityCommand");
+    const { SelectTargetCommand } = require("../src/commands/SelectTargetCommand");
+    const { AST_MESSAGES } = require("../../shared/astConstants");
+
+    const { room, state, p1, p2, c1, addCard } = createLiveRoom({ phase: PHASES.DRAW, activePlayer: "p1" });
+    room.phaseService = {
+      advancePhase: (st) => {
+        st.currentPhase = PHASES.UPKEEP;
+        return { movedCards: [], logEntry: "Phase advanced to Upkeep." };
+      },
+    };
+    room.undoManager = { clear: jest.fn() };
+
+    const covenant = addCard(p1, ZONES.ARTIFACT, {
+      id: "art_josh_cov",
+      templateId: "785672833",
+      Name: "Joshua's Covenant",
+      Type: CARD_TYPES.COVENANT,
+      inGameType: CARD_TYPES.COVENANT,
+      Alignment: ALIGNMENTS.NEUTRAL,
+      inGameAlignment: ALIGNMENTS.NEUTRAL,
+      isFaceDown: false,
+      isFaceUp: true,
+    });
+    const handCard = addCard(p1, ZONES.HAND, {
+      id: "p1_hand_swap",
+      Name: "Filler Hand Card",
+      Type: CARD_TYPES.HERO,
+      Alignment: ALIGNMENTS.GOOD,
+    });
+    const joshuaDeck = addCard(p1, ZONES.DECK, {
+      id: "p1_deck_joshua",
+      templateId: "-546615752",
+      Name: "Joshua, the Commander",
+      Type: CARD_TYPES.HERO,
+      Alignment: ALIGNMENTS.GOOD,
+      Reference: "Joshua 1:1",
+    });
+    addCard(p1, ZONES.DECK, {
+      id: "p1_deck_other",
+      Name: "Other Deck Card",
+      Type: CARD_TYPES.HERO,
+      Alignment: ALIGNMENTS.GOOD,
+    });
+
+    // 1. Entering own Upkeep Phase automatically enqueues Joshua's Covenant immediate optional ability
+    PhaseTransitionService.completePhaseAdvance(room, state, p1);
+    expect(state.currentPhase).toBe(PHASES.UPKEEP);
+    expect(state.effectChronicle.items).toHaveLength(1);
+    expect(state.effectChronicle.items[0].cardId).toBe(covenant.id);
+    expect(state.effectChronicle.items[0].abilityId).toBe("joshuas_covenant_exchange");
+    expect(c1.send).toHaveBeenCalledWith(
+      AST_MESSAGES.REQUEST_OPTIONAL_ABILITY,
+      expect.objectContaining({ abilityId: "joshuas_covenant_exchange" })
+    );
+
+    // 2. Accept -> select hand card -> select Joshua from deck -> atomic exchange completes
+    const itemId = state.effectChronicle.items[0].id;
+    const acceptCmd = new RespondOptionalAbilityCommand(room, c1);
+    acceptCmd.execute({ itemId, accepted: true });
+
+    const pickHandCmd = new SelectTargetCommand(room, c1);
+    pickHandCmd.execute({ itemId, abilityId: "joshuas_covenant_exchange", selectedCardIds: [handCard.id] });
+
+    const pickDeckCmd = new SelectTargetCommand(room, c1);
+    pickDeckCmd.execute({ itemId, abilityId: "joshuas_covenant_exchange", selectedCardIds: [joshuaDeck.id] });
+
+    expect(p1[ZONES.HAND].map((c) => c.id)).toEqual([joshuaDeck.id]);
+    expect(p1[ZONES.DECK].some((c) => c.id === handCard.id)).toBe(true);
+    expect(state.effectChronicle.items).toHaveLength(0);
+
+    // Once-per-turn upkeep cap prevents a second activation in the same Upkeep Phase
+    expect(ManualAbilityService.getEligibleEntries(room, p1, covenant)).toHaveLength(0);
+
+    // 3. Undo reverses the exchange, restores exact deck order, and refunds the upkeep usage
+    pickDeckCmd.undo();
+    expect(p1[ZONES.HAND].map((c) => c.id)).toEqual([handCard.id]);
+    expect(p1[ZONES.DECK].map((c) => c.id)).toEqual([joshuaDeck.id, "p1_deck_other"]);
+    pickHandCmd.undo();
+    acceptCmd.undo();
+    // Decline initial auto prompt to clear chronicle, then test manual activation in Upkeep
+    new RespondOptionalAbilityCommand(room, c1).execute({ itemId, accepted: false });
+    expect(state.effectChronicle.items).toHaveLength(0);
+
+    // 4. Manual activation during own Upkeep Phase is allowed (and blocked in Prep / Opponent Upkeep / face-down)
+    expect(ManualAbilityService.getEligibleEntries(room, p1, covenant).map((e) => e.abilityId)).toEqual([
+      "joshuas_covenant_exchange",
+    ]);
+    const manualCmd = new ActivateAbilityCommand(room, c1);
+    manualCmd.execute({ cardId: covenant.id, abilityId: "joshuas_covenant_exchange" });
+    expect(state.effectChronicle.items.length).toBeGreaterThan(0);
+    manualCmd.undo();
+    expect(state.effectChronicle.items).toHaveLength(0);
+
+    // Blocked on opponent's Upkeep Phase, in Prep Phase, or when face-down
+    state.activePlayer = p2.sessionId;
+    expect(ManualAbilityService.getEligibleEntries(room, p1, covenant)).toHaveLength(0);
+    state.activePlayer = p1.sessionId;
+    state.currentPhase = PHASES.PREP;
+    expect(ManualAbilityService.getEligibleEntries(room, p1, covenant)).toHaveLength(0);
+    state.currentPhase = PHASES.UPKEEP;
+    covenant.isFaceDown = true;
+    covenant.isFaceUp = false;
+    expect(ManualAbilityService.getEligibleEntries(room, p1, covenant)).toHaveLength(0);
+  });
 });

@@ -2211,4 +2211,218 @@ describe("Paket 1 AST Zone & Board Handlers", () => {
       ).toBe(false);
     });
   });
+
+  describe("Equip Host Selection & Self-Exchange Completion (Joshua's Officiators & Darius' Satraps)", () => {
+    it("prompts manual bearer choice among legal matching Warriors (incl. self) on equip, auto-equips single bearer, and supports Undo (Joshua's Officiators -964595716)", () => {
+      const { EffectChronicleService } = require("../src/services/EffectChronicleService");
+      const { RespondOptionalAbilityCommand } = require("../src/commands/RespondOptionalAbilityCommand");
+      const { SelectTargetCommand } = require("../src/commands/SelectTargetCommand");
+      const { ActionType } = require("../../shared/actions");
+      const { AST_MESSAGES } = require("../../shared/astConstants");
+
+      const officiators = addToZone(p1, ZONES.BATTLEFIELD, {
+        id: "hero_officiators",
+        templateId: "-964595716",
+        Name: "Joshua's Officiators",
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "Gold",
+        Class: "Warrior",
+        IsCharacter: true,
+      });
+      const joshua = addToZone(p1, ZONES.TERRITORY, {
+        id: "hero_joshua",
+        templateId: "-546615752",
+        Name: "Joshua, the Commander",
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "Gold",
+        Class: "Warrior",
+        IsCharacter: true,
+      });
+      // Illegal bearers: wrong brigade, non-warrior, and already-equipped warrior
+      addToZone(p1, ZONES.TERRITORY, {
+        id: "hero_red_warrior",
+        Name: "Red Warrior",
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "Red",
+        Class: "Warrior",
+        IsCharacter: true,
+      });
+      addToZone(p1, ZONES.TERRITORY, {
+        id: "hero_gold_nonwarrior",
+        Name: "Gold Priest",
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "Gold",
+        Class: "",
+        IsCharacter: true,
+      });
+      const busyWarrior = addToZone(p1, ZONES.TERRITORY, {
+        id: "hero_busy_warrior",
+        Name: "Busy Gold Warrior",
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "Gold",
+        Class: "Warrior",
+        IsCharacter: true,
+      });
+      addToZone(p1, ZONES.TERRITORY, {
+        id: "existing_wpn",
+        Name: "Existing Spear",
+        Type: "GE",
+        Alignment: "Good",
+        Brigade: "Gold",
+        Class: "Weapon",
+        IsEnhancement: true,
+        attachedTo: busyWarrior.id,
+      });
+
+      const sword = addToZone(p1, ZONES.DECK, {
+        id: "wpn_joshuas_sword",
+        templateId: "869231736",
+        Name: "Joshua's Sword",
+        Type: "GE",
+        Alignment: "Good",
+        Brigade: "Gold",
+        Class: "Weapon",
+        IsEnhancement: true,
+      });
+      const filler = addToZone(p1, ZONES.DECK, {
+        id: "deck_filler_eq",
+        Name: "Filler Card",
+        Type: "Hero",
+        Alignment: "Good",
+      });
+
+      EffectChronicleService.enqueueCards(
+        room,
+        [{ card: officiators, abilityId: "joshuas_officiators_equip_weapon", isOptional: true }],
+        "p1",
+        ActionType.RESCUE_ATTEMPT,
+        { autoExecute: true }
+      );
+      const itemId = state.effectChronicle.items[0].id;
+      new RespondOptionalAbilityCommand(room, client1).execute({ itemId, accepted: true });
+
+      // Step 1: Select Joshua's Sword from deck -> Step 2 prompts legal bearer selection (officiators + joshua only)
+      client1.send.mockClear();
+      const pickWeaponCmd = new SelectTargetCommand(room, client1);
+      pickWeaponCmd.execute({
+        itemId,
+        abilityId: "joshuas_officiators_equip_weapon",
+        selectedCardIds: [sword.id],
+      });
+      const hostPrompt = client1.send.mock.calls.find(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+      expect(hostPrompt).toBeTruthy();
+      expect(hostPrompt[1].eligibleCardIds).toEqual([officiators.id, joshua.id]);
+
+      // Step 2: Choose Joshua, the Commander in Territory -> sword equips to Joshua in Territory
+      const pickHostCmd = new SelectTargetCommand(room, client1);
+      pickHostCmd.execute({
+        itemId,
+        abilityId: "joshuas_officiators_equip_weapon",
+        selectedCardIds: [joshua.id],
+      });
+      const liveSword = room.cardLookup.get(sword.id);
+      expect(liveSword.zone).toBe(ZONES.TERRITORY);
+      expect(liveSword.attachedTo).toBe(joshua.id);
+      expect(state.effectChronicle.items).toHaveLength(0);
+
+      // Undo reverses equip, restores deck order, and re-prompts bearer selection
+      client1.send.mockClear();
+      pickHostCmd.undo();
+      const revertedSword = room.cardLookup.get(sword.id);
+      expect(revertedSword.zone).toBe(ZONES.DECK);
+      expect(revertedSword.attachedTo).toBeNull();
+      expect(p1.deck.map((c) => c.id)).toEqual([sword.id, filler.id]);
+      const reprompt = client1.send.mock.calls.find(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+      expect(reprompt).toBeTruthy();
+      expect(reprompt[1].eligibleCardIds).toEqual([officiators.id, joshua.id]);
+
+      // Choose self (Joshua's Officiators in Battle) -> sword equips to officiators in Battle
+      const pickSelfCmd = new SelectTargetCommand(room, client1);
+      pickSelfCmd.execute({
+        itemId,
+        abilityId: "joshuas_officiators_equip_weapon",
+        selectedCardIds: [officiators.id],
+      });
+      const battleSword = room.cardLookup.get(sword.id);
+      expect(battleSword.zone).toBe(ZONES.BATTLEFIELD);
+      expect(battleSword.attachedTo).toBe(officiators.id);
+    });
+
+    it("completes single-step self-exchange with destination 'deck' via SelectTargetCommand (even without message.abilityId) and supports Undo (Darius' Satraps 2109698016)", () => {
+      const { EffectChronicleService } = require("../src/services/EffectChronicleService");
+      const { RespondOptionalAbilityCommand } = require("../src/commands/RespondOptionalAbilityCommand");
+      const { SelectTargetCommand } = require("../src/commands/SelectTargetCommand");
+      const { ActionType } = require("../../shared/actions");
+
+      // P2 attacks with a Hero; P1 defends with Darius' Satraps
+      state.activePlayer = "p2";
+      state.currentPhase = PHASES.BATTLE;
+      state.battle.rescueAttemptOccurred = true;
+      state.battle.blockOccurred = true;
+      addToZone(p2, ZONES.BATTLEFIELD, {
+        id: "hero_attacker_p2",
+        Name: "Attacking Hero",
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+      });
+
+      const satraps = addToZone(p1, ZONES.BATTLEFIELD, {
+        id: "ec_satraps",
+        templateId: "2109698016",
+        Name: "Darius' Satraps",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Brigade: "Brown",
+        Identifier: "Persian",
+        IsCharacter: true,
+      });
+      const persianDeck = addToZone(p1, ZONES.DECK, {
+        id: "ec_persian_deck",
+        Name: "Persian Officer",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Brigade: "Brown",
+        Identifier: "Persian",
+        IsCharacter: true,
+        isFaceDown: true,
+      });
+      const deckOther = addToZone(p1, ZONES.DECK, {
+        id: "deck_other_satraps",
+        Name: "Other Deck Card",
+        Type: "Hero",
+        Alignment: "Good",
+      });
+
+      EffectChronicleService.enqueueCards(
+        room,
+        [{ card: satraps, abilityId: "darius_satraps_exchange", isOptional: true }],
+        "p1",
+        ActionType.BLOCK_RESCUE,
+        { autoExecute: true }
+      );
+      const itemId = state.effectChronicle.items[0].id;
+      new RespondOptionalAbilityCommand(room, client1).execute({ itemId, accepted: true });
+
+      // Omit message.abilityId to also verify item.abilityId fallback on multi-ability cards
+      const selectCmd = new SelectTargetCommand(room, client1);
+      selectCmd.execute({ itemId, selectedCardIds: [persianDeck.id] });
+
+      expect(state.battlefield.some((c) => c.id === persianDeck.id)).toBe(true);
+      expect(state.battlefield.some((c) => c.id === satraps.id)).toBe(false);
+      expect(p1.deck.some((c) => c.id === satraps.id)).toBe(true);
+      expect(p1.deck.some((c) => c.id === persianDeck.id)).toBe(false);
+      expect(state.effectChronicle.items).toHaveLength(0);
+
+      // Undo restores Darius' Satraps to battlefield and exact prior deck order
+      selectCmd.undo();
+      expect(state.battlefield.some((c) => c.id === satraps.id)).toBe(true);
+      expect(p1.deck.map((c) => c.id)).toEqual([persianDeck.id, deckOther.id]);
+    });
+  });
 });

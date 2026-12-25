@@ -2,6 +2,7 @@
 const { ZONES } = require("../../../shared/zones");
 const { PHASES } = require("../../../shared/phases");
 const { AST_ZONE_OWNERS } = require("../../../shared/astConstants");
+const { matchesTargetType } = require("../../../shared/cardHierarchy");
 const { TargetSelectionService } = require("./TargetSelectionService");
 const { AdvantageEvaluator } = require("./AdvantageEvaluator");
 const { SearchTracker } = require("../services/SearchTracker");
@@ -166,17 +167,44 @@ class ConditionEvaluator {
           }
 
           // Static "if used by <Actor>" condition against an explicit bearer/actor card
+          // or the character an Enhancement/Weapon is currently attached to.
+          const isEnhancementCard = Boolean(
+            card && (card.IsEnhancement || matchesTargetType(card, "enhancement", card.inGameType || card.Type || ""))
+          );
+          const inferredAttachedHost =
+            !context.actorCard && isEnhancementCard && card?.attachedTo
+              ? room?.cardLookup?.get?.(card.attachedTo) || null
+              : null;
+          const effectiveActorCard = context.actorCard || inferredAttachedHost;
+
           if (
-            context.actorCard &&
+            effectiveActorCard &&
             selector.zone_owner === "controller" &&
             scopes.includes("battle") &&
-            (!operator || operator === "==") &&
+            (!operator || operator === "==" || operator === ">=") &&
             (value === 1 || value === true || value === undefined)
           ) {
-            const matchesActor = targetSelectionService.matchesFilter(context.actorCard, selector, {
+            const isBattleScopeOnly = scopes.every((s) => s === "battle" || s === "battlefield");
+            if (isBattleScopeOnly && (effectiveActorCard.zone || room?.state?.battlefield)) {
+              const actorInBattle = Boolean(
+                effectiveActorCard.zone === ZONES.BATTLEFIELD ||
+                room?.state?.battlefield?.some?.((bc) => bc?.id === effectiveActorCard.id)
+              );
+              if (!actorInBattle) {
+                return { valid: false, reason: "Actor card is not in battle" };
+              }
+            }
+            const actorOwnerId = effectiveActorCard.controllerId || effectiveActorCard.ownerId || "";
+            if (actingPlayer?.sessionId && actorOwnerId && actorOwnerId !== actingPlayer.sessionId) {
+              return { valid: false, reason: "Actor card is not controlled by acting player" };
+            }
+            const matchesActor = targetSelectionService.matchesFilter(effectiveActorCard, selector, {
               room,
+              actingPlayer,
               sourceCard: card,
               card,
+              candidateZone: effectiveActorCard.zone || ZONES.BATTLEFIELD,
+              candidateOwnerId: actorOwnerId,
               skipProtection: true,
             });
             return matchesActor

@@ -532,7 +532,7 @@ class BattleActivationOrderService {
             : ActionType.PLAY_EVIL_ENHANCEMENT;
           const weaponControllerId = weapon.controllerId || controllerId;
           const weaponController = (weaponControllerId && room?.state?.players?.get?.(weaponControllerId)) || cardController;
-          const weaponEntries = this._findWeaponBattleAbilities(room, weaponController, weapon, weaponAction, helpers);
+          const weaponEntries = this._findWeaponBattleAbilities(room, weaponController, weapon, weaponAction, helpers, card);
           weaponEntries.forEach((wEntry, idx) => {
             if (!claimActivationKey(weapon.id, wEntry)) return;
             rawEntries.push({
@@ -732,7 +732,7 @@ class BattleActivationOrderService {
   }
 
   /** @private */
-  static _findWeaponBattleAbilities(room, player, weapon, weaponAction, helpers) {
+  static _findWeaponBattleAbilities(room, player, weapon, weaponAction, helpers, hostCard = null) {
     if (!weapon?.templateId || !AbilityLookup.hasLogic(weapon.templateId)) return [];
     const abilities = AbilityLookup.resolveAbilities(weapon.templateId, {
       actionType: weaponAction,
@@ -762,7 +762,7 @@ class BattleActivationOrderService {
       if (!AbilityActivationTracker.canActivate(room, { playerId: controllerId, card: weapon, ability: ab, sideModifiers }).allowed) {
         continue;
       }
-      if (!ConditionEvaluator.evaluate(ab.conditions, { room, player, card: weapon }).valid) continue;
+      if (!ConditionEvaluator.evaluate(ab.conditions, { room, player, card: weapon, actorCard: hostCard }).valid) continue;
       const flags = helpers.resolveAbilityFlags(weapon, ab, { ignoreTextMayFallback: abilities.length > 1 });
       out.push({ ability: ab, abilityId: ab.ability_id || "", choiceGroup: "", ...flags });
     }

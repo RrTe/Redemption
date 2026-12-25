@@ -441,6 +441,25 @@ class AbilityResolver {
         continue;
       }
 
+      if (
+        !this._areStepConditionsMet(currentEffect, player, card, {
+          actorCard: options.actorCard,
+          previousSnapshot: item._previousSnapshot || null,
+        })
+      ) {
+        StepDependencyHelper.recordStepOutcome(this.room, item, stepIdx, false);
+        if (hasExplicitStep) {
+          return {
+            handled: true,
+            skippedByCondition: true,
+            reason: "CONDITION_UNMET",
+            snapshots: [...item._accumulatedSnapshots],
+            logEntries: [...item._accumulatedLogs],
+          };
+        }
+        continue;
+      }
+
       const isSupportedAction = Boolean(
         currentEffect && AstEffectRunner._handlers[currentEffect.action]
       );
@@ -473,7 +492,11 @@ class AbilityResolver {
 
       if (isStepOptional && !hasExplicitTargets && !item._selectedPileId) {
         if (!hasExplicitStep) {
-          const stepViab = this._evaluateSingleStepViability(currentEffect, targetAbility, player, card);
+          const stepViab = this._evaluateSingleStepViability(currentEffect, targetAbility, player, card, {
+            item,
+            isStepCheck: true,
+            actorCard: options.actorCard,
+          });
           if (!stepViab.isViable) {
             StepDependencyHelper.recordStepOutcome(this.room, item, stepIdx, false);
             continue;
@@ -593,9 +616,40 @@ class AbilityResolver {
           };
         }
 
+        // Opponent hand verification reveal on 0 matching targets (REG Hand Reveal):
+        // when targeting a filtered card in opponent's non-empty hand yields 0 matches,
+        // reveal opponent's hand to verify before completing the step with 0 targets.
+        if (
+          eligible.canVerifyEmptyOpponentHand &&
+          eligible.eligibleCardIds.length === 0 &&
+          !item._verifiedEmptyOpponentHand &&
+          !this._wasOpponentHandAlreadyRevealed(item, eligible.opponentHandOwnerId)
+        ) {
+          const verifyRes = this._revealOpponentHandForVerification(
+            player,
+            card,
+            item,
+            targetAbility,
+            currentEffect,
+            eligible,
+            stepIdx
+          );
+          if (verifyRes.paused) {
+            return {
+              handled: true,
+              awaitingTargetSelection: true,
+              eligible,
+            };
+          }
+        }
+
         const isAutoTarget = this._shouldAutoTarget(currentEffect, eligible, targetAbility, item, stepIdx, isFallbackBand);
 
-        if (eligible.requiresSelection && !isAutoTarget) {
+        if (
+          eligible.requiresSelection &&
+          !isAutoTarget &&
+          !(item._verifiedEmptyOpponentHand && eligible.eligibleCardIds.length === 0)
+        ) {
           this._flushAccumulatedLogs(item);
           this._sendTargetSelectionPrompt(player, card, item, targetAbility, currentEffect, eligible, stepIdx);
           return {
@@ -682,6 +736,9 @@ class AbilityResolver {
         if (stepResult.snapshot.visibilitySessionId) {
           item._openedVisibilitySessionIds.push(stepResult.snapshot.visibilitySessionId);
         }
+        if (Array.isArray(stepResult.snapshot.revealedCardIds) && stepResult.snapshot.revealedCardIds.length > 0) {
+          this._trackRevealedOpponentHands(player, item, stepResult.snapshot.revealedCardIds);
+        }
         if (item._abilityGroupId) {
           if (!this.room._abilityGroupLastSnapshot) {
             this.room._abilityGroupLastSnapshot = new Map();
@@ -721,6 +778,7 @@ class AbilityResolver {
           item._previousSnapshot = null;
           item._selectedPileId = "";
           item._inspectedEmptyPile = false;
+          item._verifiedEmptyOpponentHand = false;
           if (card) {
             this._updateCostPaidFlag(card, false);
           }
@@ -785,6 +843,7 @@ class AbilityResolver {
       stepOptions = {};
       item._selectedPileId = "";
       item._inspectedEmptyPile = false;
+      item._verifiedEmptyOpponentHand = false;
     }
 
     const finalSnapshots = [...item._accumulatedSnapshots];
@@ -830,6 +889,8 @@ class AbilityResolver {
     item._previousSnapshot = null;
     item._selectedPileId = "";
     item._inspectedEmptyPile = false;
+    item._verifiedEmptyOpponentHand = false;
+    item._revealedOpponentHandOwnerIds = [];
 
     if (card && this._isCostOrOpponentChoiceAbility(targetAbility)) {
       const paidAny = finalSnapshots.some((s) => AstEffectRunner.isCostSnapshotPaid(s));
@@ -880,6 +941,41 @@ class AbilityResolver {
         viewerClient.send(AST_MESSAGES.REQUEST_TARGET_SELECTION, item._visibilityInspectPayload);
       }
       return { reprompted: true, kind: "target" };
+    }
+
+    if (item._pendingEquipWeaponId) {
+      const equipCard = this.room?.cardLookup?.get?.(item.cardId);
+      const equipPlayer = this.room?.state?.players?.get?.(item.controllerId);
+      const weaponCard = this.room?.cardLookup?.get?.(item._pendingEquipWeaponId);
+      if (equipCard && equipPlayer && weaponCard) {
+        const { EquipHandler } = require("./handlers/EquipHandler");
+        const abilities = equipCard.templateId
+          ? AbilityLookup.resolveAbilities(equipCard.templateId, {
+              actionType: item.actionType,
+              inGameType: equipCard.inGameType,
+              inGameAlignment: equipCard.inGameAlignment,
+              isStarCard: equipCard.IsStarCard,
+              card: equipCard,
+            })
+          : [];
+        const matchedAb = (item.abilityId && abilities.find((a) => a.ability_id === item.abilityId)) || abilities[0] || {};
+        const sortedSteps = AbilityLookup.getOrderedAbilitySteps(matchedAb);
+        const stepIdx = typeof item.effectStepIndex === "number" && item.effectStepIndex >= 0
+          ? item.effectStepIndex
+          : (typeof item._currentStepIndex === "number" ? item._currentStepIndex : 0);
+        const activeEff = sortedSteps[stepIdx] || sortedSteps[0] || { action: AST_ACTIONS.EQUIP };
+        const hostEligible = EquipHandler.buildHostSelectionEligible(
+          this.room,
+          equipPlayer,
+          weaponCard,
+          equipCard,
+          activeEff
+        );
+        if (hostEligible.eligibleCardIds.length > 0) {
+          this._sendTargetSelectionPrompt(equipPlayer, equipCard, item, matchedAb, activeEff, hostEligible, stepIdx);
+          return { reprompted: true, kind: "target" };
+        }
+      }
     }
 
     if (item._pendingReplacement) {
@@ -1602,6 +1698,9 @@ class AbilityResolver {
 
     const nextEffect = sortedEffects[nextIdx];
     if (!nextEffect?.target || !AstEffectRunner.isActionSupported(nextEffect.action)) return false;
+    if (!this._areStepConditionsMet(nextEffect, player, card, { item, previousSnapshot: snapshot })) {
+      return false;
+    }
 
     const mode = nextEffect.target.selection_mode;
     if (
@@ -2151,8 +2250,199 @@ class AbilityResolver {
     };
   }
 
+  /**
+   * Evaluates step-level `conditions` (e.g. "If opponent has 3 or more cards in hand")
+   * before viability checks or step execution.
+   *
+   * @private
+   */
+  _areStepConditionsMet(step, player, card, options = {}) {
+    if (!Array.isArray(step?.conditions) || step.conditions.length === 0) return true;
+    const evalItem = options.item || null;
+    const groupId = evalItem?._abilityGroupId || "";
+    const previousSnapshot =
+      options.previousSnapshot ||
+      evalItem?._previousSnapshot ||
+      (groupId ? this.room._abilityGroupLastSnapshot?.get(groupId) : null) ||
+      null;
+    const condEval = ConditionEvaluator.evaluate(step.conditions, {
+      room: this.room,
+      player,
+      card,
+      sourceCard: card,
+      actorCard: options.actorCard,
+      previousSnapshot,
+      targetSelectionService: TargetSelectionService,
+    });
+    return Boolean(condEval?.valid);
+  }
+
+  /**
+   * Records opponent hand owner IDs whose hands were publicly revealed during the current
+   * ability or multi-step Chronicle group, avoiding duplicate verification reveals.
+   *
+   * @private
+   */
+  _trackRevealedOpponentHands(actingPlayer, item, revealedCardIds = []) {
+    if (!Array.isArray(revealedCardIds) || revealedCardIds.length === 0) return;
+    if (!Array.isArray(item._revealedOpponentHandOwnerIds)) {
+      item._revealedOpponentHandOwnerIds = [];
+    }
+    for (const cid of revealedCardIds) {
+      const c = this.room?.cardLookup?.get?.(cid);
+      if (!c || c.zone !== ZONES.HAND) continue;
+      const ownerId = c.controllerId || c.ownerId || "";
+      if (!ownerId || ownerId === actingPlayer?.sessionId) continue;
+      this._recordRevealedOpponentHandOwner(item, ownerId);
+    }
+  }
+
+  /** @private */
+  _recordRevealedOpponentHandOwner(item, ownerId) {
+    if (!ownerId || !item) return;
+    if (!Array.isArray(item._revealedOpponentHandOwnerIds)) {
+      item._revealedOpponentHandOwnerIds = [];
+    }
+    if (!item._revealedOpponentHandOwnerIds.includes(ownerId)) {
+      item._revealedOpponentHandOwnerIds.push(ownerId);
+    }
+    if (item._abilityGroupId) {
+      if (!(this.room._abilityGroupRevealedOpponentHand instanceof Map)) {
+        this.room._abilityGroupRevealedOpponentHand = new Map();
+      }
+      const list = this.room._abilityGroupRevealedOpponentHand.get(item._abilityGroupId) || [];
+      if (!list.includes(ownerId)) {
+        list.push(ownerId);
+        this.room._abilityGroupRevealedOpponentHand.set(item._abilityGroupId, list);
+      }
+    }
+  }
+
+  /** @private */
+  _wasOpponentHandAlreadyRevealed(item, ownerId) {
+    if (!ownerId || !item) return false;
+    if (
+      Array.isArray(item._revealedOpponentHandOwnerIds) &&
+      item._revealedOpponentHandOwnerIds.includes(ownerId)
+    ) {
+      return true;
+    }
+    if (
+      item._abilityGroupId &&
+      this.room?._abilityGroupRevealedOpponentHand instanceof Map
+    ) {
+      const list = this.room._abilityGroupRevealedOpponentHand.get(item._abilityGroupId);
+      if (Array.isArray(list) && list.includes(ownerId)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Opens a public reveal session for opponent's hand to verify 0 matching targets
+   * per REG hand-reveal rules, pausing with a read-only inspect modal when a viewer client exists.
+   *
+   * @private
+   */
+  _revealOpponentHandForVerification(player, card, item, targetAbility, currentEffect, eligible, stepIdx) {
+    const oppPlayer =
+      (eligible.opponentHandOwnerId && this.room.state?.players?.get?.(eligible.opponentHandOwnerId)) ||
+      Array.from(this.room.state?.players?.values?.() || []).find((p) => p.sessionId !== player.sessionId);
+    if (!oppPlayer) return { paused: false };
+
+    const oppHandCards = Array.from(
+      TargetSelectionService.getLogicalZoneCards(this.room, oppPlayer, ZONES.HAND) || []
+    );
+    if (oppHandCards.length === 0) return { paused: false };
+
+    const session = CardVisibilityService.openSession(this.room, {
+      mode: "reveal",
+      viewerId: player.sessionId,
+      cards: oppHandCards,
+      sourceZone: ZONES.HAND,
+      sourceOwnerId: oppPlayer.sessionId,
+      sourceCardId: card?.id || item?.cardId || "",
+    });
+    const revealedIds = oppHandCards.map((c) => c.id);
+    const verificationSnapshot = {
+      action: AST_ACTIONS.REVEAL,
+      timestamp: Date.now(),
+      playerId: player.sessionId,
+      cardId: card?.id || item?.cardId || "",
+      revealedCardIds: revealedIds,
+      isVerificationReveal: true,
+      visibilitySessionId: session?.sessionId || "",
+      visibilityChange: session
+        ? {
+            sessionId: session.sessionId,
+            mode: "reveal",
+            viewerId: player.sessionId,
+            previousCards: session.previousCards,
+            prevActionTakerId: session.prevActionTakerId,
+          }
+        : null,
+    };
+    if (session?.sessionId) {
+      item._openedVisibilitySessionIds.push(session.sessionId);
+    }
+    item._accumulatedSnapshots.push(verificationSnapshot);
+    ChronicleRollbackService.recordPartialSnapshot(this.room, verificationSnapshot);
+
+    const revealedNames = oppHandCards.map((c) => formatCardLink(c)).join(", ");
+    item._accumulatedLogs.push(
+      `${oppPlayer.name} reveals their hand (${revealedNames}) to verify no matching targets.`
+    );
+    item._verifiedEmptyOpponentHand = true;
+    this._recordRevealedOpponentHandOwner(item, oppPlayer.sessionId);
+
+    const viewerClient = this.room.clients?.find((c) => c.sessionId === player.sessionId);
+    if (viewerClient && typeof viewerClient.send === "function") {
+      const cardTitle = card?.Name || item?.title || "Card";
+      const payload = {
+        abilityId: targetAbility?.ability_id || item.abilityId || "",
+        itemId: item.id,
+        sourceCardId: card?.id || item?.cardId || "",
+        action: currentEffect?.action || AST_ACTIONS.REVEAL,
+        promptText: `${cardTitle}: ${oppPlayer.name}'s Hand — No matching targets (Revealed)`,
+        targetType: "card",
+        targetZone: ZONES.HAND,
+        isPileTarget: true,
+        revealOpponentHand: true,
+        searchedPiles: [],
+        pileCards: CardVisibilityService.serializeCardsByIds(this.room, revealedIds),
+        eligibleCardIds: [],
+        eligiblePiles: [],
+        minTargets: 0,
+        maxTargets: 0,
+        canCancel: true,
+      };
+      this._flushAccumulatedLogs(item);
+      item._awaitingVisibilityDismiss = true;
+      item._visibilityInspectPayload = payload;
+      item._currentStepIndex = stepIdx;
+      if (this.room.state?.effectChronicle) {
+        this.room.state.effectChronicle.priorityPlayerId = player.sessionId;
+      }
+      viewerClient.send(AST_MESSAGES.REQUEST_TARGET_SELECTION, payload);
+      return { paused: true };
+    }
+
+    return { paused: false };
+  }
+
   /** @private */
   _evaluateSingleStepViability(step, ability, player, card, evalContext = {}) {
+    if (!this._areStepConditionsMet(step, player, card, evalContext)) {
+      return {
+        isViable: false,
+        hasSupportedTargets: false,
+        hasUnsupportedEffect: false,
+        conditionUnmet: true,
+        blockedByRound1Reserve: false,
+        canInspectOpponentReserve: false,
+        searchedPiles: [],
+      };
+    }
+
     const UNMODELED_INSPECTION_ACTIONS = ["search", "look", "reveal", "look_and_choose"];
     const isSupported = AstEffectRunner.isActionSupported(step?.action);
 
@@ -2288,10 +2578,14 @@ class AbilityResolver {
       eligible.hasSearchableNonEmptyPile &&
       !eligible.blockedByRound1Reserve
     );
+    const canVerifyEmptyOpponentHand = Boolean(
+      eligible.canVerifyEmptyOpponentHand &&
+      !this._wasOpponentHandAlreadyRevealed(evalItem, eligible.opponentHandOwnerId)
+    );
 
     return {
-      isViable: hasTargets || canInspect || canFailToFindSearch,
-      hasSupportedTargets: hasTargets || canFailToFindSearch,
+      isViable: hasTargets || canInspect || canFailToFindSearch || canVerifyEmptyOpponentHand,
+      hasSupportedTargets: hasTargets || canFailToFindSearch || canVerifyEmptyOpponentHand,
       hasUnsupportedEffect: false,
       blockedByRound1Reserve: Boolean(eligible.blockedByRound1Reserve),
       canInspectOpponentReserve: canInspect,

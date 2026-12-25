@@ -1,6 +1,12 @@
 // server/src/services/TerritoryPlayTriggerService.js
-const { AST_ACTIVATION_MODES, AST_TRIGGER_EVENTS } = require("../../../shared/astConstants");
+const {
+  AST_ACTIVATION_MODES,
+  AST_EFFECT_TYPES,
+  AST_LIMIT_SCOPES,
+  AST_TRIGGER_EVENTS,
+} = require("../../../shared/astConstants");
 const { ActionType } = require("../../../shared/actions");
+const { PHASES } = require("../../../shared/phases");
 const { ZONES } = require("../../../shared/zones");
 const { matchesCardType } = require("../../../shared/cardHierarchy");
 const { AbilityActivationTracker } = require("../../../shared/rules/AbilityActivationTracker");
@@ -221,10 +227,85 @@ class TerritoryPlayTriggerService {
     return this._dispatchCollectedEntries(room, player, immediateEntries, queued, wasBusy, actionType);
   }
 
+  /**
+   * Emits eligible `activation_mode: "immediate"` abilities on the active player's
+   * face-up Artifacts in `ZONES.ARTIFACT` during their own Upkeep Phase (REG v11.1.0 Upkeep Phase).
+   * Pure permanent ongoing immediate abilities are excluded because they do not expire at end of turn.
+   *
+   * @param {import('../rooms/GameRoom').GameRoom} room Active game room.
+   * @param {object} activePlayer Active player entering Upkeep Phase.
+   * @returns {{ queued: number, flushed: number, deferred: boolean }} Dispatch summary.
+   */
+  static emitUpkeepArtifactImmediateAbilities(room, activePlayer) {
+    const isArena = Boolean(room?.state?.isArenaMode ?? room?.state?.isSandboxMode);
+    if (!room?.state || isArena || !activePlayer?.sessionId) {
+      return { queued: 0, flushed: 0, deferred: false };
+    }
+    if (
+      room.state.currentPhase !== PHASES.UPKEEP ||
+      room.state.activePlayer !== activePlayer.sessionId
+    ) {
+      return { queued: 0, flushed: 0, deferred: false };
+    }
+
+    const artifactPile = activePlayer[ZONES.ARTIFACT];
+    const activeArtifacts = artifactPile
+      ? Array.from(artifactPile).filter((c) => c && !c.isFaceDown && c.isFaceUp !== false)
+      : [];
+    if (activeArtifacts.length === 0) {
+      return { queued: 0, flushed: 0, deferred: false };
+    }
+
+    const chronicle = room.state.effectChronicle;
+    const wasBusy = Boolean(
+      chronicle?.isResolving || (chronicle?.items?.length || 0) > 0 || room._isFlushingTriggers
+    );
+    const dedupeKeys = new Set();
+    const immediateEntries = this._collectImmediateEntries(
+      room,
+      activePlayer,
+      activeArtifacts,
+      dedupeKeys,
+      {
+        actionType: ActionType.ACTIVATE_ABILITY,
+        upkeepArtifactWindow: true,
+      }
+    );
+
+    return this._dispatchCollectedEntries(
+      room,
+      activePlayer,
+      immediateEntries,
+      0,
+      wasBusy,
+      ActionType.ACTIVATE_ABILITY
+    );
+  }
+
+  /**
+   * Returns true when every cost/effect step on an ability is a permanent ongoing modifier.
+   * Such effects remain active across turns and should not re-trigger every Upkeep Phase.
+   *
+   * @private
+   */
+  static _isPurePermanentOngoing(ability) {
+    const steps = [
+      ...(Array.isArray(ability?.costs) ? ability.costs : []),
+      ...(Array.isArray(ability?.effects) ? ability.effects : []),
+    ];
+    if (steps.length === 0) return false;
+    return steps.every(
+      (step) =>
+        String(step?.effect_type || "").toLowerCase() === AST_EFFECT_TYPES.ONGOING &&
+        String(step?.duration || "").toLowerCase() === "permanent"
+    );
+  }
+
   /** @private */
   static _collectImmediateEntries(room, player, cards, dedupeKeys, opts = {}) {
     const entries = [];
     const actionType = opts.actionType || ActionType.PLAY_CARD;
+    const isUpkeepWindow = Boolean(opts.upkeepArtifactWindow);
     for (const card of cards) {
       if (!card?.templateId || !AbilityLookup.hasLogic(card.templateId)) continue;
 
@@ -235,11 +316,17 @@ class TerritoryPlayTriggerService {
         isStarCard: card.IsStarCard,
         card,
       });
+      const sideModifiers = AbilityLookup.getSideLimitModifiers(card.templateId, {
+        inGameType: card.inGameType,
+        inGameAlignment: card.inGameAlignment,
+        card,
+      });
       let cardHasQueuedImmediate = false;
       for (const ability of abilities) {
         if (ability.activation_mode !== AST_ACTIVATION_MODES.IMMEDIATE) continue;
         if (AbilityLookup.isStarAbility(ability, { isStarCard: Boolean(card.IsStarCard) })) continue;
         if (AbilityLookup.isPassiveModifierAbility(ability)) continue;
+        if (isUpkeepWindow && this._isPurePermanentOngoing(ability)) continue;
         const key = `${card.id}:${ability.choice_group || ability.ability_id}`;
         if (dedupeKeys.has(key)) continue;
 
@@ -249,7 +336,8 @@ class TerritoryPlayTriggerService {
                 a.choice_group === ability.choice_group &&
                 a.activation_mode === AST_ACTIVATION_MODES.IMMEDIATE &&
                 !AbilityLookup.isStarAbility(a, { isStarCard: Boolean(card.IsStarCard) }) &&
-                !AbilityLookup.isPassiveModifierAbility(a)
+                !AbilityLookup.isPassiveModifierAbility(a) &&
+                (!isUpkeepWindow || !this._isPurePermanentOngoing(a))
             )
           : [ability];
         const isChoice = groupAbilities.length > 1;
@@ -261,7 +349,7 @@ class TerritoryPlayTriggerService {
         const { TargetSelectionService } = require("../ast/TargetSelectionService");
         const anyEligible = unsuppressedGroup.some((a) => {
           const condOk =
-            cardHasQueuedImmediate ||
+            (!isUpkeepWindow && cardHasQueuedImmediate) ||
             ConditionEvaluator.evaluate(a.conditions, {
               room,
               player,
@@ -270,7 +358,30 @@ class TerritoryPlayTriggerService {
               actionType,
               targetSelectionService: opts.targetSelectionService || TargetSelectionService,
             }).valid;
-          return condOk && AbilityActivationTracker.canActivate(room, { playerId: player?.sessionId, card, ability: a }).allowed;
+          if (!condOk) return false;
+          if (
+            !AbilityActivationTracker.canActivate(room, {
+              playerId: player?.sessionId,
+              card,
+              ability: a,
+              sideModifiers,
+            }).allowed
+          ) {
+            return false;
+          }
+          if (isUpkeepWindow) {
+            const abilityKey = AbilityActivationTracker._resolveAbilityKey(a);
+            const usedThisTurn = AbilityActivationTracker.getLimitUsageCount(
+              room,
+              player?.sessionId,
+              card.id,
+              abilityKey,
+              AST_LIMIT_SCOPES.TURN,
+              false
+            );
+            if (usedThisTurn >= 1) return false;
+          }
+          return true;
         });
         if (!anyEligible) continue;
 

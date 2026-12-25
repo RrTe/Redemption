@@ -193,6 +193,9 @@ class SelectTargetCommand extends BaseCommand {
       }
 
       if (cancelled) {
+        if (item._pendingEquipWeaponId) {
+          item._pendingEquipWeaponId = "";
+        }
         if (Array.isArray(item._openedVisibilitySessionIds) && item._openedVisibilitySessionIds.length > 0) {
           CardVisibilityService.closeAbilitySessions(this.room, item._openedVisibilitySessionIds);
           item._openedVisibilitySessionIds = [];
@@ -275,10 +278,11 @@ class SelectTargetCommand extends BaseCommand {
           card,
         })
         : [];
-      let targetAbility = (abilityId && abilities.find((a) => a.ability_id === abilityId)) || abilities[0];
+      const lookupAbilityId = abilityId || item.abilityId || "";
+      let targetAbility = (lookupAbilityId && abilities.find((a) => a.ability_id === lookupAbilityId)) || abilities[0];
 
       if (
-        (!targetAbility || !targetAbility.effects || targetAbility.effects.length === 0 || abilityId === "fallback_band") &&
+        (!targetAbility || !targetAbility.effects || targetAbility.effects.length === 0 || lookupAbilityId === "fallback_band") &&
         card
       ) {
         const { AbilityResolver } = require("../ast/AbilityResolver");
@@ -299,6 +303,61 @@ class SelectTargetCommand extends BaseCommand {
         ? item.effectStepIndex
         : (typeof item._currentStepIndex === "number" ? item._currentStepIndex : 0);
       const targetEffect = sortedEffects[stepIdx] || sortedEffects[0];
+
+      // Step 2 of `equip`: player selected the target host character for the chosen weapon
+      if (item._pendingEquipWeaponId) {
+        const { EquipHandler } = require("../ast/handlers/EquipHandler");
+        const weaponCard = this.room.cardLookup?.get?.(item._pendingEquipWeaponId);
+        if (!weaponCard) {
+          item._pendingEquipWeaponId = "";
+          logger.warn(`[SelectTargetCommand] Pending equip weapon missing for '${card.Name}'.`);
+          return;
+        }
+        const hostEligible = EquipHandler.buildHostSelectionEligible(
+          this.room,
+          controllerPlayer,
+          weaponCard,
+          card,
+          targetEffect
+        );
+        const hostValidation = TargetSelectionService.validateSelection(
+          { selectedCardIds, selectedPileId },
+          hostEligible
+        );
+        if (!hostValidation.valid) {
+          logger.warn(`[SelectTargetCommand] Invalid equip host submitted: ${hostValidation.reason}`);
+          this._repromptInvalidTargetSelection({
+            item,
+            card,
+            targetAbility,
+            targetEffect,
+            eligible: hostEligible,
+            validation: hostValidation,
+            rejectedCardIds: Array.isArray(selectedCardIds) ? selectedCardIds : [],
+          });
+          return;
+        }
+
+        chronicle.priorityPlayerId = item.controllerId;
+        const weaponId = item._pendingEquipWeaponId;
+        const astResult = EffectChronicleService.runWithExecutingItem(this.room, item, () =>
+          this.room.abilityResolver.resolve(item, {
+            accepted: true,
+            targetCardIds: [weaponId],
+            hostCardId: selectedCardIds[0],
+          })
+        );
+        this._finalizeResolvedAstResult(astResult, {
+          chronicle,
+          item,
+          index,
+          card,
+          controllerPlayer,
+          preItemData,
+        });
+        return;
+      }
+
       const targetDef = targetEffect?.target || {};
       const groupId = item._abilityGroupId || "";
       const previousSnapshot =
@@ -485,6 +544,13 @@ class SelectTargetCommand extends BaseCommand {
 
       this.executedItem = preItemData;
       this.canUndo = true;
+      return;
+    }
+
+    if (astResult && !astResult.handled) {
+      logger.warn(
+        `[SelectTargetCommand] AbilityResolver did not handle item '${item?.title}' (${item?.abilityId}): reason=${astResult.reason || "UNKNOWN"} error=${astResult.error || ""}`
+      );
     }
   }
 

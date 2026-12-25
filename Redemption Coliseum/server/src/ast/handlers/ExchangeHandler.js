@@ -15,6 +15,7 @@ const { PhasePlayTracker } = require("../../services/PhasePlayTracker");
 const { SpecialInitiativeService } = require("../../services/SpecialInitiativeService");
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
 const { BattleService } = require("../../services/BattleService");
+const { SearchTracker } = require("../../services/SearchTracker");
 const { TerritoryPlayTriggerService } = require("../../services/TerritoryPlayTriggerService");
 const { shouldRevealCardInLog } = require("../../utils/targetVerificationHelper");
 const logger = require("../../utils/logger");
@@ -249,16 +250,44 @@ class ExchangeHandler {
     const movedSnapshots = [];
     const attachmentChanges = [];
     const setAsideChanges = [];
+    const deckOrderSnapshots = [];
+    const deckOrderCapturedFor = new Set();
+    const decksToShuffle = new Map();
     const logEntries = [];
     const enteredBattle = [];
     const enteredTerritory = [];
     const touchedCollections = new Set();
+    let searchedDeck = false;
+
+    const captureDeckBeforeMove = (deckOwner) => {
+      if (!deckOwner?.sessionId || deckOrderCapturedFor.has(deckOwner.sessionId)) return;
+      deckOrderCapturedFor.add(deckOwner.sessionId);
+      const deckArr = deckOwner[ZONES.DECK];
+      if (!deckArr) return;
+      deckOrderSnapshots.push({
+        playerId: deckOwner.sessionId,
+        zone: ZONES.DECK,
+        previousCardIds: Array.from(deckArr).map((c) => c.id),
+      });
+      decksToShuffle.set(deckOwner.sessionId, deckOwner);
+    };
 
     for (const { a, b } of pairs) {
       const fromZoneA = a.card.zone;
       const fromZoneB = b.card.zone;
       const destPlayerA = PILE_ZONES.includes(fromZoneB) ? (room.state.players.get(a.card.originalOwnerId || a.card.ownerId || a.owner?.sessionId) || a.owner) : (b.owner || a.owner);
       const destPlayerB = PILE_ZONES.includes(fromZoneA) ? (room.state.players.get(b.card.originalOwnerId || b.card.ownerId || b.owner?.sessionId) || b.owner) : (a.owner || b.owner);
+
+      if (fromZoneA === ZONES.DECK) {
+        captureDeckBeforeMove(a.owner);
+        searchedDeck = true;
+      }
+      if (fromZoneB === ZONES.DECK) {
+        captureDeckBeforeMove(b.owner);
+        searchedDeck = true;
+      }
+      if (fromZoneB === ZONES.DECK) captureDeckBeforeMove(destPlayerA);
+      if (fromZoneA === ZONES.DECK) captureDeckBeforeMove(destPlayerB);
 
       // Move out of HAND first so MAX_HAND_SIZE never blocks a 1-for-1 hand swap.
       const legs = (fromZoneB === ZONES.HAND && fromZoneA !== ZONES.HAND)
@@ -295,6 +324,28 @@ class ExchangeHandler {
       }
     }
 
+    if (searchedDeck) {
+      SearchTracker.recordSearch(room, player.sessionId, {
+        sourceCardId: sourceCard?.id || item?.cardId || "",
+        action: AST_ACTIONS.EXCHANGE,
+        searchedZones: [ZONES.DECK],
+      });
+    }
+
+    for (const deckOwner of decksToShuffle.values()) {
+      const deckArr = deckOwner?.[ZONES.DECK];
+      if (deckArr && deckArr.length > 1) {
+        const shuffled = Array.from(deckArr);
+        for (let i = shuffled.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = shuffled[i];
+          shuffled[i] = shuffled[j];
+          shuffled[j] = tmp;
+        }
+        replaceArraySchemaOrder(deckArr, shuffled);
+      }
+    }
+
     // Normalize every ArraySchema touched twice in the same tick to prevent stale Colyseus v3 ADD entries on clients.
     for (const coll of touchedCollections) {
       if (typeof coll?.clear === "function") replaceArraySchemaOrder(coll, Array.from(coll));
@@ -307,6 +358,7 @@ class ExchangeHandler {
     const snapshot = { action: AST_ACTIONS.EXCHANGE, timestamp: Date.now(), playerId: player.sessionId, cardId: item?.cardId || "", movedCards: movedSnapshots };
     if (attachmentChanges.length > 0) snapshot.attachmentChanges = attachmentChanges;
     if (setAsideChanges.length > 0) snapshot.setAsideChanges = setAsideChanges;
+    if (deckOrderSnapshots.length > 0) snapshot.deckOrderSnapshots = deckOrderSnapshots;
     if (battleEntryIds.length > 0) snapshot.battleEntryIds = battleEntryIds;
     if (phasePlaySeqs.length > 0) snapshot.phasePlaySeqs = phasePlaySeqs;
 
@@ -447,7 +499,16 @@ class ExchangeHandler {
       if (dest === "in_play") return z === ZONES.TERRITORY || z === ZONES.BATTLEFIELD || z === ZONES.LAND_OF_BONDAGE;
       if (dest === "territory") return z === ZONES.TERRITORY || z === ZONES.LAND_OF_BONDAGE;
       const mapped = DEST_TO_ZONE[dest];
-      if (mapped && z !== mapped) return false;
+      if (mapped && z !== mapped) {
+        // Single-step self-exchange ASTs (e.g. Darius' Satraps `destination: "deck"`) encode
+        // where `sourceCard` moves (the target's pile/hand zone) rather than `sourceCard`'s current zone.
+        const isTargetZoneSwap =
+          (PILE_ZONES.includes(mapped) || mapped === ZONES.HAND) &&
+          (targetB.card.zone === mapped ||
+            (PILE_ZONES.includes(mapped) && PILE_ZONES.includes(targetB.card.zone))) &&
+          [ZONES.TERRITORY, ZONES.BATTLEFIELD, ZONES.LAND_OF_BONDAGE, ZONES.SET_ASIDE, ZONES.HAND].includes(z);
+        if (!isTargetZoneSwap) return false;
+      }
     } else if (targetDef?.scope) {
       const scopeZones = TargetSelectionService._resolveTargetZones(targetDef.scope);
       const isBoardSource = sourceCard.zone === ZONES.BATTLEFIELD || sourceCard.zone === ZONES.TERRITORY;

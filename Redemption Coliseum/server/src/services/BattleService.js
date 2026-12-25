@@ -684,6 +684,7 @@ class BattleService {
     GainHandler.expireGrantedModifiers(roomOrState, ["until_end_of_battle"]);
     FirstStrikeHandler.expireFirstStrike(roomOrState, ["until_end_of_battle"]);
     ParalyzeHandler.expireParalyzeEffects(roomOrState, ["until_end_of_battle"]);
+    ProtectionStatusService.onBattleEnd(roomOrState);
 
     const isArena = Boolean(state.isArenaMode ?? state.isSandboxMode);
 
@@ -708,7 +709,14 @@ class BattleService {
           }
         }
         if (card.isImmune || card.isProtected) {
-          if (!card._protection || card._protection.duration !== "permanent") {
+          const protDur = String(card._protection?.duration || "").toLowerCase().trim();
+          const persistsAfterBattle =
+            protDur === "permanent" ||
+            protDur === "this_turn" ||
+            protDur === "one_round" ||
+            protDur === "until_end_of_phase" ||
+            protDur === "while_condition";
+          if (!card._protection || !persistsAfterBattle) {
             card.isImmune = false;
             card.isProtected = false;
             card.protectionReason = "";
@@ -768,6 +776,7 @@ class BattleService {
           }
         }
       }
+      ProtectionStatusService.sync(roomOrState);
     }
 
     logger.debug("[BattleService] Battle state reset to default NO_BATTLE.");

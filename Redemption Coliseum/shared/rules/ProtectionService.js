@@ -848,6 +848,152 @@ class ProtectionService {
   }
 
   /**
+   * Checks whether a card's current logical zone is allowed by a protection definition's `scope`.
+   * Enforces strict zone boundaries (e.g. `territory` does NOT match `battlefield`), while
+   * honoring `in_play` inclusion of `land_of_bondage` (Lost Souls / captured / generic card)
+   * and `artifact` (Artifacts / generic card).
+   *
+   * @param {object} prot Protection definition object.
+   * @param {object} targetCard Candidate card.
+   * @returns {boolean} True if `targetCard` is currently within `prot.scope`.
+   */
+  static _matchesProtectionScope(prot, targetCard) {
+    if (!prot || !targetCard) return true;
+    const rawScopes = Array.isArray(prot.scope)
+      ? prot.scope
+      : (prot.scope ? [prot.scope] : []);
+    if (rawScopes.length === 0) return true;
+
+    const saCounter =
+      typeof targetCard.counters?.get === "function"
+        ? targetCard.counters.get("setaside")
+        : targetCard.counters?.setaside;
+    const isSetAside = Boolean(
+      targetCard.zone === ZONES.SET_ASIDE ||
+      targetCard.isSetAside ||
+      Number(saCounter || 0) > 0
+    );
+    const logicalZone = isSetAside ? ZONES.SET_ASIDE : String(targetCard.zone || "").toLowerCase();
+    if (!logicalZone) return true;
+
+    const normTargetType = String(prot.target_type || "").toLowerCase().trim();
+    const isLostSoulCard = Boolean(
+      targetCard.isLostSoul ||
+      targetCard.isCaptured ||
+      /lost\s*soul/i.test(String(targetCard.inGameType || targetCard.Type || targetCard.Name || ""))
+    );
+    const isArtifactCard = Boolean(
+      targetCard.IsArtifact ||
+      /artifact|covenant|curse/i.test(String(targetCard.inGameType || targetCard.Type || ""))
+    );
+
+    for (const raw of rawScopes) {
+      const s = String(raw || "").toLowerCase().trim();
+      if (!s) continue;
+      if (s === "any" || s === "all") return true;
+      if (s === "playing_surface") {
+        if ([ZONES.TERRITORY, ZONES.BATTLEFIELD, ZONES.LAND_OF_BONDAGE, ZONES.ARTIFACT, ZONES.SET_ASIDE, ZONES.LAND_OF_REDEMPTION].includes(logicalZone)) {
+          return true;
+        }
+        continue;
+      }
+      if (s === "in_play") {
+        if (logicalZone === ZONES.TERRITORY || logicalZone === ZONES.BATTLEFIELD) return true;
+        if (
+          logicalZone === ZONES.LAND_OF_BONDAGE &&
+          (isLostSoulCard || !normTargetType || normTargetType === "card" || normTargetType === "cards" || normTargetType === "lost_soul")
+        ) {
+          return true;
+        }
+        if (
+          logicalZone === ZONES.ARTIFACT &&
+          (isArtifactCard || !normTargetType || normTargetType === "card" || normTargetType === "cards" || normTargetType === "artifact")
+        ) {
+          return true;
+        }
+        continue;
+      }
+      if ((s === "battle" || s === "battlefield") && logicalZone === ZONES.BATTLEFIELD) return true;
+      if (s === "territory") {
+        if (logicalZone === ZONES.TERRITORY) return true;
+        if (
+          logicalZone === ZONES.LAND_OF_BONDAGE &&
+          (normTargetType === "lost_soul" || targetCard.isCaptured)
+        ) {
+          return true;
+        }
+        continue;
+      }
+      if (s === "set_aside" && logicalZone === ZONES.SET_ASIDE) return true;
+      if (s === "hand" && logicalZone === ZONES.HAND) return true;
+      if ((s === "artifact_pile" || s === "artifact") && logicalZone === ZONES.ARTIFACT) return true;
+      if (s === "land_of_bondage" && logicalZone === ZONES.LAND_OF_BONDAGE) return true;
+      if ((s === "land_of_redemption" || s === "land_of_promise") && logicalZone === ZONES.LAND_OF_REDEMPTION) return true;
+      if ((s === "deck" || s === "discard_pile" || s === "discard" || s === "reserve_pile" || s === "reserve" || s === "banish_pile" || s === "banish") && s.replace(/_pile$/, "") === logicalZone) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * Validates whether a protection definition (`_protection` or dynamic aura `protectionDef`)
+   * currently applies to `targetCard` considering `exclude_self`, `zone_owner`, `scope`,
+   * `matchesTarget`, `isConditionMet`, and active-in-play source requirements.
+   *
+   * @param {object|null|undefined} prot Protection definition object.
+   * @param {object} targetCard Candidate card.
+   * @param {object|null} [room=null] Active GameRoom or room-like wrapper.
+   * @returns {boolean} True when the protection rule actively applies to `targetCard`.
+   */
+  static isProtectionContextValid(prot, targetCard, room = null) {
+    if (!prot || !targetCard) return true;
+
+    if (prot.exclude_self === true && prot.sourceCardId && targetCard.id === prot.sourceCardId) {
+      return false;
+    }
+
+    const zoneOwner = String(prot.zone_owner || "").toLowerCase().trim();
+    if (zoneOwner && prot.controllerId) {
+      const cardOwnerId = targetCard.controllerId || targetCard.ownerId || "";
+      if (zoneOwner === "controller" && cardOwnerId && cardOwnerId !== prot.controllerId) {
+        return false;
+      }
+      if (zoneOwner === "opponent" && cardOwnerId && cardOwnerId === prot.controllerId) {
+        return false;
+      }
+    }
+
+    const duration = String(prot.duration || "").toLowerCase().trim();
+    const requiresActiveSource =
+      prot.requiresSourceInPlay === true ||
+      ((duration === "permanent" || duration === "while_condition") && Boolean(prot.sourceCardId));
+    if (requiresActiveSource && prot.sourceCardId && room?.cardLookup?.get) {
+      const srcCard = room.cardLookup.get(prot.sourceCardId);
+      if (srcCard) {
+        const srcActive =
+          srcCard.zone === ZONES.BATTLEFIELD ||
+          srcCard.zone === ZONES.TERRITORY ||
+          (srcCard.zone === ZONES.ARTIFACT && !srcCard.isFaceDown && srcCard.isFaceUp !== false);
+        if (!srcActive) return false;
+      }
+    }
+
+    if (typeof prot.isConditionMet === "function" && !prot.isConditionMet(room, targetCard)) {
+      return false;
+    }
+
+    if (typeof prot.matchesTarget === "function") {
+      if (!prot.matchesTarget(room, targetCard)) return false;
+    } else if (!this._matchesProtectionScope(prot, targetCard)) {
+      return false;
+    }
+
+    return true;
+  }
+
+  /**
    * Evaluates active dynamic protection auras stored in the room's AbilityExecutionLedger
    * so newly entered cards dynamically inherit ongoing `automatic_all` protect/immune effects.
    *
@@ -863,18 +1009,13 @@ class ProtectionService {
 
     for (const rec of entries) {
       if (!rec || !rec.isOngoing || rec.status !== "active") continue;
+      const isStaticAbility = String(rec.ability?.activation_mode || "").toLowerCase().trim() === "static";
       const srcCard = rec.cardId ? room.cardLookup?.get?.(rec.cardId) : null;
-      if (
-        srcCard &&
-        srcCard.zone !== ZONES.BATTLEFIELD &&
-        srcCard.zone !== ZONES.TERRITORY &&
-        srcCard.zone !== ZONES.ARTIFACT
-      ) {
-        continue;
-      }
-      if (srcCard && srcCard.zone === ZONES.ARTIFACT && (srcCard.isFaceDown || srcCard.isFaceUp === false)) {
-        continue;
-      }
+      const srcActive =
+        !srcCard ||
+        srcCard.zone === ZONES.BATTLEFIELD ||
+        srcCard.zone === ZONES.TERRITORY ||
+        (srcCard.zone === ZONES.ARTIFACT && !srcCard.isFaceDown && srcCard.isFaceUp !== false);
 
       for (const step of rec.steps || []) {
         if (!step || step.reverted) continue;
@@ -883,8 +1024,10 @@ class ProtectionService {
           continue;
         }
         const prot = snap.protectionDef;
-        if (typeof prot.isConditionMet === "function" && !prot.isConditionMet(room)) continue;
-        if (typeof prot.matchesTarget === "function" && !prot.matchesTarget(room, targetCard)) continue;
+        const dur = String(prot.duration || "").toLowerCase().trim();
+        const needsSourceInPlay = isStaticAbility || !dur || dur === "permanent" || dur === "while_condition";
+        if (needsSourceInPlay && !srcActive) continue;
+        if (!this.isProtectionContextValid(prot, targetCard, room)) continue;
 
         if (actionType === AST_ACTIONS.LOOK || actionType === AST_ACTIONS.REVEAL) {
           const explicitActions = Array.isArray(prot.actions) ? prot.actions : [];
@@ -963,13 +1106,13 @@ class ProtectionService {
     if (isImmune || isProtected || targetCard._protection) {
       const prot = targetCard._protection || {};
       const protectorCardId = String(prot.sourceCardId || targetCard.id || "");
-      const conditionOk = typeof prot.isConditionMet !== "function" || prot.isConditionMet(context?.room);
+      const contextValid = !targetCard._protection || this.isProtectionContextValid(prot, targetCard, context?.room);
       const explicitActions = Array.isArray(prot.actions) ? prot.actions : [];
       const blockedByInfoGuard =
         (actionType === AST_ACTIONS.LOOK || actionType === AST_ACTIONS.REVEAL) &&
         !explicitActions.includes(actionType);
 
-      if (conditionOk && !blockedByInfoGuard) {
+      if (contextValid && !blockedByInfoGuard) {
         const explicitlyProtectsAbility = this._protExplicitlyProtectsAbility(prot, actionType);
         if (!sourceCard) {
           return {

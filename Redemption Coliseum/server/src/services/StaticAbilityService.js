@@ -190,26 +190,53 @@ class StaticAbilityService {
       ? roomOrState
       : (roomOrState._roomRef || { state: roomOrState, cardLookup: roomOrState.cardLookup });
     const store = AbilityExecutionLedger.ensureStore(room);
-    if (!store) return 0;
 
-    const activeStaticRecords = store.entries.filter(
-      (rec) =>
-        rec &&
-        rec.cardId === card.id &&
-        rec.isOngoing &&
-        rec.status === EXECUTION_STATUS.ACTIVE &&
-        String(rec.ability?.activation_mode || "").toLowerCase().trim() === AST_ACTIVATION_MODES.STATIC
-    );
-    if (activeStaticRecords.length === 0) return 0;
+    let deactivatedCount = 0;
+    const removedSupIds = new Set();
 
-    AbilityExecutionLedger.revertRecordsSimultaneously(room, activeStaticRecords, null, {
-      targetStatus: EXECUTION_STATUS.COMPLETED,
-      refundActivation: true,
-      requireCurrentZoneMatch: false,
-      isUndo: false,
+    if (store) {
+      const activeStaticRecords = store.entries.filter(
+        (rec) =>
+          rec &&
+          rec.cardId === card.id &&
+          rec.isOngoing &&
+          rec.status === EXECUTION_STATUS.ACTIVE &&
+          String(rec.ability?.activation_mode || "").toLowerCase().trim() === AST_ACTIVATION_MODES.STATIC
+      );
+      if (activeStaticRecords.length > 0) {
+        const revertRes = AbilityExecutionLedger.revertRecordsSimultaneously(room, activeStaticRecords, null, {
+          targetStatus: EXECUTION_STATUS.COMPLETED,
+          refundActivation: true,
+          requireCurrentZoneMatch: false,
+          isUndo: false,
+        });
+        deactivatedCount += activeStaticRecords.length;
+        for (const supId of revertRes?.removedSuppressionIds || []) {
+          if (!supId || removedSupIds.has(supId)) continue;
+          removedSupIds.add(supId);
+          NegateSuppressionService.removeSuppression(room, supId, { skipUndo: true });
+        }
+      }
+    }
+
+    const extraRemoved = NegateSuppressionService.removeSuppressionsBySourceCard(room, card.id, {
+      skipUndo: true,
     });
+    for (const supId of extraRemoved) {
+      if (!removedSupIds.has(supId)) {
+        removedSupIds.add(supId);
+        deactivatedCount++;
+      }
+    }
 
-    return activeStaticRecords.length;
+    if (deactivatedCount > 0) {
+      const { NegateStatusService } = require("./NegateStatusService");
+      const { ProtectionStatusService } = require("./ProtectionStatusService");
+      NegateStatusService.sync(room);
+      ProtectionStatusService.sync(room);
+    }
+
+    return deactivatedCount;
   }
 }
 

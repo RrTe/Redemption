@@ -129,8 +129,10 @@ describe("Multi-Ability Battle Entry Resolution & Tabletop Fallbacks", () => {
       cardId: legion.id,
     });
 
-    // Static protect auto-executed silently; draw_x_limit_3 and take_good_dominant_from_deck remain queued
-    expect(gospelHero.isProtected).toBe(true);
+    // Static protect auto-executed silently (direct protection stored; visual isProtected activates when an EC is lone);
+    // draw_x_limit_3 and take_good_dominant_from_deck remain queued.
+    expect(gospelHero._protection).toBeTruthy();
+    expect(gospelHero.isProtected).toBe(false);
     expect(state.effectChronicle.items.map((i) => i.abilityId)).toEqual([
       "draw_x_limit_3",
       "take_good_dominant_from_deck",

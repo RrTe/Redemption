@@ -138,7 +138,23 @@ class ChronicleRollbackService {
       _abilityGroupId: item._abilityGroupId || "",
       _activationStep: typeof item._activationStep === "number" ? item._activationStep : 0,
       _sourceKind: item._sourceKind || "",
+      _currentStepIndex: typeof item._currentStepIndex === "number" ? item._currentStepIndex : 0,
       _previousSnapshot: item._previousSnapshot || null,
+      _accumulatedSnapshots: Array.isArray(item._accumulatedSnapshots) ? [...item._accumulatedSnapshots] : [],
+      _accumulatedLogs: Array.isArray(item._accumulatedLogs) ? [...item._accumulatedLogs] : [],
+      _stepSnapshots: item._stepSnapshots && typeof item._stepSnapshots === "object" ? { ...item._stepSnapshots } : {},
+      _openedVisibilitySessionIds: Array.isArray(item._openedVisibilitySessionIds)
+        ? [...item._openedVisibilitySessionIds]
+        : [],
+      _awaitingVisibilityDismiss: Boolean(item._awaitingVisibilityDismiss),
+      _visibilityInspectPayload: item._visibilityInspectPayload
+        ? JSON.parse(JSON.stringify(item._visibilityInspectPayload))
+        : null,
+      _verifiedEmptyOpponentHand: Boolean(item._verifiedEmptyOpponentHand),
+      _revealedOpponentHandOwnerIds: Array.isArray(item._revealedOpponentHandOwnerIds)
+        ? [...item._revealedOpponentHandOwnerIds]
+        : [],
+      _pendingEquipWeaponId: item._pendingEquipWeaponId || "",
       _stepOutcomes: item._stepOutcomes ? { ...item._stepOutcomes } : null,
       _stepOptionalDecisions: item._stepOptionalDecisions
         ? JSON.parse(JSON.stringify(item._stepOptionalDecisions))
@@ -219,7 +235,31 @@ class ChronicleRollbackService {
       item._activationStep = data._activationStep;
     }
     if (data._sourceKind) item._sourceKind = data._sourceKind;
+    if (typeof data._currentStepIndex === "number" && data._currentStepIndex > 0) {
+      item._currentStepIndex = data._currentStepIndex;
+    }
     if (data._previousSnapshot) item._previousSnapshot = data._previousSnapshot;
+    if (Array.isArray(data._accumulatedSnapshots) && data._accumulatedSnapshots.length > 0) {
+      item._accumulatedSnapshots = [...data._accumulatedSnapshots];
+    }
+    if (Array.isArray(data._accumulatedLogs) && data._accumulatedLogs.length > 0) {
+      item._accumulatedLogs = [...data._accumulatedLogs];
+    }
+    if (data._stepSnapshots && typeof data._stepSnapshots === "object" && Object.keys(data._stepSnapshots).length > 0) {
+      item._stepSnapshots = { ...data._stepSnapshots };
+    }
+    if (Array.isArray(data._openedVisibilitySessionIds) && data._openedVisibilitySessionIds.length > 0) {
+      item._openedVisibilitySessionIds = [...data._openedVisibilitySessionIds];
+    }
+    if (data._awaitingVisibilityDismiss) item._awaitingVisibilityDismiss = true;
+    if (data._visibilityInspectPayload) {
+      item._visibilityInspectPayload = JSON.parse(JSON.stringify(data._visibilityInspectPayload));
+    }
+    if (data._verifiedEmptyOpponentHand) item._verifiedEmptyOpponentHand = true;
+    if (Array.isArray(data._revealedOpponentHandOwnerIds) && data._revealedOpponentHandOwnerIds.length > 0) {
+      item._revealedOpponentHandOwnerIds = [...data._revealedOpponentHandOwnerIds];
+    }
+    if (data._pendingEquipWeaponId) item._pendingEquipWeaponId = data._pendingEquipWeaponId;
     if (data._stepOutcomes) item._stepOutcomes = { ...data._stepOutcomes };
     if (data._stepOptionalDecisions) {
       item._stepOptionalDecisions = JSON.parse(JSON.stringify(data._stepOptionalDecisions));

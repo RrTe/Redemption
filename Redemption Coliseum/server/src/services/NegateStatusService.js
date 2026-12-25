@@ -49,9 +49,23 @@ class NegateStatusService {
 
     // 2. Active, unpaused ongoing suppressions from NegateSuppressionService
     const supStore = state._negateSuppressions;
+    const isSourceActiveInPlay = (srcCard) => {
+      if (!srcCard) return false;
+      if (srcCard.zone === ZONES.ARTIFACT) {
+        return !srcCard.isFaceDown && srcCard.isFaceUp !== false;
+      }
+      return srcCard.zone === ZONES.BATTLEFIELD || srcCard.zone === ZONES.TERRITORY;
+    };
     const activeSuppressions =
       supStore && Array.isArray(supStore.entries)
-        ? supStore.entries.filter((s) => s && s.active && !s.pausedByInterrupt && s.conditionMet !== false)
+        ? supStore.entries.filter((s) => {
+            if (!s || !s.active || s.pausedByInterrupt || s.conditionMet === false) return false;
+            if (s.requiresSourceInPlay && s.sourceCardId && room.cardLookup?.get) {
+              const src = room.cardLookup.get(s.sourceCardId);
+              if (!isSourceActiveInPlay(src)) return false;
+            }
+            return true;
+          })
         : [];
 
     // Collect all tracked cards across players and battlefield

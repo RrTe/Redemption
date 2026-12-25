@@ -804,6 +804,44 @@ class TargetSelectionService {
       defaultZoneNames,
       actionType: action,
     });
+    let canVerifyEmptyOpponentHand = false;
+    let opponentHandOwnerId = "";
+    if (
+      revealOpponentHand &&
+      eligibleCardIds.length === 0 &&
+      action !== AST_ACTIONS.LOOK &&
+      action !== AST_ACTIONS.REVEAL &&
+      action !== "condition_check"
+    ) {
+      for (const p of effectivePlayersToScan) {
+        if (!p || p.sessionId === actingPlayer?.sessionId) continue;
+        const oppHandCards = Array.from(this.getLogicalZoneCards(room, p, ZONES.HAND) || []);
+        if (oppHandCards.length === 0) continue;
+        if (!skipProtection && context.sourceCard) {
+          const zoneProtAction = ProtectionService.explainZoneProtection(
+            room,
+            p,
+            ZONES.HAND,
+            context.sourceCard,
+            action,
+            context
+          );
+          if (zoneProtAction.protected) continue;
+          const zoneProtReveal = ProtectionService.explainZoneProtection(
+            room,
+            p,
+            ZONES.HAND,
+            context.sourceCard,
+            AST_ACTIONS.REVEAL,
+            context
+          );
+          if (zoneProtReveal.protected) continue;
+        }
+        canVerifyEmptyOpponentHand = true;
+        opponentHandOwnerId = p.sessionId;
+        break;
+      }
+    }
     let targetZone = undefined;
     if (isPileTarget) {
       if (defaultZoneNames.length === 1) {
@@ -823,6 +861,8 @@ class TargetSelectionService {
       targetZone,
       isPileTarget,
       revealOpponentHand,
+      canVerifyEmptyOpponentHand,
+      opponentHandOwnerId,
       contextCardIds: contextCardIdSet ? contextCardIds : undefined,
       hasSearchableNonEmptyPile,
       selectingPlayerId,
@@ -1439,8 +1479,14 @@ class TargetSelectionService {
         }
         return true;
       }
-      this._logTargetRejection(card, "target_card_ids", `templateId=${cardId}`, context);
-      return false;
+      const hasCardTitlesFallback =
+        !card.templateId &&
+        Array.isArray(targetDef.card_titles) &&
+        targetDef.card_titles.length > 0;
+      if (!hasCardTitlesFallback) {
+        this._logTargetRejection(card, "target_card_ids", `templateId=${cardId}`, context);
+        return false;
+      }
     }
 
     // 1b. REG lines 505-513: Special rules for Lost Souls, Captured Characters, and Face-Down Cards

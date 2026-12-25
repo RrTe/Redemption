@@ -1,7 +1,12 @@
 // server/src/services/ManualAbilityService.js
 const { ZONES } = require("../../../shared/zones");
+const { PHASES } = require("../../../shared/phases");
 const { ActionType } = require("../../../shared/actions");
-const { AST_ACTIVATION_MODES } = require("../../../shared/astConstants");
+const {
+  AST_ACTIVATION_MODES,
+  AST_EFFECT_TYPES,
+  AST_LIMIT_SCOPES,
+} = require("../../../shared/astConstants");
 const { AbilityActivationTracker } = require("../../../shared/rules/AbilityActivationTracker");
 const { AbilityLookup } = require("../ast/AbilityLookup");
 const { ConditionEvaluator } = require("../ast/ConditionEvaluator");
@@ -86,10 +91,22 @@ class ManualAbilityService {
     });
     if (!Array.isArray(abilities) || abilities.length === 0) return [];
 
-    const manualAbilities = abilities.filter(
-      (a) => String(a?.activation_mode || "").toLowerCase() === AST_ACTIVATION_MODES.MANUALLY_TRIGGERED
-    );
-    if (manualAbilities.length === 0) return [];
+    const allowUpkeepImmediate = this._isUpkeepImmediateArtifactWindow(room, player, card);
+    const eligibleCandidates = abilities.filter((a) => {
+      if (!a || AbilityLookup.isStarAbility(a, { isStarCard: Boolean(card.IsStarCard) })) return false;
+      const mode = String(a.activation_mode || "").toLowerCase();
+      if (mode === AST_ACTIVATION_MODES.MANUALLY_TRIGGERED) return true;
+      if (
+        allowUpkeepImmediate &&
+        mode === AST_ACTIVATION_MODES.IMMEDIATE &&
+        !AbilityLookup.isPassiveModifierAbility(a) &&
+        !this._isPurePermanentOngoing(a)
+      ) {
+        return true;
+      }
+      return false;
+    });
+    if (eligibleCandidates.length === 0) return [];
 
     const sideModifiers = AbilityLookup.getSideLimitModifiers(card.templateId, {
       inGameType: card.inGameType,
@@ -100,14 +117,19 @@ class ManualAbilityService {
     const entries = [];
     const seenGroups = new Set();
 
-    for (const ability of manualAbilities) {
+    for (const ability of eligibleCandidates) {
+      const isUpkeepImmediate =
+        String(ability.activation_mode || "").toLowerCase() === AST_ACTIVATION_MODES.IMMEDIATE;
       if (ability.choice_group) {
         if (seenGroups.has(ability.choice_group)) continue;
         seenGroups.add(ability.choice_group);
 
-        const groupAbilities = manualAbilities.filter((a) => a.choice_group === ability.choice_group);
+        const groupAbilities = eligibleCandidates.filter((a) => a.choice_group === ability.choice_group);
         const eligibleGroup = groupAbilities.filter((a) =>
-          this._isAbilityEligible(room, player, card, a, sideModifiers)
+          this._isAbilityEligible(room, player, card, a, sideModifiers, {
+            upkeepOncePerTurn:
+              String(a.activation_mode || "").toLowerCase() === AST_ACTIVATION_MODES.IMMEDIATE,
+          })
         );
         if (eligibleGroup.length === 0) continue;
 
@@ -125,7 +147,13 @@ class ManualAbilityService {
         continue;
       }
 
-      if (!this._isAbilityEligible(room, player, card, ability, sideModifiers)) continue;
+      if (
+        !this._isAbilityEligible(room, player, card, ability, sideModifiers, {
+          upkeepOncePerTurn: isUpkeepImmediate,
+        })
+      ) {
+        continue;
+      }
 
       entries.push({
         ability,
@@ -197,11 +225,46 @@ class ManualAbilityService {
   }
 
   /**
-   * Checks whether a single `manually_triggered` ability can currently be activated.
+   * Returns true when `card` is an active face-up Artifact controlled by the active player
+   * during their own Upkeep Phase, enabling activation of its `immediate` abilities.
    *
    * @private
    */
-  static _isAbilityEligible(room, player, card, ability, sideModifiers) {
+  static _isUpkeepImmediateArtifactWindow(room, player, card) {
+    const state = room?.state;
+    if (!state || !player || !card) return false;
+    if (state.currentPhase !== PHASES.UPKEEP) return false;
+    if (state.activePlayer !== player.sessionId) return false;
+    if (card.zone !== ZONES.ARTIFACT) return false;
+    if (card.isFaceDown || card.isFaceUp === false) return false;
+    const controllerId = card.controllerId || card.ownerId || "";
+    return !controllerId || controllerId === player.sessionId;
+  }
+
+  /**
+   * Returns true when every cost/effect step on an ability is a permanent ongoing modifier.
+   *
+   * @private
+   */
+  static _isPurePermanentOngoing(ability) {
+    const steps = [
+      ...(Array.isArray(ability?.costs) ? ability.costs : []),
+      ...(Array.isArray(ability?.effects) ? ability.effects : []),
+    ];
+    if (steps.length === 0) return false;
+    return steps.every(
+      (step) =>
+        String(step?.effect_type || "").toLowerCase() === AST_EFFECT_TYPES.ONGOING &&
+        String(step?.duration || "").toLowerCase() === "permanent"
+    );
+  }
+
+  /**
+   * Checks whether a single manual or Upkeep-Artifact ability can currently be activated.
+   *
+   * @private
+   */
+  static _isAbilityEligible(room, player, card, ability, sideModifiers, opts = {}) {
     if (!ability) return false;
     if (NegateSuppressionService.isAbilitySuppressed(room, card, ability)) return false;
     const limit = AbilityActivationTracker.canActivate(room, {
@@ -211,6 +274,18 @@ class ManualAbilityService {
       sideModifiers,
     });
     if (!limit.allowed) return false;
+    if (opts.upkeepOncePerTurn) {
+      const abilityKey = AbilityActivationTracker._resolveAbilityKey(ability);
+      const usedThisTurn = AbilityActivationTracker.getLimitUsageCount(
+        room,
+        player.sessionId,
+        card.id,
+        abilityKey,
+        AST_LIMIT_SCOPES.TURN,
+        false
+      );
+      if (usedThisTurn >= 1) return false;
+    }
     const cond = ConditionEvaluator.evaluate(ability.conditions, {
       room,
       player,

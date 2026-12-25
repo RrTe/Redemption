@@ -924,4 +924,187 @@ describe("AST Look & Reveal Handlers (REG v11.1.0)", () => {
       resolveSpy.mockRestore();
     }
   });
+
+  test("Opponent hand verification reveal on 0 matches keeps choice_group option enabled, reveals hand before completing with 0 targets, and supports Undo (Teaching in Parables (GoC) -482711692)", () => {
+    const { RespondOptionalAbilityCommand } = require("../src/commands/RespondOptionalAbilityCommand");
+    room.broadcastGameLog = jest.fn();
+    room.abilityResolver = new AbilityResolver(room);
+
+    const parables = createCard({
+      id: "ge_parables",
+      templateId: "-482711692",
+      Name: "Teaching in Parables (GoC)",
+      Type: "GE",
+      Alignment: "Good",
+      Class: "Territory",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.TERRITORY,
+    });
+    const oppGood1 = createCard({
+      id: "opp_good_h1",
+      Name: "Good Hero A",
+      Type: "Hero",
+      Alignment: "Good",
+      controllerId: "p2",
+      originalOwnerId: "p2",
+      zone: ZONES.HAND,
+    });
+    const oppGood2 = createCard({
+      id: "opp_good_h2",
+      Name: "Good Enh B",
+      Type: "GE",
+      Alignment: "Good",
+      controllerId: "p2",
+      originalOwnerId: "p2",
+      zone: ZONES.HAND,
+    });
+    const oppBattleEc = createCard({
+      id: "opp_battle_ec",
+      Name: "Philistine",
+      Type: "Evil Character",
+      Alignment: "Evil",
+      IsCharacter: true,
+      controllerId: "p2",
+      originalOwnerId: "p2",
+      zone: ZONES.BATTLEFIELD,
+    });
+    [parables, oppGood1, oppGood2, oppBattleEc].forEach((c) => room.cardLookup.set(c.id, c));
+    p1.territory.push(parables);
+    p2.hand.push(oppGood1, oppGood2);
+    state.battlefield.push(oppBattleEc);
+
+    EffectChronicleService.enqueueCards(
+      room,
+      [{ card: parables, choiceGroup: "teaching_in_parables_zone", isOptional: true }],
+      "p1",
+      ActionType.PLAY_GOOD_ENHANCEMENT,
+      { autoExecute: true }
+    );
+
+    // Choice modal keeps the opponent-hand branch ENABLED even though opponent has 0 evil cards
+    const choicePrompt = room.clients[0].send.mock.calls.find(([m]) => m === AST_MESSAGES.REQUEST_OPTIONAL_ABILITY);
+    expect(choicePrompt).toBeTruthy();
+    const handChoice = choicePrompt[1].choices.find((c) => c.abilityId === "teaching_in_parables_reserve_hand");
+    expect(handChoice).toBeTruthy();
+    expect(handChoice.disabled).toBe(false);
+
+    // Selecting opponent-hand branch reveals opponent's entire hand for verification (0 targets)
+    const itemId = state.effectChronicle.items[0].id;
+    const chooseCmd = new RespondOptionalAbilityCommand(room, room.clients[0]);
+    chooseCmd.execute({ itemId, accepted: true, chosenAbilityId: "teaching_in_parables_reserve_hand" });
+
+    expect(state.revealedCards.map((c) => c.id)).toEqual(["opp_good_h1", "opp_good_h2"]);
+    expect(oppGood1.isRevealed).toBe(true);
+    const verifyPrompt = room.clients[0].send.mock.calls
+      .filter(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION)
+      .pop();
+    expect(verifyPrompt).toBeTruthy();
+    expect(verifyPrompt[1]).toEqual(
+      expect.objectContaining({
+        revealOpponentHand: true,
+        isPileTarget: true,
+        targetZone: ZONES.HAND,
+        eligibleCardIds: [],
+        minTargets: 0,
+        maxTargets: 0,
+        canCancel: true,
+      })
+    );
+    expect(verifyPrompt[1].pileCards.map((c) => c.id)).toEqual(["opp_good_h1", "opp_good_h2"]);
+
+    // Undo while verification modal is open clears revealedCards cleanly
+    chooseCmd.undo();
+    expect(state.revealedCards).toHaveLength(0);
+    expect(oppGood1.isRevealed).toBe(false);
+
+    // Re-choose and dismiss verification modal -> completes cleanly with 0 cards reserved
+    const chooseCmd2 = new RespondOptionalAbilityCommand(room, room.clients[0]);
+    chooseCmd2.execute({ itemId, accepted: true, chosenAbilityId: "teaching_in_parables_reserve_hand" });
+    const dismissCmd = new SelectTargetCommand(room, room.clients[0]);
+    dismissCmd.execute({ itemId, abilityId: "teaching_in_parables_reserve_hand", cancelled: true });
+
+    expect(state.revealedCards).toHaveLength(0);
+    expect(p2.hand.map((c) => c.id)).toEqual(["opp_good_h1", "opp_good_h2"]);
+    expect(p2.reserve).toHaveLength(0);
+    expect(state.effectChronicle.items).toHaveLength(0);
+
+    // Empty opponent hand (0 cards total) disables the hand option since empty hand is public knowledge
+    p2.hand.splice(0, p2.hand.length);
+    const abilities = AbilityLookup.resolveAbilities("-482711692", { card: parables });
+    const handAb = abilities.find((a) => a.ability_id === "teaching_in_parables_reserve_hand");
+    expect(room.abilityResolver._evaluateAbilityViability(handAb, p1, parables).viable).toBe(false);
+  });
+
+  test("Step-level condition and prior opponent-hand reveal prevent duplicate prompt on 0 matches (Spies at Ai -1358703878)", () => {
+    room.broadcastGameLog = jest.fn();
+    room.abilityResolver = new AbilityResolver(room);
+
+    const spies = createCard({
+      id: "hero_spies",
+      templateId: "-1358703878",
+      Name: "Spies at Ai",
+      Type: "Hero",
+      Alignment: "Good",
+      Brigade: "Gold",
+      Class: "Warrior",
+      IsCharacter: true,
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.BATTLEFIELD,
+    });
+    const oh1 = createCard({ id: "oh_1", Name: "Good 1", Type: "Hero", Alignment: "Good", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.HAND });
+    const oh2 = createCard({ id: "oh_2", Name: "Evil 2", Type: "EE", Alignment: "Evil", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.HAND });
+    [spies, oh1, oh2].forEach((c) => room.cardLookup.set(c.id, c));
+    state.battlefield.push(spies);
+    p2.hand.push(oh1, oh2);
+
+    // 1. Opponent has only 2 cards (< 3): Step 1 reveals hand, Step 2 condition (>= 3) skips take after dismiss
+    EffectChronicleService.enqueueCards(
+      room,
+      [{ card: spies, abilityId: "spies_at_ai_reveal_and_take", isOptional: false }],
+      "p1",
+      ActionType.RESCUE_ATTEMPT,
+      { autoExecute: true }
+    );
+    expect(state.revealedCards.map((c) => c.id)).toEqual(["oh_1", "oh_2"]);
+    const item1 = state.effectChronicle.items[0];
+    new SelectTargetCommand(room, room.clients[0]).execute({
+      itemId: item1.id,
+      abilityId: "spies_at_ai_reveal_and_take",
+      cancelled: true,
+    });
+    expect(state.revealedCards).toHaveLength(0);
+    expect(p1.hand).toHaveLength(0);
+    expect(p2.hand.map((c) => c.id)).toEqual(["oh_1", "oh_2"]);
+    expect(state.effectChronicle.items).toHaveLength(0);
+
+    // 2. Opponent has 3 Good cards (>= 3, 0 Evil): Step 1 reveals all 3; after dismiss Step 2 completes without duplicate reveal
+    oh2.Alignment = "Good";
+    oh2.Type = "Hero";
+    const oh3 = createCard({ id: "oh_3", Name: "Good 3", Type: "GE", Alignment: "Good", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.HAND });
+    room.cardLookup.set(oh3.id, oh3);
+    p2.hand.push(oh3);
+    room.clients[0].send.mockClear();
+
+    EffectChronicleService.enqueueCards(
+      room,
+      [{ card: spies, abilityId: "spies_at_ai_reveal_and_take", isOptional: false }],
+      "p1",
+      ActionType.RESCUE_ATTEMPT,
+      { autoExecute: true }
+    );
+    expect(state.revealedCards.map((c) => c.id)).toEqual(["oh_1", "oh_2", "oh_3"]);
+    const item2 = state.effectChronicle.items[0];
+    new SelectTargetCommand(room, room.clients[0]).execute({
+      itemId: item2.id,
+      abilityId: "spies_at_ai_reveal_and_take",
+      cancelled: true,
+    });
+    expect(state.revealedCards).toHaveLength(0);
+    expect(p1.hand).toHaveLength(0);
+    expect(state.effectChronicle.items).toHaveLength(0);
+    const targetPrompts = room.clients[0].send.mock.calls.filter(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+    expect(targetPrompts).toHaveLength(1);
+  });
 });

@@ -887,5 +887,268 @@ describe("Side Attributes (IsGeneric, IsHuman, Classes) & Conditional Protection
       ProtectionStatusService.sync(battleLoneRoom);
       expect(goliath.isProtected).toBe(false);
     });
+
+    test("Static protection aura enforces zone_owner, scope (off in battle, back on in territory), exclude_self, and Undo/Reapply (The Trusted Politicians 887105616)", () => {
+      const { ProtectionStatusService } = require("../src/services/ProtectionStatusService");
+      const { BattleService } = require("../src/services/BattleService");
+      const { BattleState } = require("../src/state/BattleState");
+      const { Card } = require("../src/state/Card");
+      const { AbilityExecutionLedger } = require("../src/services/AbilityExecutionLedger");
+      const { EffectMutationReverser } = require("../src/ast/EffectMutationReverser");
+      const { EffectMutationReapplier } = require("../src/ast/EffectMutationReapplier");
+      const { AbilityLookup } = require("../src/ast/AbilityLookup");
+
+      const ability = AbilityLookup.getCardLogic("887105616").sides.top.abilities[0];
+      const effect = ability.effects[0];
+      const mkCard = (props) => Object.assign(new Card(), props);
+
+      const politicians = mkCard({
+        id: "ec_politicians",
+        templateId: "887105616",
+        Name: "The Trusted Politicians",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Brigade: "Brown",
+        IsCharacter: true,
+        zone: ZONES.TERRITORY,
+        controllerId: "p1",
+        ownerId: "p1",
+        originalOwnerId: "p1",
+        isProtected: false,
+      });
+      const ownEc = mkCard({
+        id: "ec_own_ally",
+        Name: "Own Evil Ally",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        Brigade: "Brown",
+        IsCharacter: true,
+        zone: ZONES.TERRITORY,
+        controllerId: "p1",
+        ownerId: "p1",
+        originalOwnerId: "p1",
+        isProtected: false,
+      });
+      const ownHandEvil = mkCard({
+        id: "ee_own_hand",
+        Name: "Own Hand Evil",
+        Type: "EE",
+        Alignment: "Evil",
+        zone: ZONES.HAND,
+        controllerId: "p1",
+        ownerId: "p1",
+        originalOwnerId: "p1",
+        isProtected: false,
+      });
+      const oppEc = mkCard({
+        id: "ec_opp_terr",
+        Name: "Opponent Evil",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+        zone: ZONES.TERRITORY,
+        controllerId: "p2",
+        ownerId: "p2",
+        originalOwnerId: "p2",
+        isProtected: false,
+      });
+      const oppGoodSrc = mkCard({
+        id: "hero_opp_src",
+        Name: "Opponent Good Hero",
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+        zone: ZONES.BATTLEFIELD,
+        controllerId: "p2",
+        ownerId: "p2",
+        originalOwnerId: "p2",
+      });
+
+      const room = buildRoom({
+        p1Territory: [politicians, ownEc],
+        p1Hand: [ownHandEvil],
+        p2Territory: [oppEc],
+        battlefield: [oppGoodSrc],
+      });
+      const p1 = room.state.players.get("p1");
+      const p2 = room.state.players.get("p2");
+
+      const res = ImmunityHandler.execute({
+        room,
+        player: p1,
+        card: politicians,
+        ability,
+        effect,
+        item: { id: "it_pol", cardId: politicians.id },
+      });
+      expect(res.success).toBe(true);
+      AbilityExecutionLedger.recordExecution(room, {
+        chronicleItemId: "it_pol",
+        cardId: politicians.id,
+        abilityId: ability.ability_id,
+        ability,
+        controllerId: p1.sessionId,
+        snapshots: [res.snapshot],
+      });
+      ProtectionStatusService.sync(room);
+
+      // Own evil card in territory IS protected; self (exclude_self) and opponent EC (zone_owner: controller) are NOT
+      expect(ownEc.isProtected).toBe(true);
+      expect(ProtectionService.isProtected(ownEc, oppGoodSrc, AST_ACTIONS.DISCARD, { room })).toBe(true);
+      expect(politicians.isProtected).toBe(false);
+      expect(ProtectionService.isProtected(politicians, oppGoodSrc, AST_ACTIONS.DISCARD, { room })).toBe(false);
+      expect(oppEc.isProtected).toBe(false);
+      expect(ProtectionService.isProtected(oppEc, oppGoodSrc, AST_ACTIONS.DISCARD, { room })).toBe(false);
+      expect(ProtectionService.isProtected(ownHandEvil, oppGoodSrc, AST_ACTIONS.DISCARD, { room })).toBe(true);
+      expect(ProtectionService.explainZoneProtection(room, p1, ZONES.TERRITORY, oppGoodSrc, AST_ACTIONS.DISCARD).protected).toBe(false);
+      expect(ProtectionService.explainZoneProtection(room, p1, ZONES.HAND, oppGoodSrc, AST_ACTIONS.DISCARD).protected).toBe(true);
+      expect(ProtectionService.explainZoneProtection(room, p2, ZONES.HAND, oppGoodSrc, AST_ACTIONS.DISCARD).protected).toBe(false);
+
+      // Moving own EC from Territory to Battle disables territory-scoped protection
+      p1.territory.splice(p1.territory.indexOf(ownEc), 1);
+      ownEc.zone = ZONES.BATTLEFIELD;
+      room.state.battlefield.push(ownEc);
+      ProtectionStatusService.sync(room);
+      expect(ownEc.isProtected).toBe(false);
+      expect(ProtectionService.isProtected(ownEc, oppGoodSrc, AST_ACTIONS.DISCARD, { room })).toBe(false);
+
+      // BattleService.reset returns surviving EC from Battle back to Territory and re-enables protection
+      room.state.battle = new BattleState();
+      BattleService.reset(room);
+      const returnedOwnEc = room.cardLookup.get(ownEc.id);
+      const returnedOppHero = room.cardLookup.get(oppGoodSrc.id);
+      expect(returnedOwnEc.zone).toBe(ZONES.TERRITORY);
+      expect(returnedOwnEc.isProtected).toBe(true);
+      expect(ProtectionService.isProtected(returnedOwnEc, returnedOppHero, AST_ACTIONS.DISCARD, { room })).toBe(true);
+
+      // Undo clears protection; Reapply restores it
+      EffectMutationReverser.revertSnapshot(room, res.snapshot, p1, { isUndo: true });
+      const rec = room.state._abilityExecutionLedger.entries[0];
+      rec.steps.forEach((s) => { s.reverted = true; });
+      ProtectionStatusService.sync(room);
+      expect(returnedOwnEc.isProtected).toBe(false);
+      expect(politicians._zoneProtection).toBeNull();
+
+      rec.steps.forEach((s) => { s.reverted = false; });
+      EffectMutationReapplier.reapplySnapshot(room, res.snapshot, p1);
+      expect(returnedOwnEc.isProtected).toBe(true);
+      expect(politicians.isProtected).toBe(false);
+    });
+
+    test("Timed immediate protection ('this_turn') survives source leaving play, expires on turn end, and supports Undo/Reapply (The Woman of Thebez [II] 1370339344)", () => {
+      const { ProtectionStatusService } = require("../src/services/ProtectionStatusService");
+      const { AbilityExecutionLedger } = require("../src/services/AbilityExecutionLedger");
+      const { EffectMutationReverser } = require("../src/ast/EffectMutationReverser");
+      const { EffectMutationReapplier } = require("../src/ast/EffectMutationReapplier");
+      const { AbilityLookup } = require("../src/ast/AbilityLookup");
+
+      const ability = AbilityLookup.getCardLogic("1370339344").sides.top.abilities[0];
+      const protectEffect = ability.effects[0];
+
+      const woman = {
+        id: "ec_woman",
+        templateId: "1370339344",
+        Name: "The Woman of Thebez [II]",
+        Type: "Evil Character",
+        Alignment: "Evil",
+        IsCharacter: true,
+        zone: ZONES.BATTLEFIELD,
+        controllerId: "p1",
+        ownerId: "p1",
+      };
+      const ownLs = {
+        id: "ls_own",
+        Name: "Lost Soul",
+        Type: "Lost Soul",
+        Alignment: "Neutral",
+        isLostSoul: true,
+        zone: ZONES.LAND_OF_BONDAGE,
+        controllerId: "p1",
+        ownerId: "p1",
+        isProtected: false,
+      };
+      const oppLs = {
+        id: "ls_opp",
+        Name: "Opponent Lost Soul",
+        Type: "Lost Soul",
+        Alignment: "Neutral",
+        isLostSoul: true,
+        zone: ZONES.LAND_OF_BONDAGE,
+        controllerId: "p2",
+        ownerId: "p2",
+        isProtected: false,
+      };
+      const oppHero = {
+        id: "h_rescuer",
+        Name: "Rescuing Hero",
+        Type: "Hero",
+        Alignment: "Good",
+        IsCharacter: true,
+        zone: ZONES.BATTLEFIELD,
+        controllerId: "p2",
+        ownerId: "p2",
+      };
+
+      const room = buildRoom({ battlefield: [woman, oppHero] });
+      const p1 = room.state.players.get("p1");
+      const p2 = room.state.players.get("p2");
+      p1[ZONES.LAND_OF_BONDAGE] = [ownLs];
+      p2[ZONES.LAND_OF_BONDAGE] = [oppLs];
+      p1[ZONES.DISCARD] = p1[ZONES.DISCARD] || [];
+      p2[ZONES.DISCARD] = p2[ZONES.DISCARD] || [];
+      room.cardLookup.set(ownLs.id, ownLs);
+      room.cardLookup.set(oppLs.id, oppLs);
+
+      const res = ImmunityHandler.execute({
+        room,
+        player: p1,
+        card: woman,
+        ability,
+        effect: protectEffect,
+        item: { id: "it_woman", cardId: woman.id },
+      });
+      expect(res.success).toBe(true);
+      AbilityExecutionLedger.recordExecution(room, {
+        chronicleItemId: "it_woman",
+        cardId: woman.id,
+        abilityId: ability.ability_id,
+        ability,
+        controllerId: p1.sessionId,
+        snapshots: [res.snapshot],
+      });
+      ProtectionStatusService.sync(room);
+
+      expect(ownLs.isProtected).toBe(true);
+      expect(oppLs.isProtected).toBe(true);
+      expect(ProtectionService.isProtected(ownLs, oppHero, AST_ACTIONS.RESCUE, { room })).toBe(true);
+
+      // Source leaves play mid-turn -> 'this_turn' immediate protection remains active until turn end
+      room.state.battlefield.splice(room.state.battlefield.indexOf(woman), 1);
+      woman.zone = ZONES.DISCARD;
+      p1.discard.push(woman);
+      ProtectionStatusService.sync(room);
+      expect(ownLs.isProtected).toBe(true);
+      expect(ProtectionService.isProtected(ownLs, oppHero, AST_ACTIONS.RESCUE, { room })).toBe(true);
+
+      // Undo reverts protection; Reapply restores it
+      EffectMutationReverser.revertSnapshot(room, res.snapshot, p1, { isUndo: true });
+      const rec = room.state._abilityExecutionLedger.entries[0];
+      rec.steps.forEach((s) => { s.reverted = true; });
+      ProtectionStatusService.sync(room);
+      expect(ownLs.isProtected).toBe(false);
+      expect(oppLs.isProtected).toBe(false);
+
+      rec.steps.forEach((s) => { s.reverted = false; });
+      EffectMutationReapplier.reapplySnapshot(room, res.snapshot, p1);
+      expect(ownLs.isProtected).toBe(true);
+      expect(oppLs.isProtected).toBe(true);
+
+      // End of turn cleanly expires 'this_turn' protection
+      ProtectionStatusService.onTurnEnd(room);
+      expect(ownLs.isProtected).toBe(false);
+      expect(oppLs.isProtected).toBe(false);
+      expect(ownLs._protection).toBeNull();
+      expect(ProtectionService.isProtected(ownLs, oppHero, AST_ACTIONS.RESCUE, { room })).toBe(false);
+    });
   });
 });

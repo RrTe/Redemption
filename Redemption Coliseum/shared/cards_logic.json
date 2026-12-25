@@ -285378,7 +285378,7 @@
           {
             "ability_id": "negate_opponents_heroes",
             "is_star": false,
-            "activation_mode": "manually_triggered",
+            "activation_mode": "static",
             "is_optional": false,
             "is_preventable": true,
             "is_interruptible": true,
@@ -285389,8 +285389,8 @@
               {
                 "step": 1,
                 "action": "negate",
-                "effect_type": "instant",
-                "duration": "instant",
+                "effect_type": "ongoing",
+                "duration": "permanent",
                 "target": {
                   "selection_mode": "automatic_all",
                   "zone_owner": "opponent",
@@ -477145,7 +477145,7 @@
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
-                  "exclude_self": false,
+                  "exclude_self": true,
                   "state_filters": [],
                   "relative_filters": [],
                   "targets_abilities": false,
@@ -477324,7 +477324,7 @@
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
-                  "exclude_self": false,
+                  "exclude_self": true,
                   "state_filters": [],
                   "relative_filters": [],
                   "targets_abilities": false,
@@ -600369,38 +600369,7 @@
             "is_preventable": true,
             "is_interruptible": false,
             "is_negatable": true,
-            "conditions": [
-              {
-                "condition_type": "zone_check",
-                "selector": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "controller",
-                  "scope": [
-                    "hand"
-                  ],
-                  "target_type": "character",
-                  "brigades": [],
-                  "alignment": "evil",
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [
-                    "Canaanite"
-                  ],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "operator": "=="
-              }
-            ],
+            "conditions": [],
             "costs": [],
             "effects": [
               {
@@ -600471,6 +600440,38 @@
                 },
                 "destination": "discard_pile",
                 "destination_position": "as_is",
+                "conditions": [
+                  {
+                    "condition_type": "zone_check",
+                    "selector": {
+                      "selection_mode": "automatic_all",
+                      "zone_owner": "controller",
+                      "scope": [
+                        "hand"
+                      ],
+                      "target_type": "character",
+                      "brigades": [],
+                      "alignment": "evil",
+                      "classes": [],
+                      "references": [],
+                      "identifiers": [
+                        "Canaanite"
+                      ],
+                      "card_titles": [],
+                      "target_card_ids": [],
+                      "stat_filters": [],
+                      "exclude_self": false,
+                      "state_filters": [],
+                      "relative_filters": [],
+                      "targets_abilities": false,
+                      "ability_target_actions": [],
+                      "exclude_ability_actions": [],
+                      "ability_text_contains": [],
+                      "any_of": []
+                    },
+                    "operator": "=="
+                  }
+                ],
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
@@ -759417,12 +759418,10 @@
                   "ability_target_actions": [],
                   "exclude_ability_actions": [],
                   "ability_text_contains": [],
-                  "any_of": [],
-                  "count": {
-                    "min_value": 3
-                  }
+                  "any_of": []
                 },
-                "operator": "=="
+                "operator": ">=",
+                "value": 3
               }
             ],
             "costs": [],
@@ -759822,38 +759821,7 @@
             "is_preventable": true,
             "is_interruptible": true,
             "is_negatable": true,
-            "conditions": [
-              {
-                "condition_type": "count_comparison",
-                "selector": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "opponent",
-                  "scope": [
-                    "hand"
-                  ],
-                  "target_type": "card",
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": [],
-                  "count": {
-                    "min_value": 3
-                  }
-                },
-                "operator": "=="
-              }
-            ],
+            "conditions": [],
             "costs": [],
             "effects": [
               {
@@ -759923,6 +759891,36 @@
                 },
                 "destination": "hand",
                 "destination_position": "as_is",
+                "conditions": [
+                  {
+                    "condition_type": "count_comparison",
+                    "selector": {
+                      "selection_mode": "automatic_all",
+                      "zone_owner": "opponent",
+                      "scope": [
+                        "hand"
+                      ],
+                      "target_type": "card",
+                      "brigades": [],
+                      "classes": [],
+                      "references": [],
+                      "identifiers": [],
+                      "card_titles": [],
+                      "target_card_ids": [],
+                      "stat_filters": [],
+                      "exclude_self": false,
+                      "state_filters": [],
+                      "relative_filters": [],
+                      "targets_abilities": false,
+                      "ability_target_actions": [],
+                      "exclude_ability_actions": [],
+                      "ability_text_contains": [],
+                      "any_of": []
+                    },
+                    "operator": ">=",
+                    "value": 3
+                  }
+                ],
                 "creates_context_scope": false,
                 "is_optional": true,
                 "optional_by": "controller",
@@ -775002,37 +775000,7 @@
             "is_preventable": true,
             "is_interruptible": true,
             "is_negatable": true,
-            "conditions": [
-              {
-                "condition_type": "count_comparison",
-                "selector": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "opponent",
-                  "scope": [
-                    "hand"
-                  ],
-                  "target_type": "card",
-                  "brigades": [],
-                  "alignment": "evil",
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "operator": ">=",
-                "value": 2
-              }
-            ],
+            "conditions": [],
             "costs": [],
             "effects": [
               {
@@ -775101,6 +775069,37 @@
                 },
                 "destination": "hand",
                 "destination_position": "as_is",
+                "conditions": [
+                  {
+                    "condition_type": "count_comparison",
+                    "selector": {
+                      "selection_mode": "automatic_all",
+                      "zone_owner": "opponent",
+                      "scope": [
+                        "hand"
+                      ],
+                      "target_type": "card",
+                      "brigades": [],
+                      "alignment": "evil",
+                      "classes": [],
+                      "references": [],
+                      "identifiers": [],
+                      "card_titles": [],
+                      "target_card_ids": [],
+                      "stat_filters": [],
+                      "exclude_self": false,
+                      "state_filters": [],
+                      "relative_filters": [],
+                      "targets_abilities": false,
+                      "ability_target_actions": [],
+                      "exclude_ability_actions": [],
+                      "ability_text_contains": [],
+                      "any_of": []
+                    },
+                    "operator": ">=",
+                    "value": 2
+                  }
+                ],
                 "creates_context_scope": false,
                 "is_optional": true,
                 "optional_by": "controller",
@@ -777264,37 +777263,7 @@
             "is_preventable": true,
             "is_interruptible": true,
             "is_negatable": true,
-            "conditions": [
-              {
-                "condition_type": "count_comparison",
-                "selector": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "opponent",
-                  "scope": [
-                    "hand"
-                  ],
-                  "target_type": "card",
-                  "brigades": [],
-                  "alignment": "evil",
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "operator": ">=",
-                "value": 2
-              }
-            ],
+            "conditions": [],
             "costs": [],
             "effects": [
               {
@@ -777363,6 +777332,37 @@
                 },
                 "destination": "hand",
                 "destination_position": "as_is",
+                "conditions": [
+                  {
+                    "condition_type": "count_comparison",
+                    "selector": {
+                      "selection_mode": "automatic_all",
+                      "zone_owner": "opponent",
+                      "scope": [
+                        "hand"
+                      ],
+                      "target_type": "card",
+                      "brigades": [],
+                      "alignment": "evil",
+                      "classes": [],
+                      "references": [],
+                      "identifiers": [],
+                      "card_titles": [],
+                      "target_card_ids": [],
+                      "stat_filters": [],
+                      "exclude_self": false,
+                      "state_filters": [],
+                      "relative_filters": [],
+                      "targets_abilities": false,
+                      "ability_target_actions": [],
+                      "exclude_ability_actions": [],
+                      "ability_text_contains": [],
+                      "any_of": []
+                    },
+                    "operator": ">=",
+                    "value": 2
+                  }
+                ],
                 "creates_context_scope": false,
                 "is_optional": true,
                 "optional_by": "controller",
@@ -790335,7 +790335,7 @@
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
-                  "exclude_self": false,
+                  "exclude_self": true,
                   "state_filters": [],
                   "relative_filters": [],
                   "targets_abilities": false,
@@ -806656,7 +806656,7 @@
                   "card_titles": [],
                   "target_card_ids": [],
                   "stat_filters": [],
-                  "exclude_self": false,
+                  "exclude_self": true,
                   "state_filters": [],
                   "relative_filters": [],
                   "targets_abilities": false,

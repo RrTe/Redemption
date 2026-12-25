@@ -285,7 +285,9 @@ class UpdateCardStateCommand extends BaseCommand {
       const { PreventService } = require("../services/PreventService");
       PreventService.reevaluatePreventions(this.room, { cardLookup });
     }
+    const { NegateStatusService } = require("../services/NegateStatusService");
     const { ProtectionStatusService } = require("../services/ProtectionStatusService");
+    NegateStatusService.sync(this.room);
     ProtectionStatusService.sync(this.room);
   }
 }

@@ -130,6 +130,15 @@ class EffectMutationReapplier {
       appliedAny = true;
     }
 
+    if (
+      snapshot.zoneProtectionChange?.cardId ||
+      (Array.isArray(snapshot.immunityChanges) && snapshot.immunityChanges.length > 0) ||
+      (snapshot.isDynamicAura && snapshot.protectionDef)
+    ) {
+      const { ProtectionStatusService } = require("../services/ProtectionStatusService");
+      ProtectionStatusService.sync(room);
+    }
+
     if (Array.isArray(snapshot.convertChanges) && snapshot.convertChanges.length > 0) {
       const reappliedConverts = [];
       for (const chg of snapshot.convertChanges) {

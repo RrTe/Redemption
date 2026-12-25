@@ -128,8 +128,8 @@ export function isArtifactTurnFlipAllowedInStandardMode(
 
 /**
  * Pure filter determining whether the radial menu should expose `activate_ability`.
- * Only shown for own face-up cards in play whose active/shared side has a non-star
- * `manually_triggered` ability.
+ * Shown for own face-up cards in play with `manually_triggered` abilities, as well as
+ * active face-up Artifacts in `ZONES.ARTIFACT` during the controller's own Upkeep Phase.
  */
 export function canShowManualAbilityAction(
   cardData: { isFaceDown?: boolean; controllerId?: string; hasManualAbility?: boolean } | null | undefined,
@@ -137,12 +137,22 @@ export function canShowManualAbilityAction(
   sessionId: string,
   isArena: boolean,
   hasManualTexture: boolean,
+  state?: { activePlayer?: string; currentPhase?: string } | null,
 ): boolean {
   if (isArena || !hasManualTexture || !cardData) return false;
   if (cardData.isFaceDown) return false;
   if (cardData.controllerId !== sessionId) return false;
   if (!MANUAL_IN_PLAY_ZONES.has(currentZone)) return false;
-  return Boolean(cardData.hasManualAbility);
+  if (cardData.hasManualAbility) return true;
+  if (
+    currentZone === ZONES.ARTIFACT &&
+    state &&
+    state.activePlayer === sessionId &&
+    String(state.currentPhase || "").toLowerCase().trim() === PHASES.UPKEEP
+  ) {
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -224,6 +234,7 @@ export class MenuFactory {
           this.room.sessionId,
           false,
           this.scene.textures.exists("icon_manual"),
+          this.room?.state,
         )
       ) {
         menuConfigs.push({

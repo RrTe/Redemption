@@ -74,12 +74,28 @@ class ImmunityHandler {
       const allowedZones = new Set(
         TargetSelectionService.resolveZonesForAction(effectiveScope, AST_ACTIONS.SET_IMMUNITY, targetDef)
       );
+      const effectiveZoneOwner = hasAnyOf
+        ? ""
+        : String(targetDef.zone_owner || "").toLowerCase().trim();
       protectionDef.matchesTarget = (liveRoom, candidateCard) => {
         if (!candidateCard) return false;
+        if (targetDef.exclude_self === true && sourceCardId && candidateCard.id === sourceCardId) {
+          return false;
+        }
         const r = liveRoom || boundRoom;
         const logicalZone = TargetSelectionService.isCardSetAside(candidateCard) ? ZONES.SET_ASIDE : candidateCard.zone;
         if (!allowedZones.has(logicalZone)) return false;
-        const liveSource = sourceCardId ? r?.cardLookup?.get?.(sourceCardId) : sourceCard;
+        const candidateOwnerId = candidateCard.controllerId || candidateCard.ownerId || "";
+        if (effectiveZoneOwner === "controller" && controllerId && candidateOwnerId && candidateOwnerId !== controllerId) {
+          return false;
+        }
+        if (effectiveZoneOwner === "opponent" && controllerId && candidateOwnerId && candidateOwnerId === controllerId) {
+          return false;
+        }
+        const liveSource =
+          (sourceCardId ? r?.cardLookup?.get?.(sourceCardId) : null) ||
+          sourceCard ||
+          (sourceCardId ? { id: sourceCardId, controllerId } : null);
         const livePlayer = (controllerId && r?.state?.players?.get?.(controllerId)) || player;
         return TargetSelectionService.matchesFilter(candidateCard, targetDef, {
           room: r,
@@ -87,7 +103,7 @@ class ImmunityHandler {
           sourceCard: liveSource,
           actionType: AST_ACTIONS.SET_IMMUNITY,
           candidateZone: logicalZone,
-          candidateOwnerId: candidateCard.controllerId || candidateCard.ownerId,
+          candidateOwnerId,
           skipProtection: true,
         });
       };
@@ -96,16 +112,17 @@ class ImmunityHandler {
     // 1. Resolve targets (skip individual card mutation for pure whole-zone protection like "Protect hand, deck and Reserve")
     const targets = isPureZoneProtection ? [] : this._resolveTargets(room, player, targetDef, sourceCard, options);
 
+    const pileOrZoneScopes = scopes.filter((s) => PILE_OR_ZONE_SCOPES.includes(s));
     let zoneProtectionChange = null;
-    if (sourceCard && hasPileOrZoneScope) {
+    if (sourceCard && pileOrZoneScopes.length > 0) {
       zoneProtectionChange = {
         cardId: sourceCard.id,
         prevZoneProtection: sourceCard._zoneProtection ? { ...sourceCard._zoneProtection } : null,
       };
       sourceCard._zoneProtection = {
         ...protectionDef,
-        sourceCardId: item?.cardId || "",
-        scope: scopes,
+        sourceCardId: item?.cardId || sourceCard.id || "",
+        scope: pileOrZoneScopes,
       };
     }
 
@@ -271,6 +288,8 @@ class ImmunityHandler {
         ? context.ability.conditions
         : null);
 
+    const isStaticAbility = String(context?.ability?.activation_mode || "").toLowerCase().trim() === "static";
+    const normDur = String(duration || "").toLowerCase().trim();
     const def = {
       all_cards: Boolean(filter.all_cards),
       all_abilities: Boolean(filter.all_abilities),
@@ -284,6 +303,13 @@ class ImmunityHandler {
       opponent,
       qualifiers: filter.qualifiers || [],
       scope: targetDef.scope,
+      target_type: targetDef.target_type || "",
+      zone_owner: targetDef.zone_owner || "",
+      exclude_self: Boolean(targetDef.exclude_self),
+      sourceCardId: context?.sourceCard?.id || "",
+      controllerId: context?.player?.sessionId || context?.sourceCard?.controllerId || "",
+      requiresSourceInPlay: Boolean(isStaticAbility || normDur === "permanent" || normDur === "while_condition"),
+      createdRound: context?.room?.state?.round || 1,
       duration,
     };
 

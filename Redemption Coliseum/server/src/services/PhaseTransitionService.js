@@ -118,6 +118,7 @@ class PhaseTransitionService {
         const { NegateSuppressionService } = require("./NegateSuppressionService");
         const { RestrictService } = require("./RestrictService");
         const { PreventService } = require("./PreventService");
+        const { ProtectionStatusService } = require("./ProtectionStatusService");
         const { GainHandler } = require("../ast/handlers/GainHandler");
         const { FirstStrikeHandler } = require("../ast/handlers/FirstStrikeHandler");
         const { ParalyzeHandler } = require("../ast/handlers/ParalyzeHandler");
@@ -128,6 +129,7 @@ class PhaseTransitionService {
         NegateSuppressionService.onTurnEnd(room);
         RestrictService.onTurnEnd(room);
         PreventService.onTurnEnd(room);
+        ProtectionStatusService.onTurnEnd(room);
         GainHandler.expireGrantedModifiers(room, ["this_turn", "until_end_of_phase"]);
         FirstStrikeHandler.expireFirstStrike(room, ["this_turn", "until_end_of_phase", "until_end_of_battle"]);
         ParalyzeHandler.expireParalyzeEffects(room, ["this_turn", "until_end_of_phase", "until_end_of_battle"]);
@@ -141,9 +143,11 @@ class PhaseTransitionService {
         const { NegateSuppressionService } = require("./NegateSuppressionService");
         const { RestrictService } = require("./RestrictService");
         const { PreventService } = require("./PreventService");
+        const { ProtectionStatusService } = require("./ProtectionStatusService");
         NegateSuppressionService.onRoundAdvance(room);
         RestrictService.onRoundAdvance(room);
         PreventService.onRoundAdvance(room);
+        ProtectionStatusService.onRoundAdvance(room);
       }
       if (state.currentPhase !== prevPhase || state.activePlayer !== prevActivePlayer) {
         PhasePlayTracker.resetPhase(room);
@@ -171,6 +175,7 @@ class PhaseTransitionService {
         TauntHandler.expireTauntEffects(room, ["until_end_of_phase", "until_end_of_battle"]);
         CopyHandler.expireCopyEffects(room, ["until_end_of_phase", "until_end_of_battle"]);
         NegateSuppressionService.onPhaseEnd(room);
+        ProtectionStatusService.onPhaseEnd(room);
         AbilityExecutionLedger.advancePhase(room);
         NegateStatusService.sync(room);
         ProtectionStatusService.sync(room);
@@ -246,6 +251,14 @@ class PhaseTransitionService {
         ctx.subjectCards = movedCards;
       }
       TriggeredEffectService.emitEvent(room, phaseEvent, ctx);
+    }
+
+    if (state.currentPhase === PHASES.UPKEEP && activeId) {
+      const activePlayer = state.players?.get?.(activeId);
+      if (activePlayer) {
+        const { TerritoryPlayTriggerService } = require("./TerritoryPlayTriggerService");
+        TerritoryPlayTriggerService.emitUpkeepArtifactImmediateAbilities(room, activePlayer);
+      }
     }
   }
 

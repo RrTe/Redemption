@@ -560,6 +560,11 @@ class EffectMutationReverser {
       extraDetails.push(`reverted protection on ${formatCardLink(card)}`);
     }
 
+    if (immunityChanges.length > 0 || snapshot.zoneProtectionChange || snapshot.isDynamicAura) {
+      const { ProtectionStatusService } = require("../services/ProtectionStatusService");
+      ProtectionStatusService.sync(room);
+    }
+
     // 3a. Reverse GainHandler modifier/attribute/trait grants
     const gainChanges = Array.isArray(snapshot.gainChanges) ? snapshot.gainChanges : [];
     if (gainChanges.length > 0) {
@@ -667,6 +672,7 @@ class EffectMutationReverser {
 
     // 3d. Reverse deactivated Artifacts that were displaced when activating a new Artifact (REG 927-929)
     const deactivatedArtifacts = Array.isArray(snapshot.deactivatedArtifacts) ? snapshot.deactivatedArtifacts : [];
+    const reactivatedArtifacts = [];
     for (let i = deactivatedArtifacts.length - 1; i >= 0; i--) {
       const entry = deactivatedArtifacts[i];
       const card = entry?.cardId ? room.cardLookup?.get(entry.cardId) : null;
@@ -677,7 +683,21 @@ class EffectMutationReverser {
       }
       card.isFaceUp = Boolean(entry.prevIsFaceUp);
       card.isFaceDown = Boolean(entry.prevIsFaceDown);
+      if (card.zone === ZONES.ARTIFACT && card.isFaceUp && !card.isFaceDown) {
+        reactivatedArtifacts.push(card);
+      }
       extraDetails.push(`re-activated ${formatCardLink(card)}`);
+    }
+    if (reactivatedArtifacts.length > 0) {
+      const { StaticAbilityService } = require("../services/StaticAbilityService");
+      for (const art of reactivatedArtifacts) {
+        const owner = (art.controllerId && room.state?.players?.get?.(art.controllerId)) || actingPlayer;
+        if (owner) {
+          StaticAbilityService.activateForCards(room, owner, [art]);
+        }
+      }
+      const { NegateStatusService } = require("../services/NegateStatusService");
+      NegateStatusService.sync(room);
     }
 
     // 4. Deterministically restore pre-shuffle deck order snapshots (after movements returned cards)

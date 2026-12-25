@@ -407,6 +407,24 @@ class AstEffectRunner {
         continue;
       }
 
+      if (Array.isArray(effect?.conditions) && effect.conditions.length > 0) {
+        const { ConditionEvaluator } = require("./ConditionEvaluator");
+        const { TargetSelectionService } = require("./TargetSelectionService");
+        const stepCond = ConditionEvaluator.evaluate(effect.conditions, {
+          room,
+          player,
+          card,
+          sourceCard: card,
+          actorCard: context.options?.actorCard || context.actorCard,
+          previousSnapshot,
+          targetSelectionService: TargetSelectionService,
+        });
+        if (!stepCond?.valid) {
+          stepOutcomes[i] = false;
+          continue;
+        }
+      }
+
       const stepRes = this.runSingleEffect(effect, {
         ...context,
         ability,

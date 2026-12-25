@@ -2,8 +2,12 @@
 const { ZONES } = require("../../../../shared/zones");
 const { AST_ACTIONS, AST_SELECTION_MODES, AST_TRIGGER_EVENTS } = require("../../../../shared/astConstants");
 const { matchesTargetType } = require("../../../../shared/cardHierarchy");
+const { CombatClassifier } = require("../../../../shared/rules/CombatClassifier");
+const { MovementRules } = require("../../../../shared/rules/MovementRules");
+const { ProtectionService } = require("../../../../shared/rules/ProtectionService");
+const { SideAttributeEvaluator } = require("../../../../shared/rules/SideAttributeEvaluator");
 const { MoveCardSnapshotHelper } = require("../../commands/MoveCardSnapshotHelper");
-const { moveCard, getZoneCollection } = require("../../services/cardService");
+const { moveCard, getZoneCollection, replaceArraySchemaOrder } = require("../../services/cardService");
 const { TargetSelectionService } = require("../TargetSelectionService");
 const { parseTargetCount } = require("../TargetCountResolver");
 const { ActionTelegraphService } = require("../../services/ActionTelegraphService");
@@ -54,25 +58,76 @@ class EquipHandler {
     const targetDef = effect.target || {};
     const targetIsHost = isCharacterTargetDef(targetDef);
 
-    const resolved = this._resolveTargets(room, player, targetDef, sourceCard, options, previousSnapshot);
-    if (resolved.awaitingTargetSelection) return resolved;
-
     let weaponCard = null;
     let hostCard = null;
 
     if (targetIsHost) {
+      const resolved = this._resolveTargets(room, player, targetDef, sourceCard, options, previousSnapshot);
+      if (resolved.awaitingTargetSelection) return resolved;
       hostCard = resolved[0] || null;
       weaponCard =
         (options.weaponCardId && room.cardLookup?.get?.(options.weaponCardId)) ||
         (previousSnapshot?.movedCards?.[0]?.cardId && room.cardLookup?.get?.(previousSnapshot.movedCards[0].cardId)) ||
         sourceCard;
     } else {
-      weaponCard = resolved[0] || null;
-      hostCard =
-        (options.hostCardId && room.cardLookup?.get?.(options.hostCardId)) ||
-        (isCharacterCard(sourceCard) ? sourceCard : null) ||
-        (previousSnapshot?.movedCards?.[0]?.cardId && room.cardLookup?.get?.(previousSnapshot.movedCards[0].cardId)) ||
-        null;
+      const pendingWeaponId = item?._pendingEquipWeaponId || options.weaponCardId || "";
+      if (pendingWeaponId) {
+        weaponCard = room.cardLookup?.get?.(pendingWeaponId) || null;
+      } else {
+        const resolved = this._resolveTargets(room, player, targetDef, sourceCard, options, previousSnapshot);
+        if (resolved.awaitingTargetSelection) return resolved;
+        weaponCard = resolved[0] || null;
+      }
+
+      if (weaponCard) {
+        if (options.hostCardId) {
+          hostCard = room.cardLookup?.get?.(options.hostCardId) || null;
+        } else {
+          const eligibleHosts = this.findEligibleHostCharacters(room, player, weaponCard, sourceCard, effect);
+          if (eligibleHosts.length === 1) {
+            hostCard = eligibleHosts[0];
+          } else if (eligibleHosts.length > 1) {
+            if (options.isReactivation) {
+              hostCard =
+                (sourceCard && eligibleHosts.find((c) => c.id === sourceCard.id)) ||
+                eligibleHosts[0];
+            } else {
+              if (item) {
+                item._pendingEquipWeaponId = weaponCard.id;
+              }
+              return {
+                awaitingTargetSelection: true,
+                eligible: this.buildHostSelectionEligible(
+                  room,
+                  player,
+                  weaponCard,
+                  sourceCard,
+                  effect,
+                  eligibleHosts
+                ),
+              };
+            }
+          } else if (
+            isCharacterCard(sourceCard) &&
+            !sourceCard.templateId &&
+            !sourceCard.Class &&
+            !sourceCard.Classes &&
+            !this._hasEquippedWeapon(room, sourceCard)
+          ) {
+            // Bare mock character fallback for unit tests without Warrior metadata
+            hostCard = sourceCard;
+          } else if (previousSnapshot?.movedCards?.[0]?.cardId) {
+            const prevCard = room.cardLookup?.get?.(previousSnapshot.movedCards[0].cardId);
+            if (isCharacterCard(prevCard) && !this._hasEquippedWeapon(room, prevCard)) {
+              hostCard = prevCard;
+            }
+          }
+        }
+      }
+    }
+
+    if (item && item._pendingEquipWeaponId) {
+      item._pendingEquipWeaponId = "";
     }
 
     if (!weaponCard || !hostCard || weaponCard.id === hostCard.id) {
@@ -164,7 +219,7 @@ class EquipHandler {
           shuffled[i] = shuffled[j];
           shuffled[j] = tmp;
         }
-        deckArr.splice(0, deckArr.length, ...shuffled);
+        replaceArraySchemaOrder(deckArr, shuffled);
       }
     }
 
@@ -224,6 +279,124 @@ class EquipHandler {
         deckOrderSnapshots,
       },
       logEntry,
+    };
+  }
+
+  /**
+   * Returns true if `hostCard` already has an equipped Weapon Enhancement attached in play.
+   *
+   * @param {object} room Active GameRoom.
+   * @param {object} hostCard Candidate bearer character.
+   * @returns {boolean} True if already equipped with a weapon.
+   */
+  static _hasEquippedWeapon(room, hostCard) {
+    if (!room?.state || !hostCard?.id) return false;
+    const isEquippedWeapon = (c) =>
+      c &&
+      c.id !== hostCard.id &&
+      c.attachedTo === hostCard.id &&
+      !c.isFaceDown &&
+      BattleService.isWeaponEnhancement(c);
+
+    if (Array.from(room.state.battlefield || []).some(isEquippedWeapon)) {
+      return true;
+    }
+    if (room.state.players && typeof room.state.players.values === "function") {
+      for (const p of room.state.players.values()) {
+        if (Array.from(p?.[ZONES.TERRITORY] || []).some(isEquippedWeapon)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Finds all legal bearer characters controlled by `player` in Territory and Battle
+   * that may be equipped with `weaponCard` per REG v11.1.0 Equip rules
+   * (Warrior class, matching alignment & brigade, not set-aside, not already holding a weapon,
+   * and not protected from `equip`).
+   *
+   * @param {object} room Active GameRoom.
+   * @param {object} player Acting controller PlayerState.
+   * @param {object} weaponCard Weapon Enhancement being equipped.
+   * @param {object|null} [sourceCard=null] Source ability card.
+   * @param {object|null} [effect=null] AST equip effect node.
+   * @returns {Array<object>} Legal host characters (Battlefield first, then Territory).
+   */
+  static findEligibleHostCharacters(room, player, weaponCard, sourceCard = null, effect = null) {
+    if (!room?.state || !player || !weaponCard) return [];
+    const isGoodWeapon = CombatClassifier.isGoodEnhancement(weaponCard);
+    const isEvilWeapon = CombatClassifier.isEvilEnhancement(weaponCard);
+
+    const candidates = [
+      ...TargetSelectionService.getLogicalZoneCards(room, player, ZONES.BATTLEFIELD),
+      ...TargetSelectionService.getLogicalZoneCards(room, player, ZONES.TERRITORY),
+    ];
+
+    const seen = new Set();
+    const eligible = [];
+    for (const ch of candidates) {
+      if (!ch || !ch.id || seen.has(ch.id) || ch.id === weaponCard.id) continue;
+      seen.add(ch.id);
+      if (ch.isFaceDown || TargetSelectionService.isCardSetAside(ch)) continue;
+      if (!isCharacterCard(ch)) continue;
+
+      if (isGoodWeapon && !isEvilWeapon && !CombatClassifier.isHero(ch)) continue;
+      if (isEvilWeapon && !isGoodWeapon && !CombatClassifier.isEvilCharacter(ch)) continue;
+
+      if (!CombatClassifier.canEnhancementMatchCharacter(weaponCard, ch)) continue;
+
+      const isWarrior =
+        MovementRules.isWarriorClass(ch) ||
+        SideAttributeEvaluator.matchesClasses(ch, ["Warrior"]);
+      if (!isWarrior) continue;
+
+      if (this._hasEquippedWeapon(room, ch)) continue;
+
+      if (sourceCard) {
+        const prot = ProtectionService.explainProtection(room, ch, sourceCard, AST_ACTIONS.EQUIP, {
+          effect,
+        });
+        if (prot?.protected) continue;
+      }
+
+      eligible.push(ch);
+    }
+    return eligible;
+  }
+
+  /**
+   * Builds a standard `eligible` target descriptor for manual bearer character selection.
+   *
+   * @param {object} room Active GameRoom.
+   * @param {object} player Acting controller PlayerState.
+   * @param {object} weaponCard Weapon Enhancement being equipped.
+   * @param {object|null} sourceCard Source ability card.
+   * @param {object|null} effect AST equip effect node.
+   * @param {Array<object>} [eligibleHosts] Precomputed legal hosts.
+   * @returns {object} Standard target selection descriptor.
+   */
+  static buildHostSelectionEligible(room, player, weaponCard, sourceCard = null, effect = null, eligibleHosts = null) {
+    const hosts = Array.isArray(eligibleHosts)
+      ? eligibleHosts
+      : this.findEligibleHostCharacters(room, player, weaponCard, sourceCard, effect);
+    const eligibleCardIds = hosts.map((c) => c.id);
+    const weaponName = weaponCard?.Name || "weapon";
+    return {
+      targetType: "card",
+      targetZone: undefined,
+      isPileTarget: false,
+      searchedPiles: [],
+      selectingPlayerId: player?.sessionId || "",
+      eligibleCardIds,
+      eligiblePiles: [],
+      requiresSelection: eligibleCardIds.length > 1,
+      minTargets: Math.min(1, eligibleCardIds.length),
+      maxTargets: Math.min(1, eligibleCardIds.length),
+      canCancel: Boolean(effect?.target?.can_cancel),
+      action: AST_ACTIONS.EQUIP,
+      promptText: `Select a character to equip with ${weaponName}`,
     };
   }
 

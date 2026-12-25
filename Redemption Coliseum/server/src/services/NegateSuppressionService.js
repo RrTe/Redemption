@@ -432,7 +432,32 @@ class NegateSuppressionService {
     if (summary.battlefieldAffected && room?.state?.battle) {
       BattleService.recalculate(room);
     }
+    NegateStatusService.sync(room);
     return summary;
+  }
+
+  /**
+   * Removes all active ongoing suppressions owned by `sourceCardId` that require
+   * their source card to remain active in play (e.g. when an Artifact is deactivated,
+   * flipped face-down, or removed from the Artifact pile).
+   *
+   * @param {object} roomOrState GameRoom or RoomState.
+   * @param {string} sourceCardId Source card instance ID.
+   * @param {object} [options={}] Removal options forwarded to `removeSuppression`.
+   * @returns {string[]} Removed suppression IDs.
+   */
+  static removeSuppressionsBySourceCard(roomOrState, sourceCardId, options = {}) {
+    const store = this.ensureStore(roomOrState);
+    if (!store || !sourceCardId) return [];
+    const matchingIds = store.entries
+      .filter((s) => s && s.active && s.sourceCardId === sourceCardId && s.requiresSourceInPlay)
+      .map((s) => s.suppressionId);
+    const removed = [];
+    for (const supId of matchingIds) {
+      const res = this.removeSuppression(roomOrState, supId, options);
+      if (res?.removed) removed.push(supId);
+    }
+    return removed;
   }
 
   /**
@@ -443,7 +468,7 @@ class NegateSuppressionService {
    */
   static _reevaluateOngoingLedgerConditions(room, summary) {
     const candidates = AbilityExecutionLedger.queryEntries(room, {
-      currentPhaseOnly: false,
+      includeAllPhases: true,
       statuses: [EXECUTION_STATUS.ACTIVE, EXECUTION_STATUS.COMPLETED, EXECUTION_STATUS.SUSPENDED],
     });
     if (candidates.length === 0) return;
@@ -554,9 +579,7 @@ class NegateSuppressionService {
         if (!_isCardActiveInPlay(src)) continue;
       }
       if (sup.whileConditions) {
-        const condNow = this._evaluateWhileCondition(room, sup);
-        if (!condNow) continue;
-        sup.conditionMet = true;
+        if (!this._evaluateWhileCondition(room, sup)) continue;
       } else if (!sup.conditionMet) {
         continue;
       }
@@ -784,7 +807,7 @@ class NegateSuppressionService {
     const suppressedExecIds = [];
     let battlefieldAffected = false;
     const query = {
-      currentPhaseOnly: false,
+      includeAllPhases: true,
       statuses: [EXECUTION_STATUS.ACTIVE, EXECUTION_STATUS.COMPLETED],
     };
     if (options.targetCardId) {

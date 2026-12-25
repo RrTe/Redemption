@@ -855,6 +855,12 @@ function _moveCardById(
   if (!options?.isUndo && (state?._negateSuppressions?.entries?.length > 0 || state?._abilityExecutionLedger?.entries?.length > 0)) {
     const { NegateSuppressionService } = require("./NegateSuppressionService");
     NegateSuppressionService.reevaluateSuppressions(state, { cardLookup });
+    if (
+      state?._negateSuppressions?.entries?.length > 0 &&
+      (effectiveTo === ZONES.TERRITORY || effectiveTo === ZONES.BATTLEFIELD)
+    ) {
+      NegateSuppressionService.applySuppressionsToCard(state, movedCard, { cardLookup });
+    }
   }
   if (!options?.isUndo && state?._restrictions?.entries?.length > 0) {
     const { RestrictService } = require("./RestrictService");
@@ -864,7 +870,7 @@ function _moveCardById(
     const { PreventService } = require("./PreventService");
     PreventService.reevaluatePreventions(state, { cardLookup });
   }
-  if (!options?.isUndo && state?._abilityExecutionLedger?.entries?.length > 0) {
+  if (!options?.isUndo) {
     const { ProtectionStatusService } = require("./ProtectionStatusService");
     ProtectionStatusService.sync(state);
   }

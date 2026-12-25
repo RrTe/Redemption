@@ -39,7 +39,7 @@ class ProtectionStatusService {
     const battlefield = state?.battlefield ? Array.from(state.battlefield).filter(Boolean) : [];
     const inBattlePhase = !state?.currentPhase || state.currentPhase === PHASES.BATTLE;
 
-    if (typeof prot.isConditionMet === "function" && !prot.isConditionMet(room, card)) {
+    if (!ProtectionService.isProtectionContextValid(prot, card, room)) {
       return false;
     }
 
@@ -127,18 +127,13 @@ class ProtectionStatusService {
     if (Array.isArray(entries)) {
       for (const rec of entries) {
         if (!rec || !rec.isOngoing || rec.status !== "active") continue;
+        const isStaticAbility = String(rec.ability?.activation_mode || "").toLowerCase().trim() === "static";
         const srcCard = rec.cardId ? room.cardLookup?.get?.(rec.cardId) : null;
-        if (
-          srcCard &&
-          srcCard.zone !== ZONES.BATTLEFIELD &&
-          srcCard.zone !== ZONES.TERRITORY &&
-          srcCard.zone !== ZONES.ARTIFACT
-        ) {
-          continue;
-        }
-        if (srcCard && srcCard.zone === ZONES.ARTIFACT && (srcCard.isFaceDown || srcCard.isFaceUp === false)) {
-          continue;
-        }
+        const srcActive =
+          !srcCard ||
+          srcCard.zone === ZONES.BATTLEFIELD ||
+          srcCard.zone === ZONES.TERRITORY ||
+          (srcCard.zone === ZONES.ARTIFACT && !srcCard.isFaceDown && srcCard.isFaceUp !== false);
         for (const step of rec.steps || []) {
           if (!step || step.reverted) continue;
           const snap = step.snapshot;
@@ -146,6 +141,9 @@ class ProtectionStatusService {
             continue;
           }
           const prot = snap.protectionDef;
+          const dur = String(prot.duration || "").toLowerCase().trim();
+          const needsSourceInPlay = isStaticAbility || !dur || dur === "permanent" || dur === "while_condition";
+          if (needsSourceInPlay && !srcActive) continue;
           if (typeof prot.isConditionMet === "function" && !prot.isConditionMet(room)) continue;
           activeAuras.push(prot);
         }
@@ -232,6 +230,125 @@ class ProtectionStatusService {
     if (card && Object.prototype.hasOwnProperty.call(card, "isProtected") && card.isProtected) {
       card.isProtected = false;
     }
+  }
+
+  /**
+   * Expires direct card protections, zone protections, and ongoing dynamic protection auras
+   * matching any duration in `durations`, then re-synchronizes `card.isProtected`.
+   *
+   * @param {object} roomOrState GameRoom or RoomState.
+   * @param {string[]} durations Normalized duration tokens to expire (e.g. `["this_turn"]`).
+   * @param {object} [options={}] Optional `{ requireRoundPastCreation: boolean }`.
+   * @returns {string[]} IDs of cards whose protection state expired or changed.
+   */
+  static expireProtections(roomOrState, durations = [], options = {}) {
+    const state = roomOrState?.state || roomOrState;
+    if (!state || !Array.isArray(durations) || durations.length === 0) return [];
+
+    const room = roomOrState?.state
+      ? roomOrState
+      : (state._roomRef?.state ? state._roomRef : { state, cardLookup: null });
+    const durSet = new Set(durations.map((d) => String(d || "").toLowerCase().trim()).filter(Boolean));
+    const currentRound = Number(state.round || 1);
+    const shouldExpireDef = (prot) => {
+      if (!prot) return false;
+      const dur = String(prot.duration || "").toLowerCase().trim();
+      if (!durSet.has(dur)) return false;
+      if (options.requireRoundPastCreation && dur === "one_round") {
+        return currentRound > Number(prot.createdRound || 0);
+      }
+      return true;
+    };
+
+    const expiredIds = new Set();
+    const seen = new Set();
+    const inspectCard = (card) => {
+      if (!card || !card.id || seen.has(card.id)) return;
+      seen.add(card.id);
+      if (card._protection && shouldExpireDef(card._protection)) {
+        card._protection = null;
+        card.isImmune = false;
+        card.protectionReason = "";
+        expiredIds.add(card.id);
+      }
+      if (card._zoneProtection && shouldExpireDef(card._zoneProtection)) {
+        card._zoneProtection = null;
+        expiredIds.add(card.id);
+      }
+    };
+
+    if (room.cardLookup && typeof room.cardLookup.values === "function") {
+      for (const c of room.cardLookup.values()) inspectCard(c);
+    }
+    if (state.battlefield) {
+      for (const c of state.battlefield) inspectCard(c);
+    }
+    if (state.players && typeof state.players.forEach === "function") {
+      state.players.forEach((p) => {
+        if (!p) return;
+        for (const z of [
+          ZONES.TERRITORY,
+          ZONES.ARTIFACT,
+          ZONES.SET_ASIDE,
+          ZONES.LAND_OF_BONDAGE,
+          ZONES.HAND,
+          ZONES.DISCARD,
+          ZONES.DECK,
+          ZONES.RESERVE,
+          ZONES.BANISH,
+          ZONES.LAND_OF_REDEMPTION,
+        ]) {
+          for (const c of p[z] || []) inspectCard(c);
+        }
+      });
+    }
+
+    // Expire matching dynamic protection auras stored in AbilityExecutionLedger
+    const entries = state._abilityExecutionLedger?.entries;
+    if (Array.isArray(entries)) {
+      for (const rec of entries) {
+        if (!rec || !rec.isOngoing || rec.status !== "active") continue;
+        let expiredAnyStep = false;
+        let hasRemainingActiveStep = false;
+        for (const step of rec.steps || []) {
+          if (!step || step.reverted) continue;
+          const snap = step.snapshot;
+          if (snap && snap.action === AST_ACTIONS.SET_IMMUNITY && snap.protectionDef && shouldExpireDef(snap.protectionDef)) {
+            step.reverted = true;
+            expiredAnyStep = true;
+          } else {
+            hasRemainingActiveStep = true;
+          }
+        }
+        if (expiredAnyStep && !hasRemainingActiveStep) {
+          rec.status = "completed";
+        }
+      }
+    }
+
+    const syncedChanged = this.sync(roomOrState);
+    for (const id of syncedChanged) expiredIds.add(id);
+    return Array.from(expiredIds);
+  }
+
+  /** Expires battle-scoped protections at end of battle. */
+  static onBattleEnd(roomOrState) {
+    return this.expireProtections(roomOrState, ["until_end_of_battle"]);
+  }
+
+  /** Expires phase- and battle-scoped protections at phase transitions. */
+  static onPhaseEnd(roomOrState) {
+    return this.expireProtections(roomOrState, ["until_end_of_phase", "until_end_of_battle"]);
+  }
+
+  /** Expires turn-, phase-, and battle-scoped protections at turn end. */
+  static onTurnEnd(roomOrState) {
+    return this.expireProtections(roomOrState, ["this_turn", "until_end_of_phase", "until_end_of_battle"]);
+  }
+
+  /** Expires `one_round` protections when the round advances past their creation round. */
+  static onRoundAdvance(roomOrState) {
+    return this.expireProtections(roomOrState, ["one_round"], { requireRoundPastCreation: true });
   }
 }
 

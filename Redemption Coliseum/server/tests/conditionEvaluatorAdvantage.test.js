@@ -433,5 +433,87 @@ describe("ConditionEvaluator: Advantage, Turn, and Cost Conditions", () => {
       });
       expect(ConditionEvaluator.evaluate(bannerAbility.conditions, { room, player: p1, card: banner }).valid).toBe(true);
     });
+
+    test("zone_check with operator '>=' enforces 'used by' actorCard/attachedTo and battle zone for equipped weapon (Joshua's Sword 869231736)", () => {
+      const { BattleActivationOrderService } = require("../src/services/BattleActivationOrderService");
+      const { BattleTriggerService } = require("../src/services/BattleTriggerService");
+
+      const swordDiscardAb = AbilityLookup.getCardLogic("869231736").sides.top.abilities[1];
+      const sword = createCard("wpn_joshua_sword", "Joshua's Sword", ZONES.BATTLEFIELD, "p1", {
+        templateId: "869231736",
+        Type: "GE",
+        Alignment: "Good",
+        Brigade: "Gold",
+        Class: "Weapon",
+        IsEnhancement: true,
+      });
+      const joshua = createCard("h_joshua_cmd", "Joshua, the Commander", ZONES.TERRITORY, "p1", {
+        templateId: "-546615752",
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "Gold",
+        Class: "Warrior",
+        IsCharacter: true,
+      });
+      const officiators = createCard("h_officiators", "Joshua's Officiators", ZONES.BATTLEFIELD, "p1", {
+        templateId: "-964595716",
+        Type: "Hero",
+        Alignment: "Good",
+        Brigade: "Gold",
+        Class: "Warrior",
+        IsCharacter: true,
+      });
+
+      // 1. Equipped to Joshua, the Commander in Territory (not battle) -> false
+      sword.attachedTo = joshua.id;
+      sword.zone = ZONES.TERRITORY;
+      expect(
+        ConditionEvaluator.evaluate(swordDiscardAb.conditions, { room, player: p1, card: sword, actorCard: joshua }).valid
+      ).toBe(false);
+      expect(
+        ConditionEvaluator.evaluate(swordDiscardAb.conditions, { room, player: p1, card: sword }).valid
+      ).toBe(false);
+
+      // 2. Move Joshua, the Commander (with sword attached) into battle -> true
+      p1.territory.splice(p1.territory.indexOf(joshua), 1);
+      joshua.zone = ZONES.BATTLEFIELD;
+      state.battlefield.push(joshua);
+      sword.zone = ZONES.BATTLEFIELD;
+      expect(
+        ConditionEvaluator.evaluate(swordDiscardAb.conditions, { room, player: p1, card: sword, actorCard: joshua }).valid
+      ).toBe(true);
+      expect(
+        ConditionEvaluator.evaluate(swordDiscardAb.conditions, { room, player: p1, card: sword }).valid
+      ).toBe(true);
+
+      // 3. Re-attach sword to Joshua's Officiators while Joshua, the Commander is ALSO in battle -> false (not used by Joshua!)
+      sword.attachedTo = officiators.id;
+      expect(
+        ConditionEvaluator.evaluate(swordDiscardAb.conditions, { room, player: p1, card: sword, actorCard: officiators }).valid
+      ).toBe(false);
+      expect(
+        ConditionEvaluator.evaluate(swordDiscardAb.conditions, { room, player: p1, card: sword }).valid
+      ).toBe(false);
+
+      // Verify BattleActivationOrderService Step 4 passes hostCard as actorCard
+      const orderHelpers = {
+        findBattleEntryAstAbilities: BattleTriggerService.findBattleEntryAstAbilities.bind(BattleTriggerService),
+        resolveAbilityFlags: BattleTriggerService._resolveAbilityFlags.bind(BattleTriggerService),
+        hasNoExecutableSpecialAbility: () => false,
+      };
+      const qOfficiators = BattleActivationOrderService.buildGroupQueue(room, p1, [officiators], orderHelpers);
+      expect(qOfficiators.orderedItems.some((i) => i.abilityId === "joshuas_sword_discard")).toBe(false);
+
+      BattleActivationOrderService.resetBattle(room);
+      sword.attachedTo = joshua.id;
+      const qJoshua = BattleActivationOrderService.buildGroupQueue(room, p1, [joshua], orderHelpers);
+      expect(qJoshua.orderedItems.some((i) => i.abilityId === "joshuas_sword_discard")).toBe(true);
+
+      // 4. Unattached in battle while Joshua, the Commander is in battle -> true
+      sword.attachedTo = null;
+      expect(
+        ConditionEvaluator.evaluate(swordDiscardAb.conditions, { room, player: p1, card: sword }).valid
+      ).toBe(true);
+    });
   });
 });
