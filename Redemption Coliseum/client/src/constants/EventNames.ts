@@ -37,6 +37,8 @@ export const GameEvents = {
   UI_REQUEST_CARD_ACTION: "request-card-action",
   UI_NEXT_PHASE_CLICKED: "nextPhaseButtonClicked",
   UI_UNDO_CLICKED: "undoButtonClicked",
+  UI_CARDS_RENDERED: "cardsRendered",
+  UI_TARGETING_STATE_CHANGED: "ui:targetingStateChanged",
 
   // Global System Events
   SYSTEM_PLAY_SOUND: "playSound",

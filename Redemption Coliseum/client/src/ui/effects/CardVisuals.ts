@@ -11,6 +11,7 @@ import { TargetBorderEffect } from "./TargetBorderEffect";
 import { ShieldBorderEffect } from "./ShieldBorderEffect";
 
 const IMAGE_BASE_URL = "/assets/cards/";
+const UNPLAYABLE_DIM_TINT = 0x888888;
 
 /**
  * Steuert die visuellen Effekte einer einzelnen Karte (Glow, Paralyze, Noise).
@@ -55,9 +56,12 @@ export class CardVisuals {
   // Debugging
   private debugGraphics: Phaser.GameObjects.Graphics | null = null;
 
-  // Star & Lost Soul Highlight State
+  // Star, Lost Soul, Hover & Playable Highlight State
   private starHighlightActive: boolean = false;
   private lostSoulHighlightActive: boolean = false;
+  private hoverGlowActive: boolean = false;
+  private playableHighlightActive: boolean = false;
+  private unplayableDimActive: boolean = false;
   private starIcon: Phaser.GameObjects.Image | null = null;
   private starPulseControl: { stop: () => void } | null = null;
 
@@ -250,10 +254,8 @@ export class CardVisuals {
     }
     this.cardFrontImage = this.scene.add.image(0, 0, key);
     this.cardFrontImage.setDisplaySize(this.cardUI.width, this.cardUI.height);
-    if (this.currentTint !== undefined) {
-      this.cardFrontImage.setTint(this.currentTint);
-    }
     this.cardUI.add(this.cardFrontImage);
+    this.syncTintState();
   }
 
   /** Setzt das Rückseiten-Bild nach dem Laden. */
@@ -261,10 +263,8 @@ export class CardVisuals {
     if (this.cardBackImage) this.cardBackImage.destroy();
     this.cardBackImage = this.scene.add.image(0, 0, key);
     this.cardBackImage.setDisplaySize(this.cardUI.width, this.cardUI.height);
-    if (this.currentTint !== undefined) {
-      this.cardBackImage.setTint(this.currentTint);
-    }
     this.cardUI.add(this.cardBackImage);
+    this.syncTintState();
   }
 
   /** Zentrale Steuerung der Sichtbarkeit aller Layer. */
@@ -385,17 +385,41 @@ export class CardVisuals {
   /** Wendet Tint auf die Bilder an. */
   public setTint(color: number | undefined) {
     this.currentTint = color;
-    if (color === undefined) {
-      if (this.negateTintApplied) {
-        this.cardFrontImage?.setTint(0x999999);
-      } else {
-        this.cardFrontImage?.clearTint();
-      }
-      this.cardBackImage?.clearTint();
-    } else {
-      this.cardFrontImage?.setTint(color);
-      this.cardBackImage?.setTint(color);
+    this.syncTintState();
+  }
+
+  /**
+   * Synchronizes the effective tint on front/back images across explicit tint,
+   * negated Canvas fallback, and Standard-Mode non-playable gray dim tint.
+   * Uses `setTint` / `clearTint` (never `setAlpha`) so cards stay fully opaque.
+   */
+  private syncTintState(): void {
+    const shouldApplyUnplayableDim =
+      this.unplayableDimActive &&
+      !this.hoverGlowActive &&
+      !this.playableHighlightActive &&
+      !this.starHighlightActive &&
+      !this.lostSoulHighlightActive &&
+      !this.chronicleHighlightActive;
+
+    if (this.currentTint !== undefined) {
+      this.cardFrontImage?.setTint(this.currentTint);
+      this.cardBackImage?.setTint(this.currentTint);
+      return;
     }
+
+    if (shouldApplyUnplayableDim) {
+      this.cardFrontImage?.setTint(UNPLAYABLE_DIM_TINT);
+      this.cardBackImage?.setTint(UNPLAYABLE_DIM_TINT);
+      return;
+    }
+
+    if (this.negateTintApplied) {
+      this.cardFrontImage?.setTint(0x999999);
+    } else {
+      this.cardFrontImage?.clearTint();
+    }
+    this.cardBackImage?.clearTint();
   }
 
   /** Steuert den Helligkeitseffekt. */
@@ -525,20 +549,76 @@ export class CardVisuals {
     this.setTint(undefined);
   }
 
-  /** Startet den Glow-Effekt (z.B. bei Mouseover). */
+  /** Startet den Glow-Effekt (z.B. bei Mouseover, Auswahl oder Radial-Menü). */
   public startGlow(ignoreZoneCheck: boolean = false) {
-    if (!this.areEffectsEnabled()) return;
-    if (this.starHighlightActive || this.lostSoulHighlightActive || this.chronicleHighlightActive) return;
     if (!ignoreZoneCheck && PILE_ZONES.includes(this.cardUI.currentZone))
       return;
+    this.hoverGlowActive = true;
+    this.syncTintState();
+    if (!this.areEffectsEnabled()) return;
+    if (this.starHighlightActive || this.lostSoulHighlightActive || this.chronicleHighlightActive) return;
     this.updateGlowZone(true, true);
   }
 
-  /** Stoppt den Glow-Effekt. */
+  /** Stoppt den Hover-/Auswahl-Glow und stellt ggf. den blauen Spielbarkeits-Rand wieder her. */
   public stopGlow() {
+    this.hoverGlowActive = false;
+    this.syncTintState();
     if (this.starHighlightActive || this.lostSoulHighlightActive || this.chronicleHighlightActive) return;
+    this.syncGlowEmitter();
+  }
 
-    if (this.glowEmitter) {
+  /**
+   * Toggles the Standard-Mode playable card blue flame highlight.
+   * Respects higher-priority highlights (Chronicle, Star, Lost Soul, Hover/Selection gold glow).
+   *
+   * @param isActive Whether the card currently has an allowed action.
+   */
+  public updatePlayableHighlight(isActive: boolean): void {
+    if (this.playableHighlightActive === isActive) return;
+    this.playableHighlightActive = isActive;
+    this.syncTintState();
+
+    if (
+      this.chronicleHighlightActive ||
+      this.starHighlightActive ||
+      this.lostSoulHighlightActive ||
+      this.hoverGlowActive
+    ) {
+      return;
+    }
+
+    this.syncGlowEmitter();
+  }
+
+  /**
+   * Toggles the subtle gray tint for non-playable own cards in Standard Mode
+   * when In-Game Support Highlights are enabled. Automatically cleared while
+   * hovered/selected or highlighted by any higher-priority effect.
+   *
+   * @param isDimmed Whether the non-playable gray tint should be active.
+   */
+  public updatePlayableDim(isDimmed: boolean): void {
+    if (this.unplayableDimActive === isDimmed) return;
+    this.unplayableDimActive = isDimmed;
+    this.syncTintState();
+  }
+
+  /**
+   * Re-synchronizes the particle glow emitter against all active highlight states
+   * and current animation settings (used on settings changes and highlight release).
+   */
+  public syncGlowEmitter(): void {
+    const hasAnyHighlight =
+      this.chronicleHighlightActive ||
+      this.starHighlightActive ||
+      this.lostSoulHighlightActive ||
+      this.hoverGlowActive ||
+      this.playableHighlightActive;
+
+    if (hasAnyHighlight && this.areEffectsEnabled()) {
+      this.updateGlowZone(true, true);
+    } else if (this.glowEmitter) {
       this.glowEmitter.stop();
       this.glowEmitter.setVisible(false);
     }
@@ -548,6 +628,7 @@ export class CardVisuals {
   public updateStarHighlight(isActive: boolean) {
     if (this.starHighlightActive === isActive) return;
     this.starHighlightActive = isActive;
+    this.syncTintState();
 
     if (isActive) {
       // 1. Spezieller Flammenrand
@@ -594,11 +675,7 @@ export class CardVisuals {
         this.starIcon.setVisible(false);
       }
 
-      // Glow-Emitter stoppen (sofern nicht Mouseover aktiv ist, aber wir stoppen ihn einfach mal)
-      if (this.glowEmitter) {
-        this.glowEmitter.stop();
-        this.glowEmitter.setVisible(false);
-      }
+      this.syncGlowEmitter();
     }
   }
 
@@ -606,15 +683,13 @@ export class CardVisuals {
   public updateLostSoulHighlight(isActive: boolean) {
     if (this.lostSoulHighlightActive === isActive) return;
     this.lostSoulHighlightActive = isActive;
+    this.syncTintState();
 
     if (isActive) {
       const cyanTint = [0x80E5FF, 0x00C0FF, 0x0080FF, 0x00E5FF];
       this.updateGlowZone(true, true, cyanTint);
     } else {
-      if (!this.starHighlightActive && this.glowEmitter) {
-        this.glowEmitter.stop();
-        this.glowEmitter.setVisible(false);
-      }
+      this.syncGlowEmitter();
     }
   }
 
@@ -630,6 +705,7 @@ export class CardVisuals {
   public updateChronicleExecutionHighlight(isActive: boolean): void {
     if (this.chronicleHighlightActive === isActive) return;
     this.chronicleHighlightActive = isActive;
+    this.syncTintState();
 
     if (isActive) {
       if (this.originalDepthBeforeChronicle === null) {
@@ -645,10 +721,7 @@ export class CardVisuals {
         this.cardUI.setDepth(this.originalDepthBeforeChronicle);
         this.originalDepthBeforeChronicle = null;
       }
-      if (!this.starHighlightActive && !this.lostSoulHighlightActive && this.glowEmitter) {
-        this.glowEmitter.stop();
-        this.glowEmitter.setVisible(false);
-      }
+      this.syncGlowEmitter();
     }
   }
 
@@ -761,8 +834,18 @@ export class CardVisuals {
 
         const shape = new Phaser.Geom.Rectangle(-w / 2, -h / 2, w, h);
 
-        // Wenn Star-, Lost Soul- oder Chronicle-Highlight aktiv ist, entsprechende Partikel und Farben erzwingen
-        const isSpecialHighlight = this.starHighlightActive || this.lostSoulHighlightActive || this.chronicleHighlightActive;
+        // Strict priority: Chronicle > Star > Lost Soul > Hover/Selection Gold > Playable Blue Flame
+        const isPlayableBlue =
+          this.playableHighlightActive &&
+          !this.hoverGlowActive &&
+          !this.chronicleHighlightActive &&
+          !this.starHighlightActive &&
+          !this.lostSoulHighlightActive;
+        const isSpecialHighlight =
+          this.starHighlightActive ||
+          this.lostSoulHighlightActive ||
+          this.chronicleHighlightActive ||
+          isPlayableBlue;
         const textureKey = isSpecialHighlight ? "blue_spark_small" : "spark";
         const finalTint = this.chronicleHighlightActive
           ? [0xFFF8DC, 0xFFD700, 0x87CEEB, 0x1E90FF]
@@ -770,6 +853,10 @@ export class CardVisuals {
           ? [0xCFEAFF, 0x87CEFA, 0x1E90FF, 0x7DC5F5]
           : this.lostSoulHighlightActive
           ? [0x80E5FF, 0x00C0FF, 0x0080FF, 0x00E5FF]
+          : this.hoverGlowActive
+          ? (customTint || [0xF5CA0A, 0xffa500, 0xff8c00, 0xff4500])
+          : isPlayableBlue
+          ? [0xCFEAFF, 0x87CEFA, 0x1E90FF, 0x7DC5F5]
           : (customTint || [0xF5CA0A, 0xffa500, 0xff8c00, 0xff4500]);
 
         this.glowEmitter = this.scene.add.particles(0, 0, textureKey, {

@@ -587,23 +587,56 @@ export class LobbyUIManager {
   }
 
   public updateDeckButtonText(filename: string, count: number, mainCount?: number, reserveCount?: number) {
+    if (!this.deckSelectBtn) return;
     const textObj = this.deckSelectBtn.getByName(
       "text",
-    ) as Phaser.GameObjects.BitmapText;
-    const shortName =
-      filename.length > 15 ? filename.substring(0, 12) + "..." : filename;
-    
+    ) as Phaser.GameObjects.BitmapText | undefined;
+    if (!textObj) return;
+    const shadowText = this.deckSelectBtn.getByName(
+      "text_shadow",
+    ) as Phaser.GameObjects.BitmapText | undefined;
+
     let countLabel = `(${count})`;
     if (mainCount !== undefined && reserveCount !== undefined && reserveCount > 0) {
       countLabel = `(M:${mainCount} R:${reserveCount})`;
     }
 
-    const newText = UI_STRINGS.LOBBY.BTN_PLAYER_DECK_SELECTED(shortName, countLabel);
-    textObj.setText(newText);
+    const maxInnerTextWidth = LOBBY_LAYOUT_CONSTANTS.CONTENT_WIDTH - 34; // 266px (matches botDeckSelectBtn)
+    const minReadableScale = 0.72;
+    let displayName = filename.length > 15 ? `${filename.substring(0, 12)}...` : filename;
+    let newText = UI_STRINGS.LOBBY.BTN_PLAYER_DECK_SELECTED(displayName, countLabel);
 
-    // Update eventuell vorhandenen Schatten
-    const shadowText = this.deckSelectBtn.getByName("text_shadow") as Phaser.GameObjects.BitmapText;
-    if (shadowText) shadowText.setText(newText);
+    const fontSize = newText.length > 28 ? 21 : 23;
+    textObj.setFontSize(fontSize);
+    shadowText?.setFontSize(fontSize);
+    textObj.setText(newText);
+    shadowText?.setText(newText);
+    textObj.setScale(1);
+    shadowText?.setScale(1);
+
+    // If scaling down to minReadableScale still overflows, shorten the deck name with "..."
+    if (textObj.width * minReadableScale > maxInnerTextWidth) {
+      const rawBase = filename;
+      let cutLen = Math.min(rawBase.length, 15);
+      while (cutLen > 1 && textObj.width * minReadableScale > maxInnerTextWidth) {
+        cutLen--;
+        displayName = `${rawBase.substring(0, cutLen)}...`;
+        newText = UI_STRINGS.LOBBY.BTN_PLAYER_DECK_SELECTED(displayName, countLabel);
+        textObj.setText(newText);
+      }
+      // Final fallback if prefix + count alone still exceeds width at minReadableScale
+      while (newText.length > 4 && textObj.width * minReadableScale > maxInnerTextWidth) {
+        newText = `${newText.substring(0, newText.length - 4)}...`;
+        textObj.setText(newText);
+      }
+      shadowText?.setText(newText);
+    }
+
+    if (textObj.width > maxInnerTextWidth) {
+      const fitScale = maxInnerTextWidth / textObj.width;
+      textObj.setScale(fitScale);
+      shadowText?.setScale(fitScale);
+    }
   }
 
   public updateBotDeckButtonText(

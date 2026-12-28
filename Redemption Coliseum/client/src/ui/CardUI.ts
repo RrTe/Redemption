@@ -372,6 +372,7 @@ export class CardUI extends Phaser.GameObjects.Container {
     if (!this.areEffectsEnabled()) {
       this.stopGlow(); // Stoppt den Hover-Glow sofort
     }
+    this.visuals.syncGlowEmitter();
 
     // ✨ FIX: Star-Highlight bei Settings-Änderung sofort evaluieren (nur im Standardmodus)!
     if (this.cardData) {

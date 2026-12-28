@@ -39,6 +39,7 @@ import { PhaseHandshakeManager } from "./managers/PhaseHandshakeManager";
 import { StaticUIHandler } from "./handlers/StaticUIHandler"; // Fix: was never imported
 import { TargetingManager } from "./managers/TargetingManager";
 import { AbilityPromptManager } from "./managers/AbilityPromptManager";
+import { PlayableHighlightManager } from "./managers/PlayableHighlightManager";
 import type {
   GameRoomMessages,
   MoveCardMessage,
@@ -98,6 +99,7 @@ export class GameUI {
   public effectChronicleManager!: EffectChronicleManager;
   public targetingManager!: TargetingManager;
   public abilityPromptManager!: AbilityPromptManager;
+  public playableHighlightManager!: PlayableHighlightManager;
   public phaseHandshakeManager!: PhaseHandshakeManager;
 
 
@@ -297,6 +299,14 @@ export class GameUI {
     );
     this.scene.registry.set("abilityPromptManager", this.abilityPromptManager);
 
+    this.playableHighlightManager = new PlayableHighlightManager(
+      this.scene,
+      this.room,
+      this.cardRenderer,
+      this.settingsManager,
+      this.targetingManager,
+    );
+
 
     // Fix: Instantiate StaticUIHandler to wire up Help, Settings, Save, and Concede buttons.
     // Without this, the help button had no pointerdown listener during gameplay.
@@ -467,6 +477,7 @@ export class GameUI {
     this.effectChronicleManager?.destroy();
     this.targetingManager?.destroy();
     this.abilityPromptManager?.destroy();
+    this.playableHighlightManager?.destroy();
     this.phaseHandshakeManager?.destroy();
     this.phaseManager?.destroy();
     this.elementManager?.battleHUD?.destroy();

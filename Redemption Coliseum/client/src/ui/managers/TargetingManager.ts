@@ -138,6 +138,7 @@ export class TargetingManager {
     this.activeRequest = request;
     this.selectedCardIds.clear();
     this.selectedPileId = null;
+    this.scene.events.emit(GameEvents.UI_TARGETING_STATE_CHANGED);
 
     // Intercept pile zone targeting: cards in Deck, Reserve, Discard, Banish, or Artifact pile
     // open the interactive SelectionDialogScene instead of world-space Bézier board arrows.
@@ -574,11 +575,15 @@ export class TargetingManager {
     }
 
     this.focusManager.deactivate();
+    const wasActive = this.activeRequest !== null;
     this.activePiles = [];
     this.activeRequest = null;
     this.selectedCardIds.clear();
     this.selectedPileId = null;
     this.isPileSelectionOpen = false;
+    if (wasActive) {
+      this.scene.events.emit(GameEvents.UI_TARGETING_STATE_CHANGED);
+    }
   }
 
   private elevateSourceCard(sourceCard: CardUI): void {

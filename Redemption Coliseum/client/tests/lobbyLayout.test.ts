@@ -386,4 +386,53 @@ describe("LobbyUIManager 2-Column Mobile Layout & Desktop Regression", () => {
     assert.equal(tabletUi.rotateHintBanner.visible, false);
     assert.equal(ViewportManager.getTextResolution(), 2);
   });
+
+  it("scales and ellipsizes long deck names on deckSelectBtn so label never overflows button bounds", () => {
+    const ui = createLobbyUI(1280, 720, false, 1);
+    const maxInnerWidth = LOBBY_LAYOUT_CONSTANTS.CONTENT_WIDTH - 34; // 266px
+    const textObj = ui.deckSelectBtn.getByName("text") as any;
+    const shadowObj = ui.deckSelectBtn.getByName("text_shadow") as any;
+
+    // Simulate realistic bitmapText width measurement based on text length and fontSize
+    const attachWidthMeasurement = (obj: any) => {
+      const recalc = () => {
+        obj.width = (obj.text?.length || 0) * (obj.fontSize || 23) * 0.62;
+      };
+      obj.setText = (t: string) => {
+        obj.text = t;
+        recalc();
+        return obj;
+      };
+      obj.setFontSize = (sz: number) => {
+        obj.fontSize = sz;
+        recalc();
+        return obj;
+      };
+      recalc();
+    };
+    attachWidthMeasurement(textObj);
+    attachWidthMeasurement(shadowObj);
+
+    // 1. Medium-long label like "Your Deck: Starter_K (M:50 R:6)" fits cleanly inside button
+    ui.updateDeckButtonText("Starter_K", 56, 50, 6);
+    assert.ok(
+      textObj.width * textObj.scaleX <= maxInnerWidth + 0.01,
+      `Expected rendered width (${textObj.width * textObj.scaleX}) <= ${maxInnerWidth}`,
+    );
+    assert.equal(shadowObj.text, textObj.text);
+    assert.equal(shadowObj.scaleX, textObj.scaleX);
+    assert.equal(shadowObj.fontSize, textObj.fontSize);
+
+    // 2. Very long deck name triggers "..." truncation and still stays strictly within maxInnerWidth
+    ui.updateDeckButtonText("VeryLongTournamentDeckName_2026", 60, 50, 10);
+    assert.ok(textObj.text.includes("..."), `Expected ellipsis in '${textObj.text}'`);
+    assert.ok(
+      textObj.width * textObj.scaleX <= maxInnerWidth + 0.01,
+      `Expected rendered width (${textObj.width * textObj.scaleX}) <= ${maxInnerWidth}`,
+    );
+    assert.ok(
+      textObj.scaleX >= 0.71,
+      `Expected readable scale >= 0.72 after ellipsis truncation, got ${textObj.scaleX}`,
+    );
+  });
 });
