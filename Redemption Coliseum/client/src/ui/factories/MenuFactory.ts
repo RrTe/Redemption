@@ -10,6 +10,10 @@ import { ZONES, type Zone } from "../../../../shared/zones.js";
 import { PHASES } from "../../../../shared/phases.js";
 import { CLIENT_MESSAGES, SERVER_MESSAGES } from "../../../../shared/protocolConstants.js";
 import { UI_STRINGS } from "../../constants/uiStrings.js";
+import {
+  isArtifactFaceToggleAllowedInStandardMode,
+  getArtifactToggleActionKeys,
+} from "../utils/standardRadialActions.js";
 import type { QuantitySelectionDialogData } from "../../scenes/QuantitySelectionDialogScene.js";
 import { log } from "../../utils/logger";
 
@@ -87,11 +91,6 @@ const STANDARD_OPEN_PILE_ZONES = new Set<string>([
   ZONES.LAND_OF_REDEMPTION,
 ]);
 
-const ARTIFACT_TOGGLE_PHASES = new Set<string>([
-  PHASES.PREP,
-  PHASES.DISCARD,
-]);
-
 /**
  * Pure filter determining whether a pile may be opened for read-only viewing
  * in Standard Mode (open piles + own Reserve only).
@@ -109,7 +108,7 @@ export function isPileViewableInStandardMode(
 }
 
 /**
- * Pure filter determining whether an Artifact card may be toggled (face-down / flipped)
+ * Pure filter determining whether an Artifact card may be toggled face-down/face-up
  * manually in Standard Mode (own card in Artifact pile during own Prep/Discard phase).
  */
 export function isArtifactTurnFlipAllowedInStandardMode(
@@ -118,12 +117,7 @@ export function isArtifactTurnFlipAllowedInStandardMode(
   state: { activePlayer?: string; currentPhase?: string } | null | undefined,
   sessionId: string,
 ): boolean {
-  if (!cardData || !state || !sessionId) return false;
-  if (currentZone !== ZONES.ARTIFACT) return false;
-  if (cardData.controllerId !== sessionId) return false;
-  if (state.activePlayer !== sessionId) return false;
-  const phase = String(state.currentPhase || "").toLowerCase().trim();
-  return ARTIFACT_TOGGLE_PHASES.has(phase);
+  return isArtifactFaceToggleAllowedInStandardMode(cardData, currentZone, state, sessionId);
 }
 
 /**
@@ -245,36 +239,24 @@ export class MenuFactory {
           },
         });
       }
-      if (
-        isArtifactTurnFlipAllowedInStandardMode(
-          card.cardData,
-          card.currentZone,
-          this.room?.state,
-          this.room.sessionId,
-        )
-      ) {
-        menuConfigs.push(
-          {
-            iconKey: "icon_turn",
-            actionKey: "turn",
-            callback: () => {
-              this.room.send("updateCardState", {
-                cardId: card.cardData.id,
-                updates: { isFaceDown: !card.cardData.isFaceDown },
-              });
-            },
+      const artifactActions = getArtifactToggleActionKeys(
+        card.cardData,
+        card.currentZone,
+        this.room?.state,
+        this.room.sessionId,
+        false,
+      );
+      if (artifactActions.includes("turn")) {
+        menuConfigs.push({
+          iconKey: "icon_turn",
+          actionKey: "turn",
+          callback: () => {
+            this.room.send("updateCardState", {
+              cardId: card.cardData.id,
+              updates: { isFaceDown: !card.cardData.isFaceDown },
+            });
           },
-          {
-            iconKey: "icon_flip",
-            actionKey: "flip",
-            callback: () => {
-              this.room.send("updateCardState", {
-                cardId: card.cardData.id,
-                updates: { isFlipped: !card.cardData.isFlipped },
-              });
-            },
-          },
-        );
+        });
       }
       return menuConfigs;
     }

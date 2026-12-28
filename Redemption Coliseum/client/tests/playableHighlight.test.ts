@@ -6,6 +6,7 @@ import {
   computePlayableCardIds,
   computeUnplayableOwnCardIds,
 } from "../src/ui/utils/playableCardEvaluator.ts";
+import { getArtifactToggleActionKeys } from "../src/ui/utils/standardRadialActions.ts";
 import { PlayableHighlightManager } from "../src/ui/managers/PlayableHighlightManager.ts";
 import { GameEvents } from "../src/constants/EventNames.ts";
 import { ZONES } from "../../shared/zones.js";
@@ -100,7 +101,7 @@ describe("Standard-Mode Playable Card Highlights", () => {
     assert.equal(computePlayableCardIds(arenaState, "p1", true).size, 0);
   });
 
-  it("highlights legal Preparation Phase plays on hand and board while excluding Battle-only Enhancements", () => {
+  it("highlights legal Preparation Phase plays strictly on playerHand and never highlights or dims board cards", () => {
     const heroHand = makeCard({ id: "hero-hand", Type: "Hero", Brigade: "Blue" });
     const normalEnh = makeCard({ id: "ge-battle", Type: "GE", Brigade: "Blue" });
     const tcEnh = makeCard({
@@ -136,13 +137,19 @@ describe("Standard-Mode Playable Card Highlights", () => {
     });
 
     const playable = computePlayableCardIds(state, "p1", true);
+    const dimmed = computeUnplayableOwnCardIds(state, "p1", true, playable);
     assert.equal(playable.has("hero-hand"), true);
     assert.equal(playable.has("ge-battle"), false, "Normal Enhancement cannot be played in Prep");
     assert.equal(playable.has("ge-tc"), true, "Territory-Class Enhancement matches Blue Hero in Territory");
     assert.equal(playable.has("art-hand"), true);
     assert.equal(playable.has("dom-hand"), true);
-    assert.equal(playable.has("hero-terr"), true, "Face-up card with manual ability is actionable");
-    assert.equal(playable.has("art-play"), true, "Own Artifact can be turned/flipped in Prep");
+
+    // Strictly scoped to playerHand: board cards are neither highlighted nor dimmed
+    assert.equal(playable.has("hero-terr"), false, "Territory cards must not receive hand playability highlight");
+    assert.equal(playable.has("art-play"), false, "Artifact zone cards must not receive hand playability highlight");
+    assert.equal(dimmed.has("hero-terr"), false, "Territory cards must never be dimmed");
+    assert.equal(dimmed.has("art-play"), false, "Artifact zone cards must never be dimmed");
+    assert.deepEqual(Array.from(dimmed), ["ge-battle"]);
   });
 
   it("evaluates Battle Phase with and without initiative, blocking, and Special Initiative windows", () => {
@@ -384,9 +391,29 @@ describe("Standard-Mode Playable Card Highlights", () => {
     manager.destroy();
   });
 
-  it("dims only unplayable own cards (never opponent cards, Arena Mode, or when all own cards are playable)", () => {
+  it("dims only unplayable playerHand cards (never board cards, opponent cards, Arena Mode, or when all hand cards are playable)", () => {
     const hero = makeCard({ id: "hero-1", Type: "Hero", Brigade: "Blue", controllerId: "p1" });
     const battleEnh = makeCard({ id: "ge-1", Type: "GE", Brigade: "Blue", controllerId: "p1" });
+    const ownTerritoryCard = makeCard({
+      id: "terr-1",
+      Type: "Hero",
+      Brigade: "Blue",
+      zone: ZONES.TERRITORY,
+      controllerId: "p1",
+    });
+    const ownArtifactCard = makeCard({
+      id: "art-1",
+      Type: "Artifact",
+      zone: ZONES.ARTIFACT,
+      controllerId: "p1",
+    });
+    const ownBattleCard = makeCard({
+      id: "bf-1",
+      Type: "Hero",
+      Brigade: "Blue",
+      zone: ZONES.BATTLEFIELD,
+      controllerId: "p1",
+    });
     const oppCard = makeCard({
       id: "opp-1",
       Type: "EC",
@@ -395,23 +422,31 @@ describe("Standard-Mode Playable Card Highlights", () => {
       controllerId: "p2",
     });
 
-    // Mixed playability in Standard Prep: only unplayable own card is dimmed; opponent never dimmed
+    // Mixed playability in Standard Prep: only unplayable playerHand card is dimmed; board & opponent cards never dimmed
     const mixedState = makeState({
       currentPhase: PHASES.PREP,
       activePlayer: "p1",
-      p1: { hand: [hero, battleEnh] },
+      battlefield: [ownBattleCard],
+      p1: {
+        hand: [hero, battleEnh],
+        territory: [ownTerritoryCard],
+        artifact: [ownArtifactCard],
+      },
       p2: { territory: [oppCard] },
     });
     const mixedPlayable = computePlayableCardIds(mixedState, "p1", true);
     const mixedDimmed = computeUnplayableOwnCardIds(mixedState, "p1", true, mixedPlayable);
     assert.deepEqual(Array.from(mixedDimmed), ["ge-1"]);
+    assert.equal(mixedDimmed.has("terr-1"), false);
+    assert.equal(mixedDimmed.has("art-1"), false);
+    assert.equal(mixedDimmed.has("bf-1"), false);
     assert.equal(mixedDimmed.has("opp-1"), false);
 
-    // When all own cards are playable: zero cards dimmed
+    // When all hand cards are playable: zero cards dimmed
     const allPlayableState = makeState({
       currentPhase: PHASES.PREP,
       activePlayer: "p1",
-      p1: { hand: [hero] },
+      p1: { hand: [hero], territory: [ownTerritoryCard] },
     });
     const allPlayable = computePlayableCardIds(allPlayableState, "p1", true);
     assert.equal(computeUnplayableOwnCardIds(allPlayableState, "p1", true, allPlayable).size, 0);
@@ -420,5 +455,43 @@ describe("Standard-Mode Playable Card Highlights", () => {
     assert.equal(computeUnplayableOwnCardIds(mixedState, "p1", false, new Set()).size, 0);
     const arenaState = makeState({ isArenaMode: true, p1: { hand: [battleEnh] } });
     assert.equal(computeUnplayableOwnCardIds(arenaState, "p1", true, new Set()).size, 0);
+  });
+
+  it("omits Flip action from Standard-Mode artifact radial menu while preserving Face-Down/Face-Up and Arena Mode", () => {
+    const ownArtifact = makeCard({
+      id: "art-1",
+      Type: "Artifact",
+      zone: ZONES.ARTIFACT,
+      controllerId: "p1",
+    });
+    const prepState = makeState({ currentPhase: PHASES.PREP, activePlayer: "p1" });
+    const discardState = makeState({ currentPhase: PHASES.DISCARD, activePlayer: "p1" });
+    const battleState = makeState({ currentPhase: PHASES.BATTLE, activePlayer: "p1" });
+
+    // Standard Mode Prep & Discard: ONLY "turn" (Face-Down / Face-Up), NO "flip"
+    assert.deepEqual(
+      getArtifactToggleActionKeys(ownArtifact, ZONES.ARTIFACT, prepState, "p1", false),
+      ["turn"],
+    );
+    assert.deepEqual(
+      getArtifactToggleActionKeys(ownArtifact, ZONES.ARTIFACT, discardState, "p1", false),
+      ["turn"],
+    );
+
+    // Standard Mode Battle or opponent's turn: neither action shown
+    assert.deepEqual(
+      getArtifactToggleActionKeys(ownArtifact, ZONES.ARTIFACT, battleState, "p1", false),
+      [],
+    );
+    assert.deepEqual(
+      getArtifactToggleActionKeys(ownArtifact, ZONES.ARTIFACT, prepState, "p2", false),
+      [],
+    );
+
+    // Arena Mode: full menu preserved including both "turn" and "flip"
+    assert.deepEqual(
+      getArtifactToggleActionKeys(ownArtifact, ZONES.ARTIFACT, battleState, "p1", true),
+      ["turn", "flip"],
+    );
   });
 });
