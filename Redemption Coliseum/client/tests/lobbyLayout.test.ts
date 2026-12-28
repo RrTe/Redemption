@@ -219,6 +219,9 @@ describe("LobbyUIManager 2-Column Mobile Layout & Desktop Regression", () => {
     assert.ok(ui.botDeckSelectBtn.y < ui.statusText.y, "single player group stays above statusText");
     assert.ok(ui.listContainer.y < ui.statusText.y, "room list starts above statusText");
     assert.ok(ui.statusText.y < height, "statusText stays inside viewport");
+    assert.equal(ui.statusText.y, ui.legalBtn.y, "statusText aligns on the bottom footer line with legalBtn/privacyBtn in mobile landscape");
+    assert.equal(ui.debugText.y, height - 6, "debugText tucks cleanly into bottom-right corner in mobile landscape");
+    assert.ok(ui.debugText.scaleX < 1, "debugText is scaled down slightly in mobile landscape to clear Single Player panel");
 
     // Consistent & legible uiScale applied in 2-column mode
     assert.ok(expectedScale >= 0.65, `expected legible uiScale >= 0.65, got ${expectedScale}`);

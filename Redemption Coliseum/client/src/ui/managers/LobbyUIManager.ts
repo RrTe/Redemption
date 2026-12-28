@@ -956,7 +956,7 @@ export class LobbyUIManager {
     }
 
     const statusY = isMobileLandscape
-      ? height - Math.max(24, 32 * uiScale)
+      ? height - 10
       : isNarrowPortrait
         ? height - 64
         : height - 40;
@@ -996,7 +996,7 @@ export class LobbyUIManager {
       this.downArrow.setScale(uiScale);
     }
 
-    this.statusText?.setPosition(width / 2, statusY);
+    this.statusText?.setOrigin(0.5, isMobileLandscape ? 1 : 0.5).setPosition(width / 2, statusY);
     this.statusText?.setScale(
       isMobileLandscape ? uiScale : isNarrowPortrait ? Math.min(uiScale, 0.9) : 1,
     );
@@ -1004,6 +1004,10 @@ export class LobbyUIManager {
       this.debugText?.setOrigin(0.5, 1).setPosition(width / 2, height - 28).setScale(0.85);
       this.legalBtn?.setOrigin(0, 1).setPosition(10, height - 8);
       this.privacyBtn?.setOrigin(1, 1).setPosition(width - 10, height - 8);
+    } else if (isMobileLandscape) {
+      this.debugText?.setOrigin(1, 1).setPosition(width - 8, height - 6).setScale(0.75);
+      this.legalBtn?.setOrigin(0, 1).setPosition(10, height - 10);
+      this.privacyBtn?.setOrigin(0, 1).setPosition(160, height - 10);
     } else {
       this.debugText?.setOrigin(1, 1).setPosition(width - 10, height - 10).setScale(1);
       this.legalBtn?.setOrigin(0, 1).setPosition(10, height - 10);
