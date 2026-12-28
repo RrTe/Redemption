@@ -8,9 +8,9 @@ import {
 import { type SoundManager } from "../../managers/SoundManager";
 import { UI_STRINGS } from "../../constants/uiStrings";
 
-const PILL_WIDTH = 74;
-const PILL_HEIGHT = 32;
-const PILL_GAP = 8;
+const PILL_WIDTH = 94;
+const PILL_HEIGHT = 36;
+const PILL_GAP = 9;
 const PILL_RADIUS = 6;
 
 interface DifficultySegment {
@@ -111,11 +111,11 @@ export class LobbyDifficultySelector {
 
       seg.bg.clear();
       if (isActive) {
-        seg.bg.fillStyle(0xebce4c, 0.28);
+        seg.bg.fillStyle(0x2b1d10, 0.92);
         seg.bg.fillRoundedRect(x, y, PILL_WIDTH, PILL_HEIGHT, PILL_RADIUS);
-        seg.bg.lineStyle(2, 0xffe44d, 1);
+        seg.bg.lineStyle(2, 0xd4af37, 1);
         seg.bg.strokeRoundedRect(x, y, PILL_WIDTH, PILL_HEIGHT, PILL_RADIUS);
-        seg.label.setTint(0xffe44d).setAlpha(1.0);
+        seg.label.setTint(0xfff2c2).setAlpha(1.0);
       } else {
         seg.bg.fillStyle(0x000000, 0.5);
         seg.bg.fillRoundedRect(x, y, PILL_WIDTH, PILL_HEIGHT, PILL_RADIUS);

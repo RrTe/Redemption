@@ -2,105 +2,106 @@
 import Phaser from "phaser";
 import { TooltipManager } from "../managers/TooltipManager";
 import { type SoundManager } from "../../managers/SoundManager";
+import { UI_STRINGS } from "../../constants/uiStrings";
+
+const TOTAL_WIDTH = 300;
+const PILL_GAP = 10;
+const PILL_WIDTH = (TOTAL_WIDTH - PILL_GAP) / 2; // 145px -> 145 + 10 + 145 = 300px
+const PILL_HEIGHT = 36;
+const PILL_RADIUS = 6;
+const ICON_SIZE = 18;
+
+interface ModeSegment {
+  isArena: boolean;
+  bg: Phaser.GameObjects.Graphics;
+  icon: Phaser.GameObjects.Image;
+  label: Phaser.GameObjects.BitmapText;
+  hitZone: Phaser.GameObjects.Zone;
+  centerX: number;
+  tooltipKey: string;
+}
 
 /**
- * Interactive mode toggle displayed next to 'Create New Game' in Lobby.
- * Allows instant switching between Standard Mode and Arena Mode.
+ * Two-option segmented mode selector ("Standard" | "Arena") matching the exact
+ * 300x36 dimensions and dark bronze/gold aesthetic of LobbyDifficultySelector.
  */
 export class LobbyModeToggle {
-  private scene: Phaser.Scene;
   private container: Phaser.GameObjects.Container;
-  private standardIcon: Phaser.GameObjects.Image;
-  private arenaIcon: Phaser.GameObjects.Image;
-  private standardBg: Phaser.GameObjects.Graphics;
-  private arenaBg: Phaser.GameObjects.Graphics;
+  private segments: ModeSegment[] = [];
   private soundManager?: SoundManager;
   private isArena: boolean = false;
   private onChange?: (isArena: boolean) => void;
 
+  public readonly totalWidth: number = TOTAL_WIDTH;
+  public readonly totalHeight: number = PILL_HEIGHT;
+
   constructor(
     scene: Phaser.Scene,
     soundManager?: SoundManager,
-    onChange?: (isArena: boolean) => void
+    onChange?: (isArena: boolean) => void,
   ) {
-    this.scene = scene;
     this.soundManager = soundManager;
     this.onChange = onChange;
-
     this.container = scene.add.container(0, 0).setDepth(20);
 
-    // Frame backgrounds
-    this.standardBg = scene.add.graphics();
-    this.arenaBg = scene.add.graphics();
+    const specs = [
+      {
+        isArena: false,
+        iconKey: "icon_standard",
+        text: UI_STRINGS.ROOM_MODE.STANDARD_SHORT_LABEL,
+        tooltipKey: "mode_standard",
+        centerX: -(PILL_WIDTH / 2 + PILL_GAP / 2),
+      },
+      {
+        isArena: true,
+        iconKey: "icon_arena",
+        text: UI_STRINGS.ROOM_MODE.ARENA_SHORT_LABEL,
+        tooltipKey: "mode_arena",
+        centerX: PILL_WIDTH / 2 + PILL_GAP / 2,
+      },
+    ];
 
-    // Icons
-    this.standardIcon = scene.add
-      .image(-22, 0, "icon_standard")
-      .setDisplaySize(26, 26);
+    for (const spec of specs) {
+      const bg = scene.add.graphics();
+      const icon = scene.add
+        .image(spec.centerX - 38, 0, spec.iconKey)
+        .setDisplaySize(ICON_SIZE, ICON_SIZE);
+      const label = scene.add
+        .bitmapText(spec.centerX + 10, -3, "fairydust", spec.text, 20)
+        .setOrigin(0.5);
+      const hitZone = scene.add
+        .zone(spec.centerX, 0, PILL_WIDTH, PILL_HEIGHT)
+        .setInteractive({ useHandCursor: true });
 
-    this.arenaIcon = scene.add
-      .image(22, 0, "icon_arena")
-      .setDisplaySize(22, 22);
+      hitZone.on("pointerdown", () => {
+        if (this.isArena !== spec.isArena) {
+          this.setMode(spec.isArena, true);
+        }
+      });
+      hitZone.on("pointerover", () => {
+        const bounds = hitZone.getBounds();
+        TooltipManager.show(bounds.centerX, bounds.top, spec.tooltipKey);
+      });
+      hitZone.on("pointerout", () => {
+        TooltipManager.hide();
+      });
 
-    // Full 38x38 click zones covering the entire button frame and icon
-    const standardHitZone = scene.add
-      .zone(-22, 0, 38, 38)
-      .setInteractive({ useHandCursor: true });
+      this.container.add([bg, icon, label, hitZone]);
+      this.segments.push({
+        isArena: spec.isArena,
+        bg,
+        icon,
+        label,
+        hitZone,
+        centerX: spec.centerX,
+        tooltipKey: spec.tooltipKey,
+      });
+    }
 
-    const arenaHitZone = scene.add
-      .zone(22, 0, 38, 38)
-      .setInteractive({ useHandCursor: true });
-
-    this.container.add([
-      this.standardBg,
-      this.arenaBg,
-      this.standardIcon,
-      this.arenaIcon,
-      standardHitZone,
-      arenaHitZone,
-    ]);
-
-    this.setupInteractions(standardHitZone, arenaHitZone);
     this.updateVisuals();
   }
 
-  private setupInteractions(
-    standardHitZone: Phaser.GameObjects.Zone,
-    arenaHitZone: Phaser.GameObjects.Zone
-  ): void {
-    // Standard Mode button events
-    standardHitZone.on("pointerdown", () => {
-      console.log("[LobbyModeToggle] Standard mode button clicked");
-      if (this.isArena) {
-        this.setMode(false);
-      }
-    });
-    standardHitZone.on("pointerover", () => {
-      const bounds = this.standardIcon.getBounds();
-      TooltipManager.show(bounds.centerX, bounds.top, "mode_standard");
-    });
-    standardHitZone.on("pointerout", () => {
-      TooltipManager.hide();
-    });
-
-    // Arena Mode button events
-    arenaHitZone.on("pointerdown", () => {
-      console.log("[LobbyModeToggle] Arena mode button clicked");
-      if (!this.isArena) {
-        this.setMode(true);
-      }
-    });
-    arenaHitZone.on("pointerover", () => {
-      const bounds = this.arenaIcon.getBounds();
-      TooltipManager.show(bounds.centerX, bounds.top, "mode_arena");
-    });
-    arenaHitZone.on("pointerout", () => {
-      TooltipManager.hide();
-    });
-  }
-
   public setMode(isArena: boolean, notify = true): void {
-    console.log(`[LobbyModeToggle] Mode changed: isArena=${isArena} (${isArena ? "Arena" : "Standard"})`);
     this.isArena = isArena;
     this.soundManager?.playSound("UI_TOGGLE");
     this.updateVisuals();
@@ -123,45 +124,27 @@ export class LobbyModeToggle {
   }
 
   private updateVisuals(): void {
-    const bgSize = 34;
-    const r = 6;
-    const activeIconSize = 26;
-    const inactiveIconSize = 22;
+    for (const seg of this.segments) {
+      const isActive = seg.isArena === this.isArena;
+      const x = seg.centerX - PILL_WIDTH / 2;
+      const y = -PILL_HEIGHT / 2;
 
-    // Draw background for Standard
-    this.standardBg.clear();
-    if (!this.isArena) {
-      // Active: Golden glow outline & highlight
-      this.standardBg.fillStyle(0xebce4c, 0.25);
-      this.standardBg.fillRoundedRect(-22 - bgSize / 2, -bgSize / 2, bgSize, bgSize, r);
-      this.standardBg.lineStyle(2, 0xffe44d, 1);
-      this.standardBg.strokeRoundedRect(-22 - bgSize / 2, -bgSize / 2, bgSize, bgSize, r);
-      this.standardIcon.setAlpha(1.0).setDisplaySize(activeIconSize, activeIconSize);
-    } else {
-      // Inactive: Dimmed
-      this.standardBg.fillStyle(0x000000, 0.45);
-      this.standardBg.fillRoundedRect(-22 - bgSize / 2, -bgSize / 2, bgSize, bgSize, r);
-      this.standardBg.lineStyle(1, 0x555555, 0.6);
-      this.standardBg.strokeRoundedRect(-22 - bgSize / 2, -bgSize / 2, bgSize, bgSize, r);
-      this.standardIcon.setAlpha(0.45).setDisplaySize(inactiveIconSize, inactiveIconSize);
-    }
-
-    // Draw background for Arena
-    this.arenaBg.clear();
-    if (this.isArena) {
-      // Active: Golden glow outline & highlight
-      this.arenaBg.fillStyle(0xebce4c, 0.25);
-      this.arenaBg.fillRoundedRect(22 - bgSize / 2, -bgSize / 2, bgSize, bgSize, r);
-      this.arenaBg.lineStyle(2, 0xffe44d, 1);
-      this.arenaBg.strokeRoundedRect(22 - bgSize / 2, -bgSize / 2, bgSize, bgSize, r);
-      this.arenaIcon.setAlpha(1.0).setDisplaySize(activeIconSize, activeIconSize);
-    } else {
-      // Inactive: Dimmed
-      this.arenaBg.fillStyle(0x000000, 0.45);
-      this.arenaBg.fillRoundedRect(22 - bgSize / 2, -bgSize / 2, bgSize, bgSize, r);
-      this.arenaBg.lineStyle(1, 0x555555, 0.6);
-      this.arenaBg.strokeRoundedRect(22 - bgSize / 2, -bgSize / 2, bgSize, bgSize, r);
-      this.arenaIcon.setAlpha(0.45).setDisplaySize(inactiveIconSize, inactiveIconSize);
+      seg.bg.clear();
+      if (isActive) {
+        seg.bg.fillStyle(0x2b1d10, 0.92);
+        seg.bg.fillRoundedRect(x, y, PILL_WIDTH, PILL_HEIGHT, PILL_RADIUS);
+        seg.bg.lineStyle(2, 0xd4af37, 1);
+        seg.bg.strokeRoundedRect(x, y, PILL_WIDTH, PILL_HEIGHT, PILL_RADIUS);
+        seg.label.setTint(0xfff2c2).setAlpha(1.0);
+        seg.icon.setAlpha(1.0);
+      } else {
+        seg.bg.fillStyle(0x000000, 0.5);
+        seg.bg.fillRoundedRect(x, y, PILL_WIDTH, PILL_HEIGHT, PILL_RADIUS);
+        seg.bg.lineStyle(1, 0x666666, 0.7);
+        seg.bg.strokeRoundedRect(x, y, PILL_WIDTH, PILL_HEIGHT, PILL_RADIUS);
+        seg.label.setTint(0xcccccc).setAlpha(0.7);
+        seg.icon.setAlpha(0.55);
+      }
     }
   }
 

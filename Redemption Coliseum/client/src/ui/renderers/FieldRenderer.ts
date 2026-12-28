@@ -278,11 +278,10 @@ export class FieldRenderer {
   ) {
     if (cards.length === 0) return;
 
-    // ✨ FIX: Battlefield-Karten sollten auch verkleinert werden, wenn das Layout dies vorsieht (smallCardWidth),
-    // da der Platz begrenzt ist.
+    // Fighting cards in the Battle Zone render larger than background Territory cards
     const isBattlePhase = this.room.state.currentPhase === PHASES.BATTLE;
-    const cardWidth = isBattlePhase ? this.layout.smallCardWidth : this.layout.cardWidth;
-    const cardHeight = isBattlePhase ? this.layout.smallCardHeight : this.layout.cardHeight;
+    const cardWidth = isBattlePhase ? this.layout.battleCardWidth : this.layout.cardWidth;
+    const cardHeight = isBattlePhase ? this.layout.battleCardHeight : this.layout.cardHeight;
 
     const cardSpacing = cardWidth * 1.1;
     const targetY = area.centerY;

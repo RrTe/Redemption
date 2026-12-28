@@ -17,12 +17,18 @@ export class LobbyDomManager {
   }
 
   public createPlayerNameInput(x: number, y: number, initialName: string) {
-    this.playerNameInput = this.scene.add.dom(x, y).createFromHTML(`
+    this.playerNameInput = this.scene.add
+      .dom(x, y)
+      .createFromHTML(`
         <input type="text" name="playerName" value="${initialName}" placeholder="Enter Name" 
-               style="font-size: 24px; font-weight: bold; padding: 10px; width: 320px; text-align: center; 
-                      border-radius: 8px; border: 2px solid #ffe44d; background-color: rgba(0, 0, 0, 0.5); 
-                      color: #ffe44d; font-family: monospace; outline: none; text-shadow: 2px 2px 4px black;">
-    `);
+               style="display: block; margin: 0; box-sizing: border-box; height: 48px; font-size: 20px; font-weight: bold; padding: 6px 10px; width: 178px; text-align: center; 
+                      border-radius: 8px; border: 2px solid #8c6d3f; 
+                      background: linear-gradient(180deg, rgba(38, 27, 18, 0.94) 0%, rgba(20, 14, 9, 0.96) 100%);
+                      box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.8), 0 2px 6px rgba(0, 0, 0, 0.55);
+                      color: #fff2c2; font-family: Georgia, 'Times New Roman', serif; letter-spacing: 0.4px;
+                      outline: none; text-shadow: 1px 2px 3px rgba(0, 0, 0, 0.95);">
+      `)
+      .setOrigin(0, 0.5);
   }
 
   public getPlayerName(): string {
@@ -35,8 +41,26 @@ export class LobbyDomManager {
     if (input) input.value = name;
   }
 
-  public setInputPosition(x: number, y: number) {
-    this.playerNameInput?.setPosition(x, y);
+  public applyInputBoxLayout(layout: {
+    left: number;
+    y: number;
+    width: number;
+    height: number;
+    uiScale: number;
+  }) {
+    if (!this.playerNameInput) return;
+    const input = this.playerNameInput.getChildByName("playerName") as HTMLInputElement | null;
+    if (input) {
+      input.style.width = `${layout.width.toFixed(2)}px`;
+      input.style.height = `${Math.max(28, Math.round(layout.height))}px`;
+      input.style.fontSize = `${Math.max(13, Math.round(20 * layout.uiScale))}px`;
+      input.style.borderRadius = `${Math.max(5, Math.round(8 * layout.uiScale))}px`;
+      input.style.padding = `${Math.max(3, Math.round(5 * layout.uiScale))}px ${Math.max(6, Math.round(10 * layout.uiScale))}px`;
+    }
+    this.playerNameInput.setScale(1);
+    this.playerNameInput.setOrigin(0, 0.5);
+    this.playerNameInput.updateSize();
+    this.playerNameInput.setPosition(layout.left, layout.y);
   }
 
   public openFileSelector(accept: string, callback: (content: string, fileName: string) => void) {

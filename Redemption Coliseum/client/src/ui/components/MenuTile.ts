@@ -134,13 +134,19 @@ export class MenuTile {
     );
     this.container.add(border);
 
-    // 6. Bitmap Text Label with subtle shadow below the button
+    // 6. Bitmap Text Label with subtle shadow below the button (auto-scaled on narrow portrait tiles)
+    const isNarrowTile = targetWidth < 240;
+    const labelFontSize = isNarrowTile
+      ? Math.max(18, Math.min(36, Math.round(targetWidth * 0.17)))
+      : 40;
+    const labelOffsetY = isNarrowTile ? Math.round(displayHeight / 2 + 24) : displayHeight / 2 + 45;
+
     const labelShadow = scene.add.bitmapText(
       0,
-      displayHeight / 2 + 47,
+      labelOffsetY + 2,
       "fairydust",
       data.labelText,
-      40
+      labelFontSize
     );
     labelShadow.setOrigin(0.5);
     labelShadow.setTint(0x000000);
@@ -150,14 +156,25 @@ export class MenuTile {
     // 7. Larger Bitmap Text Label placed below the button
     const label = scene.add.bitmapText(
       0,
-      displayHeight / 2 + 45,
+      labelOffsetY,
       "fairydust",
       data.labelText,
-      40
+      labelFontSize
     );
     label.setOrigin(0.5);
     label.setTint(0xfffae0);
     label.setDropShadow(3, 3, 0x000000, 0.8);
+
+    if (isNarrowTile) {
+      const maxLabelWidth = targetWidth * 1.1;
+      const measuredLabelW = label.width || 0;
+      if (measuredLabelW > maxLabelWidth) {
+        const labelScale = maxLabelWidth / measuredLabelW;
+        label.setScale(labelScale);
+        labelShadow.setScale(labelScale);
+      }
+    }
+
     this.container.add(label);
 
     // 8. Render 'Coming Soon' ribbon if deactivated

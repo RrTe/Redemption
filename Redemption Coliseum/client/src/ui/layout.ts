@@ -1,6 +1,5 @@
 import Phaser from "phaser";
 import { PHASES } from "../../../shared/phases.js";
-import { ViewportManager } from "./managers/ViewportManager";
 
 export interface GameLayout {
   GAME_WIDTH: number;
@@ -14,6 +13,8 @@ export interface GameLayout {
   handCardHeight: number;
   smallCardWidth: number;
   smallCardHeight: number;
+  battleCardWidth: number;
+  battleCardHeight: number;
   pileWidth: number;
   pileHeight: number;
   opponentHand: Phaser.Geom.Rectangle;
@@ -67,7 +68,7 @@ export function calculateLayout(
 ): GameLayout {
   const HAND_CARD_SCALE = 1.3;
 
-  const isLowHeight = ViewportManager.isLowHeightProfile();
+  const isLowHeight = height < 600;
 
   const CARD_ASPECT_RATIO = 1.4;
   // Auf dem Handy wollen wir 0.15, auf dem Desktop muss es zwingend bei 0.12 bleiben!
@@ -77,16 +78,27 @@ export function calculateLayout(
   const pileAspectRatio = isLowHeight ? 1.25 : CARD_ASPECT_RATIO;
   const pileWidth = pileHeight / pileAspectRatio;
 
-  const cardHeight = height * 0.12;
+  // Keep hand zone & hand fan anchored to baseCardHeight so enlarging field cards never shifts hand/piles
+  const baseCardHeight = height * 0.12;
+  const baseCardWidth = baseCardHeight / CARD_ASPECT_RATIO;
+
+  // Larger Territory/Board cards: moderate boost on mobile, crisp legibility on desktop/tablet
+  const cardHeight = isLowHeight ? height * 0.145 : height * 0.125;
   const cardWidth = cardHeight / CARD_ASPECT_RATIO;
   const PADDING = height * 0.05;
   const EDGE_MARGIN = height * 0.02;
 
-  const smallCardWidth = cardWidth * 0.8;
-  const smallCardHeight = cardHeight * 0.8;
+  // Battle-phase Territory cards retain good readability without overlapping piles or initiative bar
+  const battleCardRatio = isLowHeight ? 0.88 : 0.94;
+  const smallCardWidth = cardWidth * battleCardRatio;
+  const smallCardHeight = cardHeight * battleCardRatio;
 
-  const handCardWidth = cardWidth * (isLowHeight ? 2.2 : HAND_CARD_SCALE);
-  const handCardHeight = cardHeight * (isLowHeight ? 2.2 : HAND_CARD_SCALE);
+  // Fighting cards in the Battle Zone are noticeably larger than background Territory cards
+  const battleCardHeight = isLowHeight ? height * 0.205 : cardHeight * 1.08;
+  const battleCardWidth = battleCardHeight / CARD_ASPECT_RATIO;
+
+  const handCardWidth = baseCardWidth * (isLowHeight ? 2.2 : HAND_CARD_SCALE);
+  const handCardHeight = baseCardHeight * (isLowHeight ? 2.2 : HAND_CARD_SCALE);
   const PILE_SPACING = isLowHeight ? pileHeight * 1.3 : pileHeight * 1.25;
 
   const PILE_AREA_WIDTH = (isLowHeight ? pileWidth * 2.5 : pileWidth) + PADDING + EDGE_MARGIN;
@@ -96,17 +108,22 @@ export function calculateLayout(
   const handZoneWidth = boardWidth * 0.8;
   const handZoneX = boardX + (boardWidth - handZoneWidth) / 2;
 
-  const handCardEdgePadding = cardHeight * 0.1;
-  const handZoneHeight = cardHeight + 2 * handCardEdgePadding;
+  const isBattlePhase = currentPhase === "battle";
+  const isMobileBattle = isLowHeight && isBattlePhase;
+
+  const handCardEdgePadding = baseCardHeight * 0.1;
+  const handZoneHeight = isMobileBattle
+    ? baseCardHeight * 0.72
+    : baseCardHeight + 2 * handCardEdgePadding;
+  const mobileBattleHandTuck = isMobileBattle ? Math.round(baseCardHeight * 0.32) : 0;
 
   const playerHand = new Phaser.Geom.Rectangle(
     handZoneX,
-    height - handZoneHeight,
+    height - handZoneHeight + mobileBattleHandTuck,
     handZoneWidth,
     handZoneHeight,
   );
 
-  const isBattlePhase = currentPhase === "battle";
   const totalPlayerBoardHeight = playerHand.y - height / 2;
   const battleAreaTotalHeight = isBattlePhase ? totalPlayerBoardHeight * 0.4 : 0;
 
@@ -188,8 +205,10 @@ export function calculateLayout(
     playerLandOfRedemptionPile = new Phaser.Geom.Rectangle(playerOuterColX, playerReservePile.y - PILE_SPACING, pileWidth, pileHeight);
   }
 
-  // Dynamische Absenkung der gegnerischen Hand relativ zur Kartenhöhe
-  const opponentHandY = Math.round(cardHeight * 0.12);
+  // Dynamische Absenkung der gegnerischen Hand relativ zur Basis-Kartenhöhe
+  const opponentHandY = isMobileBattle
+    ? -Math.round(baseCardHeight * 0.32)
+    : Math.round(baseCardHeight * 0.12);
   const opponentHand = new Phaser.Geom.Rectangle(
     handZoneX,
     opponentHandY,
@@ -389,18 +408,34 @@ export function calculateLayout(
   };
 
   const battleAreaY = opponentTerritory.bottom;
-  const playerBattlefieldArea = new Phaser.Geom.Rectangle(
-    boardX,
-    playerTerritory.y - battleAreaTotalHeight / 2,
-    boardWidth,
-    battleAreaTotalHeight / 2,
-  );
-  const opponentBattlefieldArea = new Phaser.Geom.Rectangle(
-    boardX,
-    battleAreaY,
-    boardWidth,
-    battleAreaTotalHeight / 2,
-  );
+  // Reserve full clearance for the central Battle HUD (unchanged width & readability)
+  const battleHudHalfClearance = isLowHeight ? 20 : 24;
+  const playerBattlefieldArea = isBattlePhase
+    ? new Phaser.Geom.Rectangle(
+        boardX,
+        height / 2 + battleHudHalfClearance,
+        boardWidth,
+        Math.max(battleAreaTotalHeight / 2, battleCardHeight),
+      )
+    : new Phaser.Geom.Rectangle(
+        boardX,
+        playerTerritory.y - battleAreaTotalHeight / 2,
+        boardWidth,
+        battleAreaTotalHeight / 2,
+      );
+  const opponentBattlefieldArea = isBattlePhase
+    ? new Phaser.Geom.Rectangle(
+        boardX,
+        height / 2 - battleHudHalfClearance - Math.max(battleAreaTotalHeight / 2, battleCardHeight),
+        boardWidth,
+        Math.max(battleAreaTotalHeight / 2, battleCardHeight),
+      )
+    : new Phaser.Geom.Rectangle(
+        boardX,
+        battleAreaY,
+        boardWidth,
+        battleAreaTotalHeight / 2,
+      );
 
   return {
     GAME_WIDTH: width,
@@ -414,6 +449,8 @@ export function calculateLayout(
     handCardHeight,
     smallCardWidth,
     smallCardHeight,
+    battleCardWidth,
+    battleCardHeight,
     pileWidth: pileWidth,
     pileHeight: pileHeight,
     opponentHand,

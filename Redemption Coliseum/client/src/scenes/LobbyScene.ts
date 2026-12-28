@@ -107,6 +107,9 @@ export class LobbyScene extends Phaser.Scene {
 
     this.uiManager.create();
     this.domManager.createPlayerNameInput(this.scale.width / 2, this.scale.height * 0.28, this.dataManager.playerName);
+    this.uiManager.onHeaderInputLayout = (placement) => {
+      this.domManager?.applyInputBoxLayout(placement);
+    };
 
     // Debug Infos setzen
     this.uiManager.debugText.setText(
@@ -152,26 +155,9 @@ export class LobbyScene extends Phaser.Scene {
 
   resize(gameSize: { width: number; height: number }) {
     this.uiManager?.resize(gameSize.width, gameSize.height);
-    const uiScale = Math.min(1, gameSize.height / 800);
-    
-    // 2-Spalten Layout NUR für flache Bildschirme (Handy im Querformat)
-    let inputX = gameSize.width / 2;
-    let nameY = gameSize.height * 0.35;
-
-    if (gameSize.width > gameSize.height && gameSize.height <= 600) {
-        // In 2-column mode, we moved nameY up
-        nameY = gameSize.height * 0.28;
-        // Inputfeld etwas nach oben schieben (damit es mit dem BitmapText-Label auf einer visuellen Linie liegt)
-        nameY -= 5 * uiScale;
-        
-        // Input linksbündig mit etwas Abstand zur Mitte platzieren
-        // Mitte + 15px Abstand + halbe Input-Breite (160px) -> 175
-        inputX = (gameSize.width / 2) + 175 * uiScale;
-    }
-    
-    this.domManager?.setInputPosition(inputX, nameY);
-    if (this.domManager?.playerNameInput) {
-        this.domManager.playerNameInput.setScale(uiScale);
+    const placement = this.uiManager?.getHeaderInputPlacement();
+    if (placement) {
+      this.domManager?.applyInputBoxLayout(placement);
     }
   }
 

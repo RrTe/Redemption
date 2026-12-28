@@ -61,8 +61,13 @@ export class CardDetailOverlay {
       return;
     }
 
-    const identifier = rawData.cardId || rawData.id || rawData.ImageFile || rawData.Name;
-    const repoCard = CardRepository.get(identifier);
+    // Resolve canonical repository record (rawData.id is a runtime instance ID in-game)
+    const repoCard =
+      CardRepository.get(rawData.templateId) ||
+      CardRepository.get(rawData.cardId) ||
+      CardRepository.get(rawData.ImageFile) ||
+      CardRepository.get(rawData.Name) ||
+      CardRepository.get(rawData.id);
     const card = { ...rawData, ...(repoCard || {}) };
 
     const imageFile = card.ImageFile || rawData.ImageFile;
@@ -87,7 +92,18 @@ export class CardDetailOverlay {
     const metaParts = [typeStr, brigadeStr, alignStr].filter(Boolean);
     b.metaNode.textContent = metaParts.join(" • ") || "Card";
 
-    b.abilityNode.textContent = this.formatAbilityText(card);
+    const starAbilityText = this.formatStarAbility(card);
+    if (b.starAbilityNode) {
+      if (starAbilityText) {
+        b.starAbilityNode.textContent = starAbilityText;
+        b.starAbilityNode.style.display = "block";
+      } else {
+        b.starAbilityNode.textContent = "";
+        b.starAbilityNode.style.display = "none";
+      }
+    }
+
+    b.abilityNode.textContent = this.formatRegularAbilityText(card);
 
 
     if (card.Reference) {
@@ -99,12 +115,30 @@ export class CardDetailOverlay {
   }
 
   /**
-   * Formats ability text by separating multiple modes (top/bottom, sides, or generic TAG:/slash prefixes)
+   * Formats a card's StarAbility (if present) with the star symbol prefix.
+   */
+  public static formatStarAbility(card: any): string {
+    const rawStar =
+      card?.StarAbility ||
+      card?.starAbility ||
+      card?.star_ability ||
+      card?.CardSides?.shared?.StarAbility ||
+      card?.CardSides?.top?.StarAbility ||
+      "";
+    if (!rawStar || typeof rawStar !== "string" || !rawStar.trim()) {
+      return "";
+    }
+    const cleaned = this.cleanAbilityString(rawStar)
+      .replace(/^\s*(?:\(Star\)|STAR:|✡\s*-?)\s*/i, "")
+      .replace(/\*/g, "✡");
+    return `✡ - ${cleaned}`;
+  }
+
+  /**
+   * Formats regular ability text (excluding StarAbility) by separating multiple modes
    * into clean paragraphs with empty lines in between, while normalizing artifact tags to "ART:".
    */
-  private static formatAbilityText(card: any): string {
-    const starText = card.StarAbility ? `STAR: ${this.cleanAbilityString(card.StarAbility)}` : "";
-
+  public static formatRegularAbilityText(card: any): string {
     // 1. Check if separate side abilities exist (Extended data structure)
     const topAbility = card.CardSides?.top?.SpecialAbility;
     const bottomAbility = card.CardSides?.bottom?.SpecialAbility;
@@ -133,8 +167,19 @@ export class CardDetailOverlay {
       }
     }
 
-    const combined = [starText, regularText].filter(Boolean).join("\n\n");
-    return combined || "No special ability.";
+    return regularText || "No special ability.";
+  }
+
+  /**
+   * Combines StarAbility (above) and regular ability text into one formatted block.
+   */
+  public static formatAbilityText(card: any): string {
+    const starText = this.formatStarAbility(card);
+    const regularText = this.formatRegularAbilityText(card);
+    if (starText && regularText === "No special ability.") {
+      return starText;
+    }
+    return [starText, regularText].filter(Boolean).join("\n\n") || "No special ability.";
   }
 
   /**

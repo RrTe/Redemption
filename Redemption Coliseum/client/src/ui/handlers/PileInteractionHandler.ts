@@ -4,7 +4,7 @@ import { type TypedRoom } from "../gameUI.js";
 import { ViewportManager } from "../managers/ViewportManager.js";
 import { type OverlayManager } from "../managers/OverlayManager.js";
 import { type MenuFactory } from "../factories/MenuFactory.js";
-import { RadialMenu } from "../components/RadialMenu.js";
+import { RadialMenu, computeRadialMenuMetrics } from "../components/RadialMenu.js";
 import { PileUI } from "../PileUI.js";
 import { StackedPileUI } from "../StackedPileUI.js";
 import { CardUI } from "../CardUI.js";
@@ -128,12 +128,11 @@ export class PileInteractionHandler {
     }
     
     const isCompact = ViewportManager.isTouchPrimary() || ViewportManager.isCompactMode();
-    const isLowHeight = ViewportManager.isLowHeightProfile();
-
-    // Bei "low height" (Mobile) machen wir Piles-Radial-Menüs größer. 
-    // Desktop bleibt strikt auf den alten Werten, auch Karten bleiben unberührt.
-    const radius = ViewportManager.vmin(isLowHeight ? 24 : (isCompact ? 16 : 8));
-    const iconSize = ViewportManager.vmin(isLowHeight ? 18 : (isCompact ? 12.5 : 8.3));
+    const { radius, iconSize } = computeRadialMenuMetrics(
+      this.scene.scale.width,
+      this.scene.scale.height,
+      isCompact,
+    );
     const menuRadius = radius + iconSize / 2;
 
     const cx = Phaser.Math.Clamp(

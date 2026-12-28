@@ -14,6 +14,29 @@ export function computeRadialMenuRadius(
   return Math.max(baseRadius, dynamicRadius);
 }
 
+/**
+ * Computes responsive radial menu radius and icon size.
+ * Desktop uses the exact original 8% / 8.3% vmin proportions;
+ * Compact/Touch uses larger, crisp touch-friendly dimensions.
+ */
+export function computeRadialMenuMetrics(
+  viewportWidth: number,
+  viewportHeight: number,
+  isCompact: boolean,
+): { radius: number; iconSize: number } {
+  const vminUnit = Math.min(viewportWidth, viewportHeight) / 100;
+  if (!isCompact) {
+    return {
+      radius: vminUnit * 8,
+      iconSize: vminUnit * 8.3,
+    };
+  }
+  return {
+    radius: Math.max(76, Math.round(vminUnit * 23)),
+    iconSize: Math.max(58, Math.round(vminUnit * 18.5)),
+  };
+}
+
 export class RadialMenu {
   private icons: ActionIcon[] = [];
   private pulseAmplitude = 0.1;
@@ -56,11 +79,14 @@ export class RadialMenu {
     this.blocker.on("pointerdown", () => this.close());
     const angleStep = (2 * Math.PI) / configs.length;
     
-    // ✨ Layout Strategy: Icons scale relative to viewport min-dimension
+    // Layout Strategy: Icons scale relative to viewport min-dimension
     const isCompact = ViewportManager.isTouchPrimary() || ViewportManager.isCompactMode();
-    const targetSize = customTargetSize !== undefined 
-      ? customTargetSize 
-      : ViewportManager.vmin(isCompact ? 12.5 : 8.3);
+    const metrics = computeRadialMenuMetrics(
+      this.scene.scale.width,
+      this.scene.scale.height,
+      isCompact,
+    );
+    const targetSize = customTargetSize !== undefined ? customTargetSize : metrics.iconSize;
 
     // Dynamic radius scales outward for larger menus so icons never overlap, while keeping small menus compact
     const effectiveRadius = computeRadialMenuRadius(radius, configs.length, targetSize);

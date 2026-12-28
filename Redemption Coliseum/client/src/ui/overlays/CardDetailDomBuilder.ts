@@ -12,6 +12,7 @@ export class CardDetailDomBuilder {
   public titleNode: HTMLElement | null = null;
   public statsNode: HTMLElement | null = null;
   public metaNode: HTMLElement | null = null;
+  public starAbilityNode: HTMLElement | null = null;
   public abilityNode: HTMLElement | null = null;
   public referenceNode: HTMLElement | null = null;
   public hintNode: HTMLElement | null = null;
@@ -97,6 +98,20 @@ export class CardDetailDomBuilder {
       borderBottom: "1px solid rgba(255, 255, 255, 0.12)", paddingBottom: "8px",
     });
 
+    // Star Ability (shown above regular ability when present)
+    this.starAbilityNode = document.createElement("div");
+    Object.assign(this.starAbilityNode.style, {
+      display: "none",
+      fontSize: "14px",
+      lineHeight: "1.5",
+      color: "#ffe885",
+      backgroundColor: "rgba(255, 215, 0, 0.1)",
+      borderLeft: "3px solid #ffd700",
+      borderRadius: "5px",
+      padding: "6px 10px",
+      whiteSpace: "pre-wrap",
+    });
+
     // Special Ability
     this.abilityNode = document.createElement("div");
     Object.assign(this.abilityNode.style, {
@@ -120,6 +135,7 @@ export class CardDetailDomBuilder {
 
     this.panelNode.appendChild(header);
     this.panelNode.appendChild(this.metaNode);
+    this.panelNode.appendChild(this.starAbilityNode);
     this.panelNode.appendChild(this.abilityNode);
     this.panelNode.appendChild(this.referenceNode);
     this.panelNode.appendChild(this.hintNode);
@@ -234,6 +250,6 @@ export class CardDetailDomBuilder {
     }
     this.overlayNode = this.wrapperNode = this.imgNode = this.imgContainerNode = null;
     this.badgeNode = this.panelNode = this.titleNode = this.statsNode = null;
-    this.metaNode = this.abilityNode = this.referenceNode = this.hintNode = null;
+    this.metaNode = this.starAbilityNode = this.abilityNode = this.referenceNode = this.hintNode = null;
   }
 }

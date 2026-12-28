@@ -31,6 +31,7 @@ export class InteractionHandler {
   private activeMenu: RadialMenu | null = null;
   private menuOpenedThisPointerDown: boolean = false;
   private menuClosedThisPointerDown: boolean = false;
+  private longPressTriggered: boolean = false;
   private longPressTimer: Phaser.Time.TimerEvent | null = null;
   private boardLongPressTimer: Phaser.Time.TimerEvent | null = null;
 
@@ -76,10 +77,15 @@ export class InteractionHandler {
     if (this.activeMenu) this.activeMenu.close();
     this.longPressTimer = null;
     this.boardLongPressTimer = null;
+    this.longPressTriggered = false;
     this.activeMenu = null;
   }
 
   private onClearHover() {
+    if (this.longPressTimer) {
+      this.longPressTimer.remove();
+      this.longPressTimer = null;
+    }
     this.cardInteractionHandler.clearHover();
   }
 
@@ -153,6 +159,7 @@ export class InteractionHandler {
   private onGlobalPointerUp() {
     this.menuOpenedThisPointerDown = false;
     this.menuClosedThisPointerDown = false;
+    this.longPressTriggered = false;
     if (this.boardLongPressTimer) {
       this.boardLongPressTimer.remove();
       this.boardLongPressTimer = null;
@@ -186,14 +193,31 @@ export class InteractionHandler {
   ) {
     if (this.activeMenu || this.menuClosedThisPointerDown || isBoardPeekActive()) return;
 
+    if (this.longPressTimer) {
+      this.longPressTimer.remove();
+      this.longPressTimer = null;
+    }
+    this.longPressTriggered = false;
+
     if (pointer.rightButtonDown()) {
       this.openContextMenu(pointer, gameObject);
-    } else if (pointer.wasTouch) {
-      // ✨ Mobile: Long press detection for context menu
+    } else if (pointer.wasTouch || ViewportManager.isTouchPrimary()) {
+      // Mobile: Long press on cards opens enlarged preview; on piles opens context menu
       const startPos = pointer.position.clone();
       this.longPressTimer = this.scene.time.delayedCall(INTERACTION_CONFIG.LONG_PRESS_MS, () => {
-        if (pointer.isDown && pointer.position.distance(startPos) < INTERACTION_CONFIG.TAP_MOVE_THRESHOLD_PX) {
-          this.openContextMenu(pointer, gameObject);
+        if (
+          pointer.isDown &&
+          pointer.position.distance(startPos) < INTERACTION_CONFIG.TAP_MOVE_THRESHOLD_PX &&
+          !this.dragDropHandler.isDragging
+        ) {
+          this.longPressTriggered = true;
+          if (gameObject instanceof CardUI) {
+            if (!gameObject.isBeingDragged) {
+              this.cardInteractionHandler.handleHoverIn(gameObject);
+            }
+          } else {
+            this.openContextMenu(pointer, gameObject);
+          }
         }
       });
     }
@@ -243,7 +267,19 @@ export class InteractionHandler {
       this.longPressTimer.remove();
       this.longPressTimer = null;
     }
-    if (this.menuClosedThisPointerDown || !(gameObject instanceof CardUI)) return;
-    this.cardInteractionHandler.handlePointerUp(pointer, gameObject);
+    if (this.longPressTriggered) {
+      this.longPressTriggered = false;
+      return;
+    }
+    if (
+      this.menuClosedThisPointerDown ||
+      this.dragDropHandler.isDragging ||
+      !(gameObject instanceof CardUI)
+    ) {
+      return;
+    }
+    this.cardInteractionHandler.handlePointerUp(pointer, gameObject, (p, card) => {
+      this.openContextMenu(p, card);
+    });
   }
 }

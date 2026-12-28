@@ -3,6 +3,8 @@ import { type SoundManager } from "../managers/SoundManager";
 import { SettingsDialogScene } from "./SettingsDialogScene";
 import { MenuTile } from "../ui/components/MenuTile";
 import { SidebarButton } from "../ui/components/SidebarButton";
+import { ViewportManager } from "../ui/managers/ViewportManager";
+import { UI_STRINGS } from "../constants/uiStrings";
 
 const DECK_EDITOR_ENABLED = true; // Feature toggle to easily enable/disable deck editor access
 
@@ -13,6 +15,9 @@ export class HubScene extends Phaser.Scene {
   private settingsButton!: SidebarButton;
   private helpButton!: SidebarButton;
   private titleText!: Phaser.GameObjects.BitmapText;
+  public rotateHintBanner!: Phaser.GameObjects.Container;
+  private rotateHintBg!: Phaser.GameObjects.Graphics;
+  private rotateHintText!: Phaser.GameObjects.Text;
 
   constructor() {
     super("HubScene");
@@ -99,8 +104,26 @@ export class HubScene extends Phaser.Scene {
     // Create Settings Sidebar Buttons
     this.createSideButtons(width, height);
 
-    // Handle screen resize
+    // Subtle, non-blocking portrait hint banner for touch smartphones in browser
+    this.rotateHintBanner = this.add.container(width / 2, 18).setDepth(30).setVisible(false);
+    this.rotateHintBg = this.add.graphics();
+    this.rotateHintText = this.add
+      .text(0, 0, UI_STRINGS.LOBBY.ROTATE_LANDSCAPE_HINT, {
+        fontFamily: "Arial",
+        fontSize: "12px",
+        color: "#f8fafc",
+        resolution: ViewportManager.getTextResolution(),
+      })
+      .setOrigin(0.5);
+    this.rotateHintBanner.add([this.rotateHintBg, this.rotateHintText]);
+
+    // Handle screen resize and initial responsive layout
     this.scale.on("resize", this.resize, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.scale.off("resize", this.resize, this);
+      this.rotateHintBanner?.destroy();
+    });
+    this.resize({ width, height });
   }
 
   private adjustBackgroundSize() {
@@ -150,12 +173,25 @@ export class HubScene extends Phaser.Scene {
       },
     ];
 
-    // Horizontal layout settings: increased button width (35% of page) and aligned 12% gap in between
-    const targetWidth = width * 0.35;
-    const gap = width * 0.12;
+    // Horizontal layout settings: adapt tile height/width on low mobile browser landscape so labels stay visible
+    const isNarrowPortrait = height > width && width < 600;
+    const isLowLandscape = width > height && height < 500;
+
+    let targetWidth = isNarrowPortrait ? width * 0.38 : width * 0.35;
+    if (isLowLandscape) {
+      const sampleImg = this.textures.get("btn_coliseum_img")?.getSourceImage?.() as
+        | { width?: number; height?: number }
+        | undefined;
+      const aspectRatio =
+        sampleImg?.width && sampleImg?.height ? sampleImg.height / sampleImg.width : 1;
+      const maxTileHeight = height * 0.46;
+      targetWidth = Math.min(width * 0.32, maxTileHeight / aspectRatio);
+    }
+
+    const gap = isNarrowPortrait ? width * 0.08 : isLowLandscape ? width * 0.1 : width * 0.12;
     const leftX = width / 2 - targetWidth / 2 - gap / 2;
     const rightX = width / 2 + targetWidth / 2 + gap / 2;
-    const centerY = height * 0.55;
+    const centerY = isLowLandscape ? height * 0.48 : height * 0.55;
 
     buttonData.forEach((data, index) => {
       const posX = index === 0 ? leftX : rightX;
@@ -216,17 +252,50 @@ export class HubScene extends Phaser.Scene {
   resize(gameSize: { width: number; height: number }) {
     const width = gameSize.width;
     const height = gameSize.height;
+    const isNarrowPortrait = height > width && width < 600;
+    const isLowLandscape = width > height && height < 500;
 
     this.adjustBackgroundSize();
 
-    // Reposition and scale title text
+    // Reposition and scale title text (preventing clipping in narrow portrait & low mobile landscape)
     if (this.titleText) {
-      this.titleText.setPosition(width / 2, height * 0.1);
-      this.titleText.setFontSize(Math.max(32, Math.min(80, height * 0.1)));
+      this.titleText.setPosition(width / 2, height * (isLowLandscape ? 0.11 : 0.1));
+      const titleFontSize = isNarrowPortrait
+        ? Math.max(28, Math.min(48, width * 0.11))
+        : isLowLandscape
+          ? Math.max(24, Math.min(44, height * 0.12))
+          : Math.max(32, Math.min(80, height * 0.1));
+      this.titleText.setFontSize(titleFontSize);
+      if (isNarrowPortrait) {
+        const measuredWidth = this.titleText.width || 0;
+        const maxTitleWidth = width * 0.9;
+        const titleScale = measuredWidth > maxTitleWidth ? maxTitleWidth / measuredWidth : 1;
+        this.titleText.setScale(titleScale);
+      } else {
+        this.titleText.setScale(1);
+      }
     }
 
     this.createImageButtons(width, height);
-    
+
+    const showRotateHint = ViewportManager.shouldShowRotateHint(width, height);
+    if (this.rotateHintBanner) {
+      this.rotateHintBanner.setVisible(showRotateHint);
+      if (showRotateHint) {
+        const pillWidth = Math.min(
+          width - 20,
+          Math.max(240, (this.rotateHintText?.width || 250) + 24),
+        );
+        const pillHeight = 26;
+        this.rotateHintBg?.clear();
+        this.rotateHintBg?.fillStyle(0x0f172a, 0.88);
+        this.rotateHintBg?.fillRoundedRect(-pillWidth / 2, -pillHeight / 2, pillWidth, pillHeight, 8);
+        this.rotateHintBg?.lineStyle(1, 0xd4af37, 0.85);
+        this.rotateHintBg?.strokeRoundedRect(-pillWidth / 2, -pillHeight / 2, pillWidth, pillHeight, 8);
+        this.rotateHintBanner.setPosition(width / 2, Math.max(18, height * 0.025));
+      }
+    }
+
     if (this.settingsButton) this.settingsButton.resize(width, height * 0.18);
     if (this.helpButton) this.helpButton.resize(width, height * 0.7);
   }

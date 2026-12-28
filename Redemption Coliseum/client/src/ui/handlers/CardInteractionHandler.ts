@@ -6,7 +6,7 @@ import { PreviewManager } from "../managers/PreviewManager.js";
 import { type AnimationManager } from "../managers/AnimationManager.js";
 import { type GameNetworkManager } from "../../network/GameNetworkManager.js";
 import { type MenuFactory } from "../factories/MenuFactory.js";
-import { RadialMenu } from "../components/RadialMenu.js";
+import { RadialMenu, computeRadialMenuMetrics } from "../components/RadialMenu.js";
 import { ViewportManager } from "../managers/ViewportManager.js";
 import { isBoardPeekActive } from "../overlays/ModalBoardPeekHelper.js";
 import { TooltipManager } from "../managers/TooltipManager.js";
@@ -35,6 +35,7 @@ export class CardInteractionHandler {
   private lastClickTime: number = 0;
   private lastClickedCardId: string | null = null;
   private currentHoveredCard: CardUI | null = null;
+  private activeMenuCard: CardUI | null = null;
 
   constructor(
     scene: Phaser.Scene,
@@ -77,7 +78,12 @@ export class CardInteractionHandler {
     }
   }
 
-  public destroy() {}
+  public destroy() {
+    if (this.activeMenuCard) {
+      this.activeMenuCard.stopGlow();
+      this.activeMenuCard = null;
+    }
+  }
 
   public openCardMenu(
     pointer: Phaser.Input.Pointer,
@@ -89,16 +95,40 @@ export class CardInteractionHandler {
     if (menuConfigs.length === 0) {
       return null;
     }
+
+    if (this.activeMenuCard && this.activeMenuCard !== card) {
+      this.activeMenuCard.stopGlow();
+    }
+    this.activeMenuCard = card;
+    card.startGlow();
+
     const isCompact = ViewportManager.isTouchPrimary() || ViewportManager.isCompactMode();
-    const radius = ViewportManager.vmin(isCompact ? 16 : 8);
-    const iconSize = ViewportManager.vmin(isCompact ? 12.5 : 8.3);
+    const { radius, iconSize } = computeRadialMenuMetrics(
+      this.scene.scale.width,
+      this.scene.scale.height,
+      isCompact,
+    );
     const menuRadius = radius + iconSize / 2;
 
     const cx = Phaser.Math.Clamp(pointer.x, menuRadius, this.scene.scale.width - menuRadius);
     const cy = Phaser.Math.Clamp(pointer.y, menuRadius, this.scene.scale.height - menuRadius);
     log("Input", `Opening card menu for ${card.cardData.id}`);
 
-    return new RadialMenu(this.scene, cx, cy, radius, menuConfigs, onClose);
+    return new RadialMenu(
+      this.scene,
+      cx,
+      cy,
+      radius,
+      menuConfigs,
+      () => {
+        if (this.activeMenuCard === card) {
+          card.stopGlow();
+          this.activeMenuCard = null;
+        }
+        onClose();
+      },
+      iconSize,
+    );
   }
 
   private canToggleCardInCurrentMode(card: CardUI): boolean {
@@ -135,7 +165,11 @@ export class CardInteractionHandler {
     });
   }
 
-  public handlePointerUp(pointer: Phaser.Input.Pointer, card: CardUI) {
+  public handlePointerUp(
+    pointer: Phaser.Input.Pointer,
+    card: CardUI,
+    onTouchDoubleTap?: (pointer: Phaser.Input.Pointer, card: CardUI) => void,
+  ) {
     // Ignore tap/click if pointer moved significantly (Drag & Drop gesture) or card is being dragged
     if (
       pointer.getDistance() > INTERACTION_CONFIG.TAP_MOVE_THRESHOLD_PX ||
@@ -167,8 +201,10 @@ export class CardInteractionHandler {
 
     // Left Click Release (or Touch Release)
     if (pointer.leftButtonReleased() || pointer.wasTouch) {
+      const isTouch = Boolean(pointer.wasTouch || ViewportManager.isTouchPrimary());
+
       // Mobile: If it was a long press, don't treat it as a tap
-      if (pointer.wasTouch && pointer.getDuration() > INTERACTION_CONFIG.LONG_PRESS_MS) {
+      if (isTouch && pointer.getDuration() > INTERACTION_CONFIG.LONG_PRESS_MS) {
         return;
       }
 
@@ -181,22 +217,27 @@ export class CardInteractionHandler {
         return;
       }
 
-      // Mobile: Single Tap toggles preview (no accidental face-down flipping)
-      if (pointer.wasTouch || ViewportManager.isTouchPrimary()) {
-        if (this.currentHoveredCard === card) {
-          this.clearHover();
-        } else {
-          this.handleHoverIn(card);
+      const now = Date.now();
+      const isDoubleActivation =
+        this.lastClickedCardId === card.cardData.id &&
+        now - this.lastClickTime < INTERACTION_CONFIG.DOUBLE_CLICK_MS;
+
+      // Mobile: Single Tap selects/activates card; Double Tap opens radial menu
+      if (isTouch) {
+        if (isDoubleActivation) {
+          this.lastClickedCardId = null;
+          this.lastClickTime = 0;
+          onTouchDoubleTap?.(pointer, card);
+          return;
         }
+        this.lastClickedCardId = card.cardData.id;
+        this.lastClickTime = now;
+        this.scene.events.emit("cardClicked", card);
         return;
       }
 
       // Desktop Double Click Detection (All interactable cards including Hand)
-      const now = Date.now();
-      if (
-        this.lastClickedCardId === card.cardData.id &&
-        now - this.lastClickTime < INTERACTION_CONFIG.DOUBLE_CLICK_MS
-      ) {
+      if (isDoubleActivation) {
         if (this.isInteractable(card)) {
           this.handleFaceDownToggle(card);
         }
@@ -315,7 +356,7 @@ export class CardInteractionHandler {
       this.animationManager.playTerritoryHoverOutAnimation(card);
     }
 
-    if (!card.isBeingDragged) card.stopGlow();
+    if (!card.isBeingDragged && this.activeMenuCard !== card) card.stopGlow();
 
     if (this.currentHoveredCard === card) {
       this.currentHoveredCard = null;

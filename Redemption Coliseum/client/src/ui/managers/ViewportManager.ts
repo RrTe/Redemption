@@ -5,43 +5,124 @@ export class ViewportManager {
   private static game: Phaser.Game;
   private static currentWidth: number = 0;
   private static currentHeight: number = 0;
-  private static resizeTimeout: number | null = null;
+  private static rafId: number | null = null;
+  private static resizeObserver: ResizeObserver | null = null;
+  private static orientationHandler: (() => void) | null = null;
+  private static visualViewportHandler: (() => void) | null = null;
   private static initialized: boolean = false;
 
   /**
-   * Initializes the ViewportManager and sets up the global resize listener.
+   * Initializes the ViewportManager and attaches event-driven resize observers
+   * (Phaser Scale RESIZE, ResizeObserver on #game, ScreenOrientation, and visualViewport).
    */
   public static init(game: Phaser.Game) {
     if (this.initialized) return;
     this.game = game;
     this.initialized = true;
 
-    // Initial values
     this.updateDimensions();
+    this.game.scale.on(Phaser.Scale.Events.RESIZE, this.handlePhaserResize, this);
 
-    // Listen to resize events with debouncing
-    this.game.scale.on(Phaser.Scale.Events.RESIZE, this.handleResize, this);
+    const container = this.resolveContainerElement();
+    if (container && typeof ResizeObserver !== "undefined") {
+      this.resizeObserver = new ResizeObserver(() => {
+        this.scheduleScaleSync();
+      });
+      this.resizeObserver.observe(container);
+    }
 
-    // Fallback: Check if canvas size is 0 or default (800x600) on first tick
-    // and force an update slightly later when DOM is ready
-    if (this.currentWidth === 0 || (this.currentWidth === 800 && this.currentHeight === 600)) {
-      setTimeout(() => {
-        this.handleResize();
-      }, 100);
+    this.orientationHandler = () => {
+      this.scheduleScaleSync();
+    };
+    if (typeof screen !== "undefined" && screen.orientation?.addEventListener) {
+      screen.orientation.addEventListener("change", this.orientationHandler);
+    }
+
+    this.visualViewportHandler = () => {
+      this.scheduleScaleSync();
+    };
+    if (typeof window !== "undefined" && window.visualViewport?.addEventListener) {
+      window.visualViewport.addEventListener("resize", this.visualViewportHandler);
     }
 
     log("ViewportManager", "Initialized", { width: this.currentWidth, height: this.currentHeight });
   }
 
-  private static handleResize() {
-    if (this.resizeTimeout !== null) {
-      window.clearTimeout(this.resizeTimeout);
+  /**
+   * Detaches all observers and listeners (used for cleanup and tests).
+   */
+  public static destroy() {
+    if (this.rafId !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
     }
-    this.resizeTimeout = window.setTimeout(() => {
-      this.updateDimensions();
-      // Emit a global event so scenes/components can rebuild layout if needed
-      this.game.events.emit("viewport-changed", this.currentWidth, this.currentHeight);
-    }, 150);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    if (this.orientationHandler && typeof screen !== "undefined" && screen.orientation?.removeEventListener) {
+      screen.orientation.removeEventListener("change", this.orientationHandler);
+    }
+    this.orientationHandler = null;
+    if (this.visualViewportHandler && typeof window !== "undefined" && window.visualViewport?.removeEventListener) {
+      window.visualViewport.removeEventListener("resize", this.visualViewportHandler);
+    }
+    this.visualViewportHandler = null;
+    this.game?.scale?.off?.(Phaser.Scale.Events.RESIZE, this.handlePhaserResize, this);
+    this.initialized = false;
+  }
+
+  private static resolveContainerElement(): HTMLElement | null {
+    const parent = (this.game?.scale as any)?.parent;
+    if (parent && typeof parent === "object" && "clientWidth" in parent) {
+      return parent as HTMLElement;
+    }
+    if (typeof document !== "undefined") {
+      return document.getElementById("game");
+    }
+    return null;
+  }
+
+  private static scheduleScaleSync() {
+    const run = () => {
+      this.rafId = null;
+      this.syncCanvasToContainer();
+    };
+    if (typeof requestAnimationFrame === "function") {
+      if (this.rafId !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(this.rafId);
+      }
+      this.rafId = requestAnimationFrame(run);
+    } else {
+      run();
+    }
+  }
+
+  private static syncCanvasToContainer() {
+    if (!this.game?.scale) return;
+    const container = this.resolveContainerElement();
+    const rawW = Math.round(
+      container?.clientWidth || (typeof window !== "undefined" ? window.innerWidth : 0),
+    );
+    const rawH = Math.round(
+      container?.clientHeight || (typeof window !== "undefined" ? window.innerHeight : 0),
+    );
+    const vv = typeof window !== "undefined" ? window.visualViewport : null;
+    const vvW = vv?.width ? Math.round(vv.width) : 0;
+    const vvH = vv?.height ? Math.round(vv.height) : 0;
+    const targetW = vvW > 0 && rawW > 0 ? Math.min(rawW, vvW) : rawW || vvW;
+    const targetH = vvH > 0 && rawH > 0 ? Math.min(rawH, vvH) : rawH || vvH;
+
+    if (targetW > 0 && targetH > 0) {
+      if (this.game.scale.width !== targetW || this.game.scale.height !== targetH) {
+        this.game.scale.resize(targetW, targetH);
+      }
+      this.game.scale.refresh();
+    }
+    this.handlePhaserResize();
+  }
+
+  private static handlePhaserResize() {
+    this.updateDimensions();
+    this.game?.events?.emit("viewport-changed", this.currentWidth, this.currentHeight);
   }
 
   private static updateDimensions() {
@@ -115,5 +196,22 @@ export class ViewportManager {
    */
   public static isLowHeightProfile(): boolean {
     return this.currentHeight < 600;
+  }
+
+  /**
+   * Returns true on touch smartphones in portrait orientation where a subtle
+   * landscape rotation hint should be displayed.
+   */
+  public static shouldShowRotateHint(width: number, height: number): boolean {
+    return this.isTouchPrimary() && width < 768 && height > width;
+  }
+
+  /**
+   * Returns a capped device pixel ratio (1..2) for crisp Phaser Text textures
+   * without altering logical CSS-pixel scene coordinates or pointer hitboxes.
+   */
+  public static getTextResolution(): number {
+    const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
+    return Math.max(1, Math.min(dpr, 2));
   }
 }

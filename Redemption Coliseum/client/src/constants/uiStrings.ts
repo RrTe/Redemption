@@ -35,6 +35,8 @@ export const UI_STRINGS = Object.freeze({
         : "Effect Chronicle active: Waiting for opponent to resolve abilities...",
   },
   ROOM_MODE: {
+    STANDARD_SHORT_LABEL: "Standard",
+    ARENA_SHORT_LABEL: "Arena",
     STANDARD_TITLE: "Standard Mode",
     STANDARD_TOOLTIP: "Standard Mode: Full rules and chronicle enforcement",
     ARENA_TITLE: "Arena Mode",
@@ -44,7 +46,7 @@ export const UI_STRINGS = Object.freeze({
   SINGLE_PLAYER: {
     EXPERIMENTAL_LABEL: "Experimental:",
     EXPERIMENTAL_TOOLTIP: "Experimental AI Bot — please report unusual card interactions!",
-    BTN_LABEL: "Single Player",
+    BTN_LABEL: "Start Game",
     STATUS_CREATING: "Starting Single Player...",
     ERROR_MESSAGE: (message: string) => `Error: ${message}`,
     ROOM_NAME: (playerName: string) => `${playerName}'s Solo Match`,
@@ -127,6 +129,10 @@ export const UI_STRINGS = Object.freeze({
     BTN_PLAYER_DECK_DEFAULT: "Your Deck: Random",
     BTN_PLAYER_DECK_SELECTED: (name: string, countLabel: string) =>
       `Your Deck: ${name} ${countLabel}`,
+    MULTIPLAYER_HEADER: "Multiplayer",
+    SINGLE_PLAYER_HEADER: "Single Player",
+    OPEN_GAMES_HEADER: "Open Games",
+    ROTATE_LANDSCAPE_HINT: "Rotate device to landscape for best experience",
   },
   BATTLE_HUD: {
     ROLE_RESCUER: "RESCUER",

@@ -54,6 +54,12 @@ window.addEventListener("DOMContentLoaded", () => {
     pixelArt: false, // Wichtig für pixelgenaue Darstellung
     antialias: true,
     roundPixels: false, // Kann weggelassen werden (ist standard), aber explizit gesetzt
+    render: {
+      antialias: true,
+      pixelArt: false,
+      roundPixels: false,
+      mipmapFilter: "LINEAR_MIPMAP_LINEAR",
+    },
     scale: {
       mode: Phaser.Scale.RESIZE,
       width: "100%",
