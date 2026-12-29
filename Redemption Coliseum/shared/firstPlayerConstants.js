@@ -8,6 +8,7 @@ export const FIRST_PLAYER_METHODS = /** @type {const} */ ({
   COIN: "coin",
   RPS: "rps",
   RARITY_DRAW: "rarity_draw",
+  AUTO: "auto",
 });
 
 /**
@@ -18,6 +19,7 @@ export const FIRST_PLAYER_METHOD_LIST = /** @type {const} */ ([
   FIRST_PLAYER_METHODS.COIN,
   FIRST_PLAYER_METHODS.RPS,
   FIRST_PLAYER_METHODS.RARITY_DRAW,
+  FIRST_PLAYER_METHODS.AUTO,
 ]);
 
 /**
@@ -74,12 +76,12 @@ export const RARITY_DRAW_TIER_LIST = Object.freeze([
  * Validates and normalizes a raw determination method identifier.
  *
  * @param {string | undefined | null} rawMethod Candidate method key.
- * @returns {"dice" | "coin" | "rps" | "rarity_draw"} Validated method key.
+ * @returns {"dice" | "coin" | "rps" | "rarity_draw" | "auto"} Validated method key.
  */
 export function normalizeFirstPlayerMethod(rawMethod) {
   const norm = String(rawMethod || "").trim().toLowerCase();
   if (FIRST_PLAYER_METHOD_LIST.includes(/** @type {any} */ (norm))) {
-    return /** @type {"dice" | "coin" | "rps" | "rarity_draw"} */ (norm);
+    return /** @type {"dice" | "coin" | "rps" | "rarity_draw" | "auto"} */ (norm);
   }
   return DEFAULT_FIRST_PLAYER_METHOD;
 }

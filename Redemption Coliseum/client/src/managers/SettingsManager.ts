@@ -9,7 +9,7 @@ import {
   normalizeFirstPlayerMethod,
 } from "../../../shared/firstPlayerConstants.js";
 
-export type FirstPlayerMethod = "dice" | "coin" | "rps" | "rarity_draw";
+export type FirstPlayerMethod = "dice" | "coin" | "rps" | "rarity_draw" | "auto";
 
 /**
  * Definiert die Struktur der Spieleinstellungen.

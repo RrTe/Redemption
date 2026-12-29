@@ -1,6 +1,6 @@
 // shared/firstPlayerConstants.d.ts
 
-export type FirstPlayerMethodKey = "dice" | "coin" | "rps" | "rarity_draw";
+export type FirstPlayerMethodKey = "dice" | "coin" | "rps" | "rarity_draw" | "auto";
 export type FirstPlayerChoiceKey = "first" | "second";
 export type RarityDrawTierKey = "common" | "uncommon" | "rare" | "ultra_rare";
 
@@ -9,6 +9,7 @@ export declare const FIRST_PLAYER_METHODS: {
   readonly COIN: "coin";
   readonly RPS: "rps";
   readonly RARITY_DRAW: "rarity_draw";
+  readonly AUTO: "auto";
 };
 
 export declare const FIRST_PLAYER_METHOD_LIST: readonly [
@@ -16,6 +17,7 @@ export declare const FIRST_PLAYER_METHOD_LIST: readonly [
   "coin",
   "rps",
   "rarity_draw",
+  "auto",
 ];
 
 export declare const DEFAULT_FIRST_PLAYER_METHOD: "dice";

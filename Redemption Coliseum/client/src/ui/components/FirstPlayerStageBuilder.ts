@@ -11,7 +11,6 @@ import {
   type GoldRayBurstController,
 } from "../utils/GoldRayBurstHelper";
 import {
-  ANTIQUE_COIN_GOLD_TINT,
   createAntiqueGoldCoinNode,
   createRpsSymbolNode,
   getProcedural3dDieKey,
@@ -372,7 +371,7 @@ export function buildCoinPickingStage(
 
   for (const item of faces) {
     const isChosen = selectedFace === item.face;
-    const coinVisual = createAntiqueGoldCoinNode(scene, item.face, 82);
+    const coinVisual = createAntiqueGoldCoinNode(scene, item.face, 110);
     const card = buildChoiceCard(
       scene,
       item.x,
@@ -434,9 +433,9 @@ export function buildCoinResolvedStage(
     !animateFlip && !iWon,
   );
 
-  const centerSlot = scene.add.container(0, -8);
+  const centerSlot = scene.add.container(0, -10);
   if (!animateFlip) {
-    const aura = createGoldRayBurstLayers(scene, centerSlot, 134);
+    const aura = createGoldRayBurstLayers(scene, centerSlot, 178);
     cb.setWinnerAura(aura);
     aura.activate(true);
   }
@@ -445,14 +444,14 @@ export function buildCoinResolvedStage(
   const { container: coinNode, coinSprite } = createAntiqueGoldCoinNode(
     scene,
     initialFace,
-    106,
+    142,
   );
   centerSlot.add(coinNode);
 
   const landedTxt = scene.add
     .text(
       0,
-      68,
+      86,
       resultFace === "tails"
         ? UI_STRINGS.FIRST_PLAYER.COIN_TAILS
         : UI_STRINGS.FIRST_PLAYER.COIN_HEADS,
@@ -503,10 +502,7 @@ export function buildCoinResolvedStage(
               : "heads";
           const nextTex = shownFace === "tails" ? "coin_tails" : "coin_heads";
           if (scene.textures?.exists(nextTex)) {
-            coinSprite
-              .setTexture(nextTex)
-              .setDisplaySize(106, 106)
-              .setTint(ANTIQUE_COIN_GOLD_TINT);
+            coinSprite.setTexture(nextTex).setDisplaySize(142, 142);
           }
           scene.tweens.add({
             targets: coinNode,

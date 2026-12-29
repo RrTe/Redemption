@@ -14,7 +14,6 @@ import {
 } from "../src/managers/DeckStatsUpdater.ts";
 import { UI_STRINGS } from "../src/constants/uiStrings.ts";
 import {
-  ANTIQUE_COIN_GOLD_TINT,
   ensureProceduralFirstPlayerTextures,
   getProcedural3dDieKey,
   resolveColiseumCardBackKey,
@@ -460,11 +459,11 @@ describe("Match HUD Dynamic Positioning & Strict Local-Only DeckStatsUpdater", (
         coin: "Coin Flip",
         rps: "Rock-Paper-Scissors",
         rarity_draw: "Rarity Draw",
+        auto: "Automatic",
       });
       assert.equal(UI_STRINGS.FIRST_PLAYER.RPS_TIE_PROMPT, "Tie! Choose again");
       assert.ok(UI_STRINGS.FIRST_PLAYER.RARITY_PICK_YOUR_CARD.includes("4"));
       assert.ok(UI_STRINGS.FIRST_PLAYER.COIN_PICK_PROMPT.length > 0);
-      assert.equal(ANTIQUE_COIN_GOLD_TINT, 0xffd269);
     });
 
     it("resolves real Coliseum 'card-back' texture key and generates procedural 3D dice & scissors textures", () => {

@@ -219,19 +219,36 @@ class FirstPlayerService {
 
   /**
    * Draws 8-card starting hands for both players and begins the interactive determination flow:
+   * - `auto`: selects starting player randomly and starts Turn 1 immediately (no overlay).
    * - `dice`: rolls 3D dice immediately into `stage: "resolved"`.
    * - `rarity_draw`: deals 4 face-down cards (`stage: "picking"`).
    * - `coin`: prompts Heads / Tails selection (`stage: "picking"`).
    * - `rps`: prompts secret Rock / Paper / Scissors selection (`stage: "picking"`).
    */
-  static beginDetermination(room, { drawHandsFn, rng = Math.random, cards = cardDatabase }) {
+  static beginDetermination(room, { drawHandsFn, finalizeFn, rng = Math.random, cards = cardDatabase }) {
     const divertedIds = typeof drawHandsFn === "function" ? drawHandsFn(room) : [];
-    room._initialDivertedLostSoulIds = Array.isArray(divertedIds) ? divertedIds : [];
+    const divertedList = Array.isArray(divertedIds) ? divertedIds : [];
 
     const playerIds = room.clients?.length >= 2
       ? room.clients.map((c) => c.sessionId)
       : Array.from(room.state.players.keys());
     const method = normalizeFirstPlayerMethod(room.firstPlayerMethod);
+
+    if (method === FIRST_PLAYER_METHODS.AUTO) {
+      room._initialDivertedLostSoulIds = null;
+      room._firstPlayerSecret = null;
+      room.state.awaitingFirstPlayerChoice = false;
+      room.state.firstPlayerRollWinnerId = "";
+      room.state.firstPlayerRollJson = "";
+      const startingClientId = playerIds[rng() < 0.5 ? 0 : 1] || playerIds[0] || "";
+      if (typeof finalizeFn === "function") {
+        finalizeFn(room, startingClientId, divertedList);
+      }
+      logger.info(`[FirstPlayerService] Room ${room.roomId}: automatic starting player '${startingClientId}'.`);
+      return;
+    }
+
+    room._initialDivertedLostSoulIds = divertedList;
 
     room.state.activePlayer = "";
     room.state.startingPlayerId = "";

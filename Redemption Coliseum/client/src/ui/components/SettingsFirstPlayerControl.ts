@@ -18,6 +18,7 @@ const METHOD_ICONS: Record<FirstPlayerMethod, string> = {
   coin: "🪙",
   rps: "✂️",
   rarity_draw: "🃏",
+  auto: "⚡",
 };
 
 export interface SettingsFirstPlayerControlOptions {
@@ -32,9 +33,9 @@ export interface SettingsFirstPlayerControlOptions {
 }
 
 /**
- * Renders a 4-segment parchment-styled selector for the Starting Player Draw Method
- * inside `SettingsDialogScene` ("Dice Roll", "Coin Flip", "Rock-Paper-Scissors", "Rarity Draw")
- * with a large, high-contrast Coliseum label plate below the 4 icons.
+ * Renders a 5-segment parchment-styled selector for the Starting Player Draw Method
+ * inside `SettingsDialogScene` ("Dice Roll", "Coin Flip", "Rock-Paper-Scissors", "Rarity Draw", "Automatic")
+ * with a large, high-contrast Coliseum label plate below the 5 icons.
  */
 export function buildSettingsFirstPlayerControl(
   opts: SettingsFirstPlayerControlOptions,
@@ -44,7 +45,7 @@ export function buildSettingsFirstPlayerControl(
   const iconX = x - width / 2 - 40;
   const startX = x - width / 2;
   const methods = FIRST_PLAYER_METHOD_LIST as readonly FirstPlayerMethod[];
-  const gap = 6;
+  const gap = 5;
   const pillW = Math.floor((width - gap * (methods.length - 1)) / methods.length);
   const pillH = 34;
 

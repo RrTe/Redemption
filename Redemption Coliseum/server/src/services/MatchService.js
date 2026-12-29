@@ -7,6 +7,10 @@ const { PHASES } = require("../../../shared/phases");
 const { DrawPhaseStepService } = require("./DrawPhaseStepService");
 const { FirstPlayerService } = require("./FirstPlayerService");
 const { AdvantageEvaluator } = require("../ast/AdvantageEvaluator");
+const {
+  FIRST_PLAYER_METHODS,
+  normalizeFirstPlayerMethod,
+} = require("../../../shared/firstPlayerConstants");
 
 const STARTING_HAND_SIZE = 8;
 
@@ -35,9 +39,16 @@ class MatchService {
 
     room.lock(); // Prevent new players from joining
 
-    if (options?.interactiveFirstPlayer && !isArena && room.clients.length >= 2) {
+    const method = normalizeFirstPlayerMethod(room.firstPlayerMethod);
+    if (
+      options?.interactiveFirstPlayer &&
+      !isArena &&
+      room.clients.length >= 2 &&
+      method !== FIRST_PLAYER_METHODS.AUTO
+    ) {
       FirstPlayerService.beginDetermination(room, {
         drawHandsFn: (r) => this._drawAllStartingHands(r),
+        finalizeFn: (r, sid, div) => this.finalizeStartingPlayer(r, sid, div),
       });
       return;
     }

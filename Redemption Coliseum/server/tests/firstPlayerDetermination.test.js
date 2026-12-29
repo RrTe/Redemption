@@ -417,6 +417,38 @@ describe("Starting Player Determination & Strict 4-Rarity Draw", () => {
       expect(resolved.rpsPicking.tieCount).toBe(1);
     });
 
+    test("Automatic skips interactive overlay and starts Turn 1 immediately with random starting player", () => {
+      const { room, state, player1, player2 } = createInteractiveRoom(
+        FIRST_PLAYER_METHODS.AUTO,
+      );
+
+      MatchService.initializeGame(room, { interactiveFirstPlayer: true });
+
+      expect(player1.hand.length).toBe(8);
+      expect(player2.hand.length).toBe(8);
+      expect(state.awaitingFirstPlayerChoice).toBe(false);
+      expect(state.firstPlayerRollWinnerId).toBe("");
+      expect(state.firstPlayerRollJson).toBe("");
+      expect(["p1", "p2"]).toContain(state.startingPlayerId);
+      expect(state.activePlayer).toBe(state.startingPlayerId);
+      expect(state.currentPhase).toBe(PHASES.DRAW);
+      expect(state.round).toBe(1);
+      expect(state.matchStartedAt).toBeGreaterThan(0);
+      expect(state.players.get(state.startingPlayerId).turn).toBe(1);
+
+      // Direct FirstPlayerService.beginDetermination call with "auto" behaves identically
+      const direct = createInteractiveRoom(FIRST_PLAYER_METHODS.AUTO);
+      FirstPlayerService.beginDetermination(direct.room, {
+        drawHandsFn: (r) => MatchService._drawAllStartingHands(r),
+        finalizeFn: (r, sid, div) => MatchService.finalizeStartingPlayer(r, sid, div),
+        rng: () => 0.9,
+      });
+      expect(direct.state.awaitingFirstPlayerChoice).toBe(false);
+      expect(direct.state.startingPlayerId).toBe("p2");
+      expect(direct.state.currentPhase).toBe(PHASES.DRAW);
+      expect(direct.state.firstPlayerRollJson).toBe("");
+    });
+
     test("snapshots gameOverSummaryJson with final scores, turns, duration, and starting player on endGame", () => {
       const { room, state, player1, player2 } = createInteractiveRoom();
       MatchService.finalizeStartingPlayer(room, "p1", []);

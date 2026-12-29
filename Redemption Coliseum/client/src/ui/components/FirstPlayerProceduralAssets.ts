@@ -1,8 +1,6 @@
 // client/src/ui/components/FirstPlayerProceduralAssets.ts
 import Phaser from "phaser";
 
-export const ANTIQUE_COIN_GOLD_TINT = 0xffd269;
-
 const DICE_TEX_SIZE = 120;
 const SCISSORS_TEX_SIZE = 128;
 
@@ -264,8 +262,8 @@ export function createRpsSymbolNode(
 }
 
 /**
- * Creates an antique gold-tinted Coliseum coin sprite (`coin_heads.png` / `coin_tails.png`
- * with `setTint(0xffd269)`).
+ * Creates a Coliseum coin sprite (`coin_heads.png` / `coin_tails.png`)
+ * preserving its natural high-contrast silver/bronze embossing.
  */
 export function createAntiqueGoldCoinNode(
   scene: Phaser.Scene,
@@ -285,8 +283,7 @@ export function createAntiqueGoldCoinNode(
   if (scene.textures?.exists(texKey)) {
     const sprite = scene.add
       .image(0, 0, texKey)
-      .setDisplaySize(diameter, diameter)
-      .setTint(ANTIQUE_COIN_GOLD_TINT);
+      .setDisplaySize(diameter, diameter);
     const ring = scene.add.graphics();
     ring.lineStyle(2, 0xffe57f, 0.72);
     ring.strokeCircle(0, 0, diameter * 0.48);

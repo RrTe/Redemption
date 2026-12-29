@@ -206,12 +206,14 @@ export const UI_STRINGS = Object.freeze({
       coin: "Coin Flip",
       rps: "Rock-Paper-Scissors",
       rarity_draw: "Rarity Draw",
+      auto: "Automatic",
     }),
     FIRST_PLAYER_SHORT_LABELS: Object.freeze({
       dice: "Dice",
       coin: "Coin",
       rps: "RPS",
       rarity_draw: "Rarity",
+      auto: "Auto",
     }),
     FIRST_PLAYER_METHOD_TOOLTIP: (methodLabel: string) =>
       `Starting Player Draw Method: ${methodLabel}`,
