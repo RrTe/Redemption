@@ -5,15 +5,20 @@ const cardService = require("./cardService");
 const { ZONES } = require("../../../shared/zones");
 const { PHASES } = require("../../../shared/phases");
 const { DrawPhaseStepService } = require("./DrawPhaseStepService");
+const { FirstPlayerService } = require("./FirstPlayerService");
+const { AdvantageEvaluator } = require("../ast/AdvantageEvaluator");
 
 const STARTING_HAND_SIZE = 8;
 
 class MatchService {
   /**
-   * Initializes the game state, picks a starting player, and draws starting hands.
+   * Initializes the game state, draws starting hands, and either enters interactive
+   * first-player determination (Standard Mode live matches) or starts Turn 1 immediately.
+   *
    * @param {import('../rooms/GameRoom').GameRoom} room
+   * @param {{ interactiveFirstPlayer?: boolean }} [options={}]
    */
-  static initializeGame(room) {
+  static initializeGame(room, options = {}) {
     if (room._gameInitialized) {
       logger.warn(
         `[MatchService] Game already initialized for room ${room.roomId}. Aborting duplicate initialization.`
@@ -30,14 +35,29 @@ class MatchService {
 
     room.lock(); // Prevent new players from joining
 
-    // Pick starting player randomly
+    if (options?.interactiveFirstPlayer && !isArena && room.clients.length >= 2) {
+      FirstPlayerService.beginDetermination(room, {
+        drawHandsFn: (r) => this._drawAllStartingHands(r),
+      });
+      return;
+    }
+
     const firstPlayerIndex = Math.floor(Math.random() * room.clients.length);
-    const startingClientId = room.clients[firstPlayerIndex] ? room.clients[firstPlayerIndex].sessionId : room.clients[0].sessionId;
-    room.state.activePlayer = startingClientId;
+    const startingClientId = room.clients[firstPlayerIndex]
+      ? room.clients[firstPlayerIndex].sessionId
+      : room.clients[0]?.sessionId || "";
 
-    logger.info(`[MatchService] Starting player (random): ${startingClientId}`);
+    const initialDivertedLostSoulIds = this._drawAllStartingHands(room);
+    this.finalizeStartingPlayer(room, startingClientId, initialDivertedLostSoulIds);
+  }
 
-    // Draw hands for all players and collect Lost Souls diverted during initial draw
+  /**
+   * Draws starting hands for all registered players and returns any diverted Lost Soul IDs.
+   *
+   * @param {import('../rooms/GameRoom').GameRoom} room
+   * @returns {string[]}
+   */
+  static _drawAllStartingHands(room) {
     const initialDivertedLostSoulIds = [];
     room.state.players.forEach((player, sessionId) => {
       const divertedIds = this._drawStartingHand(room, player, sessionId);
@@ -45,11 +65,25 @@ class MatchService {
         initialDivertedLostSoulIds.push(...divertedIds);
       }
     });
+    return initialDivertedLostSoulIds;
+  }
 
-    // Set initial turn, round, starting player, and phase
+  /**
+   * Finalizes the chosen starting player, starts the match timer, and launches Turn 1 Draw Phase.
+   *
+   * @param {import('../rooms/GameRoom').GameRoom} room
+   * @param {string} startingClientId
+   * @param {string[]} [initialDivertedLostSoulIds=[]]
+   */
+  static finalizeStartingPlayer(room, startingClientId, initialDivertedLostSoulIds = []) {
+    const isArena = Boolean(room.state.isArenaMode ?? room.state.isSandboxMode);
+    room.state.activePlayer = startingClientId;
     room.state.startingPlayerId = startingClientId;
     room.state.round = 1;
-    const firstPlayer = room.state.players.get(room.state.activePlayer);
+    room.state.matchStartedAt = Date.now();
+    room.state.matchDurationMs = 0;
+
+    const firstPlayer = room.state.players.get(startingClientId);
     if (firstPlayer) {
       firstPlayer.turn = 1;
       room.broadcastGameLog(`Game started! ${firstPlayer.name} is the starting player.`);
@@ -61,10 +95,9 @@ class MatchService {
     } catch (_e) {}
 
     logger.info(
-      `[MatchService] Initialization complete. Starting player: ${startingClientId}, Round: 1, Phase: ${room.state.currentPhase}, Mode: ${isArena ? "Arena" : "Standard"}`,
+      `[MatchService] Turn 1 started. Starting player: ${startingClientId}, Round: 1, Phase: ${room.state.currentPhase}, Mode: ${isArena ? "Arena" : "Standard"}`,
     );
 
-    // ✨ Coordinated Draw Phase sequence for game start (Turn 1)
     if (!isArena) {
       DrawPhaseStepService.startInitialSequence(room, {
         drawnLostSoulIds: initialDivertedLostSoulIds,
@@ -89,7 +122,7 @@ class MatchService {
       client.send("chatHistory", room.chatHistory);
     }
 
-    if (room.state.currentPhase || room._gameInitialized) {
+    if (room.state.currentPhase || room.state.awaitingFirstPlayerChoice || room._gameInitialized) {
       const RoomLifecycleService = require("./RoomLifecycleService");
       RoomLifecycleService.resendPendingPrompts(room, client);
     } else if (
@@ -98,15 +131,55 @@ class MatchService {
       room.readyClients.size === room.maxClients
     ) {
       room._gameStarting = true;
-      room.clock.setTimeout(() => MatchService.initializeGame(room), 500);
+      const isArena = Boolean(room.state.isArenaMode ?? room.state.isSandboxMode);
+      room.clock.setTimeout(
+        () => MatchService.initializeGame(room, { interactiveFirstPlayer: !isArena }),
+        500,
+      );
     }
   }
 
   /**
-   * Ends the game and handles cleanup.
+   * Ends the game, snapshots authoritative final match stats, and schedules safety cleanup.
    */
   static endGame(room, winnerId, loserId, reason) {
     if (!room?.state || room.state.winnerId) return;
+
+    const now = Date.now();
+    const durationMs =
+      room.state.matchStartedAt > 0 ? Math.max(0, now - room.state.matchStartedAt) : 0;
+
+    const playersSummary = {};
+    let totalTurns = 0;
+    if (room.state.players && typeof room.state.players.forEach === "function") {
+      room.state.players.forEach((p, sid) => {
+        const souls = AdvantageEvaluator.countRedeemedSouls(p);
+        const turns = Number(p?.turn || 0);
+        totalTurns += turns;
+        playersSummary[sid] = {
+          sessionId: sid,
+          name: p?.name || "Unknown",
+          souls,
+          turns,
+        };
+      });
+    }
+    const startingId = room.state.startingPlayerId || "";
+    const startingName = startingId ? (playersSummary[startingId]?.name || "") : "";
+
+    room.state.matchDurationMs = durationMs;
+    room.state.awaitingFirstPlayerChoice = false;
+    room.state.gameOverSummaryJson = JSON.stringify({
+      winnerId: winnerId || "",
+      loserId: loserId || "",
+      reason: String(reason || ""),
+      round: Number(room.state.round || 1),
+      totalTurns,
+      durationMs,
+      startingPlayerId: startingId,
+      startingPlayerName: startingName,
+      players: playersSummary,
+    });
 
     room.state.winnerId = winnerId;
     room.state.gameOverReason = reason;

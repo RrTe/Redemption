@@ -12,6 +12,7 @@ import { ZoneFactory } from "../factories/ZoneFactory"; // ✨ NEU
 import { type StaticElements, type ZoneElements } from "../types/ElementTypes"; // ✨ NEU
 import { PHASE_BAR_STYLE } from "../config/visualConfig"; // ✨ NEU
 import { BattleHUD } from "../components/BattleHUD";
+import { MatchStatusHUD } from "../components/MatchStatusHUD";
 
 /**
  * ✨ REFACTORING: Verwaltet die Erstellung, Positionierung und den Zugriff
@@ -27,6 +28,7 @@ export class ElementManager {
   public staticElements!: StaticElements;
   public zoneElements!: ZoneElements;
   public battleHUD!: BattleHUD;
+  public matchStatusHUD!: MatchStatusHUD;
 
   private staticFactory: StaticElementFactory;
   private zoneFactory: ZoneFactory;
@@ -51,8 +53,12 @@ export class ElementManager {
     this.staticElements = this.staticFactory.create();
     this.zoneElements = this.zoneFactory.create(this.layout);
     this.battleHUD = new BattleHUD(this.scene, this.layout, () =>
-      this.networkManager.sendPassInitiative()
+      this.networkManager.sendPassInitiative(),
     );
+    this.matchStatusHUD = new MatchStatusHUD(this.scene, this.layout, {
+      playerInfoText: this.staticElements.playerInfoText,
+      opponentInfoText: this.staticElements.opponentInfoText,
+    });
   }
 
   /** Positioniert alle UI-Elemente neu, z.B. bei einer Fenstergrößen-Änderung. */
@@ -315,6 +321,7 @@ export class ElementManager {
       this.layout.opponentInfo.x,
       this.layout.opponentInfo.y,
     );
+    this.matchStatusHUD?.reposition(newLayout);
   }
 
   /** ✨ NEU: Zerstört alle von diesem Manager erstellten UI-Elemente. */
@@ -340,6 +347,7 @@ export class ElementManager {
 
     // Zerstöre alle Zonenelemente (Zonen und Piles)
     Object.values(this.zoneElements).forEach((element) => element.destroy());
+    this.matchStatusHUD?.destroy();
   }
 
   /**

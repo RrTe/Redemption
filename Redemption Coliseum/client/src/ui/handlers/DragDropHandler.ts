@@ -207,6 +207,16 @@ export class DragDropHandler {
     if (isBoardPeekActive()) {
       return;
     }
+    const isArena = Boolean(
+      this.room.state?.isArenaMode ?? (this.room.state as any)?.isSandboxMode,
+    );
+    if (
+      !isArena &&
+      (this.room.state?.awaitingFirstPlayerChoice || !this.room.state?.currentPhase)
+    ) {
+      ToastManager.show(UI_STRINGS.TOASTS.AWAITING_FIRST_PLAYER, "warning");
+      return;
+    }
     const targeting = this.scene.registry.get("targetingManager") as any;
     if (targeting?.isTargetingActive?.()) {
       return;

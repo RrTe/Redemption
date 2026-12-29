@@ -97,6 +97,7 @@ export function shouldShowPlayableHighlights(
   if (isArena) return false;
   if (!isInGameSupportEnabled) return false;
   if (state.winnerId) return false;
+  if (state.awaitingFirstPlayerChoice || !state.currentPhase) return false;
   if (options.isTargetingActive) return false;
   return true;
 }
@@ -208,6 +209,7 @@ export function isCardPlayableInStandardMode(
   if (card.controllerId !== sessionId) return false;
 
   const phase = String(state.currentPhase || "").toLowerCase().trim();
+  if (!phase || state.awaitingFirstPlayerChoice) return false;
   const isOwnTurn = Boolean(state.activePlayer && state.activePlayer === sessionId);
   const chronicleItems = toArray(state.effectChronicle?.items);
   const isChronicleActive =

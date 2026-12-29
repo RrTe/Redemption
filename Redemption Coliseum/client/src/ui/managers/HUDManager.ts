@@ -132,6 +132,9 @@ export class HUDManager {
         "Waiting for opponent...",
       );
     }
+
+    // Update permanent Match HUD AFTER playerInfoText / opponentInfoText widths are refreshed
+    this.elementManager.matchStatusHUD?.updateState(state, mySessionId, opponent);
   }
 
   /** Aktualisiert die Zähler auf den Kartenstapeln. */

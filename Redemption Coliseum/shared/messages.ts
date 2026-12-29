@@ -145,6 +145,67 @@ export interface ResolvePhaseTransitionMessage {
   toPhase?: string;
 }
 
+export interface FirstPlayerRarityCardInfo {
+  id: string;
+  name: string;
+  imageFile: string;
+  rarityKey: "common" | "uncommon" | "rare" | "ultra_rare";
+  rarityRank: number;
+}
+
+export interface FirstPlayerRollPayload {
+  method: "dice" | "coin" | "rps" | "rarity_draw";
+  stage?: "picking" | "resolved";
+  sequenceId?: number;
+  winnerId: string;
+  loserId: string;
+  botAutoChoice?: "first" | "second";
+  dice?: Record<string, number>;
+  coin?: {
+    resultFace?: "heads" | "tails";
+    assignedFaces: Record<string, "heads" | "tails">;
+  };
+  rps?: Record<string, "rock" | "paper" | "scissors">;
+  rpsPicking?: {
+    lockedPlayerIds: string[];
+    tieCount: number;
+    lastTieThrow?: "rock" | "paper" | "scissors";
+  };
+  rarityDraw?: {
+    totalSlots?: number;
+    activePickerId?: string;
+    pickedSlotsByPlayer?: Record<string, number>;
+    drawnByPlayer?: Record<string, FirstPlayerRarityCardInfo>;
+  };
+}
+
+export interface GameOverPlayerSummary {
+  sessionId: string;
+  name: string;
+  souls: number;
+  turns: number;
+}
+
+export interface GameOverSummaryPayload {
+  winnerId: string;
+  loserId: string;
+  reason: string;
+  round: number;
+  totalTurns: number;
+  durationMs: number;
+  startingPlayerId: string;
+  startingPlayerName: string;
+  players: Record<string, GameOverPlayerSummary>;
+}
+
+export interface ChooseFirstPlayerMessage {
+  action?: "pick" | "turn_order";
+  choice?: "first" | "second";
+  slotIndex?: number;
+  coinFace?: "heads" | "tails";
+  rpsThrow?: "rock" | "paper" | "scissors";
+}
+
 export interface GameRoomMessages {
   moveCard: MoveCardMessage;
   requestUndo: RequestUndoMessage;
@@ -156,4 +217,5 @@ export interface GameRoomMessages {
   requestNextPhase: RequestNextPhaseMessage;
   respondPhaseTransition: RespondPhaseTransitionMessage;
   passInitiative: Record<string, never>;
+  chooseFirstPlayer: ChooseFirstPlayerMessage;
 }

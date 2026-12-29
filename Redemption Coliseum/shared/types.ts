@@ -131,6 +131,14 @@ export interface RoomState {
   battlefield: ArraySchema<CardState>;
   battle?: BattleStateData; // ✨ NEU: Live battle numbers & initiative state
   lastBattleCardPlayerId?: string; // ✨ NEU: Session ID of player who played the last card in battle
+  round?: number;
+  startingPlayerId?: string;
+  matchStartedAt?: number;
+  matchDurationMs?: number;
+  awaitingFirstPlayerChoice?: boolean;
+  firstPlayerRollWinnerId?: string;
+  firstPlayerRollJson?: string;
+  gameOverSummaryJson?: string;
   winnerId?: string;
   gameOverReason?: string;
   drawStep?: string;

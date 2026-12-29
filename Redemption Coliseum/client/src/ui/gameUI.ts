@@ -40,6 +40,7 @@ import { StaticUIHandler } from "./handlers/StaticUIHandler"; // Fix: was never 
 import { TargetingManager } from "./managers/TargetingManager";
 import { AbilityPromptManager } from "./managers/AbilityPromptManager";
 import { PlayableHighlightManager } from "./managers/PlayableHighlightManager";
+import { FirstPlayerManager } from "./managers/FirstPlayerManager";
 import type {
   GameRoomMessages,
   MoveCardMessage,
@@ -101,6 +102,7 @@ export class GameUI {
   public abilityPromptManager!: AbilityPromptManager;
   public playableHighlightManager!: PlayableHighlightManager;
   public phaseHandshakeManager!: PhaseHandshakeManager;
+  public firstPlayerManager!: FirstPlayerManager;
 
 
   constructor(
@@ -331,6 +333,14 @@ export class GameUI {
       this.networkManager,
     );
     this.phaseHandshakeManager.registerHandlers();
+
+    this.firstPlayerManager = new FirstPlayerManager(
+      this.scene,
+      this.room,
+      this.networkManager,
+      this.settingsManager,
+      this.assetManager,
+    );
   }
 
   // ✨ KORREKTUR: Die Initialisierung der Handler wird jetzt von der Scene gesteuert.
@@ -426,6 +436,10 @@ export class GameUI {
     }
     this.layoutManager.repositionUI();
     this.phaseManager?.reposition(this.layout);
+    this.firstPlayerManager?.reposition(
+      this.scene.scale.width,
+      this.scene.scale.height,
+    );
 
     // ✨ REFACTORING: Delegiere Debug-Updates an den DebugManager
     this.debugManager.update();
@@ -479,8 +493,10 @@ export class GameUI {
     this.abilityPromptManager?.destroy();
     this.playableHighlightManager?.destroy();
     this.phaseHandshakeManager?.destroy();
+    this.firstPlayerManager?.destroy();
     this.phaseManager?.destroy();
     this.elementManager?.battleHUD?.destroy();
+    this.elementManager?.matchStatusHUD?.destroy();
     this.previewManager?.hide(); // Hide any active preview
   }
 

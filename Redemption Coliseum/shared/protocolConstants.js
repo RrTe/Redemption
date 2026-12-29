@@ -23,6 +23,7 @@ export const CLIENT_MESSAGES = /** @type {const} */ ({
   REQUEST_MANUAL_ABILITIES: "requestManualAbilities",
   ACTIVATE_ABILITY: "activateAbility",
   SET_BOT_SPEED: "setBotSpeed",
+  CHOOSE_FIRST_PLAYER: "chooseFirstPlayer",
 });
 
 /**

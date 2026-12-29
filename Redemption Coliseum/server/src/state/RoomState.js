@@ -30,9 +30,15 @@ class RoomState extends Schema {
     this.lastBattleCardPlayerId = ""; // ✨ NEU: ID des Spielers, der zuletzt eine Karte im Kampf spielte
     this.round = 1;
     this.startingPlayerId = "";
+    this.matchStartedAt = 0;
+    this.matchDurationMs = 0;
+    this.awaitingFirstPlayerChoice = false;
+    this.firstPlayerRollWinnerId = "";
+    this.firstPlayerRollJson = "";
     // ✨ NEU: Game Over Status
     this.winnerId = "";
     this.gameOverReason = "";
+    this.gameOverSummaryJson = "";
 
     // ✨ NEU: Coordinated Draw Phase sub-steps & priority tracking
     this.drawStep = "none";
@@ -64,6 +70,11 @@ type("string")(RoomState.prototype, "activePlayer");
 type("string")(RoomState.prototype, "currentPhase");
 type("number")(RoomState.prototype, "round");
 type("string")(RoomState.prototype, "startingPlayerId");
+type("number")(RoomState.prototype, "matchStartedAt");
+type("number")(RoomState.prototype, "matchDurationMs");
+type("boolean")(RoomState.prototype, "awaitingFirstPlayerChoice");
+type("string")(RoomState.prototype, "firstPlayerRollWinnerId");
+type("string")(RoomState.prototype, "firstPlayerRollJson");
 
 // Aufgedeckte Karten (Array von Card)
 type([Card])(RoomState.prototype, "revealedCards");
@@ -74,6 +85,7 @@ type({ map: "string" })(RoomState.prototype, "activeActionPiles"); // ✨ REFACT
 // ✨ NEU: Game Over Status
 type("string")(RoomState.prototype, "winnerId");
 type("string")(RoomState.prototype, "gameOverReason");
+type("string")(RoomState.prototype, "gameOverSummaryJson");
 
 // Battlefield (Array von Card)
 type([Card])(RoomState.prototype, "battlefield");

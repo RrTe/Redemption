@@ -990,3 +990,90 @@ test("PromptRouter unblocks in-flight Prep move when cardMoveFailed arrives with
   assert.equal(sent.length, 2);
   assert.equal(sent[1].type, BOT_MESSAGES.NEXT_PHASE);
 });
+
+test("PromptRouter handles interactive starting-player picks and turn order in headless Bot-vs-Bot while waiting for human in Single Player", () => {
+  const { router: headlessRouter, clock: hClock, sent: hSent } = createRouterHarness({
+    reactionDelayMs: 80,
+  });
+
+  // 1a. Headless Bot-vs-Bot Rarity Draw picking (picks first available slot)
+  headlessRouter.handleStateChange({
+    awaitingFirstPlayerChoice: true,
+    firstPlayerRollWinnerId: "",
+    firstPlayerRollJson: JSON.stringify({
+      method: "rarity_draw",
+      stage: "picking",
+      sequenceId: 2,
+      rarityDraw: {
+        totalSlots: 4,
+        activePickerId: BOT_ID,
+        pickedSlotsByPlayer: { [OPP_ID]: 0 },
+      },
+    }),
+    isBotMatch: false,
+    currentPhase: "",
+    winnerId: "",
+  });
+  hClock.advanceBy(80);
+  assert.equal(hSent.length, 1);
+  assert.equal(hSent[0].type, BOT_MESSAGES.CHOOSE_FIRST_PLAYER);
+  assert.deepEqual(hSent[0].payload, { action: "pick", slotIndex: 1 });
+
+  // 1b. Headless Bot-vs-Bot RPS picking + reroll after tie
+  headlessRouter.handleStateChange({
+    awaitingFirstPlayerChoice: true,
+    firstPlayerRollWinnerId: "",
+    firstPlayerRollJson: JSON.stringify({
+      method: "rps",
+      stage: "picking",
+      sequenceId: 3,
+      rpsPicking: { lockedPlayerIds: [], tieCount: 1, lastTieThrow: "rock" },
+    }),
+    isBotMatch: false,
+    currentPhase: "",
+    winnerId: "",
+  });
+  hClock.advanceBy(80);
+  assert.equal(hSent.length, 2);
+  assert.equal(hSent[1].payload.action, "pick");
+  assert.ok(["rock", "paper", "scissors"].includes(hSent[1].payload.rpsThrow));
+
+  // 1c. Headless Bot-vs-Bot resolved turn-order choice
+  headlessRouter.handleStateChange({
+    awaitingFirstPlayerChoice: true,
+    firstPlayerRollWinnerId: BOT_ID,
+    firstPlayerRollJson: JSON.stringify({
+      method: "rps",
+      stage: "resolved",
+      sequenceId: 4,
+      winnerId: BOT_ID,
+      loserId: OPP_ID,
+    }),
+    isBotMatch: false,
+    currentPhase: "",
+    winnerId: "",
+  });
+  hClock.advanceBy(80);
+  assert.equal(hSent.length, 3);
+  assert.deepEqual(hSent[2].payload, { action: "turn_order", choice: "first" });
+
+  // 2. Single-Player vs Human (isBotMatch: true) -> never hijacks picks or Continue
+  const { router: spRouter, clock: spClock, sent: spSent } = createRouterHarness({
+    reactionDelayMs: 80,
+  });
+  spRouter.handleStateChange({
+    awaitingFirstPlayerChoice: true,
+    firstPlayerRollWinnerId: BOT_ID,
+    firstPlayerRollJson: JSON.stringify({
+      method: "coin",
+      stage: "picking",
+      sequenceId: 1,
+      coin: { assignedFaces: {} },
+    }),
+    isBotMatch: true,
+    currentPhase: "",
+    winnerId: "",
+  });
+  spClock.advanceBy(500);
+  assert.equal(spSent.length, 0);
+});

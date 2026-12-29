@@ -119,6 +119,7 @@ export const UI_STRINGS = Object.freeze({
     WEAPON_ENH_REQUIRES_WARRIOR: PLAY_RULE_ERRORS.WEAPON_ENH_REQUIRES_WARRIOR,
     WAITING_OPPONENT_SI: PLAY_RULE_ERRORS.WAITING_OPPONENT_SI,
     MANUAL_DRAW_ARENA_ONLY: PLAY_RULE_ERRORS.MANUAL_DRAW_ARENA_ONLY,
+    AWAITING_FIRST_PLAYER: PLAY_RULE_ERRORS.AWAITING_FIRST_PLAYER,
   },
   DIALOGS: {
     CONFIRM_DEFAULT_ACCEPT: "Accept",
@@ -200,7 +201,112 @@ export const UI_STRINGS = Object.freeze({
     }),
     BOT_SPEED_TOOLTIP: (levelLabel: string, delaySec: string) =>
       `Bot Action Speed: ${levelLabel} (${delaySec}s pause)`,
+    FIRST_PLAYER_METHODS: Object.freeze({
+      dice: "Dice Roll",
+      coin: "Coin Flip",
+      rps: "Rock-Paper-Scissors",
+      rarity_draw: "Rarity Draw",
+    }),
+    FIRST_PLAYER_SHORT_LABELS: Object.freeze({
+      dice: "Dice",
+      coin: "Coin",
+      rps: "RPS",
+      rarity_draw: "Rarity",
+    }),
+    FIRST_PLAYER_METHOD_TOOLTIP: (methodLabel: string) =>
+      `Starting Player Draw Method: ${methodLabel}`,
+    SKIP_FIRST_PLAYER_ANIM_TOOLTIP: "Skip Starting Player Draw Animation",
   },
+  MATCH_HUD: Object.freeze({
+    SOULS_SCORE: (mine: number, opponent: number) => `Souls: ${mine} : ${opponent}`,
+    SOULS_TOOLTIP: "Redeemed Souls (You : Opponent)",
+    TIMER_TOOLTIP: "Elapsed Match Time",
+    FIRST_PLAYER_BADGE: "1st",
+    FIRST_PLAYER_TOOLTIP: "Starting Player",
+  }),
+  FIRST_PLAYER: Object.freeze({
+    TITLE_BY_METHOD: Object.freeze({
+      dice: "Starting Player — Dice Roll",
+      coin: "Starting Player — Coin Flip",
+      rps: "Starting Player — Rock-Paper-Scissors",
+      rarity_draw: "Starting Player — Rarity Draw",
+    }),
+    YOU_LABEL: "You",
+    OPPONENT_DEFAULT: "Opponent",
+    VS_LABEL: "VS",
+    ROLLING_HINT: "Inspect your starting hand below • Click or tap here to skip animation",
+    HUMAN_WON_PROMPT: "You won the draw! Inspect your hand and choose turn order:",
+    OPPONENT_WON_WAITING: (name: string) =>
+      `${name} won the draw and is choosing turn order...`,
+    BOT_WON_PROMPT: (name: string, goesFirst: boolean) =>
+      goesFirst
+        ? `${name} won the draw and chooses to Go First.`
+        : `${name} won the draw and chooses to Go Second.`,
+    HAND_INSPECT_HINT: "Hover (PC) or long-press (Mobile) your hand cards below to inspect",
+    RARITY_PICK_YOUR_CARD: "Choose 1 of the 4 face-down cards:",
+    RARITY_WAIT_OPPONENT_CARD: (name: string) =>
+      `Waiting for ${name} to choose one of the remaining cards...`,
+    RARITY_CARD_SLOT: (num: number) => `Card ${num}`,
+    COIN_PICK_PROMPT: "Choose your side of the coin:",
+    COIN_PLAYER_CALL: (playerLabel: string, faceLabel: string) =>
+      `${playerLabel}: ${faceLabel}`,
+    RPS_PICK_PROMPT: "Choose your symbol (revealed simultaneously):",
+    RPS_LOCKED_WAITING: (name: string) =>
+      `Choice locked! Waiting for ${name}...`,
+    RPS_OPPONENT_READY: (name: string) =>
+      `${name} is ready — choose your symbol!`,
+    RPS_TIE_PROMPT: "Tie! Choose again",
+    RPS_TIE_DETAIL: (symbolLabel: string) =>
+      `Both chose ${symbolLabel} — Tie! Choose again:`,
+    DICE_ROLLED_VALUE: (val: number) => `Rolled ${val}`,
+    BTN_GO_FIRST: "Go First",
+    BTN_GO_SECOND: "Go Second",
+    BTN_CONTINUE: "Continue",
+    COIN_HEADS: "Heads",
+    COIN_TAILS: "Tails",
+    COIN_ASSIGNED: (faceLabel: string) => `Call: ${faceLabel}`,
+    RPS_LABELS: Object.freeze({
+      rock: "Rock",
+      paper: "Paper",
+      scissors: "Scissors",
+    }),
+    RARITY_BADGES: Object.freeze({
+      common: "COMMON",
+      uncommon: "UNCOMMON",
+      rare: "RARE",
+      ultra_rare: "ULTRA RARE",
+    }),
+    MINI_PILE_HINT: "4-Card Pile: 1 Common • 1 Uncommon • 1 Rare • 1 Ultra Rare",
+  }),
+  GAME_OVER: Object.freeze({
+    TITLE_VICTORY: "Victory!",
+    TITLE_DEFEAT: "Defeat",
+    TITLE_DRAW: "Draw",
+    BTN_BACK_TO_LOBBY: "Back to Lobby",
+    PANEL_HEADER: "Match Summary",
+    OUTCOME_FULL_VICTORY: "Full Victory",
+    OUTCOME_PARTIAL_VICTORY: "Partial Victory",
+    OUTCOME_FULL_DEFEAT: "Full Defeat",
+    OUTCOME_PARTIAL_DEFEAT: "Partial Defeat",
+    OUTCOME_DRAW: "Draw",
+    FINAL_SCORE: (mine: number, opponent: number) => `Final Score: ${mine} – ${opponent}`,
+    SOULS_SUBTITLE: "Redeemed Souls",
+    DURATION_LABEL: "Match Time",
+    TURNS_LABEL: "Turns Played",
+    STARTING_PLAYER_LABEL: "Starting Player",
+    STARTING_PLAYER_FALLBACK: "—",
+    STARTING_PLAYER_VALUE: (name: string) => `${name} (1st)`,
+    DECK_UPDATED_HEADER: "Deck Stats Updated ✓",
+    DECK_RECORD_FORMAT: (
+      winsFull: number,
+      winsPartial: number,
+      lossesFull: number,
+      lossesPartial: number,
+      ties: number,
+    ) => `W: ${winsFull}/${winsPartial}  •  L: ${lossesFull}/${lossesPartial}  •  T: ${ties}`,
+    DECK_CARDS_FORMAT: (main: number, reserve: number) => `M: ${main}  R: ${reserve}`,
+    STAT_DELTA_BADGE: "+1",
+  }),
   CARD_STATUS: {
     NEGATED: "Negated",
     CONVERTED: (targetLabel: string) =>

@@ -403,7 +403,7 @@ test("hard difficulty 2-ply Rescue Attempt rewards smaller Hero inducing LOSING_
     Toughness: 5,
     zone: ZONES.TERRITORY,
   });
-  // Larger Red Hero (6/8): stalemates (neither dies, 6<7 and 7<8) -> defender played last, NO Blue GE synergy
+  // Larger Red Hero (6/8): stalemates (neither dies, 6<7 and 7<8) -> defender played last, holds minor Red GE (no 2-ply LOSING_NUMBERS initiative)
   const bigRedHero = makeCard({
     id: "hero_big_red",
     Name: "Big Red Hero",
@@ -423,6 +423,15 @@ test("hard difficulty 2-ply Rescue Attempt rewards smaller Hero inducing LOSING_
     Toughness: 0,
     zone: ZONES.HAND,
   });
+  const redMinorGe = makeCard({
+    id: "ge_red_minor",
+    Name: "Minor Red Spear",
+    Type: ["Good Enhancement"],
+    Brigade: ["Red"],
+    Strength: 1,
+    Toughness: 1,
+    zone: ZONES.HAND,
+  });
 
   const state = {
     activePlayer: "bot",
@@ -433,7 +442,7 @@ test("hard difficulty 2-ply Rescue Attempt rewards smaller Hero inducing LOSING_
       bot: {
         sessionId: "bot",
         [ZONES.TERRITORY]: [smallBlueHero, bigRedHero],
-        [ZONES.HAND]: [blueBuffGe],
+        [ZONES.HAND]: [blueBuffGe, redMinorGe],
       },
       opp: {
         sessionId: "opp",
@@ -444,7 +453,7 @@ test("hard difficulty 2-ply Rescue Attempt rewards smaller Hero inducing LOSING_
   };
 
   const candSmall = { card: smallBlueHero, synergy: 1 };
-  const candBig = { card: bigRedHero, synergy: 0 };
+  const candBig = { card: bigRedHero, synergy: 1 };
 
   const normalSmall = normalPolicy.scoreRescueCandidate(candSmall, state, "bot");
   const normalBig = normalPolicy.scoreRescueCandidate(candBig, state, "bot");

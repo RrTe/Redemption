@@ -62,7 +62,11 @@ export class GameStateManager {
     const playerCount = state.players.size;
     const opponentId = this.findOpponentId(state);
     const opponent = opponentId ? state.players.get(opponentId) : undefined;
-    const gameStarted = !!state.activePlayer && state.activePlayer !== "";
+    const gameStarted = Boolean(
+      (state.activePlayer && state.activePlayer !== "") ||
+        state.awaitingFirstPlayerChoice ||
+        state.currentPhase,
+    );
 
     log(
       "GameState",

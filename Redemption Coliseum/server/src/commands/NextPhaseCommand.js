@@ -13,7 +13,7 @@ const logger = require("../utils/logger");
  */
 class NextPhaseCommand extends BaseCommand {
   execute(message) {
-    if (this.state?.winnerId) return;
+    if (this.state?.winnerId || this.state?.awaitingFirstPlayerChoice) return;
     if (this.client.sessionId !== this.state.activePlayer) return;
 
     const player = this.state.players.get(this.client.sessionId);

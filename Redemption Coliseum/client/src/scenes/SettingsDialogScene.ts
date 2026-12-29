@@ -1,8 +1,10 @@
 import Phaser from "phaser";
-import { SettingsManager } from "../managers/SettingsManager";
+import { SettingsManager, type FirstPlayerMethod } from "../managers/SettingsManager";
 import { SoundManager } from "../managers/SoundManager";
 import { TooltipManager } from "../ui/managers/TooltipManager";
+import { buildSettingsFirstPlayerControl } from "../ui/components/SettingsFirstPlayerControl";
 import { UI_STRINGS } from "../constants/uiStrings";
+import { DEFAULT_FIRST_PLAYER_METHOD } from "../../../shared/firstPlayerConstants.js";
 import {
   BOT_SPEED_PRESETS,
   DEFAULT_BOT_SPEED,
@@ -96,70 +98,12 @@ export class SettingsDialogScene extends Phaser.Scene {
     // 2. Container für den Dialog (für die Slide-In Animation)
     this.container = this.add.container(width + 400, height / 2); // Startet außerhalb rechts
 
-    // --- Schriftrollen-Optik ---
-    /*
-    const scrollWidth = 350;
-    const scrollHeight = 500;
-    const paperColor = 0xf5e6c4; // Pergament-Farbe
-    const woodColor = 0x5c3a21; // Holz-Farbe für die Rollen
-
-    const scrollGraphics = this.add.graphics();
-
-    // Papier (Körper)
-    scrollGraphics.fillStyle(paperColor, 0.95); // Leicht transparent
-    scrollGraphics.fillRoundedRect(
-      -scrollWidth / 2,
-      -scrollHeight / 2,
-      scrollWidth,
-      scrollHeight,
-      10
-    );
-
-    // Papier (Schatten/Tiefe am Rand)
-    scrollGraphics.lineStyle(4, 0xdcbfa6, 0.5);
-    scrollGraphics.strokeRoundedRect(
-      -scrollWidth / 2,
-      -scrollHeight / 2,
-      scrollWidth,
-      scrollHeight,
-      10
-    );
-
-    // Holzrollen (Oben und Unten) - stilisiert
-    scrollGraphics.fillStyle(woodColor, 1);
-    // Oben
-    scrollGraphics.fillRoundedRect(
-      -scrollWidth / 2 - 20,
-      -scrollHeight / 2 - 25,
-      scrollWidth + 40,
-      30,
-      15
-    );
-    // Unten
-    scrollGraphics.fillRoundedRect(
-      -scrollWidth / 2 - 20,
-      scrollHeight / 2 - 5,
-      scrollWidth + 40,
-      30,
-      15
-    );
-
-    // Goldene Verzierungen an den Rollenenden
-    scrollGraphics.fillStyle(0xffd700, 1);
-    scrollGraphics.fillCircle(-scrollWidth / 2 - 15, -scrollHeight / 2 - 10, 8);
-    scrollGraphics.fillCircle(scrollWidth / 2 + 15, -scrollHeight / 2 - 10, 8);
-    scrollGraphics.fillCircle(-scrollWidth / 2 - 15, scrollHeight / 2 + 10, 8);
-    scrollGraphics.fillCircle(scrollWidth / 2 + 15, scrollHeight / 2 + 10, 8);
-
-    this.container.add(scrollGraphics);
-    */
-
     // --- Schriftrollen-Optik (Bild) ---
     const showBotSpeed = this.isBotMatch && !this.isArenaMode;
     const scrollBg = this.add.image(0, 0, "scroll_bg");
     scrollBg.setDisplaySize(
-      scrollBg.width * 1.3,
-      scrollBg.height + (showBotSpeed ? 130 : 60),
+      scrollBg.width * 1.34,
+      scrollBg.height + (showBotSpeed ? 276 : 206),
     );
     this.container.add(scrollBg);
 
@@ -174,16 +118,8 @@ export class SettingsDialogScene extends Phaser.Scene {
     }
 
     // --- Inhalt ---
-
-    // Titel (Optional, falls Icons nicht reichen)
-    // const title = this.add.text(0, -scrollHeight/2 + 40, "SETTINGS", { font: "bold 24px Arial", color: "#5c3a21" }).setOrigin(0.5);
-    // this.container.add(title);
-
-    let currentY = showBotSpeed ? LAYOUT.START_Y - 30 : LAYOUT.START_Y;
-    const gapY = LAYOUT.GAP_Y;
-
-    // TIPP: Hiermit kannst du alle Regler und Schalter zusammen nach links (Minus-Wert) 
-    // oder rechts (Plus-Wert) verschieben, um die Ränder der Rolle perfekt auszutarieren.
+    const gapY = 74;
+    let currentY = showBotSpeed ? -242 : -206;
     const globalOffsetX = 20;
 
     // 2. Music Volume
@@ -211,6 +147,24 @@ export class SettingsDialogScene extends Phaser.Scene {
       this.createBotSpeedSlider(globalOffsetX, currentY);
       currentY += gapY;
     }
+
+    // 4b. Starting Player Draw Method (4-mode selector)
+    const initialMethod: FirstPlayerMethod =
+      this.settingsManager.get("firstPlayerMethod") || DEFAULT_FIRST_PLAYER_METHOD;
+    buildSettingsFirstPlayerControl({
+      scene: this,
+      container: this.container,
+      x: globalOffsetX,
+      y: currentY,
+      width: LAYOUT.SLIDER_WIDTH,
+      initialMethod,
+      onSelect: (method) => {
+        this.soundManager.playSound("UI_TOGGLE");
+        this.updateSetting("firstPlayerMethod", method);
+      },
+      attachTooltip: (target, getText) => this.attachTooltip(target, getText),
+    });
+    currentY += gapY + 18;
 
     // --- 2-Spalten Layout für Toggles ---
     const leftColX = -80 + globalOffsetX;
@@ -253,12 +207,20 @@ export class SettingsDialogScene extends Phaser.Scene {
       true,
       UI_STRINGS.SETTINGS.HAND_FAN_TOOLTIP,
     );
+    toggleY += gapY;
+
+    // Reihe 3 (Skip Starting Player Draw Animation)
+    this.createToggle(
+      leftColX,
+      toggleY,
+      "⏩",
+      "skipFirstPlayerAnimation",
+      false,
+      UI_STRINGS.SETTINGS.SKIP_FIRST_PLAYER_ANIM_TOOLTIP,
+    );
 
     // 5. Close Button (Unten)
-    // TIPP: Hier kannst du die vertikale Position des roten X einstellen! 
-    // Wir nehmen den Y-Wert der letzten Schalterreihe (toggleY), rechnen einen Standardabstand (gapY) dazu
-    // und korrigieren ihn dann nach oben oder unten (z.B. +10 schiebt es weiter nach unten).
-    const closeBtnY = toggleY + gapY + 25;
+    const closeBtnY = toggleY + gapY + 12;
     const closeBtn = this.add
       .text(0, closeBtnY, "✖", {
         fontSize: "40px",
@@ -698,7 +660,9 @@ export class SettingsDialogScene extends Phaser.Scene {
       key === "inGameSupportEnabled" ||
       key === "musicVolume" ||
       key === "sfxVolume" ||
-      key === "botSpeed"
+      key === "botSpeed" ||
+      key === "firstPlayerMethod" ||
+      key === "skipFirstPlayerAnimation"
     ) {
       // ✨ FIX: Sende das Event global an das Spiel, damit SoundManager (global) UND Szenen (lokal) es hören können.
       this.game.events.emit("settings-changed");

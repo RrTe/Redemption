@@ -1,4 +1,8 @@
 import Phaser from "phaser";
+import {
+  createGoldRayBurstLayers,
+  type GoldRayBurstController,
+} from "../utils/GoldRayBurstHelper";
 
 export interface MenuTileData {
   id: string;
@@ -13,6 +17,7 @@ export interface MenuTileData {
 export class MenuTile {
   public container: Phaser.GameObjects.Container;
   private scene: Phaser.Scene;
+  private rayAura: GoldRayBurstController;
 
   constructor(
     scene: Phaser.Scene,
@@ -25,8 +30,6 @@ export class MenuTile {
     this.container = scene.add.container(x, y);
     this.container.setData("id", data.id);
 
-    this.ensureTextures();
-
     // Get original texture size to calculate scale
     const texture = scene.textures.get(data.imageKey).getSourceImage();
     const originalW = texture ? texture.width : 500;
@@ -35,30 +38,8 @@ export class MenuTile {
     const displayWidth = targetWidth;
     const displayHeight = texture ? texture.height * targetScale : 300;
 
-    // 1. MTG Arena-style Rotating Golden Ray Flares (behind shadow & image)
-    const rayScale = (displayWidth * 1.5) / 512;
-
-    // Base soft radial glow
-    const baseGlow = scene.add.image(0, 0, "light_glow");
-    baseGlow.setScale((displayWidth * 1.8) / 512);
-    baseGlow.setTint(0xff8c00); // warm orange/gold
-    baseGlow.setAlpha(0);
-    baseGlow.setBlendMode(Phaser.BlendModes.ADD);
-    this.container.add(baseGlow);
-
-    const ray1 = scene.add.image(0, 0, "gold_ray_burst");
-    ray1.setScale(rayScale);
-    ray1.setTint(0xffd700); // Yellow-gold
-    ray1.setAlpha(0);
-    ray1.setBlendMode(Phaser.BlendModes.ADD);
-    this.container.add(ray1);
-
-    const ray2 = scene.add.image(0, 0, "gold_ray_burst");
-    ray2.setScale(rayScale * 1.15);
-    ray2.setTint(0xffa500); // Layered depth
-    ray2.setAlpha(0);
-    ray2.setBlendMode(Phaser.BlendModes.ADD);
-    this.container.add(ray2);
+    // 1. MTG Arena-style Rotating Golden Ray Flares (shared DRY helper)
+    this.rayAura = createGoldRayBurstLayers(scene, this.container, displayWidth);
 
     // 2. Offset Shadow for 3D elevation look
     const shadow = scene.add.image(15, 15, data.imageKey);
@@ -273,38 +254,7 @@ export class MenuTile {
         ease: "Cubic.easeOut",
       });
 
-      scene.tweens.add({
-        targets: [baseGlow, ray1, ray2],
-        alpha: (target) => (target === baseGlow ? 0.5 : 0.7),
-        duration: 200,
-        ease: "Cubic.easeOut",
-      });
-
-      const tweenRay1 = scene.tweens.add({
-        targets: ray1,
-        angle: 360,
-        duration: 12000,
-        repeat: -1,
-      });
-
-      const tweenRay2 = scene.tweens.add({
-        targets: ray2,
-        angle: -360,
-        duration: 18000,
-        repeat: -1,
-      });
-
-      const tweenPulse = scene.tweens.add({
-        targets: [ray1, ray2],
-        scaleX: (idx) => (idx === 0 ? rayScale : rayScale * 1.15) * 1.12,
-        scaleY: (idx) => (idx === 0 ? rayScale : rayScale * 1.15) * 1.12,
-        duration: 1500,
-        yoyo: true,
-        repeat: -1,
-        ease: "Sine.easeInOut",
-      });
-
-      this.container.setData("rayTweens", [tweenRay1, tweenRay2, tweenPulse]);
+      this.rayAura.activate();
     });
 
     btnImg.on("pointerout", () => {
@@ -359,64 +309,14 @@ export class MenuTile {
         ease: "Cubic.easeOut",
       });
 
-      scene.tweens.add({
-        targets: [baseGlow, ray1, ray2],
-        alpha: 0,
-        duration: 200,
-        ease: "Cubic.easeOut",
-      });
-
-      const tweens = this.container.getData("rayTweens") as Phaser.Tweens.Tween[];
-      if (tweens) {
-        tweens.forEach((t) => t.stop());
-      }
-      ray1.setAngle(0);
-      ray2.setAngle(0);
+      this.rayAura.deactivate();
     });
 
     btnImg.on("pointerdown", data.action);
   }
 
-  private ensureTextures() {
-    if (!this.scene.textures.exists("gold_ray_burst")) {
-      const size = 512;
-      const rt = this.scene.make.graphics({ x: 0, y: 0 });
-
-      const centerX = size / 2;
-      const centerY = size / 2;
-      const rayCount = 36;
-      const outerRadius = size / 2;
-
-      for (let r = outerRadius; r > 10; r -= 4) {
-        const alpha = Math.pow(1 - r / outerRadius, 2.8) * 0.15;
-        rt.fillStyle(0xffffff, alpha);
-        rt.fillCircle(centerX, centerY, r);
-      }
-
-      for (let i = 0; i < rayCount; i++) {
-        const angle = (i / rayCount) * Math.PI * 2;
-        const length = outerRadius * (0.6 + 0.4 * Math.sin(i * 3.5));
-
-        rt.lineStyle(1.8, 0xffffff, 0.04);
-        rt.beginPath();
-        rt.moveTo(centerX, centerY);
-        rt.lineTo(
-          centerX + Math.cos(angle) * length,
-          centerY + Math.sin(angle) * length
-        );
-        rt.strokePath();
-      }
-
-      rt.generateTexture("gold_ray_burst", size, size);
-      rt.destroy();
-    }
-  }
-
   public destroy() {
-    const tweens = this.container.getData("rayTweens") as Phaser.Tweens.Tween[];
-    if (tweens) {
-      tweens.forEach((t) => t.stop());
-    }
+    this.rayAura.destroy();
     this.container.destroy();
   }
 

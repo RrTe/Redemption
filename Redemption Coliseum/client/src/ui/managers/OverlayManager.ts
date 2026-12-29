@@ -4,6 +4,9 @@ import { type SoundManager } from "../../managers/SoundManager";
 import { type DialogManager } from "./DialogManager"; // ✨ NEU
 import { log } from "../../utils/logger";
 import { DomUIManager } from "./GameDomManager"; // ✨ NEU
+import { DeckStatsUpdater } from "../../managers/DeckStatsUpdater";
+import { EndOfGamePanel } from "../components/EndOfGamePanel";
+import { UI_STRINGS } from "../../constants/uiStrings";
 
 /**
  * Manages all UI overlays like "Waiting for Player", "Game Over", and the help screen.
@@ -17,6 +20,8 @@ export class OverlayManager {
 
   private waitingOverlay: Phaser.GameObjects.Container | null = null;
   private gameOverOverlay: Phaser.GameObjects.Container | null = null;
+  private gameOverResizeHandler: ((gameSize: { width: number; height: number }) => void) | null = null;
+  private gameOverToken = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -40,6 +45,14 @@ export class OverlayManager {
   public destroy() {
     this.domUIManager.destroy(); // ✨ NEU
     this.hideWaitingOverlay();
+    this.cleanupGameOverOverlay();
+  }
+
+  private cleanupGameOverOverlay() {
+    if (this.gameOverResizeHandler) {
+      this.scene.scale?.off?.("resize", this.gameOverResizeHandler);
+      this.gameOverResizeHandler = null;
+    }
     if (this.gameOverOverlay) {
       this.gameOverOverlay.destroy();
       this.gameOverOverlay = null;
@@ -47,54 +60,97 @@ export class OverlayManager {
   }
 
   public showGameOverOverlay(isWinner: boolean) {
-    if (this.gameOverOverlay) {
-      this.gameOverOverlay.destroy();
-      this.gameOverOverlay = null;
-    }
+    this.cleanupGameOverOverlay();
+    const currentToken = ++this.gameOverToken;
 
     log(
       "UI",
       `Showing Game Over overlay. Player has ${isWinner ? "won" : "lost"}.`,
     );
 
+    void DeckStatsUpdater.evaluateAndRecordMatch({
+      roomId: this.room.roomId || "game_room",
+      state: this.room.state,
+      mySessionId: this.room.sessionId,
+    }).then(({ summary, updatedDeck }) => {
+      if (currentToken !== this.gameOverToken || !this.scene?.sys?.isActive?.()) {
+        return;
+      }
+      this.renderGameOverOverlayElements(summary, updatedDeck);
+    });
+  }
+
+  private renderGameOverOverlayElements(summary: any, updatedDeck: any) {
+    this.cleanupGameOverOverlay();
     const { width, height } = this.scene.scale;
     this.gameOverOverlay = this.scene.add.container(0, 0).setDepth(11000);
 
     const bg = this.scene.add
-      .rectangle(0, 0, width, height, 0x000000, 0.8)
+      .rectangle(0, 0, width, height, 0x000000, 0.82)
       .setOrigin(0)
       .setInteractive();
 
-    const titleText = isWinner ? "Victory!" : "Defeat";
-    const titleColor = isWinner ? 0xffd700 : 0xaaaaaa;
+    const titleColor =
+      summary.outcomeKind === "tie"
+        ? 0xfde68a
+        : summary.outcomeKind.startsWith("win")
+          ? 0xffd700
+          : 0xaaaaaa;
 
     const title = this.scene.add
-      .bitmapText(width / 2, height / 2 - 100, "fairydust", titleText, 96)
+      .bitmapText(width / 2, 50, "fairydust", summary.titleText, 84)
       .setOrigin(0.5)
       .setTint(titleColor)
       .setDropShadow(4, 4, 0x000000, 0.9);
 
+    const summaryPanel = new EndOfGamePanel(this.scene, summary, updatedDeck);
+
     const backButton = this.createStyledButton(
       width / 2,
-      height / 2 + 80,
-      "Back to Lobby",
+      height - 56,
+      UI_STRINGS.GAME_OVER.BTN_BACK_TO_LOBBY,
       () => {
         this.soundManager?.stopMusic();
-        this.soundManager?.stopEverything(); // Sicherstellen, dass alle Sounds gestoppt werden
+        this.soundManager?.stopEverything();
         this.room.leave();
         localStorage.removeItem("reconnectionToken");
-        localStorage.removeItem("reconnectionRoomId"); // ✨ NEU: Filter löschen
+        localStorage.removeItem("reconnectionRoomId");
         this.scene.scene.start("LobbyScene");
       },
     );
 
-    this.gameOverOverlay.add([bg, title, backButton]);
+    const applyResponsivePositions = (w: number, h: number) => {
+      bg.setSize(w, h);
+      const isLow = h < 520;
+      const btnScale = isLow ? Math.max(0.68, h / 520) : 1.0;
+      const titleSize = isLow ? Math.max(38, Math.round(h * 0.13)) : 84;
+      title.setFontSize(titleSize);
+      const titleY = isLow ? Math.max(26, h * 0.09) : Math.max(64, h * 0.13);
+      title.setPosition(w / 2, titleY);
+
+      const backY = h - (isLow ? Math.max(28, 34 * btnScale) : 64);
+      backButton.setPosition(w / 2, backY).setScale(btnScale);
+
+      const topClearY = titleY + titleSize * 0.48 + (isLow ? 8 : 18);
+      const bottomClearY = backY - 30 * btnScale - (isLow ? 8 : 18);
+      summaryPanel.layoutBetween(w, h, topClearY, bottomClearY);
+    };
+
+    applyResponsivePositions(width, height);
+    this.gameOverResizeHandler = (gs) => {
+      if (gs.width > 0 && gs.height > 0) {
+        applyResponsivePositions(gs.width, gs.height);
+      }
+    };
+    this.scene.scale.on("resize", this.gameOverResizeHandler);
+
+    this.gameOverOverlay.add([bg, title, summaryPanel.container, backButton]);
     this.gameOverOverlay.setAlpha(0);
 
     this.scene.tweens.add({
       targets: this.gameOverOverlay,
       alpha: 1,
-      duration: 1000,
+      duration: 600,
       ease: "Power1",
     });
   }

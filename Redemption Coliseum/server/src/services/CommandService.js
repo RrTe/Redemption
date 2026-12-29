@@ -51,6 +51,7 @@ const {
 } = require("../commands/RespondPhaseTransitionCommand");
 const { PassInitiativeCommand } = require("../commands/PassInitiativeCommand");
 const { ActivateAbilityCommand } = require("../commands/ActivateAbilityCommand");
+const { ChooseFirstPlayerCommand } = require("../commands/ChooseFirstPlayerCommand");
 const {
   CHRONICLE_MESSAGES,
 } = require("../../../shared/effectChronicleConstants");
@@ -90,6 +91,7 @@ class CommandService {
     room.dispatcher.register(AST_MESSAGES.SELECT_TARGET, SelectTargetCommand);
     room.dispatcher.register(AST_MESSAGES.RESPOND_OPTIONAL_ABILITY, RespondOptionalAbilityCommand);
     room.dispatcher.register(CLIENT_MESSAGES.ACTIVATE_ABILITY, ActivateAbilityCommand);
+    room.dispatcher.register(CLIENT_MESSAGES.CHOOSE_FIRST_PLAYER, ChooseFirstPlayerCommand);
   }
 }
 

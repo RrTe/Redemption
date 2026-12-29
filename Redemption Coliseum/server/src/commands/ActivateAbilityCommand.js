@@ -26,6 +26,7 @@ class ActivateAbilityCommand extends BaseCommand {
    * @param {{ cardId: string, abilityId?: string, choiceGroup?: string }} message Client payload.
    */
   execute(message) {
+    if (this.state?.awaitingFirstPlayerChoice) return;
     const player = this.state?.players?.get?.(this.client?.sessionId);
     if (!player) return;
 

@@ -386,12 +386,15 @@ export class GameLoadingScene extends BaseLoadingScene {
       "assets/ui/icons/icon_attach_success.png",
     );
 
-    // === Karten ===
+    // === Karten & Startspieler-Münze ===
     this.load.image({
       key: "card-back",
       url: "assets/cards/cardback.jpg",
       config: { mipmaps: true },
     } as any);
+    this.load.image("cardback", "assets/cards/cardback.jpg");
+    this.load.image("coin_heads", "assets/gfx/coin_heads.png");
+    this.load.image("coin_tails", "assets/gfx/coin_tails.png");
 
     // === Hintergründe ===
     this.load.image(

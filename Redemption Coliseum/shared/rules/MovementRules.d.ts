@@ -15,6 +15,7 @@ export const PLAY_RULE_ERRORS: Readonly<{
   WEAPON_ENH_REQUIRES_WARRIOR: string;
   WAITING_OPPONENT_SI: string;
   MANUAL_DRAW_ARENA_ONLY: string;
+  AWAITING_FIRST_PLAYER: string;
 }>;
 
 export class MovementRules {

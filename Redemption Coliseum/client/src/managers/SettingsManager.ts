@@ -4,6 +4,12 @@ import {
   DEFAULT_BOT_SPEED,
   type BotSpeedKey,
 } from "../../../shared/botConstants";
+import {
+  DEFAULT_FIRST_PLAYER_METHOD,
+  normalizeFirstPlayerMethod,
+} from "../../../shared/firstPlayerConstants.js";
+
+export type FirstPlayerMethod = "dice" | "coin" | "rps" | "rarity_draw";
 
 /**
  * Definiert die Struktur der Spieleinstellungen.
@@ -18,6 +24,8 @@ export interface GameSettings {
   handCardsFanned: boolean; // ✨ NEU: Option für aufgefächerte Handkarten
   inGameSupportEnabled: boolean; // ✨ NEU: Option für In-Game Support (Visualisierungen von Aktionen etc.)
   botSpeed: BotSpeedKey;
+  firstPlayerMethod: FirstPlayerMethod;
+  skipFirstPlayerAnimation: boolean;
 }
 
 /**
@@ -33,6 +41,8 @@ const DEFAULTS: GameSettings = {
   handCardsFanned: true, // ✨ NEU: Standardmäßig aufgefächert
   inGameSupportEnabled: true, // ✨ NEU: Standardmäßig an
   botSpeed: DEFAULT_BOT_SPEED,
+  firstPlayerMethod: DEFAULT_FIRST_PLAYER_METHOD,
+  skipFirstPlayerAnimation: false,
 };
 
 const STORAGE_KEY = "redemption-coliseum-settings";
@@ -58,12 +68,14 @@ export class SettingsManager {
         if (!Object.prototype.hasOwnProperty.call(BOT_SPEED_PRESETS, merged.botSpeed)) {
           merged.botSpeed = DEFAULT_BOT_SPEED;
         }
+        merged.firstPlayerMethod = normalizeFirstPlayerMethod(merged.firstPlayerMethod);
+        merged.skipFirstPlayerAnimation = Boolean(merged.skipFirstPlayerAnimation);
         return merged;
       }
-    } catch (error) {
-      error("SettingsManager", // ✨ FIX: Logger nutzen
+    } catch (err) {
+      error("SettingsManager",
         "Error loading settings from localStorage",
-        error,
+        err,
       );
     }
     return { ...DEFAULTS };

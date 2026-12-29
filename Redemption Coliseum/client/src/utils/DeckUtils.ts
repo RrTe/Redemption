@@ -1,10 +1,15 @@
 import { log, error } from "./logger";
 
+export type DeckSourceType = "local" | "prebuilt" | "community" | "custom" | "random";
+
 export interface DeckData {
   name?: string;
   main: string[];
   reserve: string[];
   rawMeta?: any;
+  sourceType?: DeckSourceType;
+  localDeckId?: string;
+  category?: string;
 }
 
 export class DeckUtils {

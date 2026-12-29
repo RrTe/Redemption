@@ -16,6 +16,11 @@ import {
   type BotDeckId,
   type BotDifficulty,
 } from "../../../shared/botConstants.js";
+import {
+  DEFAULT_FIRST_PLAYER_METHOD,
+  normalizeFirstPlayerMethod,
+} from "../../../shared/firstPlayerConstants.js";
+import type { SettingsManager } from "../managers/SettingsManager";
 import { UI_STRINGS } from "../constants/uiStrings";
 
 export interface BotDeckValidationResult {
@@ -137,6 +142,13 @@ export class LobbyNetworkManager {
     this.lobbyRoom?.send("requestMusic");
   }
 
+  private resolveFirstPlayerMethod(): string {
+    const settings = this.scene?.registry?.get?.("settingsManager") as SettingsManager | undefined;
+    return normalizeFirstPlayerMethod(
+      settings?.get?.("firstPlayerMethod") || DEFAULT_FIRST_PLAYER_METHOD,
+    );
+  }
+
   public async createGame(options: {
     playerName: string;
     deck: DeckData;
@@ -163,6 +175,7 @@ export class LobbyNetworkManager {
         savedState: options.savedState,
         isArenaMode: isArena,
         isSandboxMode: isArena,
+        firstPlayerMethod: this.resolveFirstPlayerMethod(),
       };
 
       log("LobbyNetwork", `[LobbyNetwork] Calling client.create('${ROOM_NAMES.GAME}') with isArenaMode=${isArena}:`, roomOptions);
@@ -237,6 +250,7 @@ export class LobbyNetworkManager {
         isSandboxMode: false,
         isBotMatch: true,
         botDifficulty: options.botDifficulty,
+        firstPlayerMethod: this.resolveFirstPlayerMethod(),
       };
 
       if (options.botCustomDeck) {
@@ -275,6 +289,7 @@ export class LobbyNetworkManager {
         deck: options.deck,
         playerName: options.playerName,
         deckName: options.deck.name || "Random Deck",
+        firstPlayerMethod: this.resolveFirstPlayerMethod(),
       };
       const room = await this.client.joinById(roomId, joinOptions);
       this.handleJoinSuccess(room as TypedRoom);

@@ -42,6 +42,7 @@ export const PLAY_RULE_ERRORS = Object.freeze({
   WEAPON_ENH_REQUIRES_WARRIOR: "Weapon-Class Enhancement requires a matching Warrior in Territory!",
   WAITING_OPPONENT_SI: "Waiting for opponent's Special Initiative!",
   MANUAL_DRAW_ARENA_ONLY: "Manual drawing is only available in Arena Mode.",
+  AWAITING_FIRST_PLAYER: "Choose the starting player before playing cards!",
 });
 
 function _getRawClassField(card) {
@@ -562,6 +563,16 @@ export class MovementRules {
    * @returns {{ valid: boolean, error?: string }}
    */
   static validate(ctx) {
+    const isArena = Boolean(ctx.isArena ?? (ctx.state?.isArenaMode ?? ctx.state?.isSandboxMode));
+    if (
+      !isArena &&
+      !ctx.options?.isAbilityAction &&
+      !ctx.options?.isUndo &&
+      Boolean(ctx.state?.awaitingFirstPlayerChoice)
+    ) {
+      return { valid: false, error: PLAY_RULE_ERRORS.AWAITING_FIRST_PLAYER };
+    }
+
     const ownershipRes = this.manualBoardOwnershipRule(ctx);
     if (!ownershipRes.valid) return ownershipRes;
 

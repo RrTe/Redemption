@@ -49,6 +49,8 @@ export interface GameLayout {
     radius: number;
   };
   modeIndicator: { x: number; y: number; size: number };
+  scoreBadge: Phaser.Geom.Rectangle;
+  matchTimer: Phaser.Geom.Rectangle;
   nextPhaseButton: { x: number; y: number };
   undoButton: { x: number; y: number };
   concedeButton: { x: number; y: number };
@@ -209,10 +211,13 @@ export function calculateLayout(
   const opponentHandY = isMobileBattle
     ? -Math.round(baseCardHeight * 0.32)
     : Math.round(baseCardHeight * 0.12);
+  // Fit opponentHand proportionally to actual 8-card fan/row width so top-left/right HUD corridors stay collision-free
+  const opponentHandWidth = Math.min(boardWidth * 0.48, handCardWidth * 3.85);
+  const opponentHandX = boardX + (boardWidth - opponentHandWidth) / 2;
   const opponentHand = new Phaser.Geom.Rectangle(
-    handZoneX,
+    opponentHandX,
     opponentHandY,
-    handZoneWidth,
+    opponentHandWidth,
     handZoneHeight,
   );
 
@@ -315,13 +320,12 @@ export function calculateLayout(
   const barPaddingX = iconSize * 0.6;
   const phaseBarWidth = totalIconsWidth + barPaddingX * 2;
 
-  const rightSpacing = isLowHeight ? pileWidth * 0.4 : 0;
-  const opponentHandRight = opponentHand.x + opponentHand.width;
-  const spaceRight = playerOuterColX - opponentHandRight;
+  const anchorHandRight = handZoneX + handZoneWidth;
+  const spaceRight = playerOuterColX - anchorHandRight;
 
   const iconsCenterX = isLowHeight
-    ? width - rightSpacing - EDGE_MARGIN - (phaseBarWidth / 2)
-    : opponentHandRight + spaceRight / 2;
+    ? width - EDGE_MARGIN - (phaseBarWidth / 2)
+    : anchorHandRight + spaceRight / 2;
   const iconsCenterY = opponentHand.centerY + 30;
   const iconsStartX = iconsCenterX - totalIconsWidth / 2 + iconSize / 2;
 
@@ -349,6 +353,47 @@ export function calculateLayout(
     y: iconsCenterY,
     size: modeIndicatorSize,
   };
+
+  // Dynamic top HUD slots (Phaser.Geom.Rectangle for automatic LayoutManager phase-transition interpolation)
+  const hudGap = Math.max(6, iconGap);
+  const hudBadgeHeight = Math.max(
+    phaseBar.height,
+    Math.round((isLowHeight ? 36 : 42) * buttonScale),
+  );
+  const hudBadgeY = phaseBar.y - hudBadgeHeight / 2;
+
+  const leftCorridorStart = opponentDiscardPile.right + hudGap;
+  const leftCorridorEnd = opponentHand.x - hudGap;
+  const availableLeftW = Math.max(36, leftCorridorEnd - leftCorridorStart);
+  const desiredScoreW = Math.round((isLowHeight ? 168 : 198) * buttonScale);
+  const scoreBadgeW = Math.min(desiredScoreW, availableLeftW);
+  const scoreBadgeX =
+    leftCorridorEnd > leftCorridorStart
+      ? leftCorridorStart + (availableLeftW - scoreBadgeW) * 0.65
+      : leftCorridorStart;
+  const scoreBadge = new Phaser.Geom.Rectangle(
+    scoreBadgeX,
+    hudBadgeY,
+    scoreBadgeW,
+    hudBadgeHeight,
+  );
+
+  const rightCorridorStart = opponentHand.right + hudGap;
+  const modeIndicatorLeft = modeIndicator.x - modeIndicator.size / 2;
+  const rightCorridorEnd = modeIndicatorLeft - hudGap;
+  const availableRightW = Math.max(34, rightCorridorEnd - rightCorridorStart);
+  const desiredTimerW = Math.round((isLowHeight ? 108 : 124) * buttonScale);
+  const timerBadgeW = Math.min(desiredTimerW, availableRightW);
+  const timerBadgeX =
+    rightCorridorEnd > rightCorridorStart
+      ? rightCorridorStart + (availableRightW - timerBadgeW) * 0.5
+      : rightCorridorStart;
+  const matchTimer = new Phaser.Geom.Rectangle(
+    timerBadgeX,
+    hudBadgeY,
+    timerBadgeW,
+    hudBadgeHeight,
+  );
 
   const buttonSpacing = 55;
   const nextPhaseButtonWidth = 80 * buttonScale;
@@ -479,6 +524,8 @@ export function calculateLayout(
     phaseIcons,
     phaseBar,
     modeIndicator,
+    scoreBadge,
+    matchTimer,
     nextPhaseButton,
     undoButton,
     concedeButton,

@@ -109,6 +109,23 @@ export class PromptRouter {
       return;
     }
 
+    // Headless Bot-vs-Bot starting-player interactive picks & turn-order selection (Single-Player waits for human)
+    if (state.awaitingFirstPlayerChoice && !this._isHumanOpponent(state)) {
+      const botSetupAction = this._decideHeadlessFirstPlayerAction(state);
+      if (botSetupAction) {
+        const { key, payload } = botSetupAction;
+        if (key !== this.inFlightStateKey && key !== this.scheduler.getPendingKey(SLOT_STATE)) {
+          this.scheduler.schedule(SLOT_STATE, key, this.reactionDelayMs, () => {
+            if (this.disposed || !this.latestState?.awaitingFirstPlayerChoice) return;
+            this.inFlightStateKey = key;
+            this.logger.info?.(`[Bot] First-player setup action: ${key}`);
+            this.send(BOT_MESSAGES.CHOOSE_FIRST_PLAYER, payload);
+          });
+        }
+      }
+      return;
+    }
+
     this.pendingTransitionLock = false;
 
     const phaseSig = `${state.round || 0}:${state.activePlayer || ""}:${state.currentPhase || ""}`;
@@ -604,6 +621,64 @@ export class PromptRouter {
     const cardIndex = buildCardIndex(this.latestState, payload?.pileCards);
     const names = ids.map((id) => cardIndex.get(id)?.Name || id);
     return `targets=[${names.join(", ")}]`;
+  }
+
+  /** @private */
+  _decideHeadlessFirstPlayerAction(state) {
+    let roll = null;
+    if (state?.firstPlayerRollJson) {
+      try {
+        roll = JSON.parse(state.firstPlayerRollJson);
+      } catch {
+        roll = null;
+      }
+    }
+
+    const seq = Number(roll?.sequenceId) || 1;
+    if (roll?.stage === "picking") {
+      if (
+        roll.method === "rarity_draw" &&
+        roll.rarityDraw?.activePickerId === this.sessionId
+      ) {
+        const taken = new Set(
+          Object.values(roll.rarityDraw?.pickedSlotsByPlayer || {}).map(Number),
+        );
+        const slotIndex = [0, 1, 2, 3].find((idx) => !taken.has(idx));
+        if (slotIndex !== undefined) {
+          return {
+            key: `fpPick:rarity:${seq}:${this.sessionId}`,
+            payload: { action: "pick", slotIndex },
+          };
+        }
+      } else if (
+        roll.method === "coin" &&
+        !roll.coin?.assignedFaces?.[this.sessionId]
+      ) {
+        return {
+          key: `fpPick:coin:${seq}:${this.sessionId}`,
+          payload: { action: "pick", coinFace: "heads" },
+        };
+      } else if (
+        roll.method === "rps" &&
+        !(roll.rpsPicking?.lockedPlayerIds || []).includes(this.sessionId)
+      ) {
+        const throws = ["rock", "paper", "scissors"];
+        const rpsThrow = throws[Math.floor(Math.random() * throws.length)];
+        return {
+          key: `fpPick:rps:${seq}:${this.sessionId}`,
+          payload: { action: "pick", rpsThrow },
+        };
+      }
+      return null;
+    }
+
+    if (state?.firstPlayerRollWinnerId === this.sessionId) {
+      return {
+        key: `fpOrder:${seq}:${this.sessionId}`,
+        payload: { action: "turn_order", choice: "first" },
+      };
+    }
+    return null;
   }
 
   /** @private */

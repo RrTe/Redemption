@@ -36,6 +36,8 @@ const STUB_MODULES = {
     }
     class Rectangle {
       constructor(x = 0, y = 0, w = 0, h = 0) { this.x = x; this.y = y; this.width = w; this.height = h; }
+      get left() { return this.x; }
+      get top() { return this.y; }
       get right() { return this.x + this.width; }
       get bottom() { return this.y + this.height; }
       get centerX() { return this.x + this.width / 2; }

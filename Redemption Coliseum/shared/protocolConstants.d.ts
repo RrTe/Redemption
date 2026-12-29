@@ -17,6 +17,7 @@ export declare const CLIENT_MESSAGES: {
   readonly REQUEST_MANUAL_ABILITIES: "requestManualAbilities";
   readonly ACTIVATE_ABILITY: "activateAbility";
   readonly SET_BOT_SPEED: "setBotSpeed";
+  readonly CHOOSE_FIRST_PLAYER: "chooseFirstPlayer";
 };
 
 export declare const SERVER_MESSAGES: {

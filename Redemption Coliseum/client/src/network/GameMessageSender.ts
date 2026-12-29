@@ -4,6 +4,7 @@ import type {
   MoveCardMessage,
   SelectTargetMessage,
   RespondOptionalAbilityMessage,
+  ChooseFirstPlayerMessage,
 } from "../../../shared/messages.js";
 import { AST_MESSAGES } from "../../../shared/astConstants.js";
 import {
@@ -164,5 +165,16 @@ export class GameMessageSender {
     this.room.send(CHRONICLE_MESSAGES.RESOLVE_ITEM, {
       action: CHRONICLE_ACTIONS.PASS_ALL,
     });
+  }
+
+  public sendChooseFirstPlayer(
+    payload?: "first" | "second" | ChooseFirstPlayerMessage,
+  ): void {
+    const body: ChooseFirstPlayerMessage =
+      typeof payload === "string"
+        ? { action: "turn_order", choice: payload }
+        : payload || { action: "turn_order", choice: "first" };
+    log("Network", `Sending '${CLIENT_MESSAGES.CHOOSE_FIRST_PLAYER}':`, body);
+    this.room.send(CLIENT_MESSAGES.CHOOSE_FIRST_PLAYER, body);
   }
 }

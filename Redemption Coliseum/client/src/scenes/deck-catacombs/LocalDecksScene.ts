@@ -422,6 +422,11 @@ export class LocalDecksScene extends Phaser.Scene {
         let deckData: any = undefined;
         try {
           const isPrebuilt = Boolean(deck.category && deck.category.toLowerCase() !== "local");
+          const sourceType = isPrebuilt
+            ? deck.category?.toLowerCase() === "community"
+              ? "community"
+              : "prebuilt"
+            : "local";
           let wrapped = await this.db.getVirtualDeck(deck.name);
           if (!wrapped && isPrebuilt) {
             wrapped = PrebuiltDeckLoader.getWrappedDeck(deck.name) || null;
@@ -438,12 +443,18 @@ export class LocalDecksScene extends Phaser.Scene {
               name: deck.name,
               main: extractCardIds(wrapped.deckData.main),
               reserve: extractCardIds(wrapped.deckData.reserve),
+              sourceType,
+              localDeckId: deck.id,
+              category: deck.category || "local",
             };
           } else if (deck.cardIds && deck.cardIds.length > 0) {
             deckData = {
               name: deck.name,
               main: [...deck.cardIds],
               reserve: [],
+              sourceType,
+              localDeckId: deck.id,
+              category: deck.category || "local",
             };
           }
         } catch (err) {

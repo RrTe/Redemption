@@ -5,6 +5,7 @@ const MatchService = require("./MatchService");
 const { NETWORK_CONFIG } = require("../../../shared/networkConfig");
 const { AST_MESSAGES } = require("../../../shared/astConstants");
 const { SPECIAL_INITIATIVE_KEY } = require("../../../shared/protocolConstants");
+const { normalizeFirstPlayerMethod } = require("../../../shared/firstPlayerConstants");
 const { botProcessService } = require("./BotProcessService");
 
 class RoomLifecycleService {
@@ -52,6 +53,11 @@ class RoomLifecycleService {
       deckName: options?.deckName || "Random Deck",
       isBot: isBotClient,
     };
+
+    if (!isBotClient && !room._explicitFirstPlayerMethod && options?.firstPlayerMethod) {
+      room.firstPlayerMethod = normalizeFirstPlayerMethod(options.firstPlayerMethod);
+      room._explicitFirstPlayerMethod = true;
+    }
 
     if (room.isBotMatch) {
       if (isBotClient) {
@@ -107,19 +113,19 @@ class RoomLifecycleService {
 
     // Case 1: Consented leave (user intentionally left, clicked Back to Lobby, or closed)
     if (consented) {
-      room.state.players.delete(client.sessionId);
-      if (room.clientViews) {
-        room.clientViews.delete(client.sessionId);
-      }
-
       const humanLeftBotMatch = Boolean(
         room.isBotMatch &&
           (client.sessionId === room.humanSessionId || !client.userData?.isBot),
       );
 
-      // If match was in progress, award victory to remaining opponent by forfeit
-      if (room.state.currentPhase) {
-        const remainingPlayerId = Array.from(room.state.players.keys())[0];
+      // Snapshot final score & award victory to remaining opponent BEFORE deleting leaving player
+      const matchInProgress = Boolean(
+        room.state.currentPhase || room.state.awaitingFirstPlayerChoice,
+      );
+      if (matchInProgress) {
+        const remainingPlayerId = Array.from(room.state.players.keys()).find(
+          (id) => id !== client.sessionId,
+        );
         if (remainingPlayerId) {
           MatchService.endGame(
             room,
@@ -128,6 +134,11 @@ class RoomLifecycleService {
             "Opponent left the match",
           );
         }
+      }
+
+      room.state.players.delete(client.sessionId);
+      if (room.clientViews) {
+        room.clientViews.delete(client.sessionId);
       }
 
       if (humanLeftBotMatch) {
@@ -180,14 +191,14 @@ class RoomLifecycleService {
       logger.info(
         `[Lifecycle] Player reconnection timed out: ${client.sessionId}`,
       );
-      room.state.players.delete(client.sessionId);
-      if (room.clientViews) {
-        room.clientViews.delete(client.sessionId);
-      }
-
-      // If match was in progress, award victory to remaining opponent
-      if (room.state.currentPhase && !room.state.winnerId) {
-        const remainingPlayerId = Array.from(room.state.players.keys())[0];
+      // If match was in progress, award victory to remaining opponent BEFORE removing disconnected player
+      const matchInProgress = Boolean(
+        room.state.currentPhase || room.state.awaitingFirstPlayerChoice,
+      );
+      if (matchInProgress && !room.state.winnerId) {
+        const remainingPlayerId = Array.from(room.state.players.keys()).find(
+          (id) => id !== client.sessionId,
+        );
         if (remainingPlayerId) {
           MatchService.endGame(
             room,
@@ -196,6 +207,11 @@ class RoomLifecycleService {
             "Opponent disconnected (timeout)",
           );
         }
+      }
+
+      room.state.players.delete(client.sessionId);
+      if (room.clientViews) {
+        room.clientViews.delete(client.sessionId);
       }
 
       // If room is empty or human timed out in a bot match, stop bot and disconnect immediately

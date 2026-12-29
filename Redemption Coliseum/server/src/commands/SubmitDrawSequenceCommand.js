@@ -20,6 +20,7 @@ class SubmitDrawSequenceCommand extends BaseCommand {
   }
 
   execute(message) {
+    if (this.state?.awaitingFirstPlayerChoice) return;
     const { step, orderedCardIds } = message || {};
 
     // 1. Verify that client currently holds priority

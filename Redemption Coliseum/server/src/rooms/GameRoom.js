@@ -22,6 +22,7 @@ const { ZONES } = require("../../../shared/zones");
 const { PHASES } = require("../../../shared/phases");
 const { CLIENT_MESSAGES, SERVER_MESSAGES } = require("../../../shared/protocolConstants");
 const { BOT_SPEED_PRESETS, DEFAULT_BOT_SPEED } = require("../../../shared/botConstants");
+const { normalizeFirstPlayerMethod } = require("../../../shared/firstPlayerConstants");
 const { ManualAbilityService } = require("../services/ManualAbilityService");
 const { cardDatabase } = require("../data/cardDatabase");
 const { DeckService } = require("../services/DeckService");
@@ -119,6 +120,8 @@ class GameRoom extends colyseus.Room {
     this.humanSessionId = null;
     this.botSessionId = null;
     this._botJoinToken = isBotMatch ? crypto.randomBytes(16).toString("hex") : null;
+    this._explicitFirstPlayerMethod = Boolean(options?.firstPlayerMethod);
+    this.firstPlayerMethod = normalizeFirstPlayerMethod(options?.firstPlayerMethod);
 
     logger.info(
       `[GameRoom] Room created! roomId: ${this.roomId}, Mode: ${isArenaMode ? "Arena" : "Standard"} (isArenaMode=${isArenaMode}, isBotMatch=${isBotMatch})`,

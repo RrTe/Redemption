@@ -57,6 +57,23 @@ class MoveCardCommand extends BaseCommand {
     }
 
     const isArena = Boolean(this.state.isArenaMode ?? this.state.isSandboxMode);
+    if (!isArena && this.state.awaitingFirstPlayerChoice) {
+      const failedCardId = message?.cardId ?? (typeof message?.index === "string" ? message.index : null);
+      this.client.send("gameToast", {
+        message: PLAY_RULE_ERRORS.AWAITING_FIRST_PLAYER,
+        type: "warning",
+      });
+      if (failedCardId) {
+        this.client.send("cardMoveFailed", {
+          cardId: failedCardId,
+          from: message.from,
+          to: message.to,
+          error: PLAY_RULE_ERRORS.AWAITING_FIRST_PLAYER,
+        });
+      }
+      this.canUndo = false;
+      return;
+    }
     if (!isArena && this.room._pendingBattleResolution) {
       const failedCardId = message?.cardId ?? (typeof message?.index === "string" ? message.index : null);
       this.client.send("gameToast", {

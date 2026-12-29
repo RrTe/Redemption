@@ -5,6 +5,7 @@ import { SoundManager } from "../../managers/SoundManager";
 import { LobbyNetworkManager } from "../../network/LobbyNetworkManager";
 import { LobbyDataManager } from "../managers/LobbyDataManager";
 import { DeckUtils } from "../../utils/DeckUtils";
+import { DeckStatsUpdater } from "../../managers/DeckStatsUpdater";
 import { log } from "../../utils/logger";
 import { UI_STRINGS } from "../../constants/uiStrings";
 import {
@@ -108,6 +109,9 @@ export class LobbyInputHandler {
       this.uiManager.lockAllButtons();
       this.uiManager.statusText.setText("Creating game...");
       log("Lobby", `[LobbyInputHandler] handleCreateGame with isArenaMode=${this.dataManager.isArenaMode}`);
+      DeckStatsUpdater.setActiveMatchDeck(
+        savedState ? null : this.dataManager.selectedDeck,
+      );
 
       await this.networkManager.createGame({
         playerName: this.dataManager.playerName,
@@ -134,6 +138,7 @@ export class LobbyInputHandler {
         "Lobby",
         `[LobbyInputHandler] handleCreateBotGame with difficulty=${this.dataManager.botDifficulty}`,
       );
+      DeckStatsUpdater.setActiveMatchDeck(this.dataManager.selectedDeck);
 
       await this.networkManager.createBotGame({
         playerName: this.dataManager.playerName,
@@ -228,6 +233,7 @@ export class LobbyInputHandler {
     this.domManager.openFileSelector(".txt,.json,.dek", (content, fileName) => {
       try {
         const deck = DeckUtils.parseDeck(content, fileName);
+        deck.sourceType = "custom";
         this.dataManager.selectedDeck = deck;
         const mainCount = deck.main.length;
         const reserveCount = deck.reserve.length;
@@ -279,6 +285,7 @@ export class LobbyInputHandler {
 
     this.uiManager.lockAllButtons();
     this.uiManager.statusText.setText("Connecting...");
+    DeckStatsUpdater.setActiveMatchDeck(this.dataManager.selectedDeck);
 
     try {
       await this.networkManager.joinGame(roomId, {

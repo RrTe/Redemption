@@ -6,6 +6,7 @@ import type {
   MoveCardMessage,
   SelectTargetMessage,
   RespondOptionalAbilityMessage,
+  ChooseFirstPlayerMessage,
 } from "../../../shared/messages.js";
 import { log } from "../utils/logger.js";
 import { type DialogManager } from "../ui/managers/DialogManager.js";
@@ -189,6 +190,9 @@ export class GameNetworkManager {
   public sendRespondPhaseTransition(accept: boolean) { this.sender.sendRespondPhaseTransition(accept); }
   public sendPassInitiative() { this.sender.sendPassInitiative(); }
   public sendPassAllChronicleItems() { this.sender.sendPassAllChronicleItems(); }
+  public sendChooseFirstPlayer(payload?: "first" | "second" | ChooseFirstPlayerMessage) {
+    this.sender.sendChooseFirstPlayer(payload);
+  }
 
   public destroy(): void {
     log("Network", `[NetworkManager ${this.instanceId}] Destroying...`);
