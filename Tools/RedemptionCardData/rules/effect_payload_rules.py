@@ -16,6 +16,7 @@ from models.enums import (
 )
 from models.enums.brigade import ALL_BRIGADES
 from models.logic.card_logic import CardSideLogic
+from models.logic.dynamic_value import DynamicValue
 from models.logic.modifier import Modifier
 
 # Sorted longest-first so 'Pale Green' matches before 'Green'.
@@ -531,4 +532,175 @@ def sanitize_reveal_colon_if_step_conditions(
         second_eff.conditions = list(second_eff.conditions or []) + moved
         ability.conditions = kept
         changed = True
+    return changed
+
+
+# Matches an independent sentence beginning a banding action after a period
+# (e.g. "You may resurrect a Gospel human Hero. Hero may band to up to 5 Gospel Heroes.").
+_INDEPENDENT_BAND_SENTENCE_RE = re.compile(
+    r"\.\s+(?:(?:your\s+)?(?:hero|evil\s+character|character|[A-Z][a-zA-Z'-]+)\s+)?may\s+band\s+to\b(?P<rest>[^.;]*)",
+    re.IGNORECASE,
+)
+
+# Back-references that tie the banding sentence to the preceding step's target.
+_DEPENDENT_BAND_BACKREF_RE = re.compile(
+    r"\b(?:that|those|it|them|the\s+same)\b",
+    re.IGNORECASE,
+)
+
+
+def sanitize_independent_band_step_dependency(
+    side_logic: CardSideLogic,
+    raw_text: str,
+) -> bool:
+    """Sets ``dependency='always'`` on independent follow-up ``band`` steps.
+
+    Why: When a card has an optional first sentence (e.g. ``You may resurrect a
+    Gospel human Hero.``) followed by a separate, standalone banding sentence
+    (e.g. ``Hero may band to up to 5 Gospel Heroes.``) without back-references
+    like ``that Hero`` / ``it`` / ``them``, declining the first sentence must
+    not skip the independent banding step.
+
+    Args:
+        side_logic: Parsed CardSideLogic object to normalize in place.
+        raw_text: Standard Special Ability text for the card side.
+
+    Returns:
+        True if any ``band`` step's dependency was changed to ``'always'``.
+    """
+    if not raw_text:
+        return False
+
+    has_independent_band = any(
+        not _DEPENDENT_BAND_BACKREF_RE.search(m.group("rest") or "")
+        for m in _INDEPENDENT_BAND_SENTENCE_RE.finditer(raw_text)
+    )
+    if not has_independent_band:
+        return False
+
+    changed = False
+    for ability in side_logic.abilities:
+        if ability.costs:
+            continue
+        effects = ability.effects or []
+        for idx in range(1, len(effects)):
+            eff = effects[idx]
+            if eff.action != ActionVerb.BAND or eff.dependency != "if_previous_successful":
+                continue
+            if effects[idx - 1].action == ActionVerb.BAND:
+                continue
+            tgt = eff.target
+            if tgt is None:
+                continue
+            if tgt.selection_mode == SelectionMode.CHAINED_TARGET or tgt.ref_step is not None:
+                continue
+            eff.dependency = "always"
+            changed = True
+    return changed
+
+
+_STAR_NUMBER_WORDS: dict[str, int] = {
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+}
+
+_STAR_SINGULAR_TOP_BOTTOM_RE = re.compile(
+    r"\b(?:the\s+)?(?:top|bottom)\s+card\b",
+    re.IGNORECASE,
+)
+
+_STAR_SINGULAR_ARTICLE_RE = re.compile(
+    r"\b(?:a|an|one)\s+(?:[a-zA-Z0-9.'-]+\s+){0,3}"
+    r"(?:card|lost\s+soul|hero|evil\s+character|character|enhancement|artifact|site|fortress|dominant|covenant|curse)\b",
+    re.IGNORECASE,
+)
+
+_STAR_RANGE_HINT_RE = re.compile(r"\b(?:up\s+to|any\s+number)\b", re.IGNORECASE)
+
+
+def sanitize_star_ability_counts(
+    side_logic: CardSideLogic,
+    star_raw_text: str = "",
+) -> bool:
+    """Repairs leaked counts on ``is_star=True`` abilities using exclusively ``StarAbility`` text.
+
+    Why: AI extraction occasionally leaks range/numeric counts (e.g. ``up to 5``
+    or ``up to 3``) from the card's regular ``SpecialAbility`` onto its
+    ``StarAbility`` (such as ``Reserve the top card of a deck.`` or
+    ``Play a Lost Soul from a deck.``). Evaluating strictly against
+    ``star_raw_text`` restores ``fixed_value=1`` for singular targets.
+
+    Args:
+        side_logic: Parsed CardSideLogic object to normalize in place.
+        star_raw_text: Dedicated raw ``StarAbility`` text (never ``SpecialAbility``).
+
+    Returns:
+        True if any star ability step's ``target.count`` was corrected.
+    """
+    if not star_raw_text:
+        return False
+
+    nums_in_star = {int(n) for n in re.findall(r"\b\d+\b", star_raw_text)}
+    for word, val in _STAR_NUMBER_WORDS.items():
+        if re.search(rf"\b{word}\b", star_raw_text, re.IGNORECASE):
+            nums_in_star.add(val)
+
+    has_range_hint = bool(_STAR_RANGE_HINT_RE.search(star_raw_text))
+    is_singular_top_bottom = bool(_STAR_SINGULAR_TOP_BOTTOM_RE.search(star_raw_text))
+    has_singular_article = bool(_STAR_SINGULAR_ARTICLE_RE.search(star_raw_text))
+
+    changed = False
+    for ability in side_logic.abilities:
+        if not (ability.is_star or ability.ability_id.lower().startswith("star_")):
+            continue
+        for step in list(ability.costs or []) + list(ability.effects or []):
+            tgt = step.target
+            if tgt is None:
+                continue
+            cnt = tgt.count
+            if (
+                is_singular_top_bottom
+                and not has_range_hint
+                and tgt.scope == [Zone.DECK]
+                and (
+                    cnt is None
+                    or cnt.fixed_value != 1
+                    or cnt.min_value is not None
+                    or cnt.max_value is not None
+                )
+            ):
+                tgt.count = DynamicValue(fixed_value=1)
+                changed = True
+                continue
+
+            if cnt is None:
+                continue
+
+            has_range = cnt.min_value is not None or cnt.max_value is not None
+            if has_range and (
+                not has_range_hint
+                or (cnt.max_value is not None and cnt.max_value not in nums_in_star)
+            ):
+                if is_singular_top_bottom or (has_singular_article and not nums_in_star):
+                    tgt.count = DynamicValue(fixed_value=1)
+                    changed = True
+                elif len(nums_in_star) == 1:
+                    tgt.count = DynamicValue(fixed_value=next(iter(nums_in_star)))
+                    changed = True
+            elif (
+                isinstance(cnt.fixed_value, int)
+                and cnt.fixed_value > 1
+                and cnt.fixed_value not in nums_in_star
+                and (is_singular_top_bottom or (has_singular_article and not nums_in_star))
+            ):
+                tgt.count = DynamicValue(fixed_value=1)
+                changed = True
     return changed

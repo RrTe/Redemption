@@ -96,8 +96,24 @@ def split_flip_name(name: str) -> tuple[str, str] | None:
         return top, bot
     return None
 
+_BRIGADE_ALIGNMENT_PREFIX_RE = re.compile(r"^(?:Good|Evil)\s+", re.IGNORECASE)
+
+
 def normalize_brigade(b: str) -> str:
-    return b.strip()
+    """Normalizes a raw brigade token by stripping whitespace and alignment prefixes.
+
+    Converts alignment-qualified brigade tokens such as ``Good Gold`` or
+    ``Evil Gold`` to their canonical ``ALL_BRIGADES`` name (``Gold``).
+
+    Args:
+        b: Raw brigade token from the source card data.
+
+    Returns:
+        Canonical brigade string if recognized, otherwise the trimmed input.
+    """
+    cleaned = b.strip()
+    stripped = _BRIGADE_ALIGNMENT_PREFIX_RE.sub("", cleaned).strip()
+    return stripped if stripped in ALL_BRIGADES else cleaned
 
 def is_dual_sided(raw: dict) -> bool:
     """Determines whether a card is genuinely dual-sided (flip or dual-alignment)."""
@@ -159,11 +175,11 @@ def parse_brigades(raw: dict, types: list[str], is_dual: bool = False) -> dict:
     raw_brigade = raw_brigade.strip()
     result = {}
     
-    # Typo corrections
+    # Typo and separator normalizations
     s = raw_brigade.replace("Teal Gold", "Teal/Gold")
-    import re
     s = re.sub(r'\s+and\s+', '/', s, flags=re.IGNORECASE)
-    s = re.sub(r'\s+&\s+', '/', s)
+    s = re.sub(r'\s*[&+]\s*', '/', s)
+    s = re.sub(r'(?<=[a-z])(?=[A-Z])', '/', s)
     
     # 1. Parentheses in brigade: "Top (Bottom)"
     if "(" in raw_brigade and ")" in raw_brigade:

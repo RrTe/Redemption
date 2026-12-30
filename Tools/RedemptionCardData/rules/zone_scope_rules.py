@@ -1055,11 +1055,37 @@ def _next_free_choice_group_name(abilities: List[Any]) -> str:
     return f"choice_{idx}"
 
 
+def _ability_uses_context_scope(ab: Any) -> bool:
+    """Returns True if any step or dynamic calculation in the ability reads ``context_scope``."""
+    for step in list(getattr(ab, "costs", []) or []) + list(getattr(ab, "effects", []) or []):
+        tgt = getattr(step, "target", None)
+        if tgt is not None:
+            if Zone.CONTEXT_SCOPE in (getattr(tgt, "scope", None) or []):
+                return True
+            cnt = getattr(tgt, "count", None)
+            dyn = getattr(cnt, "dynamic", None) if cnt is not None else None
+            dsel = getattr(dyn, "selector", None) if dyn is not None else None
+            if dsel is not None and Zone.CONTEXT_SCOPE in (getattr(dsel, "scope", None) or []):
+                return True
+        for mod_attr in (getattr(step, "strength_mod", None), getattr(step, "toughness_mod", None)):
+            dyn = getattr(mod_attr, "dynamic", None) if mod_attr is not None else None
+            dsel = getattr(dyn, "selector", None) if dyn is not None else None
+            if dsel is not None and Zone.CONTEXT_SCOPE in (getattr(dsel, "scope", None) or []):
+                return True
+    return False
+
+
 def sanitize_exclusive_zone_or_choice_group(
     side_logic: Any,
     raw_text_for_side: str,
 ) -> bool:
     """Splits exclusive multi-zone look/reveal abilities ('hand or Reserve') into a choice_group.
+
+    Inspects both ``costs`` and ``effects`` for whole-zone ``look``/``reveal``
+    steps targeting multiple private zones, splits them into per-zone
+    ``choice_group`` branches, normalizes whole-zone ``manual_controller`` to
+    ``automatic_all``, and sets ``creates_context_scope=True`` when downstream
+    steps consume ``context_scope``.
 
     Args:
         side_logic: Validated CardSideLogic instance.
@@ -1095,25 +1121,32 @@ def sanitize_exclusive_zone_or_choice_group(
             new_abilities.append(ab)
             continue
 
-        split_eff = None
-        for eff in getattr(ab, "effects", []) or []:
-            tgt = getattr(eff, "target", None)
-            if (
+        split_step = None
+        for step in list(getattr(ab, "costs", []) or []) + list(getattr(ab, "effects", []) or []):
+            tgt = getattr(step, "target", None)
+            is_whole_zone = (
                 tgt is not None
-                and eff.action in matched_verbs
-                and tgt.selection_mode == SelectionMode.AUTOMATIC_ALL
+                and (
+                    tgt.selection_mode == SelectionMode.AUTOMATIC_ALL
+                    or (tgt.selection_mode == SelectionMode.MANUAL_CONTROLLER and tgt.count is None)
+                )
+            )
+            if (
+                is_whole_zone
+                and step.action in matched_verbs
                 and tgt.scope
                 and len(tgt.scope) >= 2
                 and all(z in PRIVATE_ZONES for z in tgt.scope)
             ):
-                split_eff = eff
+                split_step = step
                 break
 
-        if split_eff is None:
+        if split_step is None:
             new_abilities.append(ab)
             continue
 
-        orig_scope = list(split_eff.target.scope)
+        orig_scope = list(split_step.target.scope)
+        uses_ctx = _ability_uses_context_scope(ab)
         group_name = _next_free_choice_group_name(abilities + new_abilities)
         existing_ids = {getattr(x, "ability_id", "") for x in abilities + new_abilities}
 
@@ -1129,15 +1162,19 @@ def sanitize_exclusive_zone_or_choice_group(
             clone.ability_id = cand_id
             clone.choice_group = group_name
 
-            for ceff in getattr(clone, "effects", []) or []:
-                ctgt = getattr(ceff, "target", None)
+            for cstep in list(getattr(clone, "costs", []) or []) + list(getattr(clone, "effects", []) or []):
+                ctgt = getattr(cstep, "target", None)
                 if ctgt is None:
                     continue
-                if ceff.step == split_eff.step:
+                if cstep.step == split_step.step and cstep.action == split_step.action:
                     ctgt.scope = [z]
+                    if ctgt.count is None and ctgt.selection_mode == SelectionMode.MANUAL_CONTROLLER:
+                        ctgt.selection_mode = SelectionMode.AUTOMATIC_ALL
+                    if uses_ctx:
+                        cstep.creates_context_scope = True
                 elif (
                     ctgt.selection_mode == SelectionMode.CHAINED_TARGET
-                    and getattr(ctgt, "ref_step", None) == split_eff.step
+                    and getattr(ctgt, "ref_step", None) == split_step.step
                     and ctgt.scope == orig_scope
                 ):
                     ctgt.scope = [z]
@@ -2271,6 +2308,34 @@ def sanitize_context_scope_references(
         active_owner: str | None = None
 
         ordered_steps = list(getattr(ab, "costs", []) or []) + list(getattr(ab, "effects", []) or [])
+        if _ability_uses_context_scope(ab):
+            has_creator = any(getattr(s, "creates_context_scope", False) for s in ordered_steps)
+            if not has_creator:
+                for step in ordered_steps:
+                    tgt = getattr(step, "target", None)
+                    if (
+                        tgt is not None
+                        and step.action in (ActionVerb.REVEAL, ActionVerb.LOOK)
+                        and tgt.scope
+                        and set(tgt.scope).issubset(PRIVATE_ZONES)
+                    ):
+                        step.creates_context_scope = True
+                        changed = True
+                        break
+            # Promote context-scope reveal/look creators from costs to effects[0]
+            # per Stage 10 colon context-scope invariant.
+            costs_list = list(getattr(ab, "costs", []) or [])
+            effects_list = list(getattr(ab, "effects", []) or [])
+            promoted = [
+                c for c in costs_list
+                if getattr(c, "creates_context_scope", False)
+                and c.action in (ActionVerb.REVEAL, ActionVerb.LOOK)
+            ]
+            if promoted:
+                ab.costs = [c for c in costs_list if c not in promoted]
+                ab.effects = promoted + effects_list
+                ordered_steps = list(ab.costs) + list(ab.effects)
+                changed = True
         for step in ordered_steps:
             tgt = getattr(step, "target", None)
             if tgt is None:
@@ -2315,4 +2380,131 @@ def sanitize_context_scope_references(
                 tgt.zone_owner = active_owner
                 changed = True
 
+    return changed
+
+
+_DECK_TOP_BOTTOM_ACTION_RE = re.compile(
+    r"\b(?P<verb>discard|reserve|banish|underdeck)\s+"
+    r"(?:the\s+)?(?P<pos>top|bottom)\s+"
+    r"(?:(?:\d+|x|one|two|three|four|five|six|seven|eight|nine|ten|a|an)\s+)?"
+    r"cards?\s+of\s+(?:(?:a|an|any|either|your|opponent'?s|their|each)\s+)*"
+    r"(?:player'?s\s+)?(?:deck|draw\s+pile)\b",
+    re.IGNORECASE,
+)
+
+_DECK_POS_VERB_MAP: Dict[str, ActionVerb] = {
+    "discard": ActionVerb.DISCARD,
+    "reserve": ActionVerb.RESERVE,
+    "banish": ActionVerb.BANISH,
+    "underdeck": ActionVerb.UNDERDECK,
+}
+
+
+def sanitize_deck_top_bottom_selection_mode(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Normalizes 'discard/reserve/banish the top/bottom N cards of a deck' to automatic_next/last.
+
+    Prevents deck-mill steps from using ``manual_controller`` (which would allow
+    searching the deck instead of taking cards blindly from the top or bottom).
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any step's selection_mode was updated.
+    """
+    if not raw_text_for_side:
+        return False
+
+    verb_positions: Dict[ActionVerb, set[str]] = {}
+    for m in _DECK_TOP_BOTTOM_ACTION_RE.finditer(raw_text_for_side):
+        act = _DECK_POS_VERB_MAP.get(m.group("verb").lower())
+        pos = m.group("pos").lower()
+        if act is not None:
+            verb_positions.setdefault(act, set()).add(pos)
+
+    if not verb_positions:
+        return False
+
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        ab_id_low = str(getattr(ab, "ability_id", "") or "").lower()
+        for step in list(getattr(ab, "costs", []) or []) + list(getattr(ab, "effects", []) or []):
+            positions = verb_positions.get(step.action)
+            if not positions:
+                continue
+            tgt = getattr(step, "target", None)
+            if tgt is None:
+                continue
+            if tgt.scope != [Zone.DECK] or tgt.selection_mode != SelectionMode.MANUAL_CONTROLLER:
+                continue
+            if positions == {"top"} or ("top" in positions and "bottom" not in ab_id_low):
+                tgt.selection_mode = SelectionMode.AUTOMATIC_NEXT
+                changed = True
+            elif positions == {"bottom"} or ("bottom" in positions and "bottom" in ab_id_low):
+                tgt.selection_mode = SelectionMode.AUTOMATIC_LAST
+                changed = True
+    return changed
+
+
+_IF_USED_BY_CLAUSE_RE = re.compile(r"\bif\s+used\s+by\b(?P<rest>[^.;]*)", re.IGNORECASE)
+_USED_BY_BATTLE_ONLY_RE = re.compile(
+    r"\b(?:in\s+(?:a\s+)?battle|during\s+battle|blocking|rescuer|fighting)\b",
+    re.IGNORECASE,
+)
+
+
+def sanitize_territory_enhancement_used_by_scope(
+    side_logic: Any,
+    side_card_type: str,
+    raw_text_for_side: str,
+) -> bool:
+    """Expands 'If used by ...' condition scope to ['battle', 'territory'] on Territory-class Enhancements.
+
+    Per REG, Territory-class Enhancements may be played on a matching character
+    in Territory during Preparation/Discard phase as well as in Battle. Restricting
+    an unqualified ``If used by ...`` condition to ``['battle']`` prevents the
+    enhancement's ability from activating when played in Territory.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        side_card_type: Card type string for this side (e.g. 'GE', 'EE').
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any condition selector scope was expanded to ``['battle', 'territory']``.
+    """
+    if not raw_text_for_side:
+        return False
+    classes_low = {str(c).strip().lower() for c in (getattr(side_logic, "classes", None) or [])}
+    if "territory" not in classes_low:
+        return False
+    if side_card_type and side_card_type not in ("GE", "EE", "DAE", "Enhancement"):
+        return False
+
+    used_by_matches = list(_IF_USED_BY_CLAUSE_RE.finditer(raw_text_for_side))
+    if not used_by_matches:
+        return False
+    if all(_USED_BY_BATTLE_ONLY_RE.search(m.group("rest")) for m in used_by_matches):
+        return False
+
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        ab_id_low = str(getattr(ab, "ability_id", "") or "").lower()
+        if any(tok in ab_id_low for tok in ("in_battle", "played_in_battle", "during_battle", "blocking")):
+            continue
+        for cond in getattr(ab, "conditions", []) or []:
+            if getattr(cond, "condition_type", None) != ConditionType.ZONE_CHECK:
+                continue
+            sel = getattr(cond, "selector", None)
+            if sel is None or sel.scope != [Zone.BATTLE]:
+                continue
+            tt = str(getattr(sel, "target_type", "") or "").lower()
+            if tt not in ("hero", "evil_character", "character", ""):
+                continue
+            sel.scope = [Zone.BATTLE, Zone.TERRITORY]
+            changed = True
     return changed

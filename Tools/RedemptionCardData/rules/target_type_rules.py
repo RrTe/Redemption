@@ -927,3 +927,148 @@ def sanitize_exclude_scope_and_owner(
                     _fix_sel(cs)
 
     return changed
+
+
+_TYPE_OR_CLASS_DISJUNCTION_RE = re.compile(
+    r"\b(?P<t1>artifacts?|enhancements?|curses?|covenants?|sites?|fortresses?|heroes|hero|evil\s+characters?|characters?)\b"
+    r"\s+or\s+"
+    r"(?:(?:a|an|one)\s+)?"
+    r"(?P<c2>weapons?|warriors?|territory(?:\s+class)?)\b",
+    re.IGNORECASE,
+)
+
+_TYPE_TOKEN_MAP: Dict[str, str] = {
+    "artifact": "artifact",
+    "artifacts": "artifact",
+    "enhancement": "enhancement",
+    "enhancements": "enhancement",
+    "curse": "curse",
+    "curses": "curse",
+    "covenant": "covenant",
+    "covenants": "covenant",
+    "site": "site",
+    "sites": "site",
+    "fortress": "fortress",
+    "fortresses": "fortress",
+    "hero": "hero",
+    "heroes": "hero",
+    "evil character": "evil_character",
+    "evil characters": "evil_character",
+    "character": "character",
+    "characters": "character",
+}
+
+_CLASS_TOKEN_MAP: Dict[str, str] = {
+    "weapon": "Weapon",
+    "weapons": "Weapon",
+    "warrior": "Warrior",
+    "warriors": "Warrior",
+    "territory": "Territory",
+    "territory class": "Territory",
+}
+
+_REVEAL_DOMINANT_RE = re.compile(
+    r"\breveal\s+(?:(?:a|an|one|any|your|opponent'?s)\s+)*(?:(?P<align>good|evil)\s+)?dominants?\b",
+    re.IGNORECASE,
+)
+
+_REVEAL_CHARACTER_RE = re.compile(
+    r"\breveal\s+(?:(?:a|an|one|any|your|opponent'?s)\s+)*(?:(?:good|evil)\s+)?(?:hero|heroes|evil\s+characters?|characters?)\b",
+    re.IGNORECASE,
+)
+
+
+def sanitize_type_or_class_any_of(side_logic: Any, raw_text: str) -> bool:
+    """Splits AND-collapsed '<card_type> or <class>' targets into explicit any_of branches.
+
+    When raw text reads e.g. ``Artifact or weapon`` and a selector carries both
+    ``target_type='artifact'`` and ``classes=['Weapon']`` simultaneously, those
+    constraints are logically ANDed and match neither regular Artifacts nor
+    regular Weapons. This sanitizer lifts them into ``any_of``.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text: Combined raw ability text for the card side.
+
+    Returns:
+        True if any selector was converted into ``any_of`` branches.
+    """
+    if not raw_text:
+        return False
+
+    pairs: List[Tuple[str, str]] = []
+    for m in _TYPE_OR_CLASS_DISJUNCTION_RE.finditer(raw_text):
+        t_key = re.sub(r"\s+", " ", m.group("t1").strip().lower())
+        c_key = re.sub(r"\s+", " ", m.group("c2").strip().lower())
+        canon_t = _TYPE_TOKEN_MAP.get(t_key)
+        canon_c = _CLASS_TOKEN_MAP.get(c_key)
+        if canon_t and canon_c:
+            pairs.append((canon_t, canon_c))
+
+    if not pairs:
+        return False
+
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        for step in list(getattr(ab, "costs", []) or []) + list(getattr(ab, "effects", []) or []):
+            tgt = getattr(step, "target", None)
+            if tgt is None or getattr(tgt, "any_of", None):
+                continue
+            tt = _norm_enum_val(getattr(tgt, "target_type", None))
+            classes = list(getattr(tgt, "classes", None) or [])
+            if len(classes) != 1:
+                continue
+            for canon_t, canon_c in pairs:
+                if tt == canon_t and classes[0] == canon_c:
+                    tgt.target_type = None
+                    tgt.classes = []
+                    tgt.any_of = [
+                        TargetSelectorBranch(target_type=canon_t),
+                        TargetSelectorBranch(classes=[canon_c]),
+                    ]
+                    changed = True
+                    break
+    return changed
+
+
+def sanitize_reveal_dominant_target_type(side_logic: Any, raw_text: str) -> bool:
+    """Restores ``target_type='dominant'`` on reveal steps matching 'reveal a [good/evil] Dominant'.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text: Combined raw ability text for the card side.
+
+    Returns:
+        True if any reveal step's target_type was corrected to ``dominant``.
+    """
+    if not raw_text:
+        return False
+
+    m = _REVEAL_DOMINANT_RE.search(raw_text)
+    if not m:
+        return False
+    if _REVEAL_CHARACTER_RE.search(raw_text):
+        return False
+
+    matched_align = (m.group("align") or "").lower() or None
+    changed = False
+
+    for ab in getattr(side_logic, "abilities", []) or []:
+        for step in list(getattr(ab, "costs", []) or []) + list(getattr(ab, "effects", []) or []):
+            if step.action != ActionVerb.REVEAL:
+                continue
+            tgt = getattr(step, "target", None)
+            if tgt is None or getattr(tgt, "any_of", None):
+                continue
+            if getattr(tgt, "selection_mode", None) == SelectionMode.AUTOMATIC_SELF:
+                continue
+            if getattr(tgt, "card_titles", None) or getattr(tgt, "identifiers", None) or getattr(tgt, "classes", None):
+                continue
+            tt = _norm_enum_val(getattr(tgt, "target_type", None))
+            if tt not in ("hero", "character", "evil_character", "card", ""):
+                continue
+            tgt.target_type = "dominant"
+            if matched_align and getattr(tgt, "alignment", None) is None:
+                tgt.alignment = matched_align
+            changed = True
+    return changed

@@ -81,8 +81,10 @@ from rules.effect_payload_rules import (
     sanitize_cannot_be_ignored_actions as _sanitize_cannot_be_ignored_actions,
     sanitize_count_comparison_selector_count as _sanitize_count_comparison_selector_count,
     sanitize_gain_effect_payloads as _sanitize_gain_effect_payloads,
+    sanitize_independent_band_step_dependency as _sanitize_independent_band_step_dependency,
     sanitize_protect_other_exclude_self as _sanitize_protect_other_exclude_self,
     sanitize_reveal_colon_if_step_conditions as _sanitize_reveal_colon_if_step_conditions,
+    sanitize_star_ability_counts as _sanitize_star_ability_counts,
     sanitize_static_ongoing_negate as _sanitize_static_ongoing_negate,
 )
 from rules.replacement_rules import (
@@ -97,8 +99,10 @@ from rules.target_type_rules import (
     sanitize_generic_card_target_types as _sanitize_generic_card_target_types,
     sanitize_lost_soul_target_types as _sanitize_lost_soul_target_types,
     sanitize_missing_scripture_references as _sanitize_missing_scripture_references,
+    sanitize_reveal_dominant_target_type as _sanitize_reveal_dominant_target_type,
     sanitize_site_alignment as _sanitize_site_alignment,
     sanitize_site_or_fortress_any_of as _sanitize_site_or_fortress_any_of,
+    sanitize_type_or_class_any_of as _sanitize_type_or_class_any_of,
     sanitize_unique_generic_qualifier as _sanitize_unique_generic_qualifier,
 )
 from rules.reprint_rules import (
@@ -130,6 +134,7 @@ from rules.zone_scope_rules import (
     sanitize_band_multi_zone_scope as _sanitize_band_multi_zone_scope,
     sanitize_context_scope_references as _sanitize_context_scope_references,
     sanitize_create_token_indefinite_owner as _sanitize_create_token_indefinite_owner,
+    sanitize_deck_top_bottom_selection_mode as _sanitize_deck_top_bottom_selection_mode,
     sanitize_each_hand_scope as _sanitize_each_hand_scope,
     sanitize_exclusive_zone_or_choice_group as _sanitize_exclusive_zone_or_choice_group,
     sanitize_explicit_territory_scope as _sanitize_explicit_territory_scope,
@@ -143,6 +148,7 @@ from rules.zone_scope_rules import (
     sanitize_plural_opponent_negate_and_search_modes as _sanitize_plural_opponent_negate_and_search_modes,
     sanitize_restrict_spurious_attached_to_self as _sanitize_restrict_spurious_attached_to_self,
     sanitize_self_card_target_type as _sanitize_self_card_target_type,
+    sanitize_territory_enhancement_used_by_scope as _sanitize_territory_enhancement_used_by_scope,
     sanitize_whole_hand_look_selection_mode as _sanitize_whole_hand_look_selection_mode,
 )
 from fact_matrix import extract_ast_facts, verify_fact_matrix
@@ -1083,8 +1089,12 @@ def verify_card_logic(
         _sanitize_generic_card_target_types(side_logic, raw_text_for_side)
         _sanitize_site_alignment(side_logic)
         _sanitize_site_or_fortress_any_of(side_logic, raw_text_for_side)
+        _sanitize_type_or_class_any_of(side_logic, raw_text_for_side)
+        _sanitize_reveal_dominant_target_type(side_logic, raw_text_for_side)
         _sanitize_missing_scripture_references(side_logic, raw_text_for_side)
         _sanitize_plural_opponent_negate_and_search_modes(side_logic, raw_text_for_side)
+        _sanitize_deck_top_bottom_selection_mode(side_logic, raw_text_for_side)
+        _sanitize_territory_enhancement_used_by_scope(side_logic, side_card_type, raw_text_for_side)
         _sanitize_whole_hand_look_selection_mode(side_logic, raw_text_for_side)
         _sanitize_exclusive_zone_or_choice_group(side_logic, raw_text_for_side)
         _sanitize_add_to_battle_default_scope(side_logic, raw_text_for_side)
@@ -1105,6 +1115,11 @@ def verify_card_logic(
         _sanitize_protect_other_exclude_self(side_logic, raw_text_for_side)
         _sanitize_static_ongoing_negate(side_logic)
         _sanitize_reveal_colon_if_step_conditions(side_logic, raw_text_for_side)
+        _sanitize_independent_band_step_dependency(side_logic, raw_text_for_side)
+        _sanitize_star_ability_counts(
+            side_logic,
+            star_raw_text=(raw_abilities or {}).get("star", ""),
+        )
         _sanitize_count_comparison_selector_count(side_logic)
         _sanitize_gain_effect_payloads(
             side_logic,
@@ -1864,6 +1879,9 @@ def run_logic_verifier(export_dist: bool = True) -> None:
         # Bundle complete production card databases into dist/ (with reprint-synced ORDIR)
         dist_dir = OUTPUT_LOGIC_FILE.parent
         if CARDS_EXT_FILE.exists():
+            if ordir_sync_stats["ordir_inherited_cards"]:
+                with CARDS_EXT_FILE.open("w", encoding="utf-8") as ext_primary:
+                    json.dump(ext_payload, ext_primary, indent=2, ensure_ascii=False)
             ext_out_path = dist_dir / "cards_extended_with_ordir_fuzzy.json"
             with ext_out_path.open("w", encoding="utf-8") as ext_out:
                 json.dump(ext_payload, ext_out, indent=2, ensure_ascii=False)
