@@ -867,18 +867,9 @@ class EffectChronicleService {
       if (card._zoneProtection) continue;
       if (activeSuppressions.some((s) => s.sourceCardId === card.id && s.requiresSourceInPlay)) continue;
 
-      const staysViaLedger = ledgerEntries.some((rec) => {
-        if (!rec || rec.cardId !== card.id) return false;
-        if (rec.isOngoing && rec.status === EXECUTION_STATUS.ACTIVE) return true;
-        if (rec.status === EXECUTION_STATUS.NEGATED || rec.status === EXECUTION_STATUS.SUSPENDED) return false;
-        return Array.isArray(rec.steps) && rec.steps.some((step) => {
-          if (!step || step.reverted) return false;
-          const act = String(step.action || step.snapshot?.action || "").toLowerCase();
-          if (act !== "place" && act !== "equip" && act !== "hold") return false;
-          const moved = step.snapshot?.movedCards || [];
-          return moved.some((m) => m?.cardId === card.id && (m.toZone === ZONES.TERRITORY || m.toZone === ZONES.BATTLEFIELD || m.toZone === ZONES.SET_ASIDE));
-        });
-      });
+      const staysViaLedger = ledgerEntries.some((rec) =>
+        this._ledgerRecordRequiresCardInPlay(rec, card.id, EXECUTION_STATUS)
+      );
       if (staysViaLedger) continue;
 
       const ownerId = card.originalOwnerId || card.ownerId || card.controllerId;
@@ -937,6 +928,56 @@ class EffectChronicleService {
     if (battlefieldAffected) {
       BattleService.recalculate(room);
     }
+  }
+
+  /**
+   * Determines whether an AbilityExecutionLedger record requires a Dominant or
+   * Territory-class Enhancement to remain in play after Chronicle completion.
+   * Timed durations (`this_turn`, `until_end_of_battle`, `until_end_of_phase`,
+   * `one_round`, `next_turn`, `instant`) persist independently after discard per REG p. 58 & p. 125.
+   *
+   * @param {object} rec Ledger execution record.
+   * @param {string} cardId Candidate card ID.
+   * @param {object} EXECUTION_STATUS Ledger status enum.
+   * @returns {boolean} True if the card must stay in play.
+   * @private
+   */
+  static _ledgerRecordRequiresCardInPlay(rec, cardId, EXECUTION_STATUS) {
+    if (!rec || rec.cardId !== cardId) return false;
+    if (rec.status === EXECUTION_STATUS.NEGATED || rec.status === EXECUTION_STATUS.SUSPENDED) return false;
+
+    const stayedByPlacement = Array.isArray(rec.steps) && rec.steps.some((step) => {
+      if (!step || step.reverted) return false;
+      const act = String(step.action || step.snapshot?.action || "").toLowerCase();
+      if (act !== "place" && act !== "equip" && act !== "hold") return false;
+      const moved = step.snapshot?.movedCards || [];
+      return moved.some((m) => m?.cardId === cardId && (m.toZone === ZONES.TERRITORY || m.toZone === ZONES.BATTLEFIELD || m.toZone === ZONES.SET_ASIDE));
+    });
+    if (stayedByPlacement) return true;
+
+    if (!rec.isOngoing || rec.status !== EXECUTION_STATUS.ACTIVE) return false;
+
+    const TIMED_DURATIONS = new Set([
+      "instant",
+      "this_turn",
+      "until_end_of_battle",
+      "until_end_of_phase",
+      "one_round",
+      "next_turn",
+    ]);
+    const stepEffects = Array.isArray(rec.steps)
+      ? rec.steps.filter((s) => s && !s.reverted && s.effect).map((s) => s.effect)
+      : [];
+    const abilityEffects = Array.isArray(rec.ability?.effects) ? rec.ability.effects : [];
+    const inspectedEffects = stepEffects.length > 0 ? stepEffects : abilityEffects;
+    const explicitDurations = inspectedEffects
+      .map((ef) => String(ef?.duration || "").toLowerCase().trim())
+      .filter(Boolean);
+
+    if (explicitDurations.length > 0 && explicitDurations.every((d) => TIMED_DURATIONS.has(d))) {
+      return false;
+    }
+    return true;
   }
 
   /**

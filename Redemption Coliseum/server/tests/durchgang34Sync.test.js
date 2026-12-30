@@ -407,12 +407,20 @@ describe("Durchgang 3 & 4 AST Sync Verification", () => {
         expect.objectContaining({ action: "choose", allowDecline: false })
       );
 
-      // Selecting valid choice completes cleanly
+      // Selecting valid choice proceeds cleanly (Stricken ab_1_negate uses manual_controller targeting)
       new RespondOptionalAbilityCommand(room, client2).execute({
         itemId,
         accepted: true,
         chosenAbilityId: "ab_1_negate",
       });
+      if (state.effectChronicle.items.length > 0) {
+        const { SelectTargetCommand } = require("../src/commands/SelectTargetCommand");
+        new SelectTargetCommand(room, client2).execute({
+          itemId: state.effectChronicle.items[0].id,
+          abilityId: "ab_1_negate",
+          selectedCardIds: ["h_battle_str"],
+        });
+      }
       expect(state.effectChronicle.items).toHaveLength(0);
 
       // 264801956 Hospitality of Martha: mandatory choice_group martha_draw emits allowDecline: false and draws 1 each

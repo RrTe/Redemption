@@ -632,7 +632,7 @@ function _moveCardById(
   ) {
     try {
       const { ManualAbilityService } = require("./ManualAbilityService");
-      ManualAbilityService.syncCardManualAbilityFlag(card);
+      ManualAbilityService.syncCardManualAbilityFlag(card, state._roomRef || state);
     } catch (_e) {
       // Ignore during minimal unit tests without AST lookup
     }

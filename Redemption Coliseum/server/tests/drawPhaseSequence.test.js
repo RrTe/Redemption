@@ -723,5 +723,220 @@ describe("Draw Phase Sequence & Priority State Machine", () => {
       expect(state.effectChronicle.isResolving).toBe(false);
       expect(onComplete).toHaveBeenCalledTimes(1);
     });
+
+    test("ACTIVATE_STAR_ABILITY on shared-only card Delivered (168335151) executes strictly star_ab_1_discard without prompting non-star choice_group", () => {
+      const { AbilityLookup } = require("../src/ast/AbilityLookup");
+      const { AbilityResolver } = require("../src/ast/AbilityResolver");
+      const { EffectChronicleService } = require("../src/services/EffectChronicleService");
+      const { AST_MESSAGES } = require("../../shared/astConstants");
+
+      const starAbilities = AbilityLookup.resolveAbilities("168335151", {
+        actionType: ActionType.ACTIVATE_STAR_ABILITY,
+        isStarCard: true,
+      });
+      expect(starAbilities.map((a) => a.ability_id)).toEqual(["star_ab_1_discard"]);
+
+      const delivered = new Card();
+      delivered.id = "delivered_star_1";
+      delivered.templateId = "168335151";
+      delivered.Name = "Delivered";
+      delivered.Type = "GE/EE";
+      delivered.Alignment = "Good/Evil";
+      delivered.Class = "Territory, Star";
+      delivered.IsStarCard = true;
+      delivered.controllerId = "p1";
+      delivered.originalOwnerId = "p1";
+      delivered.zone = ZONES.HAND;
+      player1[ZONES.HAND].push(delivered);
+      room.cardLookup.set(delivered.id, delivered);
+
+      const oppTop = new Card();
+      oppTop.id = "opp_deck_top_1";
+      oppTop.Name = "Opponent Deck Card";
+      oppTop.Type = "Hero";
+      oppTop.controllerId = "p2";
+      oppTop.originalOwnerId = "p2";
+      oppTop.zone = ZONES.DECK;
+      player2[ZONES.DECK].push(oppTop);
+      room.cardLookup.set(oppTop.id, oppTop);
+
+      room.abilityResolver = new AbilityResolver(room);
+      const p1Client = { sessionId: "p1", send: jest.fn() };
+      const p2Client = { sessionId: "p2", send: jest.fn() };
+      room.clients = [p1Client, p2Client];
+
+      EffectChronicleService.enqueueCards(room, [delivered], "p1", ActionType.ACTIVATE_STAR_ABILITY, {
+        autoExecuteSupported: true,
+        isDeclared: true,
+        isConfirmed: true,
+        accepted: true,
+      });
+
+      const optionalPrompts = p1Client.send.mock.calls.filter(([msg]) => msg === AST_MESSAGES.REQUEST_OPTIONAL_ABILITY);
+      expect(optionalPrompts).toHaveLength(0);
+      expect(player2[ZONES.DECK].map((c) => c.id)).toEqual([]);
+      expect(player2[ZONES.DISCARD].map((c) => c.id)).toEqual(["opp_deck_top_1"]);
+    });
+
+    test("E2E Draw Phase: Delivered (168335151) via SubmitDrawSequenceCommand discards top card of opponent deck without opening deck search or triggering delivered_zone", () => {
+      const { AbilityResolver } = require("../src/ast/AbilityResolver");
+      const { AST_MESSAGES } = require("../../shared/astConstants");
+
+      const delivered = new Card();
+      delivered.id = "delivered_e2e_1";
+      delivered.templateId = "168335151";
+      delivered.Name = "Delivered";
+      delivered.Type = "GE/EE";
+      delivered.Alignment = "Good/Evil";
+      delivered.Class = "Territory, Star";
+      delivered.IsStarCard = true;
+      delivered.controllerId = "p1";
+      delivered.originalOwnerId = "p1";
+      delivered.zone = ZONES.HAND;
+      const starAct = new CardAction();
+      starAct.id = "act_star_delivered_e2e";
+      starAct.type = ActionType.ACTIVATE_STAR_ABILITY;
+      delivered.availableActions.push(starAct);
+      player1[ZONES.HAND].push(delivered);
+      room.cardLookup.set(delivered.id, delivered);
+
+      // Put an Artifact in p1's deck so delivered_zone would be viable if leaked
+      const ownArt = new Card();
+      ownArt.id = "p1_deck_art";
+      ownArt.Name = "Samaritan Water Jar (GoC)";
+      ownArt.Type = "Artifact";
+      ownArt.controllerId = "p1";
+      ownArt.originalOwnerId = "p1";
+      ownArt.zone = ZONES.DECK;
+      player1[ZONES.DECK].push(ownArt);
+      room.cardLookup.set(ownArt.id, ownArt);
+
+      // Opponent deck: top card is a normal Hero, second card stays untouched
+      const oppTop = new Card();
+      oppTop.id = "opp_top_e2e";
+      oppTop.Name = "Opponent Top Card";
+      oppTop.Type = "Hero";
+      oppTop.controllerId = "p2";
+      oppTop.originalOwnerId = "p2";
+      oppTop.zone = ZONES.DECK;
+      const oppSecond = new Card();
+      oppSecond.id = "opp_second_e2e";
+      oppSecond.Name = "Opponent Second Card";
+      oppSecond.Type = "Hero";
+      oppSecond.controllerId = "p2";
+      oppSecond.originalOwnerId = "p2";
+      oppSecond.zone = ZONES.DECK;
+      player2[ZONES.DECK].push(oppTop, oppSecond);
+      room.cardLookup.set(oppTop.id, oppTop);
+      room.cardLookup.set(oppSecond.id, oppSecond);
+
+      room.abilityResolver = new AbilityResolver(room);
+      client1.send = jest.fn();
+      client2.send = jest.fn();
+
+      DrawPhaseStepService.startTurnDrawSequence(room);
+      expect(state.drawStep).toBe(DRAW_STEPS.ACTIVE_STARS);
+
+      new SubmitDrawSequenceCommand(room, client1).execute({
+        step: DRAW_STEPS.ACTIVE_STARS,
+        orderedCardIds: [delivered.id],
+      });
+
+      const targetPrompts = client1.send.mock.calls.filter(([msg]) => msg === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+      const optionalPrompts = client1.send.mock.calls.filter(([msg]) => msg === AST_MESSAGES.REQUEST_OPTIONAL_ABILITY);
+      expect(targetPrompts).toHaveLength(0);
+      expect(optionalPrompts).toHaveLength(0);
+      expect(player2[ZONES.DISCARD].map((c) => c.id)).toEqual(["opp_top_e2e"]);
+      expect(player2[ZONES.DECK].map((c) => c.id)).toEqual(["opp_second_e2e"]);
+      expect(state.effectChronicle.items).toHaveLength(0);
+      expect(state.drawStep).toBe(DRAW_STEPS.NONE);
+    });
+
+    test("E2E Draw Phase: Teaching in Parables (GoC) (-482711692) Star ability opens My Deck vs. Opponent's Deck choice and reserves top card of chosen deck", () => {
+      const { AbilityResolver } = require("../src/ast/AbilityResolver");
+      const { SelectTargetCommand } = require("../src/commands/SelectTargetCommand");
+      const { AST_MESSAGES } = require("../../shared/astConstants");
+
+      const parables = new Card();
+      parables.id = "parables_star_1";
+      parables.templateId = "-482711692";
+      parables.Name = "Teaching in Parables (GoC)";
+      parables.Type = "GE";
+      parables.Alignment = "Good";
+      parables.Class = "Territory, Star";
+      parables.IsStarCard = true;
+      parables.controllerId = "p1";
+      parables.originalOwnerId = "p1";
+      parables.zone = ZONES.HAND;
+      const starAct = new CardAction();
+      starAct.id = "act_star_parables";
+      starAct.type = ActionType.ACTIVATE_STAR_ABILITY;
+      parables.availableActions.push(starAct);
+      player1[ZONES.HAND].push(parables);
+      room.cardLookup.set(parables.id, parables);
+
+      const p1Top = new Card();
+      p1Top.id = "p1_deck_top";
+      p1Top.Name = "P1 Top Card";
+      p1Top.Type = "Hero";
+      p1Top.controllerId = "p1";
+      p1Top.originalOwnerId = "p1";
+      p1Top.zone = ZONES.DECK;
+      player1[ZONES.DECK].push(p1Top);
+      room.cardLookup.set(p1Top.id, p1Top);
+
+      const p2Top = new Card();
+      p2Top.id = "p2_deck_top";
+      p2Top.Name = "P2 Top Card";
+      p2Top.Type = "Evil Character";
+      p2Top.controllerId = "p2";
+      p2Top.originalOwnerId = "p2";
+      p2Top.zone = ZONES.DECK;
+      const p2Second = new Card();
+      p2Second.id = "p2_deck_second";
+      p2Second.Name = "P2 Second Card";
+      p2Second.Type = "Hero";
+      p2Second.controllerId = "p2";
+      p2Second.originalOwnerId = "p2";
+      p2Second.zone = ZONES.DECK;
+      player2[ZONES.DECK].push(p2Top, p2Second);
+      room.cardLookup.set(p2Top.id, p2Top);
+      room.cardLookup.set(p2Second.id, p2Second);
+
+      room.abilityResolver = new AbilityResolver(room);
+      client1.send = jest.fn();
+      client2.send = jest.fn();
+
+      DrawPhaseStepService.startTurnDrawSequence(room);
+      expect(state.drawStep).toBe(DRAW_STEPS.ACTIVE_STARS);
+
+      new SubmitDrawSequenceCommand(room, client1).execute({
+        step: DRAW_STEPS.ACTIVE_STARS,
+        orderedCardIds: [parables.id],
+      });
+
+      // Must NOT auto-reserve p1's deck; must open My Deck vs. Opponent's Deck prompt
+      expect(player1[ZONES.RESERVE]).toHaveLength(0);
+      expect(player2[ZONES.RESERVE]).toHaveLength(0);
+      const targetCalls = client1.send.mock.calls.filter(([msg]) => msg === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+      expect(targetCalls).toHaveLength(1);
+      const promptPayload = targetCalls[0][1];
+      expect(promptPayload.targetType).toBe("pile");
+      expect(promptPayload.eligiblePiles.map((p) => p.id)).toEqual(["p1:deck", "p2:deck"]);
+      expect(promptPayload.eligiblePiles.map((p) => p.label)).toEqual(["My Deck", "Player 2's Deck"]);
+
+      // Player selects Opponent's Deck -> reserves top card of Player 2's Deck
+      new SelectTargetCommand(room, client1).execute({
+        itemId: promptPayload.itemId,
+        abilityId: promptPayload.abilityId,
+        selectedPileId: "p2:deck",
+      });
+
+      expect(player2[ZONES.RESERVE].map((c) => c.id)).toEqual(["p2_deck_top"]);
+      expect(player2[ZONES.DECK].map((c) => c.id)).toEqual(["p2_deck_second"]);
+      expect(player1[ZONES.DECK].map((c) => c.id)).toEqual(["p1_deck_top"]);
+      expect(state.effectChronicle.items).toHaveLength(0);
+      expect(state.drawStep).toBe(DRAW_STEPS.NONE);
+    });
   });
 });

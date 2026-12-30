@@ -208,6 +208,97 @@ describe("Sprint C Features", () => {
       expect(room.cardLookup.get(token.id)).toBeUndefined();
     });
 
+    test("resolves Wicked Spirit Token card data & ImageFile when The Accumulator (GoC) creates 7 tokens", () => {
+      const { partitionTerritoryBoardCards } = require("../../shared/rules/BoardZoneProjection");
+      const { cardDatabase } = require("../src/data/cardDatabase");
+      const { CardFactory } = require("../src/factories/CardFactory");
+      const { room, p1 } = makeRoom();
+
+      const accumDef = cardDatabase.find((c) => String(c.id) === "-1117292569");
+      expect(accumDef).toBeDefined();
+      const accumulator = CardFactory.createCard(accumDef, "p1", "accum_1", ZONES.TERRITORY, "p1");
+      p1.territory.push(accumulator);
+      room.cardLookup.set(accumulator.id, accumulator);
+
+      const res = CreateTokenHandler.execute({
+        room,
+        player: p1,
+        card: accumulator,
+        effect: {
+          action: AST_ACTIONS.CREATE_TOKEN,
+          destination: "territory",
+          target: {
+            selection_mode: "automatic_self",
+            zone_owner: "controller",
+            scope: ["territory"],
+            target_type: "evil_character",
+            alignment: "evil",
+            identifiers: ["Token"],
+            count: { fixed_value: 7 },
+          },
+        },
+      });
+
+      expect(res.success).toBe(true);
+      expect(res.snapshot.createdTokens).toHaveLength(7);
+      const tokens = p1.territory.filter((c) => c.isToken);
+      expect(tokens).toHaveLength(7);
+
+      for (const tok of tokens) {
+        expect(tok.Name).toBe("Wicked Spirit Token");
+        expect(tok.ImageFile).toBe("Wicked-Spirit-Token");
+        expect(tok.Strength).toBe("1");
+        expect(tok.Toughness).toBe("3");
+        expect(tok.Brigade).toBe("Orange");
+        expect(tok.Gender).toBe("male");
+        expect(tok.Alignment).toBe("Evil");
+        expect(tok.Identifier).toContain("Demon");
+        expect(Array.isArray(tok.ORDIR)).toBe(true);
+        expect(tok.ORDIR).toContain("Token");
+        expect(tok.inGameType).toBe("Evil Character");
+        expect(tok.isFaceUp).toBe(true);
+        expect(tok.isFlipped).toBe(false);
+      }
+
+      const projection = partitionTerritoryBoardCards(p1);
+      expect(projection.evilCharacters.filter((c) => c.isToken)).toHaveLength(7);
+      expect(projection.unmanagedCards).toHaveLength(0);
+    });
+
+    test("resolves named tokens from target.card_titles and target.identifiers", () => {
+      const { room, p1 } = makeRoom();
+      const genericSource = makeCard({
+        id: "generic_src",
+        Name: "Custom Spawner",
+        Type: "Evil Character",
+        zone: ZONES.TERRITORY,
+      });
+      p1.territory.push(genericSource);
+      room.cardLookup.set(genericSource.id, genericSource);
+
+      const res = CreateTokenHandler.execute({
+        room,
+        player: p1,
+        card: genericSource,
+        effect: {
+          action: AST_ACTIONS.CREATE_TOKEN,
+          destination: "territory",
+          target: {
+            target_type: "evil_character",
+            card_titles: ["Wicked Spirit"],
+            count: { fixed_value: 1 },
+          },
+        },
+      });
+
+      expect(res.success).toBe(true);
+      const tok = p1.territory.find((c) => c.isToken);
+      expect(tok.Name).toBe("Wicked Spirit Token");
+      expect(tok.ImageFile).toBe("Wicked-Spirit-Token");
+      expect(tok.Strength).toBe("1");
+      expect(tok.Toughness).toBe("3");
+    });
+
     test.each([ZONES.HAND, ZONES.DECK, ZONES.DISCARD, ZONES.BANISH, ZONES.RESERVE])(
       "dissolves a token when moved from territory to %s (REG p. 126)",
       (destZone) => {

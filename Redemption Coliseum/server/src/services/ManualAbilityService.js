@@ -91,34 +91,36 @@ class ManualAbilityService {
     });
     if (!Array.isArray(abilities) || abilities.length === 0) return [];
 
-    const allowUpkeepImmediate = this._isUpkeepImmediateArtifactWindow(room, player, card);
-    const eligibleCandidates = abilities.filter((a) => {
-      if (!a || AbilityLookup.isStarAbility(a, { isStarCard: Boolean(card.IsStarCard) })) return false;
-      const mode = String(a.activation_mode || "").toLowerCase();
-      if (mode === AST_ACTIVATION_MODES.MANUALLY_TRIGGERED) return true;
-      if (
-        allowUpkeepImmediate &&
-        mode === AST_ACTIVATION_MODES.IMMEDIATE &&
-        !AbilityLookup.isPassiveModifierAbility(a) &&
-        !this._isPurePermanentOngoing(a)
-      ) {
-        return true;
-      }
-      return false;
-    });
-    if (eligibleCandidates.length === 0) return [];
-
     const sideModifiers = AbilityLookup.getSideLimitModifiers(card.templateId, {
       inGameType: card.inGameType,
       inGameAlignment: card.inGameAlignment,
       card,
     });
 
+    const allowUpkeepImmediate = this._isUpkeepImmediateArtifactWindow(room, player, card);
+    const allowOwnTurnOncePerGame = this._isOwnTurnOncePerGameWindow(room, player, card);
+    const eligibleCandidates = abilities.filter((a) => {
+      if (!a || AbilityLookup.isStarAbility(a, { isStarCard: Boolean(card.IsStarCard) })) return false;
+      const mode = String(a.activation_mode || "").toLowerCase();
+      if (mode === AST_ACTIVATION_MODES.MANUALLY_TRIGGERED) return true;
+      if (
+        mode === AST_ACTIVATION_MODES.IMMEDIATE &&
+        !AbilityLookup.isPassiveModifierAbility(a) &&
+        !this._isPurePermanentOngoing(a)
+      ) {
+        if (allowUpkeepImmediate) return true;
+        if (allowOwnTurnOncePerGame && this._hasOncePerGameLimit(card, a, sideModifiers)) return true;
+      }
+      return false;
+    });
+    if (eligibleCandidates.length === 0) return [];
+
     const entries = [];
     const seenGroups = new Set();
 
     for (const ability of eligibleCandidates) {
       const isUpkeepImmediate =
+        allowUpkeepImmediate &&
         String(ability.activation_mode || "").toLowerCase() === AST_ACTIVATION_MODES.IMMEDIATE;
       if (ability.choice_group) {
         if (seenGroups.has(ability.choice_group)) continue;
@@ -128,6 +130,7 @@ class ManualAbilityService {
         const eligibleGroup = groupAbilities.filter((a) =>
           this._isAbilityEligible(room, player, card, a, sideModifiers, {
             upkeepOncePerTurn:
+              allowUpkeepImmediate &&
               String(a.activation_mode || "").toLowerCase() === AST_ACTIVATION_MODES.IMMEDIATE,
           })
         );
@@ -187,12 +190,14 @@ class ManualAbilityService {
 
   /**
    * Returns true if the card's active side (including `shared` for dual cards, excluding `is_star: true`)
-   * defines at least one `activation_mode: "manually_triggered"` ability in cards_logic.json.
+   * defines at least one `activation_mode: "manually_triggered"` ability or an unused `once per game`
+   * immediate ability in cards_logic.json.
    *
    * @param {object} card Card instance.
-   * @returns {boolean} True when a manual ability exists on the active side.
+   * @param {object|null} [room=null] Optional GameRoom or RoomState to check `per: "game"` exhaustion.
+   * @returns {boolean} True when a manual or once-per-game ability exists (and is not game-exhausted).
    */
-  static hasManualAbilityDefinition(card) {
+  static hasManualAbilityDefinition(card, room = null) {
     if (!card || !card.templateId || !AbilityLookup.hasLogic(card.templateId)) {
       return false;
     }
@@ -204,24 +209,109 @@ class ManualAbilityService {
       card,
     });
     if (!Array.isArray(abilities) || abilities.length === 0) return false;
-    return abilities.some(
-      (a) =>
-        !a?.is_star &&
-        String(a?.activation_mode || "").toLowerCase() === AST_ACTIVATION_MODES.MANUALLY_TRIGGERED
-    );
+    const sideModifiers = AbilityLookup.getSideLimitModifiers(card.templateId, {
+      inGameType: card.inGameType,
+      inGameAlignment: card.inGameAlignment,
+      card,
+    });
+    const playerId = card.controllerId || card.ownerId || "";
+    return abilities.some((a) => {
+      if (!a || a.is_star) return false;
+      const mode = String(a.activation_mode || "").toLowerCase();
+      const isManual = mode === AST_ACTIVATION_MODES.MANUALLY_TRIGGERED;
+      const isOncePerGameImmediate =
+        mode === AST_ACTIVATION_MODES.IMMEDIATE &&
+        !AbilityLookup.isPassiveModifierAbility(a) &&
+        !this._isPurePermanentOngoing(a) &&
+        this._hasOncePerGameLimit(card, a, sideModifiers);
+      if (!isManual && !isOncePerGameImmediate) return false;
+      if (room && playerId && this._isGameLimitExhausted(room, playerId, card, a, sideModifiers)) {
+        return false;
+      }
+      return true;
+    });
   }
 
   /**
    * Synchronizes the synced `card.hasManualAbility` schema flag from authoritative AST logic.
    *
    * @param {object} card Card instance.
+   * @param {object|null} [room=null] Optional GameRoom or RoomState to reflect game-limit exhaustion.
    * @returns {boolean} The updated flag value.
    */
-  static syncCardManualAbilityFlag(card) {
+  static syncCardManualAbilityFlag(card, room = null) {
     if (!card) return false;
-    const hasManual = this.hasManualAbilityDefinition(card);
+    const hasManual = this.hasManualAbilityDefinition(card, room);
     card.hasManualAbility = hasManual;
     return hasManual;
+  }
+
+  /**
+   * Synchronizes `card.hasManualAbility` for a card referenced by activation ID after
+   * an activation is recorded, refunded, or unrefunded.
+   *
+   * @param {object} room Active GameRoom or RoomState.
+   * @param {number} activationId Activation record ID.
+   */
+  static syncByActivationId(room, activationId) {
+    if (!room || !activationId) return;
+    const store = AbilityActivationTracker._ensureStore(room);
+    const rec = store?.records?.find((r) => r.activationId === activationId);
+    if (!rec?.cardId) return;
+    const card = room.cardLookup?.get?.(rec.cardId);
+    if (card) {
+      this.syncCardManualAbilityFlag(card, room);
+    }
+  }
+
+  /**
+   * Returns true when `ability` (or its side) declares a `per: "game"` usage limit modifier.
+   *
+   * @private
+   */
+  static _hasOncePerGameLimit(card, ability, sideModifiers = []) {
+    if (!ability) return false;
+    const limits = AbilityActivationTracker.extractLimitModifiers(card, ability, { sideModifiers });
+    return limits.some((lim) => lim.per === AST_LIMIT_SCOPES.GAME);
+  }
+
+  /**
+   * Returns true when any `per: "game"` limit on `ability` has already been exhausted by `playerId`.
+   *
+   * @private
+   */
+  static _isGameLimitExhausted(room, playerId, card, ability, sideModifiers = []) {
+    const limits = AbilityActivationTracker.extractLimitModifiers(card, ability, { sideModifiers })
+      .filter((lim) => lim.per === AST_LIMIT_SCOPES.GAME);
+    if (limits.length === 0) return false;
+    const abilityKey = AbilityActivationTracker._resolveAbilityKey(ability);
+    return limits.some((lim) => {
+      const used = AbilityActivationTracker.getLimitUsageCount(
+        room,
+        playerId,
+        card.id,
+        abilityKey,
+        AST_LIMIT_SCOPES.GAME,
+        lim.cardWide
+      );
+      return used >= lim.count;
+    });
+  }
+
+  /**
+   * Returns true when `card` is a face-up card in play controlled by the active player
+   * during their own turn, enabling manual activation of unused `once per game` abilities.
+   *
+   * @private
+   */
+  static _isOwnTurnOncePerGameWindow(room, player, card) {
+    const state = room?.state;
+    if (!state || !player || !card) return false;
+    if (state.activePlayer !== player.sessionId) return false;
+    if (!MANUAL_IN_PLAY_ZONES.has(card.zone)) return false;
+    if (card.isFaceDown || card.isFaceUp === false) return false;
+    const controllerId = card.controllerId || card.ownerId || "";
+    return !controllerId || controllerId === player.sessionId;
   }
 
   /**

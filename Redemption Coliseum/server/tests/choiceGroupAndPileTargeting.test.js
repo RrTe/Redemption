@@ -1010,5 +1010,238 @@ describe("Choice Group & Universal Pile Targeting (Transitional Solution)", () =
       expect(chosenReserve.targetZone).toBe(ZONES.RESERVE);
       expect(chosenReserve.eligibleCardIds).toEqual(["r_match"]);
     });
+
+    test("zone_owner: 'either' on deck with automatic_next and automatic_last offers both decks and affects chosen opponent deck", () => {
+      const p1Top = createCard({ id: "p1_top", Name: "P1 Top", Type: "Hero", controllerId: "p1", originalOwnerId: "p1", zone: ZONES.DECK });
+      const p1Bot = createCard({ id: "p1_bot", Name: "P1 Bot", Type: "Hero", controllerId: "p1", originalOwnerId: "p1", zone: ZONES.DECK });
+      const p2Top = createCard({ id: "p2_top", Name: "P2 Top", Type: "Hero", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.DECK });
+      const p2Mid = createCard({ id: "p2_mid", Name: "P2 Mid", Type: "Hero", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.DECK });
+      const p2Bot = createCard({ id: "p2_bot", Name: "P2 Bot", Type: "Hero", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.DECK });
+      p1.deck.push(p1Top, p1Bot);
+      p2.deck.push(p2Top, p2Mid, p2Bot);
+      [p1Top, p1Bot, p2Top, p2Mid, p2Bot].forEach((c) => room.cardLookup.set(c.id, c));
+
+      const src = createCard({ id: "either_deck_src", templateId: "tpl_either_deck", Name: "Children [RR2]", Type: "Hero", controllerId: "p1", originalOwnerId: "p1", zone: ZONES.BATTLEFIELD });
+      room.cardLookup.set(src.id, src);
+
+      AbilityLookup._cardsLogic["tpl_either_deck"] = {
+        card_id: "tpl_either_deck",
+        card_name: "Children [RR2]",
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "reserve_top_2_either",
+                activation_mode: "immediate",
+                is_optional: false,
+                effects: [
+                  {
+                    step: 1,
+                    action: AST_ACTIONS.RESERVE,
+                    target: {
+                      selection_mode: AST_SELECTION_MODES.AUTOMATIC_NEXT,
+                      zone_owner: "either",
+                      scope: [AST_SCOPES.DECK],
+                      target_type: "card",
+                      count: { fixed_value: 2 },
+                    },
+                    destination: "reserve_pile",
+                  },
+                ],
+              },
+              {
+                ability_id: "reserve_bottom_1_either",
+                activation_mode: "immediate",
+                is_optional: false,
+                effects: [
+                  {
+                    step: 1,
+                    action: AST_ACTIONS.RESERVE,
+                    target: {
+                      selection_mode: AST_SELECTION_MODES.AUTOMATIC_LAST,
+                      zone_owner: "either",
+                      scope: [AST_SCOPES.DECK],
+                      target_type: "card",
+                      count: { fixed_value: 1 },
+                    },
+                    destination: "reserve_pile",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      };
+
+      const itemTop = { id: "item_either_top", cardId: src.id, controllerId: "p1", abilityId: "reserve_top_2_either", isConfirmed: true };
+      const promptTop = resolver.resolve(itemTop, { accepted: true });
+      expect(promptTop.awaitingTargetSelection).toBe(true);
+      expect(promptTop.eligible.targetType).toBe("pile");
+      expect(promptTop.eligible.eligiblePiles.map((p) => p.id)).toEqual([`p1:${ZONES.DECK}`, `p2:${ZONES.DECK}`]);
+
+      const execTop = resolver.resolve(itemTop, { accepted: true, targetPileId: `p2:${ZONES.DECK}` });
+      expect(execTop.handled).toBe(true);
+      expect(p2.reserve.map((c) => c.id)).toEqual(["p2_top", "p2_mid"]);
+      expect(p2.deck.map((c) => c.id)).toEqual(["p2_bot"]);
+      expect(p1.deck.map((c) => c.id)).toEqual(["p1_top", "p1_bot"]);
+
+      const itemBot = { id: "item_either_bot", cardId: src.id, controllerId: "p1", abilityId: "reserve_bottom_1_either", isConfirmed: true };
+      const promptBot = resolver.resolve(itemBot, { accepted: true });
+      expect(promptBot.awaitingTargetSelection).toBe(true);
+      expect(promptBot.eligible.targetType).toBe("pile");
+      expect(promptBot.eligible.eligiblePiles.map((p) => p.id)).toEqual([`p1:${ZONES.DECK}`, `p2:${ZONES.DECK}`]);
+
+      const execBot = resolver.resolve(itemBot, { accepted: true, targetPileId: `p1:${ZONES.DECK}` });
+      expect(execBot.handled).toBe(true);
+      expect(p1.reserve.map((c) => c.id)).toEqual(["p1_bot"]);
+      expect(p1.deck.map((c) => c.id)).toEqual(["p1_top"]);
+    });
+
+    test("zone_owner: 'either' on hand with automatic_all (look at a hand) prompts between both hands", () => {
+      const p1Hand = createCard({ id: "p1_h1", Name: "P1 Hand Card", Type: "Hero", controllerId: "p1", originalOwnerId: "p1", zone: ZONES.HAND });
+      const p2Hand1 = createCard({ id: "p2_h1", Name: "P2 Hand Card 1", Type: "Hero", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.HAND });
+      const p2Hand2 = createCard({ id: "p2_h2", Name: "P2 Hand Card 2", Type: "GE", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.HAND });
+      p1.hand.push(p1Hand);
+      p2.hand.push(p2Hand1, p2Hand2);
+      [p1Hand, p2Hand1, p2Hand2].forEach((c) => room.cardLookup.set(c.id, c));
+
+      const src = createCard({ id: "either_hand_src", templateId: "tpl_either_hand", Name: "Children [RR2]", Type: "Hero", controllerId: "p1", originalOwnerId: "p1", zone: ZONES.BATTLEFIELD });
+      room.cardLookup.set(src.id, src);
+
+      AbilityLookup._cardsLogic["tpl_either_hand"] = {
+        card_id: "tpl_either_hand",
+        card_name: "Children [RR2]",
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "children_look",
+                activation_mode: "immediate",
+                is_optional: false,
+                effects: [
+                  {
+                    step: 1,
+                    action: AST_ACTIONS.LOOK,
+                    target: {
+                      selection_mode: AST_SELECTION_MODES.AUTOMATIC_ALL,
+                      zone_owner: "either",
+                      scope: [AST_SCOPES.HAND],
+                      target_type: "card",
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      };
+
+      const item = { id: "item_either_hand", cardId: src.id, controllerId: "p1", abilityId: "children_look", isConfirmed: true };
+      const promptRes = resolver.resolve(item, { accepted: true });
+      expect(promptRes.awaitingTargetSelection).toBe(true);
+      expect(promptRes.eligible.targetType).toBe("pile");
+      expect(promptRes.eligible.eligiblePiles.map((p) => p.id)).toEqual([`p1:${ZONES.HAND}`, `p2:${ZONES.HAND}`]);
+
+      const execRes = resolver.resolve(item, { accepted: true, targetPileId: `p2:${ZONES.HAND}` });
+      expect(execRes.handled).toBe(true);
+      expect(execRes.awaitingTargetSelection).toBe(true);
+      expect(item._awaitingVisibilityDismiss).toBe(true);
+      expect(item._accumulatedSnapshots[0].lookedCardIds).toEqual(["p2_h1", "p2_h2"]);
+      expect(item._visibilityInspectPayload.pileCards.map((c) => c.id)).toEqual(["p2_h1", "p2_h2"]);
+    });
+
+    test("E2E Samaritan Water Jar (GoC) (-1123631141): Step 2 after cost discard prompts My Deck vs Opponent's Deck and reserves top 3 (diverting top Lost Soul)", () => {
+      const { TerritoryPlayTriggerService } = require("../src/services/TerritoryPlayTriggerService");
+      const { RespondOptionalAbilityCommand } = require("../src/commands/RespondOptionalAbilityCommand");
+      const { SelectTargetCommand } = require("../src/commands/SelectTargetCommand");
+
+      state.currentPhase = PHASES.PREPARATION;
+      state.round = 2;
+
+      const jar = createCard({
+        id: "jar_e2e_1",
+        templateId: "-1123631141",
+        Name: "Samaritan Water Jar (GoC)",
+        Type: "Artifact",
+        Alignment: "Neutral",
+        controllerId: "p1",
+        originalOwnerId: "p1",
+        zone: ZONES.ARTIFACT,
+        isFaceUp: true,
+        isFaceDown: false,
+      });
+      p1.artifact.push(jar);
+      room.cardLookup.set(jar.id, jar);
+
+      const p1DeckCards = [
+        createCard({ id: "p1_d1", Name: "P1 Card 1", Type: "Hero", controllerId: "p1", originalOwnerId: "p1", zone: ZONES.DECK }),
+        createCard({ id: "p1_d2", Name: "P1 Card 2", Type: "Hero", controllerId: "p1", originalOwnerId: "p1", zone: ZONES.DECK }),
+        createCard({ id: "p1_d3", Name: "P1 Card 3", Type: "Hero", controllerId: "p1", originalOwnerId: "p1", zone: ZONES.DECK }),
+      ];
+      const p2TopLs = createCard({
+        id: "p2_d1_ls",
+        Name: "Lost Soul",
+        Type: "Lost Soul",
+        isLostSoul: true,
+        controllerId: "p2",
+        originalOwnerId: "p2",
+        zone: ZONES.DECK,
+      });
+      const p2DeckCards = [
+        p2TopLs,
+        createCard({ id: "p2_d2", Name: "P2 Card 2", Type: "Hero", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.DECK }),
+        createCard({ id: "p2_d3", Name: "P2 Card 3", Type: "Evil Character", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.DECK }),
+        createCard({ id: "p2_d4", Name: "P2 Card 4", Type: "Hero", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.DECK }),
+      ];
+      p1.deck.push(...p1DeckCards);
+      p2.deck.push(...p2DeckCards);
+      [...p1DeckCards, ...p2DeckCards].forEach((c) => room.cardLookup.set(c.id, c));
+
+      const clientP1 = room.clients[0];
+
+      // 1. Activate Artifact -> prompts choice_group "choice_1"
+      TerritoryPlayTriggerService.emitArtifactActivationTriggers(room, p1, [jar]);
+      expect(state.effectChronicle.items).toHaveLength(1);
+      const choiceItemId = state.effectChronicle.items[0].id;
+      expect(clientP1.send).toHaveBeenCalledWith(
+        AST_MESSAGES.REQUEST_OPTIONAL_ABILITY,
+        expect.objectContaining({
+          action: "choose",
+          itemId: choiceItemId,
+        })
+      );
+
+      // 2. Player chooses Option 1 (discard self -> reserve top 3 of either deck)
+      clientP1.send.mockClear();
+      new RespondOptionalAbilityCommand(room, clientP1).execute({
+        itemId: choiceItemId,
+        accepted: true,
+        chosenAbilityId: "samaritan_jar_goc_discard_reserve",
+      });
+
+      // Cost Step 1 moved Samaritan Water Jar to discard; Step 2 must pause for deck owner choice!
+      expect(p1.discard.map((c) => c.id)).toContain(jar.id);
+      expect(p1.deck.map((c) => c.id)).toEqual(["p1_d1", "p1_d2", "p1_d3"]);
+      expect(p1.reserve).toHaveLength(0);
+
+      const pilePromptCall = clientP1.send.mock.calls.find(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+      expect(pilePromptCall).toBeDefined();
+      const pilePayload = pilePromptCall[1];
+      expect(pilePayload.targetType).toBe("pile");
+      expect(pilePayload.eligiblePiles.map((p) => p.id)).toEqual([`p1:${ZONES.DECK}`, `p2:${ZONES.DECK}`]);
+
+      // 3. Player selects Opponent's Deck -> top 3 cards removed from p2.deck (top LS diverted to LoB, next 2 to reserve)
+      new SelectTargetCommand(room, clientP1).execute({
+        itemId: pilePayload.itemId,
+        abilityId: "samaritan_jar_goc_discard_reserve",
+        selectedPileId: `p2:${ZONES.DECK}`,
+      });
+
+      expect(p1.deck.map((c) => c.id)).toEqual(["p1_d1", "p1_d2", "p1_d3"]);
+      expect(p2[ZONES.LAND_OF_BONDAGE].map((c) => c.id)).toEqual(["p2_d1_ls"]);
+      expect(p2.reserve.map((c) => c.id)).toEqual(["p2_d2", "p2_d3"]);
+      expect(p2.deck.map((c) => c.id)).toEqual(["p2_d4"]);
+      expect(state.effectChronicle.items).toHaveLength(0);
+    });
   });
 });

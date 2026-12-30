@@ -797,6 +797,10 @@ class EffectMutationReverser {
         activationId: snapshot.activationId,
         reason: options.isUndo ? "undo" : (options.refundReason || "negated"),
       });
+      try {
+        const { ManualAbilityService } = require("../services/ManualAbilityService");
+        ManualAbilityService.syncByActivationId(room, snapshot.activationId);
+      } catch (_e) {}
     }
     if (!preserveBattlePresence && Array.isArray(snapshot.battleEntryIds)) {
       for (let i = snapshot.battleEntryIds.length - 1; i >= 0; i--) {
@@ -863,6 +867,10 @@ class EffectMutationReverser {
         });
         for (const actId of aff.prevActivationIds || []) {
           AbilityActivationTracker.unrefundActivation(room, { activationId: actId });
+          try {
+            const { ManualAbilityService } = require("../services/ManualAbilityService");
+            ManualAbilityService.syncByActivationId(room, actId);
+          } catch (_e) {}
         }
         reactivateExecIds.push(aff.execId);
       }

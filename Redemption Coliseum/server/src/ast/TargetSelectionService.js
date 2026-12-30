@@ -26,9 +26,14 @@ const { ContextScopeHelper } = require("./ContextScopeHelper");
 const { PlayLegalityHelper } = require("./PlayLegalityHelper");
 const { PhasePlayTracker } = require("../services/PhasePlayTracker");
 const {
+  matchesCardType,
   matchesTargetType,
+  matchesCardSubtype,
+  isBaseCardType,
   matchesEnhancementAlignmentViaHierarchy,
+  resolveActiveSideIndex,
 } = require("../../../shared/cardHierarchy");
+const { normalizeTypeName } = require("../../../shared/sideResolution");
 
 const RESERVE_REMOVAL_ACTIONS = [
   AST_ACTIONS.TAKE,
@@ -57,12 +62,42 @@ const SEARCHABLE_PILE_ZONES = [
   ZONES.ARTIFACT,
 ];
 
+const EITHER_PRIVATE_CHOICE_ZONES = [
+  ...SEARCHABLE_PILE_ZONES,
+  ZONES.HAND,
+];
+
+const EITHER_PRIVATE_CHOICE_MODES = [
+  AST_SELECTION_MODES.AUTOMATIC_ALL,
+  AST_SELECTION_MODES.AUTOMATIC_NEXT,
+  AST_SELECTION_MODES.AUTOMATIC_LAST,
+];
+
 const INTERACTIVE_PILE_ZONES = [
   ZONES.RESERVE,
   ZONES.DECK,
   ZONES.DISCARD,
   ZONES.BANISH,
 ];
+
+const IN_PLAY_SURFACE_ZONES = new Set([
+  ZONES.BATTLEFIELD,
+  ZONES.TERRITORY,
+  ZONES.ARTIFACT,
+  ZONES.SET_ASIDE,
+  ZONES.LAND_OF_BONDAGE,
+]);
+
+const NEUTRAL_ONLY_TYPES = new Set([
+  "artifact",
+  "site",
+  "fortress",
+  "city",
+  "lostsoul",
+  "lostsoultoken",
+]);
+const GOOD_ONLY_TYPES = new Set(["hero", "herotoken", "ge", "goodenhancement"]);
+const EVIL_ONLY_TYPES = new Set(["evilcharacter", "evilcharactertoken", "ee", "evilenhancement"]);
 
 const CONSTRAINT_IDENT_REGEX = /^(?:non-warrior(?:\s+class)?|non-weapon(?:\s+class)?|except\s+(?:(?:a|an)\s+)?(?:human|non-human|warrior(?:\s+class)?|weapon(?:\s+class)?|good\s+warriors?|good\s+weapons?|lost\s+souls?))$/i;
 const STATE_IDENT_REGEX = /^(?:blocking|attacking)$/i;
@@ -498,7 +533,7 @@ class TargetSelectionService {
           }
         }
 
-        if (SEARCHABLE_PILE_ZONES.includes(zName)) {
+        if (isManual && SEARCHABLE_PILE_ZONES.includes(zName)) {
           if (zoneCards.length > 0) {
             hasSearchableNonEmptyPile = true;
           }
@@ -1226,17 +1261,18 @@ class TargetSelectionService {
   }
 
   /**
-   * Returns true when an `automatic_all` card-filter effect targets an indeterminate
-   * player's private pile (`zone_owner: "either"`), requiring a single-step pile choice
-   * so all matching cards are affected in only ONE chosen player's pile (REG lines 482-484).
+   * Returns true when an automatic card-filter effect (`automatic_all`, `automatic_next`,
+   * or `automatic_last`) targets an indeterminate player's private/hidden zone
+   * (`zone_owner: "either"`, e.g. `deck`, `hand`, `reserve_pile`), requiring a single-step
+   * zone-owner choice so only ONE chosen player's zone is affected (REG lines 482-484).
    *
    * @param {object} [targetDef={}] AST target definition.
    * @param {object} [context={}] Resolution context.
-   * @returns {boolean} True when single-owner pile selection applies.
+   * @returns {boolean} True when single-owner zone selection applies.
    */
   static isEitherPrivateZoneAllChoice(targetDef = {}, context = {}) {
     if (!targetDef) return false;
-    if (targetDef.selection_mode !== AST_SELECTION_MODES.AUTOMATIC_ALL) return false;
+    if (!EITHER_PRIVATE_CHOICE_MODES.includes(targetDef.selection_mode)) return false;
     const hasAnyOf = Array.isArray(targetDef.any_of) && targetDef.any_of.length > 0;
     const effectiveZoneOwner = hasAnyOf
       ? SelectorComposer.resolveScanZoneOwner(targetDef)
@@ -1246,9 +1282,12 @@ class TargetSelectionService {
       ? SelectorComposer.collectEffectiveScopes(targetDef, AST_SCOPES.IN_PLAY)
       : (targetDef.scope || AST_SCOPES.IN_PLAY);
     const targetType = targetDef.target_type || "";
-    if (this._isPileTargeting(scope, targetType, targetDef, context)) return false;
+    const action = context.actionType || context.action || targetDef.action;
+    if (action === AST_ACTIONS.SHUFFLE && this._isPileTargeting(scope, targetType, targetDef, context)) {
+      return false;
+    }
     const zones = this._resolveTargetZones(scope);
-    return zones.length >= 1 && zones.every((z) => SEARCHABLE_PILE_ZONES.includes(z));
+    return zones.length >= 1 && zones.every((z) => EITHER_PRIVATE_CHOICE_ZONES.includes(z));
   }
 
   /**
@@ -1500,11 +1539,10 @@ class TargetSelectionService {
 
     // 2. Check alignment filter (including cardHierarchy.type_is_a: Covenant IS-A GE, Curse IS-A EE)
     if (targetDef.alignment) {
-      let cardAlign = card.inGameAlignment || card.Alignment || "";
-      if (Array.isArray(cardAlign)) cardAlign = cardAlign.join("/");
-      cardAlign = String(cardAlign).toLowerCase();
+      const isInPlayCard = IN_PLAY_SURFACE_ZONES.has(card.zone);
+      const cardAlign = this.resolveActiveInPlayAlignment(card);
       const activeTypeForAlign =
-        ((card.zone === ZONES.BATTLEFIELD || card.zone === ZONES.TERRITORY) && card.inGameType)
+        (isInPlayCard && card.inGameType)
           ? card.inGameType
           : (card.Type || SideAttributeEvaluator.lookupDbCard(card)?.Type || "");
       const impliedByHierarchy = matchesEnhancementAlignmentViaHierarchy(
@@ -1512,7 +1550,6 @@ class TargetSelectionService {
         targetDef.target_type,
         targetDef.alignment
       );
-      const isInPlayCard = card.zone === ZONES.BATTLEFIELD || card.zone === ZONES.TERRITORY;
       const sideAlignMatch =
         !isInPlayCard &&
         Array.isArray(card.sides) &&
@@ -1524,7 +1561,14 @@ class TargetSelectionService {
             matchesEnhancementAlignmentViaHierarchy(s?.Type || "", targetDef.target_type, targetDef.alignment)
           );
         });
-      if (!cardAlign.includes(targetDef.alignment.toLowerCase()) && !impliedByHierarchy && !sideAlignMatch) {
+      const isCityGoodFortressMatch =
+        targetDef.alignment.toLowerCase() === "good" &&
+        String(targetDef.target_type || "").toLowerCase().trim() === "fortress" &&
+        !(isInPlayCard && String(card.inGameType || "").toLowerCase() === "site") &&
+        cardAlign === "neutral" &&
+        (matchesCardType(activeTypeForAlign, "city") ||
+          (Array.isArray(card.sides) && card.sides.some((s) => matchesCardType(s?.Type || "", "city"))));
+      if (!cardAlign.includes(targetDef.alignment.toLowerCase()) && !impliedByHierarchy && !sideAlignMatch && !isCityGoodFortressMatch) {
         this._logTargetRejection(card, "alignment", `expected=${targetDef.alignment} actual=${cardAlign || "none"}`, context);
         return false;
       }
@@ -1570,8 +1614,24 @@ class TargetSelectionService {
     if (rawType) {
       if (rawType === "self" || rawType === "this card") {
         if (context.sourceCard && card.id !== context.sourceCard.id) return false;
+      } else if (SideAttributeEvaluator.isCityCard(card)) {
+        const evalZone = context.candidateZone || card.zone;
+        const cityTypeMatched = SideAttributeEvaluator.matchesCityCardType(card, rawType, {
+          candidateZone: evalZone,
+        });
+        const citySubtypeMatched = !isBaseCardType(rawType) && matchesCardSubtype(card, rawType);
+        if (!cityTypeMatched && !citySubtypeMatched) {
+          this._logTargetRejection(
+            card,
+            "target_type",
+            `expected=${rawType} actual=${SideAttributeEvaluator.resolveEffectiveCardTypes(card, { candidateZone: evalZone }).join("/")}`,
+            context
+          );
+          return false;
+        }
       } else {
-        let activeType = (card.zone === ZONES.BATTLEFIELD || card.zone === ZONES.TERRITORY) && card.inGameType
+        const isInPlayTypeCheck = IN_PLAY_SURFACE_ZONES.has(card.zone);
+        let activeType = (isInPlayTypeCheck && card.inGameType)
           ? card.inGameType
           : (card.Type || "");
 
@@ -1597,9 +1657,8 @@ class TargetSelectionService {
         const isHumanLostSoulMatch =
           (rawType === "lost_soul" || rawType === "lost soul" || rawType === "lost_souls") &&
           SpecialTargetingRules.isCapturedHumanLostSoul(card, targetDef);
-        const isInPlayTypeCheck = card.zone === ZONES.BATTLEFIELD || card.zone === ZONES.TERRITORY;
         const sideTypeMatch =
-          !isInPlayTypeCheck &&
+          !(isInPlayTypeCheck && card.inGameType) &&
           Array.isArray(card.sides) &&
           card.sides.length > 1 &&
           card.sides.some((s) => s?.Type && matchesTargetType(card, rawType, s.Type));
@@ -1903,7 +1962,7 @@ class TargetSelectionService {
     if (/^except\s+non-human$/.test(constraint)) {
       return SideAttributeEvaluator.resolveIsHuman(card, { targetDef }) === true;
     }
-    const cardAlign = String(card.inGameAlignment || card.Alignment || "").toLowerCase();
+    const cardAlign = this.resolveActiveInPlayAlignment(card);
     if (/^except\s+good\s+warriors?$/.test(constraint)) {
       return !(cardAlign.includes("good") && SideAttributeEvaluator.matchesClasses(card, [warriorClass], { targetDef }));
     }
@@ -1915,6 +1974,41 @@ class TargetSelectionService {
       return !(matchesTargetType(card, "lost_soul", activeType) || card.zone === ZONES.LAND_OF_BONDAGE || card.isLostSoul);
     }
     return true;
+  }
+
+  /**
+   * Resolves a card's active lowercase alignment string, honoring `inGameAlignment`
+   * and the chosen `inGameType` side for dual-sided cards currently in play (including
+   * `artifact`, `territory`, `battlefield`, `set_aside`, and `land_of_bondage`).
+   *
+   * @param {object} card Candidate card instance.
+   * @returns {string} Lowercased active alignment string.
+   */
+  static resolveActiveInPlayAlignment(card) {
+    if (!card) return "";
+    if (card.inGameAlignment) {
+      return String(card.inGameAlignment).toLowerCase();
+    }
+    const isInPlay = IN_PLAY_SURFACE_ZONES.has(card.zone);
+    if (isInPlay && (card.inGameType || card.isFlipped || card.currentSide === "bottom" || card.currentSide === 1)) {
+      const sides = SideAttributeEvaluator.extractSides(card);
+      if (Array.isArray(sides) && sides.length > 1) {
+        const activeIdx = resolveActiveSideIndex(card, sides);
+        const sideAlign = sides[activeIdx]?.Alignment || sides[activeIdx]?.alignment || "";
+        if (sideAlign) {
+          return String(sideAlign).toLowerCase();
+        }
+      }
+      if (card.inGameType) {
+        const normType = normalizeTypeName(card.inGameType);
+        if (NEUTRAL_ONLY_TYPES.has(normType)) return "neutral";
+        if (GOOD_ONLY_TYPES.has(normType)) return "good";
+        if (EVIL_ONLY_TYPES.has(normType)) return "evil";
+      }
+    }
+    let fallbackAlign = card.Alignment || "";
+    if (Array.isArray(fallbackAlign)) fallbackAlign = fallbackAlign.join("/");
+    return String(fallbackAlign).toLowerCase();
   }
 
   /**
@@ -2032,6 +2126,16 @@ class TargetSelectionService {
     }
 
     const pileAction = context.actionType || context.action || targetDef.action;
+    if (
+      !t &&
+      targetDef.zone_owner === AST_ZONE_OWNERS.EITHER &&
+      EITHER_PRIVATE_CHOICE_MODES.includes(targetDef.selection_mode) &&
+      RESERVE_REMOVAL_ACTIONS.includes(pileAction) &&
+      pileAction !== AST_ACTIONS.SHUFFLE &&
+      pileAction !== AST_ACTIONS.DISCARD
+    ) {
+      return false;
+    }
     if (pileAction === AST_ACTIONS.LOOK || pileAction === AST_ACTIONS.REVEAL) {
       if (targetDef.zone_owner !== AST_ZONE_OWNERS.EITHER) return false;
       if (targetDef.selection_mode === AST_SELECTION_MODES.MANUAL_CONTROLLER) return false;

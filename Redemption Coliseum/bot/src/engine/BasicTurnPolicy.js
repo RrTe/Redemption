@@ -171,7 +171,9 @@ export class BasicTurnPolicy {
       candidates.push(artifactCandidate);
     }
 
-    if (candidates.length === 0) return null;
+    if (candidates.length === 0) {
+      return this.decideManualAbilityAction(state, mySessionId, context);
+    }
     candidates.sort(
       (a, b) =>
         b.score - a.score ||
@@ -188,6 +190,54 @@ export class BasicTurnPolicy {
       coords: chosen.coords,
       reason: chosen.reason,
     });
+  }
+
+  /**
+   * Selects an unused manual or once-per-game ability on an own face-up card in play
+   * during the bot's own turn (Standard Mode, Action Priority Level 3).
+   *
+   * @param {object} state RoomState snapshot.
+   * @param {string} mySessionId Bot session ID.
+   * @param {{ blockedMoveKeys?: Set<string> }} [context={}] Anti-loop context.
+   * @returns {object | null} `activateAbility` action or null if none eligible.
+   */
+  decideManualAbilityAction(state, mySessionId, context = {}) {
+    if (!state || state.activePlayer !== mySessionId || state.isArenaMode) return null;
+    if (state.battle?.specialInitiativePlayerId) return null;
+    const myPlayer = getPlayer(state, mySessionId);
+    if (!myPlayer) return null;
+
+    const boardCards = [
+      ...toCardArray(myPlayer[ZONES.TERRITORY]).map((c) => ({ card: c, zone: ZONES.TERRITORY })),
+      ...toCardArray(myPlayer[ZONES.ARTIFACT]).map((c) => ({ card: c, zone: ZONES.ARTIFACT })),
+      ...toCardArray(myPlayer[ZONES.SET_ASIDE]).map((c) => ({ card: c, zone: ZONES.SET_ASIDE })),
+      ...toCardArray(myPlayer[ZONES.LAND_OF_BONDAGE]).map((c) => ({ card: c, zone: ZONES.LAND_OF_BONDAGE })),
+      ...toCardArray(state.battlefield).map((c) => ({ card: c, zone: ZONES.BATTLEFIELD })),
+    ];
+
+    for (const { card, zone } of boardCards) {
+      if (!card?.id || card.isFaceDown || !card.hasManualAbility) continue;
+      if (card.controllerId && card.controllerId !== mySessionId) continue;
+      if (
+        context.activatedManualAbilityKeys?.has(card.id) ||
+        context.activatedManualAbilityKeys?.has(`${card.id}:*`)
+      ) {
+        continue;
+      }
+      if (isMoveBlocked(context.blockedMoveKeys, zone, BOT_MESSAGES.ACTIVATE_ABILITY, card.id)) {
+        continue;
+      }
+      const blockKey = createMoveBlockKey(zone, BOT_MESSAGES.ACTIVATE_ABILITY, card.id);
+      return {
+        key: `activateAbility:${state.round || 0}:${state.currentPhase || ""}:${card.id}`,
+        blockKey,
+        messageType: BOT_MESSAGES.ACTIVATE_ABILITY,
+        payload: { cardId: card.id },
+        reason: `Activate manual ability on '${card.Name || card.id}'`,
+      };
+    }
+
+    return null;
   }
 
   /**

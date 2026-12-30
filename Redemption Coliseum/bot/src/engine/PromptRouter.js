@@ -1,4 +1,5 @@
 import { ZONES } from "../../../shared/zones.js";
+import { BATTLE_STATE_REASON } from "../../../shared/battleConstants.js";
 import { BOT_MESSAGES, SPECIAL_INITIATIVE_KEY } from "../config.js";
 import { ActionScheduler } from "./ActionScheduler.js";
 import { getDefaultAstMetadataLookup } from "./AstMetadataLookup.js";
@@ -70,12 +71,15 @@ export class PromptRouter {
     this.pendingTransitionLock = false;
     this.awaitingOpponentHoldRelease = false;
     this.observedServerPhaseHold = false;
+    this.humanBlockWindowOpened = false;
     this.holdStartFingerprint = "";
     this.phaseRetryNonce = 0;
     this.inFlightStateKey = null;
     this.lastPhaseSignature = "";
     this.blockedMoveKeys = new Set();
+    this.activatedManualAbilityKeys = new Set();
     this.lastDispatchedMove = null;
+    this.lastDispatchedManualActivation = null;
     this.activeSiTriggerCardId = "";
     this.activeSiTriggerItemId = "";
     this.rejectedTargetsByPromptKey = new Map();
@@ -134,11 +138,13 @@ export class PromptRouter {
       this.awaitingPhaseTransition = false;
       this.awaitingOpponentHoldRelease = false;
       this.observedServerPhaseHold = false;
+      this.humanBlockWindowOpened = false;
       this.holdStartFingerprint = "";
       this.phaseRetryNonce = 0;
       this.inFlightStateKey = null;
       this.blockedMoveKeys.clear();
       this.lastDispatchedMove = null;
+      this.lastDispatchedManualActivation = null;
       this.scheduler.cancel(SLOT_MOVE_TIMEOUT);
       this.activeSiTriggerCardId = "";
       this.activeSiTriggerItemId = "";
@@ -150,9 +156,26 @@ export class PromptRouter {
     ) {
       this.lastDispatchedMove = null;
       this.scheduler.cancel(SLOT_MOVE_TIMEOUT);
+    } else if (this.lastDispatchedManualActivation) {
+      const chronicleActive =
+        (state.effectChronicle?.items?.length || 0) > 0 || Boolean(state.effectChronicle?.isResolving);
+      const cardIndex = buildCardIndex(state);
+      const trackedCard = cardIndex.get(this.lastDispatchedManualActivation.cardId);
+      if (chronicleActive || !trackedCard || !trackedCard.hasManualAbility) {
+        this.lastDispatchedManualActivation = null;
+        this.scheduler.cancel(SLOT_MOVE_TIMEOUT);
+      }
     }
 
     const battleCards = Array.from(state.battlefield || []);
+    if (
+      state.currentPhase !== PHASES.BATTLE ||
+      state.battle?.blockOccurred ||
+      state.battle?.blockDeclined ||
+      state.battle?.stateReason !== BATTLE_STATE_REASON.UNBLOCKED
+    ) {
+      this.humanBlockWindowOpened = false;
+    }
     if (state.currentPhase !== PHASES.BATTLE || battleCards.length === 0) {
       this.activeSiTriggerCardId = "";
       this.activeSiTriggerItemId = "";
@@ -295,12 +318,23 @@ export class PromptRouter {
         this._handleUndoPrompt(payload);
         break;
       case BOT_MESSAGES.GAME_TOAST:
-        // Do not block moveCard on generic AST toasts (e.g. "No valid targets."); rely on CARD_MOVE_FAILED.
+        // Block rejected manual ability activations when server responds with a warning toast.
+        if (payload?.type === "warning" && this.lastDispatchedManualActivation) {
+          this._blockManualActivationAndReschedule(
+            this.lastDispatchedManualActivation.blockKey,
+            payload.message || "manual ability rejected",
+          );
+        }
         break;
       case BOT_MESSAGES.GAME_ERROR:
         if (this.lastDispatchedMove) {
           this._blockMoveAndReschedule(
             this.lastDispatchedMove.blockKey,
+            payload?.message || payload?.error || "server error",
+          );
+        } else if (this.lastDispatchedManualActivation) {
+          this._blockManualActivationAndReschedule(
+            this.lastDispatchedManualActivation.blockKey,
             payload?.message || payload?.error || "server error",
           );
         }
@@ -381,9 +415,11 @@ export class PromptRouter {
       awaitingPhaseTransition: this.awaitingPhaseTransition,
       pendingTransitionLock: this.pendingTransitionLock,
       awaitingOpponentHoldRelease: this.awaitingOpponentHoldRelease,
+      humanBlockWindowOpened: this.humanBlockWindowOpened,
       humanOpponent: this.humanOpponent,
       phaseRetryNonce: this.phaseRetryNonce,
       blockedMoveKeys: this.blockedMoveKeys,
+      activatedManualAbilityKeys: this.activatedManualAbilityKeys,
       siTriggerCardId: this.activeSiTriggerCardId,
       siTriggerItemId: this.activeSiTriggerItemId,
     };
@@ -392,6 +428,14 @@ export class PromptRouter {
   /** @private */
   _evaluateAndScheduleStateAction(delayMs) {
     if (this.disposed || !this.latestState) return;
+    if (
+      this._isHumanOpponent(this.latestState) &&
+      (this.latestState.revealedCards?.length || 0) > 0
+    ) {
+      this.scheduler.cancel(SLOT_STATE);
+      this.currentFsmState = FSM_STATES.WAITING_CHRONICLE;
+      return;
+    }
     if (this.pendingTransitionLock) {
       this.scheduler.cancel(SLOT_STATE);
       return;
@@ -452,6 +496,7 @@ export class PromptRouter {
           toZone: p.to || "",
         };
         this.lastDispatchedMove = dispatchedMove;
+        this.lastDispatchedManualActivation = null;
         this.scheduler.schedule(
           SLOT_MOVE_TIMEOUT,
           `timeout:${dispatchedMove.actionKey}`,
@@ -466,8 +511,37 @@ export class PromptRouter {
             );
           },
         );
+      } else if (recheck.action.messageType === BOT_MESSAGES.ACTIVATE_ABILITY) {
+        const p = recheck.action.payload || {};
+        if (p.cardId) {
+          this.activatedManualAbilityKeys.add(p.cardId);
+          this.activatedManualAbilityKeys.add(`${p.cardId}:${p.abilityId || "*"}`);
+        }
+        const dispatchedManual = {
+          actionKey: recheck.action.key,
+          blockKey:
+            recheck.action.blockKey ||
+            createMoveBlockKey("", BOT_MESSAGES.ACTIVATE_ABILITY, p.cardId),
+          cardId: p.cardId || "",
+        };
+        this.lastDispatchedMove = null;
+        this.lastDispatchedManualActivation = dispatchedManual;
+        this.scheduler.schedule(
+          SLOT_MOVE_TIMEOUT,
+          `timeout:${dispatchedManual.actionKey}`,
+          this.moveTimeoutMs,
+          () => {
+            if (this.disposed || this.latestState?.winnerId) return;
+            if (this.lastDispatchedManualActivation?.actionKey !== dispatchedManual.actionKey) return;
+            this._blockManualActivationAndReschedule(
+              dispatchedManual.blockKey,
+              "manual ability activation timed out",
+            );
+          },
+        );
       } else {
         this.lastDispatchedMove = null;
+        this.lastDispatchedManualActivation = null;
         this.scheduler.cancel(SLOT_MOVE_TIMEOUT);
       }
 
@@ -504,6 +578,29 @@ export class PromptRouter {
   }
 
   /** @private */
+  _blockManualActivationAndReschedule(blockKey, reasonText) {
+    this.scheduler.cancel(SLOT_MOVE_TIMEOUT);
+    const isNewBlock = !this.blockedMoveKeys.has(blockKey);
+    this.blockedMoveKeys.add(blockKey);
+    let clearedInFlight = false;
+    if (this.lastDispatchedManualActivation) {
+      this.blockedMoveKeys.add(this.lastDispatchedManualActivation.blockKey);
+      if (this.inFlightStateKey === this.lastDispatchedManualActivation.actionKey) {
+        this.inFlightStateKey = null;
+        clearedInFlight = true;
+      }
+      this.lastDispatchedManualActivation = null;
+    }
+    if (isNewBlock || clearedInFlight) {
+      this.logger.warn?.(
+        `[Bot] Manual ability rejected (${blockKey}): ${reasonText || "warning"}. Blocking for current phase.`,
+      );
+      this.scheduler.cancel(SLOT_STATE);
+      this._evaluateAndScheduleStateAction(this.reactionDelayMs);
+    }
+  }
+
+  /** @private */
   _handlePhaseTransitionPrompt(payload) {
     if (!payload || payload.requestingPlayerId === this.sessionId) return;
 
@@ -521,6 +618,7 @@ export class PromptRouter {
       const holdKey = `phasePromptHold:${payload.fromPhase || ""}:${payload.toPhase || ""}:${pendingBlock.blockKey || ""}`;
       this.scheduler.schedule(SLOT_PROMPT_PHASE, holdKey, this.reactionDelayMs, () => {
         if (this.disposed || this.latestState?.winnerId) return;
+        this.humanBlockWindowOpened = true;
         this.logger.info?.(`[Bot] Holding battle phase transition to block (${pendingBlock.reason})`);
         this.send(BOT_MESSAGES.RESPOND_PHASE_TRANSITION, { accept: false });
         this._evaluateAndScheduleStateAction(this.reactionDelayMs);
@@ -545,7 +643,9 @@ export class PromptRouter {
     if (payload && payload.accepted === false) {
       this.inFlightStateKey = null;
       this.phaseRetryNonce += 1;
-      if (this._isHumanOpponent()) {
+      const isBotActivePlayer =
+        !this.latestState?.activePlayer || this.latestState.activePlayer === this.sessionId;
+      if (this._isHumanOpponent() && isBotActivePlayer) {
         this.awaitingOpponentHoldRelease = true;
         this.observedServerPhaseHold = Boolean(
           this.latestState?.phaseHoldPlayerId &&
@@ -557,7 +657,9 @@ export class PromptRouter {
         this.logger.info?.("[Bot] Opponent holds priority; waiting for human action or Pass.");
         return;
       }
-      this._evaluateAndScheduleStateAction(this.phaseRetryDelayMs);
+      this._evaluateAndScheduleStateAction(
+        isBotActivePlayer ? this.phaseRetryDelayMs : this.reactionDelayMs,
+      );
     }
   }
 

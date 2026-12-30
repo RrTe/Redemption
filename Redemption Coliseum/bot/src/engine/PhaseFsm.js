@@ -268,6 +268,23 @@ export class PhaseFsm {
       }
 
       if (state.activePlayer !== mySessionId) {
+        // Against a human attacker in an unblocked battle, preserve the attacker's pre-block
+        // action window (territory-class cards, artifacts, etc.) until the attacker signals
+        // readiness via phase transition (which grants the bot priority hold / block window).
+        const isUnblockedVsHuman =
+          isHumanOpponent &&
+          state.battle.stateReason === BATTLE_STATE_REASON.UNBLOCKED &&
+          !state.battle.blockOccurred &&
+          !state.battle.blockDeclined &&
+          !state.battle.initiativePlayerId;
+        const blockWindowGranted = Boolean(
+          context.humanBlockWindowOpened ||
+          state.phaseHoldPlayerId === mySessionId,
+        );
+        if (isUnblockedVsHuman && !blockWindowGranted) {
+          return { fsmState: FSM_STATES.OPPONENT_TURN, action: null };
+        }
+
         const blockAction = this.turnPolicy?.decideBlockAction(state, mySessionId, context);
         if (blockAction) {
           return { fsmState: FSM_STATES.BATTLE_BLOCK, action: blockAction };

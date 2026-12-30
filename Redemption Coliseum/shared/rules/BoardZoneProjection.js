@@ -75,6 +75,29 @@ export function isCardRenderedFaceDown(card, viewerSessionId, isRevealed = false
  *   totalCount: number
  * }} Partitioned visible board rows and counts.
  */
+/**
+ * Checks whether a board card belongs to the Fortress / Site / City row.
+ *
+ * @param {object} card Card state object.
+ * @returns {boolean} True when the card is a Fortress, Site, or unset City.
+ */
+function isFortressOrSiteBoardCard(card) {
+  const effectiveType = card?.inGameType || card?.Type;
+  if (effectiveType === CARD_TYPES.FORTRESS || effectiveType === CARD_TYPES.SITE) {
+    return true;
+  }
+  if (Array.isArray(effectiveType)) {
+    return effectiveType.some((t) => {
+      const norm = String(t || "").trim().toLowerCase();
+      return norm === "fortress" || norm === "site" || norm === "city";
+    });
+  }
+  const tokens = String(effectiveType || "")
+    .split("/")
+    .map((t) => t.trim().toLowerCase());
+  return tokens.some((t) => t === "fortress" || t === "site" || t === "city");
+}
+
 export function partitionTerritoryBoardCards(playerState) {
   const territoryCards = Array.from(playerState?.territory || []);
   const artifactZoneCards = Array.from(playerState?.artifact || []);
@@ -91,11 +114,7 @@ export function partitionTerritoryBoardCards(playerState) {
   const rootCards = boardCards.filter((c) => !c.attachedTo);
 
   const heroes = rootCards.filter((card) => (card.inGameType || card.Type) === CARD_TYPES.HERO);
-  const fortresses = rootCards.filter(
-    (card) =>
-      (card.inGameType || card.Type) === CARD_TYPES.FORTRESS ||
-      (card.inGameType || card.Type) === CARD_TYPES.SITE,
-  );
+  const fortresses = rootCards.filter((card) => isFortressOrSiteBoardCard(card));
   const evilCharacters = rootCards.filter(
     (card) => (card.inGameType || card.Type) === CARD_TYPES.EC,
   );
@@ -114,7 +133,9 @@ export function partitionTerritoryBoardCards(playerState) {
   }
 
   const unmanagedCards = rootCards.filter(
-    (card) => !MANAGED_TERRITORY_TYPES.includes(card.inGameType || card.Type),
+    (card) =>
+      !isFortressOrSiteBoardCard(card) &&
+      !MANAGED_TERRITORY_TYPES.includes(card.inGameType || card.Type),
   );
 
   const allRootCardIds = [

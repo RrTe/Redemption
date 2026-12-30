@@ -470,6 +470,84 @@ test("AstPromptScorer treats 'Meek (has no special ability)' Lost Souls (1231901
     { state, sessionId: BOT_ID, astLookup },
   );
   assert.equal(banishPileRes?.selectedPileId, `${OPP_ID}:discard`);
+
+  // zone_owner: "either" on hand (look) prefers opponent's hand even when bot's own hand has more cards
+  const lookHandLookup = new AstMetadataLookup({
+    rawData: {
+      tpl_children_rr2: {
+        card_id: "tpl_children_rr2",
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "children_look",
+                effects: [
+                  {
+                    step: 1,
+                    action: "look",
+                    target: { selection_mode: "automatic_all", zone_owner: "either", scope: ["hand"], target_type: "card" },
+                  },
+                ],
+              },
+              {
+                ability_id: "children_reserve_top_deck",
+                effects: [
+                  {
+                    step: 1,
+                    action: "reserve",
+                    target: { selection_mode: "automatic_next", zone_owner: "either", scope: ["deck"], target_type: "card", count: { fixed_value: 2 } },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    },
+  });
+  const handDeckState = {
+    players: new Map([
+      [BOT_ID, { sessionId: BOT_ID, hand: [makeCard({ id: "b1" }), makeCard({ id: "b2" }), makeCard({ id: "b3" }), makeCard({ id: "b4" }), makeCard({ id: "b5" })], deck: [makeCard({ id: "bd1" }), makeCard({ id: "bd2" })] }],
+      [OPP_ID, { sessionId: OPP_ID, hand: [makeCard({ id: "o1" })], deck: [makeCard({ id: "od1" }), makeCard({ id: "od2" })] }],
+    ]),
+  };
+  const lookHandRes = scoreTargetSelectionResponse(
+    {
+      itemId: "it_look_hand",
+      templateId: "tpl_children_rr2",
+      abilityId: "children_look",
+      targetType: "pile",
+      targetZone: ZONES.HAND,
+      eligiblePiles: [
+        { id: `${BOT_ID}:hand`, ownerId: BOT_ID, zone: ZONES.HAND },
+        { id: `${OPP_ID}:hand`, ownerId: OPP_ID, zone: ZONES.HAND },
+      ],
+      minTargets: 1,
+      maxTargets: 1,
+      canCancel: false,
+    },
+    { state: handDeckState, sessionId: BOT_ID, astLookup: lookHandLookup },
+  );
+  assert.equal(lookHandRes?.selectedPileId, `${OPP_ID}:hand`);
+
+  const reserveDeckRes = scoreTargetSelectionResponse(
+    {
+      itemId: "it_res_deck",
+      templateId: "tpl_children_rr2",
+      abilityId: "children_reserve_top_deck",
+      targetType: "pile",
+      targetZone: ZONES.DECK,
+      eligiblePiles: [
+        { id: `${BOT_ID}:deck`, ownerId: BOT_ID, zone: ZONES.DECK },
+        { id: `${OPP_ID}:deck`, ownerId: OPP_ID, zone: ZONES.DECK },
+      ],
+      minTargets: 1,
+      maxTargets: 1,
+      canCancel: false,
+    },
+    { state: handDeckState, sessionId: BOT_ID, astLookup: lookHandLookup },
+  );
+  assert.equal(reserveDeckRes?.selectedPileId, `${OPP_ID}:deck`);
 });
 
 test("AstPromptScorer prioritizes SI trigger card and active chronicle threat over higher-stat battle character", () => {

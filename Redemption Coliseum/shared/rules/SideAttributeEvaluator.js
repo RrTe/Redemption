@@ -26,6 +26,17 @@ const IN_PLAY_ZONES = new Set([
   "battle",
 ]);
 
+const IN_PLAY_TYPE_ZONES = new Set([
+  ZONES.BATTLEFIELD,
+  ZONES.TERRITORY,
+  ZONES.ARTIFACT,
+  ZONES.SET_ASIDE,
+  ZONES.LAND_OF_BONDAGE,
+  "battle",
+]);
+
+const PLAYABLE_CITY_TYPES = Object.freeze(["Fortress", "Site"]);
+
 const NON_HUMAN_DESCRIPTOR_REGEX = /\b(angel|demon|animal|beast|non-human)\b/i;
 const GENERIC_DESCRIPTOR_REGEX = /(^|[^a-zA-Z0-9])generic([^a-zA-Z0-9]|$)/i;
 // Card Colyseus Schema initializes IsGospel/IsStarCard to false; allow metadata inference unless explicit side data says false.
@@ -185,7 +196,7 @@ class SideAttributeEvaluator {
     const namedSides = Object.entries(cardSides).filter(([k]) => k !== "shared").map(([, s]) => s);
     if (namedSides.length > 0) {
       for (let i = 0; i < namedSides.length; i++) {
-        result.push(buildEntry(namedSides[i] || {}, i === 0 ? card : null));
+        result.push(buildEntry(namedSides[i] || {}, card));
       }
     } else if (cardSides.shared) {
       result.push(buildEntry({}, card));
@@ -236,13 +247,18 @@ class SideAttributeEvaluator {
     if (requireCharacter && !isCharacterSideType(sideType)) return false;
 
     const reqAlign = String(targetDef?.alignment || "").trim().toLowerCase();
+    const reqType = String(targetDef?.target_type || "").trim().toLowerCase();
     if (reqAlign && reqAlign !== "either" && reqAlign !== "any") {
       const sideAlign = String(side.Alignment || side.alignment || "").toLowerCase();
       const impliedByHierarchy = matchesEnhancementAlignmentViaHierarchy(sideType, targetDef?.target_type, reqAlign);
-      if (!sideAlign.includes(reqAlign) && !impliedByHierarchy) return false;
+      const isNeutralCityGoodFortress =
+        reqAlign === "good" &&
+        reqType === "fortress" &&
+        sideAlign === "neutral" &&
+        (matchesCardType(sideType, "fortress") || matchesCardType(sideType, "city"));
+      if (!sideAlign.includes(reqAlign) && !impliedByHierarchy && !isNeutralCityGoodFortress) return false;
     }
 
-    const reqType = String(targetDef?.target_type || "").trim().toLowerCase();
     if (reqType && reqType !== "card" && reqType !== "any" && reqType !== "all") {
       const allowsWeaponEnh = reqType === "character" &&
         Array.isArray(targetDef?.classes) &&
@@ -731,6 +747,112 @@ class SideAttributeEvaluator {
     }
     const cardClasses = this.resolveClasses(card, context).map((c) => c.toLowerCase());
     return reqLower.some((r) => cardClasses.includes(r));
+  }
+
+  /**
+   * Returns the canonical concrete types a City card may be played as (`["Fortress", "Site"]`).
+   * `City` itself is never a playable button option.
+   *
+   * @returns {readonly string[]} Playable concrete types for City cards.
+   */
+  static getPlayableCityTypes() {
+    return PLAYABLE_CITY_TYPES;
+  }
+
+  /**
+   * Determines whether a card is a `City` card based on its `Type`, `sides`, `CardSides`,
+   * or CardRepository record.
+   *
+   * @param {object} card Card instance, normalized card, or raw DB card.
+   * @returns {boolean} True when the card has the `City` base type.
+   */
+  static isCityCard(card) {
+    if (!card || typeof card !== "object") return false;
+    const hasCityToken = (typeVal) => {
+      if (!typeVal) return false;
+      const tokens = Array.isArray(typeVal)
+        ? typeVal
+        : String(typeVal).split("/").map((t) => t.trim());
+      return tokens.some((t) => String(t || "").trim().toLowerCase() === "city");
+    };
+
+    if (hasCityToken(card.Type)) return true;
+    if (Array.isArray(card.sides) && card.sides.some((s) => hasCityToken(s?.Type ?? s?.type))) {
+      return true;
+    }
+    if (card.CardSides && typeof card.CardSides === "object") {
+      if (Object.keys(card.CardSides).some((k) => k.toLowerCase() === "city")) return true;
+      if (Object.values(card.CardSides).some((s) => hasCityToken(s?.Type ?? s?.type))) return true;
+    }
+
+    const dbCard = this.lookupDbCard(card);
+    if (dbCard) {
+      if (hasCityToken(dbCard.Type)) return true;
+      if (Array.isArray(dbCard.sides) && dbCard.sides.some((s) => hasCityToken(s?.Type ?? s?.type))) {
+        return true;
+      }
+      if (dbCard.CardSides && typeof dbCard.CardSides === "object") {
+        if (Object.keys(dbCard.CardSides).some((k) => k.toLowerCase() === "city")) return true;
+        if (Object.values(dbCard.CardSides).some((s) => hasCityToken(s?.Type ?? s?.type))) return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Resolves the effective card types for a card under REG `City` rules:
+   * - Out of play (Deck, Hand, Discard, Reserve, Banish) or before `inGameType` is chosen:
+   *   a `City` card counts simultaneously as `City`, `Fortress`, and `Site`.
+   * - In play with a chosen `inGameType` (`Fortress` or `Site`):
+   *   a `City` card retains `City` plus its chosen `inGameType`, and no longer counts as the unchosen type.
+   *
+   * @param {object} card Card instance or normalized card.
+   * @param {object} [context={}] Optional evaluation context (`candidateZone`).
+   * @returns {string[]} Effective deduplicated card types.
+   */
+  static resolveEffectiveCardTypes(card, context = {}) {
+    if (!card || typeof card !== "object") return [];
+    const zone = String(context?.candidateZone || card.zone || "").toLowerCase();
+    const isInPlay = IN_PLAY_TYPE_ZONES.has(zone);
+
+    if (this.isCityCard(card)) {
+      if (isInPlay && card.inGameType) {
+        const chosen = String(card.inGameType).trim();
+        return chosen.toLowerCase() === "city" ? ["City"] : [chosen, "City"];
+      }
+      return ["City", "Fortress", "Site"];
+    }
+
+    if (isInPlay && card.inGameType) {
+      return [String(card.inGameType).trim()];
+    }
+    const raw = card.Type ?? this.lookupDbCard(card)?.Type ?? "";
+    const tokens = Array.isArray(raw)
+      ? raw
+      : String(raw).split("/").map((t) => t.trim());
+    return tokens.filter(Boolean);
+  }
+
+  /**
+   * Evaluates whether a `City` card matches a canonical AST `target_type` under REG `City` rules:
+   * - Out of play (or unset `inGameType`): matches `City`, `Fortress`, and `Site`.
+   * - In play with `inGameType` (`Fortress` or `Site`): matches `City` and `inGameType`,
+   *   and strictly rejects the unchosen type (`Site` or `Fortress`).
+   *
+   * @param {object} card Candidate `City` card.
+   * @param {string} targetType AST `target_type` string.
+   * @param {object} [context={}] Optional evaluation context (`candidateZone`).
+   * @returns {boolean} True if the `City` card satisfies `targetType`.
+   */
+  static matchesCityCardType(card, targetType, context = {}) {
+    if (!targetType) return true;
+    const req = String(targetType).toLowerCase().trim();
+    if (!req || req === "card" || req === "any" || req === "all") return true;
+
+    const effectiveTypes = this.resolveEffectiveCardTypes(card, context).map((t) =>
+      String(t || "").toLowerCase().trim()
+    );
+    return effectiveTypes.includes(req);
   }
 }
 

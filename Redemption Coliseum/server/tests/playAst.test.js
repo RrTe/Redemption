@@ -689,4 +689,221 @@ describe("AST Play Handler (REG v11.1.0)", () => {
     expect(p2.territory.map((c) => c.id)).toEqual(["opp_ec"]);
     expect(room.cardLookup.get("opp_ec").controllerId).toBe("p2");
   });
+
+  test("Sets inGameType='Fortress' automatically when Sychar (GoC) is played via The Resurrection (target_type: 'fortress')", () => {
+    const { partitionTerritoryBoardCards } = require("../../shared/rules/BoardZoneProjection");
+    const { cardDatabase } = require("../src/data/cardDatabase");
+    const { CardFactory } = require("../src/factories/CardFactory");
+
+    const sycharDef = cardDatabase.find((c) => String(c.id) === "-1350670986");
+    expect(sycharDef).toBeDefined();
+
+    const sychar = CardFactory.createCard(sycharDef, "p1", "sychar_1", ZONES.DECK, "p1");
+    const resurrection = createCard({
+      id: "res_1",
+      templateId: "246634138",
+      Name: "The Resurrection (GoC)",
+      Type: "GE",
+      Alignment: "Good",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.BATTLEFIELD,
+    });
+    p1.deck.push(sychar);
+    state.battlefield.push(resurrection);
+    room.cardLookup.set(sychar.id, sychar);
+    room.cardLookup.set(resurrection.id, resurrection);
+
+    const res = AstEffectRunner.runAbility(
+      {
+        ability_id: "resurrection_play_fortress_and_hero",
+        effects: [
+          {
+            step: 1,
+            action: AST_ACTIONS.PLAY,
+            destination: "in_play",
+            target: {
+              selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+              zone_owner: AST_ZONE_OWNERS.CONTROLLER,
+              scope: [AST_SCOPES.DECK, AST_SCOPES.DISCARD_PILE],
+              target_type: "fortress",
+              alignment: "good",
+              is_gospel: true,
+              count: { fixed_value: 1 },
+            },
+          },
+        ],
+      },
+      {
+        room,
+        player: p1,
+        card: resurrection,
+        item: { id: "it_res", cardId: resurrection.id, controllerId: "p1" },
+        options: { targetCardIds: [sychar.id] },
+      }
+    );
+
+    expect(res.handled).toBe(true);
+    expect(p1.territory.map((c) => c.id)).toContain(sychar.id);
+    const playedSychar = p1.territory.find((c) => c.id === sychar.id);
+    expect(playedSychar.inGameType).toBe("Fortress");
+    expect(playedSychar.zone).toBe(ZONES.TERRITORY);
+
+    const projection = partitionTerritoryBoardCards(p1);
+    expect(projection.fortresses.map((c) => c.id)).toContain(sychar.id);
+    expect(projection.unmanagedCards.map((c) => c.id)).not.toContain(sychar.id);
+  });
+
+  test("Prompts for inGameType when a multi-side card (Sychar) is played without a specific target_type and applies chosen type", () => {
+    const { AST_MESSAGES } = require("../../shared/astConstants");
+    const { ChronicleItem } = require("../src/state/EffectChronicleState");
+    const { RespondOptionalAbilityCommand } = require("../src/commands/RespondOptionalAbilityCommand");
+    const { cardDatabase } = require("../src/data/cardDatabase");
+    const { CardFactory } = require("../src/factories/CardFactory");
+
+    const sycharDef = cardDatabase.find((c) => String(c.id) === "-1350670986");
+    const sychar = CardFactory.createCard(sycharDef, "p1", "sychar_prompt", ZONES.DECK, "p1");
+    const source = createCard({
+      id: "src_generic_play",
+      templateId: "tpl_generic_play",
+      Name: "Generic Play Source",
+      Type: "Hero",
+      Alignment: "Good",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.TERRITORY,
+    });
+    p1.deck.push(sychar);
+    p1.territory.push(source);
+    room.cardLookup.set(sychar.id, sychar);
+    room.cardLookup.set(source.id, source);
+
+    const genericAbility = {
+      ability_id: "ab_play_any_card",
+      activation_mode: AST_ACTIVATION_MODES.IMMEDIATE,
+      is_optional: false,
+      conditions: [],
+      effects: [
+        {
+          step: 1,
+          action: AST_ACTIONS.PLAY,
+          destination: "in_play",
+          target: {
+            selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+            zone_owner: AST_ZONE_OWNERS.CONTROLLER,
+            scope: [AST_SCOPES.DECK],
+            target_type: "card",
+            count: { fixed_value: 1 },
+          },
+        },
+      ],
+    };
+    jest.spyOn(AbilityLookup, "hasLogic").mockImplementation((tid) => tid === "tpl_generic_play");
+    jest.spyOn(AbilityLookup, "resolveAbilities").mockImplementation((tid) =>
+      tid === "tpl_generic_play" ? [genericAbility] : []
+    );
+
+    const item = new ChronicleItem({
+      id: "it_prompt_sychar",
+      cardId: source.id,
+      templateId: source.templateId,
+      abilityId: "ab_play_any_card",
+      controllerId: "p1",
+      title: source.Name,
+    });
+    state.effectChronicle.items.push(item);
+    state.effectChronicle.isResolving = true;
+    state.effectChronicle.priorityPlayerId = "p1";
+
+    const firstRes = room.abilityResolver.resolve(item, { targetCardIds: [sychar.id] });
+    expect(firstRes.awaitingConfirmation).toBe(true);
+    expect(item._pendingPlayTypeSelection).toBeDefined();
+    expect(room.clients[0].send).toHaveBeenCalledWith(
+      AST_MESSAGES.REQUEST_OPTIONAL_ABILITY,
+      expect.objectContaining({
+        itemId: item.id,
+        cardId: sychar.id,
+        action: "choose",
+        allowDecline: false,
+        choices: expect.arrayContaining([
+          expect.objectContaining({ abilityId: "play_type:Fortress|Neutral", label: "Fortress" }),
+          expect.objectContaining({ abilityId: "play_type:Site|Neutral", label: "Site" }),
+        ]),
+      })
+    );
+
+    const respondCmd = new RespondOptionalAbilityCommand(room, room.clients[0]);
+    respondCmd.execute({
+      itemId: item.id,
+      accepted: true,
+      chosenAbilityId: "play_type:Site|Neutral",
+    });
+
+    const played = p1.territory.find((c) => c.id === sychar.id);
+    expect(played).toBeDefined();
+    expect(played.inGameType).toBe("Site");
+    expect(played.zone).toBe(ZONES.TERRITORY);
+  });
+
+  test("Routes multi-side Artifact/Fortress card to Artifact zone when effect requires target_type 'artifact'", () => {
+    const dualArtFort = createCard({
+      id: "dual_art_fort",
+      Name: "Dual Shrine",
+      Type: "Artifact/Fortress",
+      Alignment: "Good",
+      sides: [
+        { Type: "Artifact", Alignment: "Good" },
+        { Type: "Fortress", Alignment: "Good" },
+      ],
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.DECK,
+    });
+    const source = createCard({
+      id: "src_art_play",
+      Name: "Artifact Caller",
+      Type: "Hero",
+      Alignment: "Good",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.TERRITORY,
+    });
+    p1.deck.push(dualArtFort);
+    p1.territory.push(source);
+    room.cardLookup.set(dualArtFort.id, dualArtFort);
+    room.cardLookup.set(source.id, source);
+
+    const res = AstEffectRunner.runAbility(
+      {
+        ability_id: "ab_play_art",
+        effects: [
+          {
+            step: 1,
+            action: AST_ACTIONS.PLAY,
+            destination: "in_play",
+            target: {
+              selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+              zone_owner: AST_ZONE_OWNERS.CONTROLLER,
+              scope: [AST_SCOPES.DECK],
+              target_type: "artifact",
+              count: { fixed_value: 1 },
+            },
+          },
+        ],
+      },
+      {
+        room,
+        player: p1,
+        card: source,
+        item: { id: "it_art", cardId: source.id, controllerId: "p1" },
+        options: { targetCardIds: [dualArtFort.id] },
+      }
+    );
+
+    expect(res.handled).toBe(true);
+    const placed = p1.artifact.find((c) => c.id === dualArtFort.id);
+    expect(placed).toBeDefined();
+    expect(placed.inGameType).toBe("Artifact");
+    expect(placed.zone).toBe(ZONES.ARTIFACT);
+  });
 });

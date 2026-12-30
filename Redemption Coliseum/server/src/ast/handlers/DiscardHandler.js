@@ -47,11 +47,36 @@ class DiscardHandler {
 
     const targetDef = effect?.target || {};
     const sourceCard = context.sourceCard || (item?.cardId ? room.cardLookup?.get(item.cardId) : null);
+
+    if (
+      !options.targetPileId &&
+      (!Array.isArray(options.targetCardIds) || options.targetCardIds.length === 0) &&
+      TargetSelectionService.isEitherPrivateZoneAllChoice(targetDef, {
+        sourceCard,
+        actionType: AST_ACTIONS.DISCARD,
+      })
+    ) {
+      const eligible = TargetSelectionService.resolveEligibleTargets(room, player, targetDef, {
+        room,
+        sourceCard,
+        actorCard: options.actorCard || context.actorCard,
+        ability: context.ability || null,
+        actionType: AST_ACTIONS.DISCARD,
+        effect,
+        previousSnapshot,
+      });
+      if (eligible?.requiresSelection && (eligible.eligiblePiles?.length || 0) > 1) {
+        return { awaitingTargetSelection: true, eligible };
+      }
+    }
+
     const initialCountInfo = parseTargetCount(targetDef, effect?.count, {
       room,
       player,
       sourceCard,
       previousSnapshot,
+      stepSnapshots: context?.stepSnapshots,
+      accumulatedSnapshots: context?.accumulatedSnapshots,
       options,
     });
 
@@ -302,7 +327,12 @@ class DiscardHandler {
       const pile = targetPlayer?.[zoneName];
       if (targetPlayer && pile && pile.length > 0) {
         const takeCount = Math.min(Math.max(1, count || 1), pile.length);
-        return Array.from(pile).slice(0, takeCount).map((card) => ({ card, owner: targetPlayer }));
+        const pileArr = Array.from(pile);
+        const selected =
+          targetDef.selection_mode === AST_SELECTION_MODES.AUTOMATIC_LAST
+            ? pileArr.slice(-takeCount)
+            : pileArr.slice(0, takeCount);
+        return selected.map((card) => ({ card, owner: targetPlayer }));
       }
       return [];
     }
@@ -369,6 +399,9 @@ class DiscardHandler {
       }
     }
 
+    const isAutomaticLast = targetDef.selection_mode === AST_SELECTION_MODES.AUTOMATIC_LAST;
+    const needsFullScan = hasDynamic || isAutomaticLast;
+
     for (const p of playersToScan) {
       for (const zName of zoneNames) {
         const zoneCards = TargetSelectionService.getLogicalZoneCards(room, p, zName);
@@ -386,26 +419,35 @@ class DiscardHandler {
           if (explicitIds.length > 0) {
             if (explicitIds.includes(card.id) && TargetSelectionService.matchesFilter(card, targetDef, filterContext)) {
               candidates.push({ card, owner: p });
-              if (!hasDynamic && candidates.length >= count) return candidates;
+              if (!needsFullScan && candidates.length >= count) return candidates;
             }
           } else if (TargetSelectionService.matchesFilter(card, targetDef, filterContext)) {
             candidates.push({ card, owner: p });
-            if (!hasDynamic && candidates.length >= count) return candidates;
+            if (!needsFullScan && candidates.length >= count) return candidates;
           }
         }
       }
     }
 
-    if (hasDynamic && explicitIds.length === 0) {
-      const resolved = parseTargetCount(targetDef, undefined, {
-        room,
-        player: actingPlayer,
-        sourceCard,
-        eligibleCount: candidates.length,
-        previousSnapshot,
-        options,
-      });
-      return candidates.slice(0, resolved.count);
+    if (explicitIds.length === 0) {
+      const resolvedCount = hasDynamic
+        ? parseTargetCount(targetDef, undefined, {
+          room,
+          player: actingPlayer,
+          sourceCard,
+          eligibleCount: candidates.length,
+          previousSnapshot,
+          stepSnapshots: context?.stepSnapshots,
+          accumulatedSnapshots: context?.accumulatedSnapshots,
+          options,
+        }).count
+        : count;
+      if (isAutomaticLast) {
+        return resolvedCount > 0 ? candidates.slice(-resolvedCount) : [];
+      }
+      if (hasDynamic) {
+        return candidates.slice(0, resolvedCount);
+      }
     }
 
     return candidates;

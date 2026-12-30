@@ -80,12 +80,20 @@ class LostSoulDrawService {
           isStarCard: card.IsStarCard,
           card,
         });
-        const abilities = isStarStep
-          ? rawAbilities
+        const isStarActivation = isStarStep || actionType === ActionType.ACTIVATE_STAR_ABILITY;
+        const abilities = isStarActivation
+          ? rawAbilities.filter((ab) => AbilityLookup.isStarAbility(ab, { isStarCard: true }))
           : this.filterDrawActivatableAbilities(card, rawAbilities);
 
-        // Modeled Lost Soul with no draw-time abilities (e.g. static or on_rescued/on_search only)
-        if (rawAbilities.length > 0 && abilities.length === 0) {
+        // Modeled card with no matching Star / draw-time abilities must never leak unrelated abilities or fallback
+        if (
+          (rawAbilities.length > 0 && abilities.length === 0) ||
+          (isStarActivation && abilities.length === 0 && AbilityLookup.hasModeledAbilities(card.templateId, {
+            inGameType: card.inGameType,
+            inGameAlignment: card.inGameAlignment,
+            card,
+          }))
+        ) {
           continue;
         }
 

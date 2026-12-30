@@ -101,8 +101,8 @@ class BandHandler {
           targetType: "card",
           eligibleCardIds: eligible.eligibleCardIds,
           eligiblePiles: [],
-          minTargets: eligible.minTargets || 1,
-          maxTargets: eligible.maxTargets || 1,
+          minTargets: eligible.minTargets ?? 1,
+          maxTargets: eligible.maxTargets ?? 1,
           canCancel: Boolean(targetDef.can_cancel),
         });
       }

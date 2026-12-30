@@ -605,7 +605,10 @@ function scorePileTarget(msg, context, promptCtx, base) {
       if (isDestructive) {
         score = isOwn ? -W.PILE_OPPONENT_BONUS : W.PILE_OPPONENT_BONUS;
       } else if (isInfo) {
-        score = isOwn ? Math.round(W.PILE_SELF_BONUS * 0.5) : W.PILE_OPPONENT_BONUS;
+        // Looking at one's own hand gives no new information; strongly prefer opponent's hand.
+        score = isOwn
+          ? (pile.zone === ZONES.HAND ? -W.PILE_OPPONENT_BONUS : Math.round(W.PILE_SELF_BONUS * 0.5))
+          : W.PILE_OPPONENT_BONUS;
       } else if (isSupport) {
         score = isOwn ? W.PILE_SELF_BONUS : Math.round(W.PILE_SELF_BONUS * 0.5);
       }

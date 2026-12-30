@@ -301,13 +301,23 @@ class SpecialTargetingRules {
     // 2. Printed Lost Souls (REG 506 / p. 13 & p. 58)
     // Special Lost Soul targeting restriction applies to INSTANT effects only (not ongoing effects),
     // and negate's dual targeting nature allows targeting a Lost Soul's ability when the LS has one.
+    // REG 499-503: Positional top/bottom deck moves (automatic_next / automatic_last targeting generic
+    // cards in deck) must still pick Lost Souls at the top/bottom so moveCard diverts them to LoB.
     if (this.isPrintedLostSoul(card)) {
       const effectType = String(context.effect?.effect_type || context.effectType || "").toLowerCase().trim();
       const isOngoingEffect = effectType === AST_EFFECT_TYPES.ONGOING;
       const isNegateTargetingAbility = action === AST_ACTIONS.NEGATE && context.cardHasAbility === true;
+      const rawTargetType = String(targetDef.target_type || "").toLowerCase().trim();
+      const isPositionalDeckMove =
+        (card.zone === ZONES.DECK || context.candidateZone === ZONES.DECK) &&
+        (targetDef.selection_mode === AST_SELECTION_MODES.AUTOMATIC_NEXT ||
+          targetDef.selection_mode === AST_SELECTION_MODES.AUTOMATIC_LAST) &&
+        (!rawTargetType || rawTargetType === "card" || rawTargetType === "cards") &&
+        action !== AST_ACTIONS.PLAY;
       if (
         !isOngoingEffect &&
         !isNegateTargetingAbility &&
+        !isPositionalDeckMove &&
         !this.explicitlyTargetsLostSouls(targetDef) &&
         !this.isAllCardsInLocationOrOfType(targetDef, card)
       ) {

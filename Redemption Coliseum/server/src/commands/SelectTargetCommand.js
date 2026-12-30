@@ -169,6 +169,7 @@ class SelectTargetCommand extends BaseCommand {
           item._openedVisibilitySessionIds = [];
         }
         item._awaitingVisibilityDismiss = false;
+        item._visibilityDismissPlayerId = "";
         item._visibilityInspectPayload = null;
         chronicle.priorityPlayerId = item.controllerId;
 
@@ -204,15 +205,16 @@ class SelectTargetCommand extends BaseCommand {
         const { targetAbility: cancelledAbility, sortedEffects: cancelledSteps, stepIdx: cancelledStepIdx, currentEffect: cancelledEffect } =
           this._resolveItemStepContext(item, cancelledCard, abilityId);
         const isStepOptional = Boolean(cancelledEffect?.is_optional === true);
+        const wasEmptyPileInspect = Boolean(item._inspectedEmptyPile);
 
-        if (isStepOptional) {
+        if (isStepOptional || wasEmptyPileInspect) {
           StepDependencyHelper.recordStepOutcome(this.room, item, cancelledStepIdx, false);
         }
 
-        if (item._abilityGroupId && !isStepOptional) {
+        if (item._abilityGroupId && !isStepOptional && !wasEmptyPileInspect) {
           CardVisibilityService.closeGroupSessions(this.room, item._abilityGroupId);
         }
-        if (cancelledCard && !isStepOptional) {
+        if (cancelledCard && !isStepOptional && !wasEmptyPileInspect) {
           ChronicleRollbackService.recordCostPaidChange(this.room, cancelledCard.id, cancelledCard._lastCostPaid);
           cancelledCard._lastCostPaid = false;
         }
@@ -222,16 +224,18 @@ class SelectTargetCommand extends BaseCommand {
         }
 
         const hasInlineRemainingSteps =
-          isStepOptional &&
+          (isStepOptional || wasEmptyPileInspect) &&
           cancelledAbility &&
           (typeof item.effectStepIndex !== "number" || item.effectStepIndex < 0) &&
           cancelledStepIdx + 1 < cancelledSteps.length;
 
         if (hasInlineRemainingSteps) {
           chronicle.priorityPlayerId = item.controllerId;
-          if (cancelledCard) {
+          if (cancelledCard && isStepOptional && !wasEmptyPileInspect) {
             this.room.broadcastGameLog(`${player.name} declines ${formatCardLink(cancelledCard)}.`);
           }
+          item._inspectedEmptyPile = false;
+          item._selectedPileId = null;
           item._currentStepIndex = cancelledStepIdx + 1;
           const controllerPlayer = this.state.players.get(item.controllerId) || player;
           const astResult = EffectChronicleService.runWithExecutingItem(this.room, item, () =>

@@ -1036,6 +1036,93 @@ describe("AST Look & Reveal Handlers (REG v11.1.0)", () => {
     expect(room.abilityResolver._evaluateAbilityViability(handAb, p1, parables).viable).toBe(false);
   });
 
+  test("Opponent hand manual_controller with 1 eligible evil card reveals opponent hand instead of auto-reserving (Teaching in Parables (GoC) -482711692)", () => {
+    const { RespondOptionalAbilityCommand } = require("../src/commands/RespondOptionalAbilityCommand");
+    room.broadcastGameLog = jest.fn();
+    room.abilityResolver = new AbilityResolver(room);
+
+    const parables = createCard({
+      id: "ge_parables_single",
+      templateId: "-482711692",
+      Name: "Teaching in Parables (GoC)",
+      Type: "GE",
+      Alignment: "Good",
+      Class: "Territory",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.TERRITORY,
+    });
+    const oppGood = createCard({
+      id: "opp_hand_good",
+      Name: "Good Hero",
+      Type: "Hero",
+      Alignment: "Good",
+      controllerId: "p2",
+      originalOwnerId: "p2",
+      zone: ZONES.HAND,
+    });
+    const oppEvilNonDom = createCard({
+      id: "opp_hand_evil",
+      Name: "Philistine Soldier",
+      Type: "Evil Character",
+      Alignment: "Evil",
+      controllerId: "p2",
+      originalOwnerId: "p2",
+      zone: ZONES.HAND,
+    });
+    const oppEvilDom = createCard({
+      id: "opp_hand_evil_dom",
+      Name: "Falling Away",
+      Type: "Dominant",
+      Alignment: "Evil",
+      controllerId: "p2",
+      originalOwnerId: "p2",
+      zone: ZONES.HAND,
+    });
+    [parables, oppGood, oppEvilNonDom, oppEvilDom].forEach((c) => room.cardLookup.set(c.id, c));
+    p1.territory.push(parables);
+    p2.hand.push(oppGood, oppEvilNonDom, oppEvilDom);
+
+    EffectChronicleService.enqueueCards(
+      room,
+      [{ card: parables, abilityId: "teaching_in_parables_reserve_hand", isOptional: false }],
+      "p1",
+      ActionType.PLAY_GOOD_ENHANCEMENT,
+      { autoExecute: true }
+    );
+
+    // Must NOT auto-reserve without showing opponent's hand
+    expect(p2.reserve).toHaveLength(0);
+    expect(p2.hand.map((c) => c.id)).toEqual(["opp_hand_good", "opp_hand_evil", "opp_hand_evil_dom"]);
+
+    const targetPrompt = room.clients[0].send.mock.calls
+      .filter(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION)
+      .pop();
+    expect(targetPrompt).toBeTruthy();
+    expect(targetPrompt[1]).toEqual(
+      expect.objectContaining({
+        revealOpponentHand: true,
+        isPileTarget: true,
+        targetZone: ZONES.HAND,
+        eligibleCardIds: ["opp_hand_evil"],
+        minTargets: 1,
+        maxTargets: 1,
+      })
+    );
+    expect(targetPrompt[1].pileCards.map((c) => c.id)).toEqual(["opp_hand_good", "opp_hand_evil", "opp_hand_evil_dom"]);
+
+    const itemId = state.effectChronicle.items[0].id;
+    const selectCmd = new SelectTargetCommand(room, room.clients[0]);
+    selectCmd.execute({
+      itemId,
+      abilityId: "teaching_in_parables_reserve_hand",
+      selectedCardIds: ["opp_hand_evil"],
+    });
+
+    expect(p2.reserve.map((c) => c.id)).toEqual(["opp_hand_evil"]);
+    expect(p2.hand.map((c) => c.id)).toEqual(["opp_hand_good", "opp_hand_evil_dom"]);
+  });
+
   test("Step-level condition and prior opponent-hand reveal prevent duplicate prompt on 0 matches (Spies at Ai -1358703878)", () => {
     room.broadcastGameLog = jest.fn();
     room.abilityResolver = new AbilityResolver(room);
@@ -1106,5 +1193,142 @@ describe("AST Look & Reveal Handlers (REG v11.1.0)", () => {
     expect(state.effectChronicle.items).toHaveLength(0);
     const targetPrompts = room.clients[0].send.mock.calls.filter(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION);
     expect(targetPrompts).toHaveLength(1);
+  });
+
+  test("Single-Player Bot reveal pauses and sends read-only reveal inspect dialog to Human player until dismissed", () => {
+    room.isBotMatch = true;
+    room.state.isBotMatch = true;
+    room.botSessionId = "p1";
+    room.humanSessionId = "p2";
+    room.broadcastGameLog = jest.fn();
+    room.abilityResolver = new AbilityResolver(room);
+
+    // Bot (p1) plays Hannah (1138085385): reveal opponent's (human p2) hand, then draw X
+    const hannah = createCard({
+      id: "bot_hannah_1",
+      templateId: "1138085385",
+      Name: "Hannah",
+      Type: "Hero",
+      Alignment: "Good",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.BATTLEFIELD,
+    });
+    const botDeckCard = createCard({
+      id: "bot_d1",
+      Name: "Bot Drawn Card",
+      Type: "Hero",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.DECK,
+    });
+    const humanEvilCard = createCard({
+      id: "human_h1",
+      Name: "Human Evil Card",
+      Type: "Evil Character",
+      Alignment: "Evil",
+      Brigade: "Black",
+      controllerId: "p2",
+      originalOwnerId: "p2",
+      zone: ZONES.HAND,
+    });
+    [hannah, botDeckCard, humanEvilCard].forEach((c) => room.cardLookup.set(c.id, c));
+    p1.battlefield.push(hannah);
+    p1.deck.push(botDeckCard);
+    p2.hand.push(humanEvilCard);
+
+    EffectChronicleService.enqueueCards(room, [hannah], "p1", ActionType.ACTIVATE_ABILITY, {
+      autoExecute: false,
+      abilityId: "reveal_hand_draw",
+    });
+    const item = state.effectChronicle.items[0];
+    const execRes = EffectChronicleService.executeItem(room, room.clients[0], item.id, {
+      accepted: true,
+      _isInteractiveRoot: true,
+    });
+
+    // Bot must pause; Human (p2) receives the reveal dialog and holds Chronicle priority
+    expect(execRes.awaitingTargetSelection).toBe(true);
+    expect(state.revealedCards.map((c) => c.id)).toEqual(["human_h1"]);
+    expect(state.effectChronicle.priorityPlayerId).toBe("p2");
+    expect(p1.hand).toHaveLength(0);
+
+    const botPrompts = room.clients[0].send.mock.calls.filter(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+    const humanPrompts = room.clients[1].send.mock.calls.filter(([m]) => m === AST_MESSAGES.REQUEST_TARGET_SELECTION);
+    expect(botPrompts).toHaveLength(0);
+    expect(humanPrompts).toHaveLength(1);
+    expect(humanPrompts[0][1]).toMatchObject({
+      itemId: item.id,
+      isPileTarget: true,
+      minTargets: 0,
+      maxTargets: 0,
+      canCancel: true,
+      pileCards: [expect.objectContaining({ id: "human_h1" })],
+    });
+
+    // Human clicks OK / Close -> sends SELECT_TARGET (cancelled: true) -> Bot resumes and draws 1
+    new SelectTargetCommand(room, room.clients[1]).execute({
+      itemId: item.id,
+      abilityId: "reveal_hand_draw",
+      cancelled: true,
+    });
+
+    expect(state.revealedCards).toHaveLength(0);
+    expect(p1.hand.map((c) => c.id)).toEqual(["bot_d1"]);
+    expect(state.effectChronicle.items).toHaveLength(0);
+  });
+
+  test("Reveal hand (creates_context_scope) -> discard top X of opponent deck by revealed brigades preserves target.scope=['deck'] and leaves opponent hand untouched (Queen Tahpenes [2024 - Seasonal] 1342529542)", () => {
+    room.broadcastGameLog = jest.fn();
+    room.abilityResolver = new AbilityResolver(room);
+
+    const tahpenes = createCard({
+      id: "tahpenes_1",
+      templateId: "1342529542",
+      Name: "Queen Tahpenes [2024 - Seasonal]",
+      Type: "Evil Character",
+      Alignment: "Evil",
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.BATTLEFIELD,
+    });
+    const oh1 = createCard({ id: "qt_h1", Name: "Opp Hand 1", Type: "Hero", Alignment: "Good", Brigade: "Blue", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.HAND });
+    const oh2 = createCard({ id: "qt_h2", Name: "Opp Hand 2", Type: "Hero", Alignment: "Good", Brigade: "Gold", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.HAND });
+    const oh3 = createCard({ id: "qt_h3", Name: "Opp Hand 3", Type: "GE", Alignment: "Good", Brigade: "Blue", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.HAND });
+    const od1 = createCard({ id: "qt_d1", Name: "Opp Deck 1", Type: "Hero", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.DECK });
+    const od2 = createCard({ id: "qt_d2", Name: "Opp Deck 2", Type: "Hero", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.DECK });
+    const od3 = createCard({ id: "qt_d3", Name: "Opp Deck 3", Type: "Hero", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.DECK });
+    const od4 = createCard({ id: "qt_d4", Name: "Opp Deck 4", Type: "Hero", controllerId: "p2", originalOwnerId: "p2", zone: ZONES.DECK });
+    [tahpenes, oh1, oh2, oh3, od1, od2, od3, od4].forEach((c) => room.cardLookup.set(c.id, c));
+    state.battlefield.push(tahpenes);
+    p2.hand.push(oh1, oh2, oh3);
+    p2.deck.push(od1, od2, od3, od4);
+
+    EffectChronicleService.enqueueCards(room, [tahpenes], "p1", ActionType.BLOCK_RESCUE, {
+      autoExecute: false,
+      abilityId: "queen_tahpenes_reveal_discard_hand",
+    });
+    const item = state.effectChronicle.items[0];
+    const execRes = EffectChronicleService.executeItem(room, room.clients[0], item.id, {
+      accepted: true,
+      _isInteractiveRoot: true,
+    });
+
+    // Step 1 reveals opponent's hand and pauses for inspection without discarding yet
+    expect(execRes.awaitingTargetSelection).toBe(true);
+    expect(state.revealedCards.map((c) => c.id)).toEqual(["qt_h1", "qt_h2", "qt_h3"]);
+    expect(p2.hand.map((c) => c.id)).toEqual(["qt_h1", "qt_h2", "qt_h3"]);
+    expect(p2.deck.map((c) => c.id)).toEqual(["qt_d1", "qt_d2", "qt_d3", "qt_d4"]);
+    expect(p2.discard).toHaveLength(0);
+
+    // Dismissing the reveal dialog executes Step 2: discards exactly X = 2 (Blue + Gold) top cards from opponent's DECK
+    const dismissCmd = new SelectTargetCommand(room, room.clients[0]);
+    dismissCmd.execute({ itemId: item.id, abilityId: "queen_tahpenes_reveal_discard_hand", cancelled: true });
+
+    expect(state.revealedCards).toHaveLength(0);
+    expect(p2.discard.map((c) => c.id)).toEqual(["qt_d1", "qt_d2"]);
+    expect(p2.deck.map((c) => c.id)).toEqual(["qt_d3", "qt_d4"]);
+    expect(p2.hand.map((c) => c.id)).toEqual(["qt_h1", "qt_h2", "qt_h3"]);
+    expect(state.effectChronicle.items).toHaveLength(0);
   });
 });

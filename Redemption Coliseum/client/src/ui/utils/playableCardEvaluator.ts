@@ -10,7 +10,7 @@
  */
 
 import { ZONES, type Zone } from "../../../../shared/zones.js";
-import { PHASES } from "../../../../shared/phases.js";
+import { PHASES, DRAW_STEPS } from "../../../../shared/phases.js";
 import { MAX_HAND_SIZE } from "../../../../shared/card-constants.js";
 import { MovementRules } from "../../../../shared/rules/MovementRules.js";
 import { CombatClassifier } from "../../../../shared/rules/CombatClassifier.js";
@@ -278,14 +278,15 @@ export function isCardPlayableInStandardMode(
 }
 
 /**
- * Computes the set of card IDs in `playerHand` (`ZONES.HAND`) that should receive
- * the blue playable highlight border in the current game state.
+ * Computes the set of card IDs in `playerHand` (`ZONES.HAND`) — plus own face-up
+ * board cards with currently activatable manual / once-per-game abilities during
+ * the player's own turn — that should receive the blue playable highlight border.
  *
  * @param state Current Colyseus room state.
  * @param sessionId Local player session ID.
  * @param isInGameSupportEnabled Value of `SettingsManager.isInGameSupportEnabled()`.
  * @param options Optional UI interaction context.
- * @returns Set of playable hand card IDs (empty when disabled or in Arena Mode).
+ * @returns Set of playable card IDs (empty when disabled or in Arena Mode).
  */
 export function computePlayableCardIds(
   state: any,
@@ -304,6 +305,36 @@ export function computePlayableCardIds(
   for (const card of toArray(player[ZONES.HAND])) {
     if (!card?.id) continue;
     if (isCardPlayableInStandardMode(card, ZONES.HAND, state, sessionId)) {
+      playableIds.add(card.id);
+    }
+  }
+
+  // Own face-up board cards with unused manual / once-per-game abilities (Action Priority Level 3)
+  const isOwnTurn = Boolean(state.activePlayer && state.activePlayer === sessionId);
+  const isChronicleActive =
+    toArray(state.effectChronicle?.items).length > 0 || Boolean(state.effectChronicle?.isResolving);
+  const isDrawStepActive = Boolean(
+    state.drawStep &&
+      state.drawStep !== DRAW_STEPS.NONE &&
+      state.drawStep !== DRAW_STEPS.COMPLETED,
+  );
+  if (
+    isOwnTurn &&
+    !isChronicleActive &&
+    !state.battle?.specialInitiativePlayerId &&
+    !state.pendingBattleResolution &&
+    !isDrawStepActive
+  ) {
+    const boardZones = [
+      ...toArray(player[ZONES.TERRITORY]),
+      ...toArray(player[ZONES.ARTIFACT]),
+      ...toArray(player[ZONES.LAND_OF_BONDAGE]),
+      ...toArray(player[ZONES.SET_ASIDE]),
+      ...toArray(state.battlefield),
+    ];
+    for (const card of boardZones) {
+      if (!card?.id || card.controllerId !== sessionId) continue;
+      if (card.isFaceDown || !card.hasManualAbility) continue;
       playableIds.add(card.id);
     }
   }

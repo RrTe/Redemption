@@ -1077,3 +1077,230 @@ test("PromptRouter handles interactive starting-player picks and turn order in h
   spClock.advanceBy(500);
   assert.equal(spSent.length, 0);
 });
+
+test("PromptRouter preserves human attacker pre-block action window after Hero push and blocks once phase transition is requested", () => {
+  const { clock, sent, router } = createRouterHarness({
+    reactionDelayMs: 100,
+    phaseRetryDelayMs: 500,
+  });
+
+  const myEc = {
+    id: "ec_guard",
+    Name: "Guard",
+    Type: "Evil Character",
+    Alignment: "Evil",
+    Brigade: "Black",
+    Strength: "8",
+    Toughness: "8",
+    IsCharacter: true,
+    zone: ZONES.TERRITORY,
+    controllerId: BOT_ID,
+  };
+  const oppHero = {
+    id: "hero_attacker",
+    Name: "Attacker Hero",
+    Type: "Hero",
+    Alignment: "Good",
+    Brigade: "Blue",
+    Strength: "6",
+    Toughness: "6",
+    IsCharacter: true,
+    zone: ZONES.BATTLEFIELD,
+    controllerId: OPP_ID,
+  };
+
+  const unblockedAfterHeroAbility = {
+    round: 2,
+    activePlayer: OPP_ID,
+    currentPhase: PHASES.BATTLE,
+    drawStep: DRAW_STEPS.NONE,
+    isArenaMode: false,
+    isBotMatch: true,
+    phaseHoldPlayerId: "",
+    winnerId: "",
+    battlefield: [oppHero],
+    effectChronicle: { items: [], isResolving: false },
+    battle: {
+      stateReason: BATTLE_STATE_REASON.UNBLOCKED,
+      rescueAttemptOccurred: true,
+      blockOccurred: false,
+      blockDeclined: false,
+      initiativePlayerId: "",
+      specialInitiativePlayerId: "",
+      initiativeOverridePlayerId: "",
+    },
+    players: new Map([
+      [BOT_ID, { sessionId: BOT_ID, hand: [], territory: [myEc], discard: [], land_of_bondage: [] }],
+      [OPP_ID, { sessionId: OPP_ID, hand: [], territory: [], discard: [], land_of_bondage: [] }],
+    ]),
+  };
+
+  // 1. After Hero push and ability resolution, bot must NOT block immediately against human attacker
+  router.handleStateChange(unblockedAfterHeroAbility);
+  clock.advanceBy(2000);
+  assert.equal(sent.length, 0, "Bot should preserve human attacker's pre-block action window");
+
+  // 2. Human attacker finishes pre-block actions and requests Next Phase -> bot holds once and blocks
+  router.handleMessage(BOT_MESSAGES.PHASE_TRANSITION_PROMPT, {
+    requestingPlayerId: OPP_ID,
+    fromPhase: PHASES.BATTLE,
+    toPhase: PHASES.DISCARD,
+  });
+  clock.advanceBy(100);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].type, BOT_MESSAGES.RESPOND_PHASE_TRANSITION);
+  assert.deepEqual(sent[0].payload, { accept: false });
+
+  // Server broadcasts PHASE_TRANSITION_RESOLVED { accepted: false } and sets phaseHoldPlayerId = BOT_ID
+  router.handleMessage(BOT_MESSAGES.PHASE_TRANSITION_RESOLVED, {
+    accepted: false,
+    fromPhase: PHASES.BATTLE,
+    toPhase: PHASES.DISCARD,
+  });
+  router.handleStateChange({
+    ...unblockedAfterHeroAbility,
+    phaseHoldPlayerId: BOT_ID,
+  });
+
+  clock.advanceBy(100);
+  const blockMoves = sent.filter((m) => m.type === BOT_MESSAGES.MOVE_CARD);
+  assert.equal(blockMoves.length, 1, "Bot should present blocker once after attacker passes window");
+  assert.equal(blockMoves[0].payload.cardId, "ec_guard");
+  assert.equal(blockMoves[0].payload.to, ZONES.BATTLEFIELD);
+});
+
+test("PromptRouter activates unused Once-per-game manual ability in Territory and stops after consumption or warning", () => {
+  const { clock, sent, router } = createRouterHarness({ reactionDelayMs: 50 });
+
+  const accumulator = {
+    id: "ec_accum",
+    templateId: "-1117292569",
+    Name: "The Accumulator (GoC)",
+    Type: CARD_TYPES.EC,
+    Alignment: "Evil",
+    Brigade: "Orange",
+    Strength: "7",
+    Toughness: "7",
+    controllerId: BOT_ID,
+    originalOwnerId: BOT_ID,
+    zone: ZONES.TERRITORY,
+    isFaceDown: false,
+    hasManualAbility: true,
+    counters: {},
+  };
+
+  const makePrepState = (hasManualAbility) => ({
+    round: 2,
+    activePlayer: BOT_ID,
+    currentPhase: PHASES.PREP,
+    drawStep: DRAW_STEPS.COMPLETED,
+    isArenaMode: false,
+    winnerId: "",
+    battlefield: [],
+    battle: {},
+    effectChronicle: { items: [], history: [] },
+    players: new Map([
+      [BOT_ID, { sessionId: BOT_ID, hand: [], territory: [{ ...accumulator, hasManualAbility }], discard: [], land_of_bondage: [] }],
+      [OPP_ID, { sessionId: OPP_ID, hand: [], territory: [], discard: [], land_of_bondage: [] }],
+    ]),
+  });
+
+  // 1. Unused Once-per-game manual ability -> bot sends ACTIVATE_ABILITY
+  router.handleStateChange(makePrepState(true));
+  clock.advanceBy(100);
+  const activateMsgs = sent.filter((m) => m.type === BOT_MESSAGES.ACTIVATE_ABILITY);
+  assert.equal(activateMsgs.length, 1);
+  assert.deepEqual(activateMsgs[0].payload, { cardId: "ec_accum" });
+
+  // 2. After consumption (hasManualAbility = false) -> bot advances phase instead of re-activating
+  router.handleStateChange(makePrepState(false));
+  clock.advanceBy(100);
+  assert.equal(sent.filter((m) => m.type === BOT_MESSAGES.ACTIVATE_ABILITY).length, 1);
+  assert.equal(sent[sent.length - 1].type, BOT_MESSAGES.NEXT_PHASE);
+});
+
+test("PromptRouter never re-triggers a manual once-per-game ability in a loop when hasManualAbility stays true across phases", () => {
+  const { clock, sent, router } = createRouterHarness({ reactionDelayMs: 100 });
+  const ananias = {
+    id: "hero_ananias_1",
+    Name: "Ananias of Damascus",
+    Type: CARD_TYPES.HERO,
+    Alignment: "Good",
+    Brigade: "Clay",
+    Strength: "5",
+    Toughness: "5",
+    controllerId: BOT_ID,
+    originalOwnerId: BOT_ID,
+    zone: ZONES.TERRITORY,
+    isFaceDown: false,
+    hasManualAbility: true,
+    counters: {},
+  };
+
+  const makeState = (round, phase, chronicleItems = []) => ({
+    round,
+    activePlayer: BOT_ID,
+    currentPhase: phase,
+    drawStep: DRAW_STEPS.COMPLETED,
+    isArenaMode: false,
+    winnerId: "",
+    battlefield: [],
+    battle: {},
+    effectChronicle: { items: chronicleItems, history: [] },
+    players: new Map([
+      [BOT_ID, { sessionId: BOT_ID, hand: [], territory: [{ ...ananias }], discard: [], land_of_bondage: [] }],
+      [OPP_ID, { sessionId: OPP_ID, hand: [], territory: [], discard: [], land_of_bondage: [] }],
+    ]),
+  });
+
+  // 1. First activation sends ACTIVATE_ABILITY
+  router.handleStateChange(makeState(2, PHASES.PREP));
+  clock.advanceBy(100);
+  assert.equal(sent.filter((m) => m.type === BOT_MESSAGES.ACTIVATE_ABILITY).length, 1);
+
+  // 2. Chronicle runs and completes with no valid targets -> hasManualAbility remains true!
+  router.handleStateChange(makeState(2, PHASES.PREP, [{ id: "chr_1", cardId: "hero_ananias_1" }]));
+  router.handleStateChange(makeState(2, PHASES.PREP, []));
+  clock.advanceBy(300);
+
+  // Must NOT re-send ACTIVATE_ABILITY; must advance phase instead
+  assert.equal(sent.filter((m) => m.type === BOT_MESSAGES.ACTIVATE_ABILITY).length, 1);
+  assert.equal(sent[sent.length - 1].type, BOT_MESSAGES.NEXT_PHASE);
+
+  // 3. Even on a later turn in Prep with hasManualAbility still true, same card is never triggered again
+  router.handleStateChange(makeState(4, PHASES.PREP, []));
+  clock.advanceBy(300);
+  assert.equal(sent.filter((m) => m.type === BOT_MESSAGES.ACTIVATE_ABILITY).length, 1);
+});
+
+test("PromptRouter pauses state actions while revealedCards are visible to a human opponent", () => {
+  const { clock, sent, router } = createRouterHarness({ reactionDelayMs: 100, humanOpponent: true });
+  const baseState = {
+    round: 2,
+    activePlayer: BOT_ID,
+    currentPhase: PHASES.PREP,
+    drawStep: DRAW_STEPS.COMPLETED,
+    isArenaMode: false,
+    isBotMatch: true,
+    winnerId: "",
+    battlefield: [],
+    battle: {},
+    effectChronicle: { items: [], history: [] },
+    revealedCards: [{ id: "rev_1", Name: "Revealed Card" }],
+    players: new Map([
+      [BOT_ID, { sessionId: BOT_ID, hand: [], territory: [], discard: [], land_of_bondage: [] }],
+      [OPP_ID, { sessionId: OPP_ID, hand: [], territory: [], discard: [], land_of_bondage: [] }],
+    ]),
+  };
+
+  // While revealedCards is non-empty, bot must pause and send nothing
+  router.handleStateChange(baseState);
+  clock.advanceBy(500);
+  assert.equal(sent.length, 0);
+
+  // Once human dismisses the reveal dialog (revealedCards cleared), bot resumes
+  router.handleStateChange({ ...baseState, revealedCards: [] });
+  clock.advanceBy(100);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].type, BOT_MESSAGES.NEXT_PHASE);
+});

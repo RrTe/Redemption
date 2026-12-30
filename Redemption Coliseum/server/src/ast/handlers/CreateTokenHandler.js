@@ -1,6 +1,8 @@
 // server/src/ast/handlers/CreateTokenHandler.js
 const { ZONES } = require("../../../../shared/zones");
+const { CARD_TYPES } = require("../../../../shared/card-constants");
 const { AST_ZONE_OWNERS } = require("../../../../shared/astConstants");
+const { matchesCardType } = require("../../../../shared/cardHierarchy");
 const { CardFactory } = require("../../factories/CardFactory");
 const { CardRepository } = require("../../../../shared/CardRepository.js");
 const { cardDatabase } = require("../../data/cardDatabase");
@@ -53,6 +55,94 @@ function resolveTargetPlayer(room, player, zoneOwner) {
   return player;
 }
 
+const GENERIC_TOKEN_LABELS = new Set([
+  "token",
+  "hero",
+  "evil character",
+  "lost soul",
+  "character",
+  "artifact",
+  "fortress",
+  "site",
+  "enhancement",
+  "reminder",
+  "card",
+]);
+
+function matchesTokenType(def, typeKey, typeLabel) {
+  if (!def) return false;
+  if (!typeKey) return true;
+  if (matchesCardType(def.Type, typeKey)) return true;
+  const typeStr = (Array.isArray(def.Type) ? def.Type.join(" ") : String(def.Type || "")).toLowerCase();
+  const nameStr = String(def.Name || "").toLowerCase();
+  const labelLower = String(typeLabel || "").toLowerCase();
+  return Boolean(labelLower && (typeStr.includes(labelLower) || nameStr.includes(labelLower)));
+}
+
+function extractTokenNameCandidates(sourceCard, targetDef = {}) {
+  const candidates = [];
+  const push = (raw) => {
+    const val = String(raw || "").trim();
+    if (!val) return;
+    const lower = val.toLowerCase();
+    if (GENERIC_TOKEN_LABELS.has(lower)) return;
+    if (!candidates.some((c) => c.toLowerCase() === lower)) {
+      candidates.push(val);
+    }
+  };
+
+  if (Array.isArray(targetDef.card_titles)) {
+    for (const title of targetDef.card_titles) push(title);
+  }
+  if (Array.isArray(targetDef.identifiers)) {
+    for (const idf of targetDef.identifiers) push(idf);
+  }
+
+  const sourceIdf = String(sourceCard?.Identifier || "").trim();
+  if (sourceIdf) {
+    // e.g. `"Wicked Spirit" Token (1/3 orange male demon)`
+    for (const m of sourceIdf.matchAll(/"([^"]+)"\s*Token/gi)) {
+      push(m[1]);
+    }
+    // e.g. `Token ("Harvest", John 4:35)`
+    for (const m of sourceIdf.matchAll(/Token\s*\(\s*"([^"]+)"/gi)) {
+      push(m[1]);
+    }
+    // e.g. `Follower Token (6/8 clay male human ...)`
+    for (const m of sourceIdf.matchAll(/\b([A-Z][A-Za-z'-]+(?:\s+[A-Z][A-Za-z'-]+){0,2})\s+Token\b/g)) {
+      push(m[1]);
+    }
+    // e.g. `["Harvest"]` or `["Lost Souls"]`
+    for (const m of sourceIdf.matchAll(/"([^"]+)"/g)) {
+      push(m[1]);
+    }
+  }
+
+  const sourceName = String(sourceCard?.Name || "").trim();
+  if (sourceName) {
+    for (const m of sourceName.matchAll(/"([^"]+)"/g)) {
+      push(m[1]);
+    }
+    const baseName = sourceName.replace(/\s*[([][^)\]]*[)\]]/g, "").trim();
+    if (baseName && baseName.toLowerCase() !== "lost soul") {
+      push(baseName);
+    }
+  }
+
+  return candidates;
+}
+
+function resolveInGameTypeForToken(tokenDef, typeKey) {
+  if (typeKey === "evil_character" || typeKey === "ec") return CARD_TYPES.EC;
+  if (typeKey === "hero") return CARD_TYPES.HERO;
+  if (typeKey === "lost_soul") return CARD_TYPES.LOST_SOUL;
+  const typeStr = (Array.isArray(tokenDef?.Type) ? tokenDef.Type.join("/") : String(tokenDef?.Type || "")).toLowerCase();
+  if (typeStr.includes("evil character")) return CARD_TYPES.EC;
+  if (typeStr.includes("hero")) return CARD_TYPES.HERO;
+  if (typeStr.includes("lost soul")) return CARD_TYPES.LOST_SOUL;
+  return "";
+}
+
 function resolveTokenDefinition(sourceCard, targetDef = {}) {
   if (!CardRepository.isInitialized) {
     try {
@@ -64,30 +154,60 @@ function resolveTokenDefinition(sourceCard, targetDef = {}) {
   const typeLabel = TYPE_LABEL_MAP[typeKey] || targetDef.target_type || "Card";
   const tokenType = `${typeLabel} Token`;
 
-  // 1. Try matching an official token entry in CardRepository by source card title/reference
-  const sourceName = String(sourceCard?.Name || "").trim();
-  const sourceRef = String(sourceCard?.Reference || "").trim();
   const allDefs = Array.isArray(cardDatabase) ? cardDatabase : Object.values(cardDatabase || {});
+  const allTokens = allDefs.filter(
+    (d) => d && (d.IsToken || String(d.Rarity || "").toLowerCase() === "token")
+  );
 
-  if (sourceName) {
-    const quotedMatch = sourceName.match(/"([^"]+)"/);
-    const quotedTitle = quotedMatch ? quotedMatch[1] : "";
-    const exactMatch = allDefs.find((d) => {
-      if (!d || String(d.Rarity || "").toLowerCase() !== "token") return false;
-      const dName = String(d.Name || "");
-      const dRef = String(d.Reference || "");
-      if (sourceRef && dRef === sourceRef && dName.toLowerCase().includes(typeLabel.toLowerCase())) {
-        return true;
-      }
-      if (quotedTitle && dName.includes(`"${quotedTitle}"`) && dName.toLowerCase().includes(typeLabel.toLowerCase())) {
-        return true;
-      }
-      return false;
-    });
-    if (exactMatch) return exactMatch;
+  // 1. Direct lookup via target_card_ids
+  if (Array.isArray(targetDef.target_card_ids)) {
+    for (const rawId of targetDef.target_card_ids) {
+      const idStr = String(rawId || "").trim();
+      if (!idStr) continue;
+      const direct = CardRepository.get(idStr) || allTokens.find((d) => String(d.id || "") === idStr);
+      if (direct) return direct;
+    }
   }
 
-  // 2. Synthesize a generic token card per REG v11.1.0 p. 38 ("Create a Token")
+  // 2. Named token lookup from card_titles, identifiers, sourceCard.Identifier, and sourceCard.Name
+  const nameCandidates = extractTokenNameCandidates(sourceCard, targetDef);
+  for (const cand of nameCandidates) {
+    const candLower = cand.toLowerCase();
+    const withTokenSuffix = candLower.endsWith("token") ? candLower : `${candLower} token`;
+
+    const exactNameMatch = allTokens.find((d) => {
+      if (!matchesTokenType(d, typeKey, typeLabel)) return false;
+      const dName = String(d.Name || "").trim().toLowerCase();
+      return dName === candLower || dName === withTokenSuffix;
+    });
+    if (exactNameMatch) return exactNameMatch;
+
+    const partialNameMatch = allTokens.find((d) => {
+      if (!matchesTokenType(d, typeKey, typeLabel)) return false;
+      const dName = String(d.Name || "").trim().toLowerCase();
+      return dName.includes(candLower);
+    });
+    if (partialNameMatch) return partialNameMatch;
+  }
+
+  // 3. Match official token entry by source card scripture reference + token type
+  const sourceRef = String(sourceCard?.Reference || "").trim();
+  if (sourceRef) {
+    const refMatch = allTokens.find(
+      (d) => String(d.Reference || "").trim() === sourceRef && matchesTokenType(d, typeKey, typeLabel)
+    );
+    if (refMatch) return refMatch;
+  }
+
+  // 4. Default official Lost Soul token fallback when creating generic Lost Soul tokens
+  if (typeKey === "lost_soul") {
+    const defaultLs =
+      allTokens.find((d) => String(d.ImageFile || "") === "Lost-Soul-Token-Lost-Souls") ||
+      allTokens.find((d) => matchesTokenType(d, "lost_soul", "Lost Soul"));
+    if (defaultLs) return defaultLs;
+  }
+
+  // 5. Synthesize a generic token card per REG v11.1.0 p. 38 ("Create a Token")
   const brigades = Array.isArray(targetDef.brigades) ? targetDef.brigades.join("/") : "";
   const alignment = targetDef.alignment
     ? targetDef.alignment.charAt(0).toUpperCase() + targetDef.alignment.slice(1).toLowerCase()
@@ -173,8 +293,12 @@ class CreateTokenHandler {
       );
       card.isToken = true;
       card.zone = destZone;
-      if (card.IsCharacter) {
-        card.isFlipped = Boolean(tokenDef.IsMeek);
+      card.isFaceUp = true;
+      card.isFaceDown = false;
+      card.isFlipped = false;
+      const resolvedInGameType = resolveInGameTypeForToken(tokenDef, String(targetDef.target_type || "").trim().toLowerCase());
+      if (resolvedInGameType) {
+        card.inGameType = resolvedInGameType;
       }
 
       destArray.push(card);

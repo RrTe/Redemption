@@ -117,6 +117,15 @@ describe("Standard-Mode Playable Card Highlights", () => {
       Type: "Hero",
       Brigade: "Blue",
       zone: ZONES.TERRITORY,
+      hasManualAbility: false,
+    });
+    const manualInTerritory = makeCard({
+      id: "accum-terr",
+      Name: "The Accumulator (GoC)",
+      Type: "Evil Character",
+      Alignment: "Evil",
+      Brigade: "Orange",
+      zone: ZONES.TERRITORY,
       hasManualAbility: true,
     });
     const ownArtifactInPlay = makeCard({
@@ -131,7 +140,7 @@ describe("Standard-Mode Playable Card Highlights", () => {
       activePlayer: "p1",
       p1: {
         hand: [heroHand, normalEnh, tcEnh, artifactHand, dominantHand],
-        territory: [heroInTerritory],
+        territory: [heroInTerritory, manualInTerritory],
         artifact: [ownArtifactInPlay],
       },
     });
@@ -144,10 +153,12 @@ describe("Standard-Mode Playable Card Highlights", () => {
     assert.equal(playable.has("art-hand"), true);
     assert.equal(playable.has("dom-hand"), true);
 
-    // Strictly scoped to playerHand: board cards are neither highlighted nor dimmed
-    assert.equal(playable.has("hero-terr"), false, "Territory cards must not receive hand playability highlight");
-    assert.equal(playable.has("art-play"), false, "Artifact zone cards must not receive hand playability highlight");
+    // Regular board cards are neither highlighted nor dimmed; own manual/once-per-game board cards ARE highlighted
+    assert.equal(playable.has("hero-terr"), false, "Regular Territory cards must not receive hand playability highlight");
+    assert.equal(playable.has("accum-terr"), true, "Own face-up board cards with unused manual/once-per-game ability are highlighted");
+    assert.equal(playable.has("art-play"), false, "Face-down Artifact zone cards must not receive highlight");
     assert.equal(dimmed.has("hero-terr"), false, "Territory cards must never be dimmed");
+    assert.equal(dimmed.has("accum-terr"), false, "Manual-ability Territory cards must never be dimmed");
     assert.equal(dimmed.has("art-play"), false, "Artifact zone cards must never be dimmed");
     assert.deepEqual(Array.from(dimmed), ["ge-battle"]);
   });
@@ -493,5 +504,42 @@ describe("Standard-Mode Playable Card Highlights", () => {
       getArtifactToggleActionKeys(ownArtifact, ZONES.ARTIFACT, battleState, "p1", true),
       ["turn", "flip"],
     );
+  });
+
+  it("highlights Once-per-game manual ability cards in Territory only on own turn while unused and never dims them", () => {
+    const accumulatorUnused = makeCard({
+      id: "accum-1",
+      Name: "The Accumulator (GoC)",
+      Type: "Evil Character",
+      Alignment: "Evil",
+      Brigade: "Orange",
+      zone: ZONES.TERRITORY,
+      hasManualAbility: true,
+    });
+    const ownTurnState = makeState({
+      currentPhase: PHASES.PREP,
+      activePlayer: "p1",
+      p1: { territory: [accumulatorUnused] },
+    });
+    assert.equal(computePlayableCardIds(ownTurnState, "p1", true).has("accum-1"), true);
+
+    // Opponent's turn -> not highlighted
+    const oppTurnState = makeState({
+      currentPhase: PHASES.PREP,
+      activePlayer: "p2",
+      p1: { territory: [accumulatorUnused] },
+    });
+    assert.equal(computePlayableCardIds(oppTurnState, "p1", true).has("accum-1"), false);
+
+    // Once-per-game consumed (hasManualAbility: false) -> not highlighted and never dimmed
+    const accumulatorUsed = makeCard({ ...accumulatorUnused, hasManualAbility: false });
+    const usedState = makeState({
+      currentPhase: PHASES.PREP,
+      activePlayer: "p1",
+      p1: { territory: [accumulatorUsed] },
+    });
+    const usedPlayable = computePlayableCardIds(usedState, "p1", true);
+    assert.equal(usedPlayable.has("accum-1"), false);
+    assert.equal(computeUnplayableOwnCardIds(usedState, "p1", true, usedPlayable).has("accum-1"), false);
   });
 });

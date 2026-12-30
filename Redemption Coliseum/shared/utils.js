@@ -95,8 +95,58 @@ function resolveTopLevelBooleanAttr(sides, key) {
 }
 
 /**
- * Generiert einen eindeutigen Hash-Code für einen String (z.B. Kartennamen).
- * Dieser Algorithmus muss im DeckEditor und im Spiel identisch sein.
+ * Builds one normalized side descriptor from a raw CardSides entry and shared defaults.
+ *
+ * @param {object} sideObj Concrete side object (`top`, `bottom`, or a named side such as `Fortress`).
+ * @param {object} shared Shared side defaults (`CardSides.shared`).
+ * @param {object|null} fallbackCard Top-level card fallback (used for primary/named sides).
+ * @param {string} defaultAlignment Fallback alignment if neither side nor shared defines one.
+ * @param {string} [fallbackType=""] Optional fallback type (e.g. named side key like `"Fortress"`).
+ * @returns {object} Normalized side object.
+ */
+function buildNormalizedSide(sideObj, shared, fallbackCard, defaultAlignment, fallbackType = "") {
+  const s = sideObj || {};
+  const sideType = s.Type || shared.Type || fallbackCard?.Type || fallbackType || "";
+  const strengthVal =
+    s.Strength !== undefined && s.Strength !== null
+      ? s.Strength
+      : (shared.Strength !== undefined && shared.Strength !== null
+        ? shared.Strength
+        : (fallbackCard?.Strength || ""));
+  const toughnessVal =
+    s.Toughness !== undefined && s.Toughness !== null
+      ? s.Toughness
+      : (shared.Toughness !== undefined && shared.Toughness !== null
+        ? shared.Toughness
+        : (fallbackCard?.Toughness || ""));
+
+  return {
+    Name: s.Name || shared.Name || fallbackCard?.Name || "",
+    Type: sideType,
+    Alignment: s.Alignment || shared.Alignment || fallbackCard?.Alignment || defaultAlignment,
+    Brigade: s.Brigades || shared.Brigades || [],
+    Class: s.Classes || shared.Classes || [],
+    Strength: String(strengthVal),
+    Toughness: String(toughnessVal),
+    SpecialAbility: s.SpecialAbility || shared.SpecialAbility || fallbackCard?.SpecialAbility || "",
+    Identifier: s.Identifier || shared.Identifier || fallbackCard?.Identifier || "",
+    Gender: resolveSideGender(s, shared, fallbackCard, sideType),
+    IsGeneric: resolveSideBooleanAttr(s, shared, fallbackCard, sideType, "IsGeneric", "is_generic"),
+    IsHuman: resolveSideBooleanAttr(s, shared, fallbackCard, sideType, "IsHuman", "is_human"),
+    IsCloud: resolveSideGeneralBooleanAttr(s, shared, fallbackCard, "IsCloud", "is_cloud"),
+    IsMeek: resolveSideGeneralBooleanAttr(s, shared, fallbackCard, "IsMeek", "is_meek"),
+    IsGospel: resolveSideGeneralBooleanAttr(s, shared, fallbackCard, "IsGospel", "is_gospel"),
+    IsStarCard: resolveSideGeneralBooleanAttr(s, shared, fallbackCard, "IsStarCard", "is_star"),
+    ORDIR: s.ORDIR || shared.ORDIR || fallbackCard?.ORDIR || [],
+  };
+}
+
+/**
+ * Generates a deterministic hash code for a string (e.g. card names).
+ * Must remain identical between DeckEditor and server/client runtime.
+ *
+ * @param {string} str Input string.
+ * @returns {number} 32-bit signed integer hash.
  */
 export function hash(str) {
   return str
@@ -108,10 +158,10 @@ export function hash(str) {
 /**
  * Generates a consistent, unique card ID from its image, set, and name.
  * Used as the single source of truth for card IDs on both client and server.
- * 
- * @param {string} imageFile 
- * @param {string} set 
- * @param {string} name 
+ *
+ * @param {string} imageFile
+ * @param {string} set
+ * @param {string} name
  * @returns {string} The card ID hash as a string
  */
 export function generateCardId(imageFile, set, name) {
@@ -121,67 +171,42 @@ export function generateCardId(imageFile, set, name) {
 
 /**
  * Normalizes a raw card from the database to ensure flat field backward compatibility,
- * attaches fully resolved CardSide objects, and generates a consistent card ID.
- * 
+ * attaches fully resolved CardSide objects (including named multi-side definitions such as
+ * City/Fortress/Site), and generates a consistent card ID.
+ *
  * @param {object} card The raw card object from JSON database.
  * @returns {object} The normalized card object.
  */
 export function normalizeCard(card) {
-  const shared = (card.CardSides && card.CardSides.shared) || {};
-  const top = (card.CardSides && card.CardSides.top) || {};
-  const bottom = card.CardSides && card.CardSides.bottom;
+  const cardSides = (card.CardSides && typeof card.CardSides === "object") ? card.CardSides : null;
+  const shared = (cardSides && cardSides.shared) || {};
+  const hasTopOrBottom = Boolean(cardSides && (cardSides.top || cardSides.bottom));
 
   const sides = [];
 
-  // 1. Process top side
-  const topType = top.Type || shared.Type || card.Type || "";
-  const topSide = {
-    Name: top.Name || shared.Name || card.Name || "",
-    Type: topType,
-    Alignment: top.Alignment || shared.Alignment || card.Alignment || "Good",
-    Brigade: top.Brigades || shared.Brigades || [],
-    Class: top.Classes || shared.Classes || [],
-    Strength: String(top.Strength !== undefined && top.Strength !== null ? top.Strength : (shared.Strength !== undefined && shared.Strength !== null ? shared.Strength : (card.Strength || ""))),
-    Toughness: String(top.Toughness !== undefined && top.Toughness !== null ? top.Toughness : (shared.Toughness !== undefined && shared.Toughness !== null ? shared.Toughness : (card.Toughness || ""))),
-    SpecialAbility: top.SpecialAbility || shared.SpecialAbility || card.SpecialAbility || "",
-    Identifier: top.Identifier || shared.Identifier || card.Identifier || "",
-    Gender: resolveSideGender(top, shared, card, topType),
-    IsGeneric: resolveSideBooleanAttr(top, shared, card, topType, "IsGeneric", "is_generic"),
-    IsHuman: resolveSideBooleanAttr(top, shared, card, topType, "IsHuman", "is_human"),
-    IsCloud: resolveSideGeneralBooleanAttr(top, shared, card, "IsCloud", "is_cloud"),
-    IsMeek: resolveSideGeneralBooleanAttr(top, shared, card, "IsMeek", "is_meek"),
-    IsGospel: resolveSideGeneralBooleanAttr(top, shared, card, "IsGospel", "is_gospel"),
-    IsStarCard: resolveSideGeneralBooleanAttr(top, shared, card, "IsStarCard", "is_star"),
-    ORDIR: top.ORDIR || card.ORDIR || []
-  };
-  sides.push(topSide);
-
-  // 2. Process bottom side if present
-  if (bottom) {
-    const bottomType = bottom.Type || shared.Type || card.Type || "";
-    const bottomSide = {
-      Name: bottom.Name || shared.Name || card.Name || "",
-      Type: bottomType,
-      Alignment: bottom.Alignment || shared.Alignment || card.Alignment || "Evil",
-      Brigade: bottom.Brigades || shared.Brigades || [],
-      Class: bottom.Classes || shared.Classes || [],
-      Strength: String(bottom.Strength !== undefined && bottom.Strength !== null ? bottom.Strength : (shared.Strength !== undefined && shared.Strength !== null ? shared.Strength : (card.Strength || ""))),
-      Toughness: String(bottom.Toughness !== undefined && bottom.Toughness !== null ? bottom.Toughness : (shared.Toughness !== undefined && bottom.Toughness !== null ? shared.Toughness : (card.Toughness || ""))),
-      SpecialAbility: bottom.SpecialAbility || shared.SpecialAbility || card.SpecialAbility || "",
-      Identifier: bottom.Identifier || shared.Identifier || card.Identifier || "",
-      Gender: resolveSideGender(bottom, shared, null, bottomType),
-      IsGeneric: resolveSideBooleanAttr(bottom, shared, null, bottomType, "IsGeneric", "is_generic"),
-      IsHuman: resolveSideBooleanAttr(bottom, shared, null, bottomType, "IsHuman", "is_human"),
-      IsCloud: resolveSideGeneralBooleanAttr(bottom, shared, null, "IsCloud", "is_cloud"),
-      IsMeek: resolveSideGeneralBooleanAttr(bottom, shared, null, "IsMeek", "is_meek"),
-      IsGospel: resolveSideGeneralBooleanAttr(bottom, shared, null, "IsGospel", "is_gospel"),
-      IsStarCard: resolveSideGeneralBooleanAttr(bottom, shared, null, "IsStarCard", "is_star"),
-      ORDIR: bottom.ORDIR || card.ORDIR || []
-    };
-    sides.push(bottomSide);
+  if (hasTopOrBottom) {
+    sides.push(buildNormalizedSide(cardSides.top || {}, shared, card, "Good"));
+    if (cardSides.bottom) {
+      sides.push(buildNormalizedSide(cardSides.bottom, shared, null, "Evil"));
+    }
+  } else if (cardSides) {
+    const namedEntries = Object.entries(cardSides).filter(
+      ([key, val]) => key !== "shared" && val && typeof val === "object"
+    );
+    if (namedEntries.length > 0) {
+      for (const [sideKey, sideObj] of namedEntries) {
+        sides.push(buildNormalizedSide(sideObj, shared, card, "Neutral", sideKey));
+      }
+    } else {
+      sides.push(buildNormalizedSide({}, shared, card, "Good"));
+    }
+  } else {
+    sides.push(buildNormalizedSide({}, shared, card, "Good"));
   }
 
-  // 3. Construct the normalized flat backward-compatible wrapper
+  const topSide = sides[0];
+
+  // Construct the normalized flat backward-compatible wrapper
   const allAlignments = Array.from(new Set(sides.map(s => s.Alignment).filter(Boolean)));
   const allTypes = Array.from(new Set(sides.map(s => s.Type).filter(Boolean)));
   const allBrigades = Array.from(new Set(sides.flatMap(s => s.Brigade).filter(Boolean)));

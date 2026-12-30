@@ -564,4 +564,70 @@ describe("AST Activate Artifact Handler (REG v11.1.0 lines 914-940)", () => {
       }),
     );
   });
+
+  test("ManualAbilityService and ActivateAbilityCommand allow manual activation of Once-per-game abilities in play (The Accumulator) and lock after use", () => {
+    const { ManualAbilityService } = require("../src/services/ManualAbilityService");
+    const { ActivateAbilityCommand } = require("../src/commands/ActivateAbilityCommand");
+    const { RespondOptionalAbilityCommand } = require("../src/commands/RespondOptionalAbilityCommand");
+    const { AbilityResolver } = require("../src/ast/AbilityResolver");
+    const { cardDatabase } = require("../src/data/cardDatabase");
+    const { CardFactory } = require("../src/factories/CardFactory");
+
+    room.abilityResolver = new AbilityResolver(room);
+
+    const accumDef = cardDatabase.find((c) => String(c.id) === "-1117292569");
+    expect(accumDef).toBeDefined();
+
+    const accumulator = CardFactory.createCard(accumDef, "p1", "ec_accum", ZONES.TERRITORY, "p1");
+    accumulator.isFaceUp = true;
+    accumulator.isFaceDown = false;
+    p1.territory.push(accumulator);
+    room.cardLookup.set(accumulator.id, accumulator);
+
+    state.activePlayer = "p1";
+    state.currentPhase = PHASES.PREP;
+
+    // 1. Synced flag & eligible manual entries available during controller's own turn
+    expect(accumulator.hasManualAbility).toBe(true);
+    const ownTurnEntries = ManualAbilityService.getEligibleEntries(room, p1, accumulator);
+    expect(ownTurnEntries.map((e) => e.abilityId)).toContain("accumulator_create_tokens");
+
+    // 2. Not manually activatable during opponent's turn
+    state.activePlayer = "p2";
+    expect(ManualAbilityService.getEligibleEntries(room, p1, accumulator)).toHaveLength(0);
+    state.activePlayer = "p1";
+
+    // 3. Manually activate Once-per-game ability via ActivateAbilityCommand -> confirms optional -> spawns 7 tokens
+    const mockClient = { sessionId: "p1", send: jest.fn() };
+    room.clients = [mockClient, { sessionId: "p2", send: jest.fn() }];
+    const activateCmd = new ActivateAbilityCommand(room, mockClient);
+    activateCmd.execute({ cardId: accumulator.id, abilityId: "accumulator_create_tokens" });
+    expect(activateCmd.canUndo).toBe(true);
+
+    // Optional ability prompt was sent; accept it via RespondOptionalAbilityCommand
+    const chrItem = state.effectChronicle.items[0];
+    if (chrItem) {
+      const respondCmd = new RespondOptionalAbilityCommand(room, mockClient);
+      respondCmd.execute({ itemId: chrItem.id, accepted: true });
+    }
+
+    const spawnedTokens = p1.territory.filter((c) => c.isToken);
+    expect(spawnedTokens).toHaveLength(7);
+    expect(spawnedTokens[0].ImageFile).toBe("Wicked-Spirit-Token");
+
+    // 4. Once-per-game limit is now exhausted: hasManualAbility flips to false & re-activation is rejected
+    expect(accumulator.hasManualAbility).toBe(false);
+    expect(ManualAbilityService.getEligibleEntries(room, p1, accumulator)).toHaveLength(0);
+
+    mockClient.send.mockClear();
+    const secondCmd = new ActivateAbilityCommand(room, mockClient);
+    secondCmd.execute({ cardId: accumulator.id, abilityId: "accumulator_create_tokens" });
+    expect(secondCmd.canUndo).toBe(false);
+    expect(mockClient.send).toHaveBeenCalledWith(
+      "gameToast",
+      expect.objectContaining({
+        type: "warning",
+      }),
+    );
+  });
 });

@@ -258,6 +258,82 @@ class RespondOptionalAbilityCommand extends BaseCommand {
         return;
       }
 
+      if (item._pendingPlayTypeSelection) {
+        const pendingType = item._pendingPlayTypeSelection;
+        item._pendingPlayTypeSelection = null;
+        ActionTelegraphService.clear(this.room, { sourceCardId: item?.cardId });
+        chronicle.priorityPlayerId = item.controllerId;
+
+        const chosenRaw = String(message?.chosenAbilityId || "");
+        let chosenOption = pendingType.options?.[0] || null;
+        if (chosenRaw.startsWith("play_type:")) {
+          const [chosenType, chosenAlign] = chosenRaw.slice("play_type:".length).split("|");
+          const matched = (pendingType.options || []).find(
+            (opt) =>
+              opt.inGameType === chosenType &&
+              (opt.inGameAlignment || "") === (chosenAlign || "")
+          );
+          if (matched) chosenOption = matched;
+        }
+
+        const nextSelections = {
+          ...(pendingType.resumeOptions?.playTypeSelectionByCardId || {}),
+          ...(chosenOption
+            ? {
+                [pendingType.cardId]: {
+                  inGameType: chosenOption.inGameType,
+                  inGameAlignment: chosenOption.inGameAlignment || "",
+                },
+              }
+            : {}),
+        };
+
+        const resumeResult = EffectChronicleService.runWithExecutingItem(this.room, item, () =>
+          this.room.abilityResolver.resolve(item, {
+            ...(pendingType.resumeOptions || {}),
+            accepted: true,
+            playTypeSelectionByCardId: nextSelections,
+          })
+        );
+
+        if (
+          resumeResult &&
+          (resumeResult.awaitingTargetSelection ||
+            resumeResult.awaitingSpecialInitiative ||
+            resumeResult.awaitingConfirmation)
+        ) {
+          ChronicleRollbackService.recordItemMutation(this.room, { itemData: preItemData });
+          this.executedItem = preItemData;
+          this.canUndo = true;
+          return;
+        }
+
+        if (resumeResult?.logEntries?.length) {
+          resumeResult.logEntries.forEach((msg) => this.room.broadcastGameLog(msg));
+        }
+
+        const resultSummary = EffectChronicleService.buildResultSummary(resumeResult, CHRONICLE_STATUS.COMPLETED, item);
+        const historyRec = ChronicleHistoryService.recordHistory(chronicle, item, CHRONICLE_STATUS.COMPLETED, resultSummary);
+        EffectChronicleService.removeItemById(chronicle, item.id, index);
+
+        ChronicleRollbackService.recordResolution(this.room, {
+          itemData: preItemData,
+          historyItemId: historyRec?.id || item.id,
+          snapshots: resumeResult?.snapshots || [],
+          wasInteractiveRoot: true,
+          action: resumeResult?.snapshots?.[0]?.action || item.actionType,
+          targetCardIds: EffectChronicleService.extractTargetCardIds(resumeResult?.snapshots),
+          ability: resumeResult?.ability || null,
+          isStarAbility: Boolean(resumeResult?.isStarAbility),
+        });
+
+        InterruptFrameService.onItemsSettled(this.room, [item.id]);
+        EffectChronicleService.advanceChronicle(this.room);
+        this.executedItem = preItemData;
+        this.canUndo = true;
+        return;
+      }
+
       if (item._pendingStepOptional) {
         ActionTelegraphService.clear(this.room, { sourceCardId: item?.cardId });
         chronicle.priorityPlayerId = item.controllerId;

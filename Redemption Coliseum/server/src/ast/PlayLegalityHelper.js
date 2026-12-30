@@ -68,15 +68,16 @@ class PlayLegalityHelper {
     if (dest === "territory") return ZONES.TERRITORY;
     if (dest === "land_of_bondage") return ZONES.LAND_OF_BONDAGE;
 
-    const typeText = String(card?.inGameType || card?.Type || "").toLowerCase();
+    const typeText = String(card?.inGameType || card?.Type || "").toLowerCase().trim();
     const isCovenantOrCurse = typeText.includes("covenant") || typeText.includes("curse");
+    const isPureArtifact = typeText === "artifact";
     const isEnhancement = CombatRules.isGoodEnhancement(card) || CombatRules.isEvilEnhancement(card);
     if (isEnhancement && room?.state?.currentPhase === PHASES.BATTLE && player) {
       if (this.findMatchingBattleCharacter(card, room, player)) {
         return ZONES.BATTLEFIELD;
       }
     }
-    if (isCovenantOrCurse) {
+    if (isCovenantOrCurse || isPureArtifact) {
       return ZONES.ARTIFACT;
     }
     return ZONES.TERRITORY;

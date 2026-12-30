@@ -439,6 +439,32 @@ describe("TerritoryPlayTriggerService & ConditionEvaluator — Private Zone Cond
     EffectChronicleService.executeItem(room, { sessionId: p1.sessionId }, state.effectChronicle.items[0].id);
     expect(ongoingTc.zone).toBe(ZONES.TERRITORY);
 
+    // 3b. TC Enhancement with timed `this_turn` ongoing negate (Teaching in Parables (GoC) -482711692) auto-discards
+    const timedTc = addToZone(p1, ZONES.TERRITORY, {
+      id: "tc_timed_parables",
+      templateId: "-482711692",
+      Name: "Teaching in Parables (GoC)",
+      Type: "GE",
+      Alignment: "Good",
+      Class: "Territory, Star",
+      IsEnhancement: true,
+      IsCharacter: false,
+    });
+    AbilityExecutionLedger.recordExecution(room, {
+      cardId: timedTc.id,
+      controllerId: p1.sessionId,
+      ability: {
+        ability_id: "teaching_in_parables_negate",
+        activation_mode: "immediate",
+        effects: [{ step: 1, action: AST_ACTIONS.NEGATE, effect_type: "ongoing", duration: "this_turn" }],
+      },
+      snapshots: [{ action: AST_ACTIONS.NEGATE, cardId: timedTc.id }],
+    });
+    EffectChronicleService.enqueueCards(room, [{ card: timedTc, abilityId: "teaching_in_parables_negate" }], p1.sessionId, "PLAY_CARD");
+    EffectChronicleService.executeItem(room, { sessionId: p1.sessionId }, state.effectChronicle.items[0].id);
+    expect(room.cardLookup.get(timedTc.id).zone).toBe(ZONES.DISCARD);
+    expect(p1.discard.some((c) => c.id === timedTc.id)).toBe(true);
+
     // 4. Arena mode keeps Dominant in play manually
     state.isArenaMode = true;
     const arenaDom = addToZone(p1, ZONES.TERRITORY, {

@@ -70,6 +70,29 @@ class BoardTransferHandler {
     const targetDef = effect?.target || {};
     const sourceCard = item?.cardId ? room.cardLookup?.get(item.cardId) : null;
     const actorCard = options.actorCard || context.actorCard || null;
+
+    if (
+      !options.targetPileId &&
+      (!Array.isArray(options.targetCardIds) || options.targetCardIds.length === 0) &&
+      TargetSelectionService.isEitherPrivateZoneAllChoice(targetDef, {
+        sourceCard,
+        actionType: action,
+      })
+    ) {
+      const eligible = TargetSelectionService.resolveEligibleTargets(room, player, targetDef, {
+        room,
+        sourceCard,
+        actorCard,
+        ability: context.ability || null,
+        actionType: action,
+        effect,
+        previousSnapshot,
+      });
+      if (eligible?.requiresSelection && (eligible.eligiblePiles?.length || 0) > 1) {
+        return { awaitingTargetSelection: true, eligible };
+      }
+    }
+
     const countInfo = parseTargetCount(targetDef, effect?.count, { room, player, sourceCard, previousSnapshot, options });
     const targets = this._resolveTargets(room, player, targetDef, options, countInfo, sourceCard, action, previousSnapshot, actorCard);
 
@@ -355,7 +378,13 @@ class BoardTransferHandler {
       const targetPlayer = room.state.players.get(targetOwnerId);
       const pile = targetPlayer?.[targetZone || ZONES.DECK];
       if (!targetPlayer || !pile || pile.length === 0) return [];
-      return Array.from(pile).slice(0, Math.min(Math.max(1, count || 1), pile.length)).map((card) => ({ card, owner: targetPlayer }));
+      const takeCount = Math.min(Math.max(1, count || 1), pile.length);
+      const pileArr = Array.from(pile);
+      const selected =
+        targetDef.selection_mode === AST_SELECTION_MODES.AUTOMATIC_LAST
+          ? pileArr.slice(-takeCount)
+          : pileArr.slice(0, takeCount);
+      return selected.map((card) => ({ card, owner: targetPlayer }));
     }
 
     if (targetDef.selection_mode === AST_SELECTION_MODES.AUTOMATIC_SELF && sourceCard) {

@@ -321,4 +321,49 @@ describe("Mobile Touch vs Desktop Card Interactions", () => {
     assert.equal(h.networkCalls.length, 2);
     assert.deepEqual(h.networkCalls[1], { cardId: "c2", updates: { isFlipped: true } });
   });
+
+  it("Targeting mode click on highlighted Territory Heroes selects them in click order and DragDropHandler guards drag/dragend during targeting", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const h = createHarness(false);
+    const eligibleIds = new Set(["hero_terr_1", "hero_terr_2"]);
+    const selectedOrder: string[] = [];
+    const maxTargets = 3;
+    const targetingManager = {
+      isTargetingActive: () => true,
+      isCardEligible: (id?: string) => Boolean(id && eligibleIds.has(id)),
+    };
+    h.scene.registry = { get: (key: string) => (key === "targetingManager" ? targetingManager : null) };
+    h.scene.events.on("ui:cardTargetClicked", (c: any) => {
+      const id = c.cardData?.id;
+      if (id && eligibleIds.has(id) && !selectedOrder.includes(id) && selectedOrder.length < maxTargets) {
+        selectedOrder.push(id);
+      }
+    });
+
+    const hero1: any = new (CardUI as any)({ id: "hero_terr_1", controllerId: "p1" }, ZONES.TERRITORY);
+    const hero2: any = new (CardUI as any)({ id: "hero_terr_2", controllerId: "p1" }, ZONES.TERRITORY);
+    const clickPointer = createMockPointer({ wasTouch: false, leftButtonReleased: true, distance: 3 });
+
+    for (const hero of [hero2, hero1]) {
+      h.scene.input.emit("gameobjectdown", clickPointer, hero);
+      h.scene.input.emit("gameobjectup", clickPointer, hero);
+      h.scene.input.emit("pointerup", clickPointer);
+    }
+
+    assert.deepEqual(selectedOrder, ["hero_terr_2", "hero_terr_1"]);
+
+    // Verify DragDropHandler guards onDrag, onDragEnd, and onDrop so Territory card depth is never reset behind spotlight overlay
+    const dragHandlerSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/ui/handlers/DragDropHandler.ts"),
+      "utf8",
+    );
+    for (const methodName of ["private onDrag(", "private onDragEnd(", "private onDrop("]) {
+      const startIdx = dragHandlerSrc.indexOf(methodName);
+      assert.ok(startIdx >= 0, `Missing ${methodName} in DragDropHandler.ts`);
+      const snippet = dragHandlerSrc.slice(startIdx, startIdx + 320);
+      assert.match(snippet, /isTargetingActive\?\.\(\)/, `${methodName} must guard against active targeting`);
+      assert.match(snippet, /!this\.isDragging/, `${methodName} must guard against !this.isDragging`);
+    }
+  });
 });

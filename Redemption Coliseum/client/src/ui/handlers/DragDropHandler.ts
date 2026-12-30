@@ -262,6 +262,10 @@ export class DragDropHandler {
     dragX: number,
     dragY: number,
   ) {
+    const targeting = this.scene.registry.get("targetingManager") as any;
+    if (!this.isDragging || targeting?.isTargetingActive?.()) {
+      return;
+    }
     if (!gameObject.scene) return;
 
     gameObject.dragTargetX = Phaser.Math.Clamp(
@@ -401,6 +405,10 @@ export class DragDropHandler {
     gameObject: CardUI,
     dropped: boolean,
   ) {
+    const targeting = this.scene.registry.get("targetingManager") as any;
+    if (!this.isDragging || targeting?.isTargetingActive?.()) {
+      return;
+    }
     this.isDragging = false;
     this.previewManager.hide();
     this.scene.events.emit("ui:clear-hover");
@@ -447,6 +455,10 @@ export class DragDropHandler {
     gameObject: CardUI,
     dropZone: Phaser.GameObjects.Zone | PileUI,
   ) {
+    const targeting = this.scene.registry.get("targetingManager") as any;
+    if (!this.isDragging || targeting?.isTargetingActive?.()) {
+      return;
+    }
     log("Input", `Drop called with dropzone:`, dropZone);
     this.previewManager.hide();
     this.scene.events.emit("ui:clear-hover");
@@ -722,26 +734,47 @@ export class DragDropHandler {
         return { valid: true };
       };
 
+      const staticTypeTokens = Array.isArray(staticData?.Type)
+        ? staticData.Type.map((t: any) => String(t || "").trim())
+        : String(staticData?.Type || "")
+            .split("/")
+            .map((t: string) => t.trim())
+            .filter(Boolean);
+      const isCityCard =
+        staticTypeTokens.some((t: string) => t.toUpperCase() === "CITY") ||
+        (Array.isArray(staticData?.sides) &&
+          staticData.sides.some((s: any) => String(s?.Type || "").toUpperCase() === "CITY"));
       const isDualCardWithSides =
-        isFieldMove && staticData && staticData.sides && staticData.sides.length > 1;
+        isFieldMove &&
+        Boolean(staticData) &&
+        ((Array.isArray(staticData.sides) && staticData.sides.length > 1) || isCityCard);
 
       if (isDualCardWithSides) {
         log("Input", `[MOVE] Dual Card detected! Evaluating TypeSelectionOverlay options...`);
 
-        // Build options based on card sides without duplicates
+        // Build options based on card sides without duplicates.
+        // REG City rule: City cards may only be played as Fortress or Site — never show "City" as a 3rd button.
         const options: TypeSelectionOption[] = [];
-        const sides = staticData.sides;
-        
-        sides.forEach((side: any, index: number) => {
-          const type = side.Type || "";
-          const alignment = side.Alignment || "";
+        const sides =
+          Array.isArray(staticData.sides) && staticData.sides.length > 0
+            ? staticData.sides
+            : staticTypeTokens.map((t: string) => ({ Type: t, Alignment: staticData.Alignment || "" }));
+
+        const pushPlayOption = (rawType: string, rawAlignment: string, fallbackIndex: number) => {
+          const type = String(rawType || "").trim();
+          const alignment = String(rawAlignment || "").trim();
           const typeUpper = type.toUpperCase();
+          if (typeUpper === "CITY") {
+            pushPlayOption("Fortress", alignment || "Neutral", fallbackIndex);
+            pushPlayOption("Site", alignment || "Neutral", fallbackIndex);
+            return;
+          }
 
           let inGameType = type;
           let inGameAlignment = alignment;
           let iconKey = this.getIconForType(type || alignment);
-          let label = type || alignment || `Option ${index + 1}`;
-          let id = type || alignment || `side${index}`;
+          let label = type || alignment || `Option ${fallbackIndex + 1}`;
+          let id = type || alignment || `side${fallbackIndex}`;
 
           // Special case: Covenants & Curses played as Artifacts outside Battle
           if (
@@ -753,16 +786,16 @@ export class DragDropHandler {
             label = "Artifact";
             id = "Artifact";
           } else if (typeUpper === "DOMINANT") {
-            label = alignment ? `${alignment} Dominant` : "Dominant";
+            label = alignment && alignment.toUpperCase() !== "NEUTRAL" ? `${alignment} Dominant` : "Dominant";
             iconKey = alignment.toUpperCase() === "GOOD" ? "GoodDom" : (alignment.toUpperCase() === "EVIL" ? "EvilDom" : "GoodDom");
             id = label;
           } else if (typeUpper === "FORTRESS") {
-            label = alignment ? `${alignment} Fortress` : "Fortress";
+            label = alignment && alignment.toUpperCase() !== "NEUTRAL" ? `${alignment} Fortress` : "Fortress";
             iconKey = alignment.toUpperCase() === "GOOD" ? "GoodFort" : (alignment.toUpperCase() === "EVIL" ? "EvilFort" : "GoodFort");
             id = label;
           }
 
-          if (!options.some(opt => opt.inGameType === inGameType && opt.inGameAlignment === inGameAlignment)) {
+          if (!options.some((opt) => opt.inGameType === inGameType && opt.inGameAlignment === inGameAlignment)) {
             options.push({
               id,
               iconKey,
@@ -771,6 +804,10 @@ export class DragDropHandler {
               inGameAlignment,
             });
           }
+        };
+
+        sides.forEach((side: any, index: number) => {
+          pushPlayOption(side.Type || "", side.Alignment || "", index);
         });
 
         // Pre-validate in Standard Mode so illegal hand plays (e.g. Draw/Upkeep) snap back with a toast

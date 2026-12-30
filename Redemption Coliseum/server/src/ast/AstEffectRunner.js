@@ -473,6 +473,10 @@ class AstEffectRunner {
             stepRes.snapshot.activationId = activationRec.activationId;
           }
           ChronicleRollbackService.recordAbilityActivation(room, activationRec.activationId);
+          try {
+            const { ManualAbilityService } = require("../services/ManualAbilityService");
+            ManualAbilityService.syncCardManualAbilityFlag(card, room);
+          } catch (_e) {}
         }
       }
 

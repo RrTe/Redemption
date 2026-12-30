@@ -777,4 +777,71 @@ describe("NegateHandler (Instant Negate & Chained Negate-on-Negate)", () => {
     expect(e1Rec.status).toBe(EXECUTION_STATUS.NEGATED);
     expect(room.cardLookup.get(hero.id).zone).toBe(ZONES.BATTLEFIELD);
   });
+
+  test("Dual card in play uses active inGameType and side alignment for negate targeting (New Covenant as neutral Artifact vs GE)", () => {
+    const { room, p1, p2, addCard } = createMockRoom();
+    const { TargetSelectionService } = require("../src/ast/TargetSelectionService");
+
+    const blocker = addCard(p2, ZONES.BATTLEFIELD, {
+      id: "ec_incriminators",
+      Name: "Emphatic Incriminators (GoC)",
+      Type: "Evil Character",
+      Alignment: "Evil",
+    });
+
+    const newCovenantSides = [
+      { Name: "New Covenant", Type: "Covenant", Alignment: "Neutral" },
+      { Name: "New Covenant", Type: "GE", Alignment: "Good" },
+    ];
+
+    const covAsArtifactInArtifactZone = addCard(p1, ZONES.ARTIFACT, {
+      id: "new_cov_art_zone",
+      Name: "New Covenant",
+      Type: "Covenant/GE",
+      Alignment: "Neutral/Good",
+      inGameType: "Artifact",
+      inGameAlignment: "",
+      sides: newCovenantSides,
+    });
+
+    const covAsArtifactInTerritory = addCard(p1, ZONES.TERRITORY, {
+      id: "new_cov_terr_art",
+      Name: "New Covenant",
+      Type: "Covenant/GE",
+      Alignment: "Neutral/Good",
+      inGameType: "Artifact",
+      inGameAlignment: "",
+      sides: newCovenantSides,
+    });
+
+    const covAsGoodEnhancement = addCard(p1, ZONES.BATTLEFIELD, {
+      id: "new_cov_ge",
+      Name: "New Covenant",
+      Type: "Covenant/GE",
+      Alignment: "Neutral/Good",
+      inGameType: "GE",
+      inGameAlignment: "",
+      sides: newCovenantSides,
+    });
+
+    const negateGoodCardTarget = {
+      selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+      zone_owner: "opponent",
+      scope: [AST_SCOPES.IN_PLAY],
+      target_type: "card",
+      alignment: "good",
+      count: { fixed_value: 1 },
+    };
+
+    const eligible = TargetSelectionService.resolveEligibleTargets(
+      room,
+      p2,
+      negateGoodCardTarget,
+      { room, sourceCard: blocker, actionType: AST_ACTIONS.NEGATE }
+    );
+
+    expect(eligible.eligibleCardIds).toContain(covAsGoodEnhancement.id);
+    expect(eligible.eligibleCardIds).not.toContain(covAsArtifactInArtifactZone.id);
+    expect(eligible.eligibleCardIds).not.toContain(covAsArtifactInTerritory.id);
+  });
 });

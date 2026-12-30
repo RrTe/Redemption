@@ -518,6 +518,10 @@ class ChronicleRollbackService {
             activationId: entry.activationId,
             reason: "undo",
           });
+          try {
+            const { ManualAbilityService } = require("./ManualAbilityService");
+            ManualAbilityService.syncByActivationId(room, entry.activationId);
+          } catch (_e) {}
           break;
         }
 

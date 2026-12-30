@@ -4,8 +4,11 @@ const { moveCard, getZoneCollection } = cardService;
 const { MoveCardSnapshotHelper } = require("../../commands/MoveCardSnapshotHelper");
 const { ZONES } = require("../../../../shared/zones");
 const { CARD_TYPES, ALIGNMENTS } = require("../../../../shared/card-constants");
-const { AST_ACTIONS, AST_SCOPES, AST_SELECTION_MODES } = require("../../../../shared/astConstants");
+const { AST_ACTIONS, AST_MESSAGES, AST_SCOPES, AST_SELECTION_MODES } = require("../../../../shared/astConstants");
+const { CardRepository } = require("../../../../shared/CardRepository");
+const { matchesCardType } = require("../../../../shared/cardHierarchy");
 const { SelectorComposer } = require("../../../../shared/rules/SelectorComposer");
+const { SideAttributeEvaluator } = require("../../../../shared/rules/SideAttributeEvaluator");
 const { CombatRules } = require("../../../../shared/rules/CombatRules");
 const { TargetSelectionService } = require("../TargetSelectionService");
 const { parseTargetCount } = require("../TargetCountResolver");
@@ -97,10 +100,74 @@ class PlayHandler {
       };
     }
 
+    // Resolve multi-side inGameType / inGameAlignment (or prompt player if effect allows multiple concrete types)
+    const resolvedTargets = [];
+    for (const entry of targets) {
+      const { card, owner } = entry;
+      let { toZone } = entry;
+      const destPlayer = PlayLegalityHelper.resolveDestinationPlayer(room, player, card, effect, toZone);
+      const sideRes = this._resolveMultiSidePlayChoice(
+        card,
+        targetDef,
+        effect,
+        toZone,
+        room,
+        destPlayer,
+        options
+      );
+      if (sideRes.needsPrompt) {
+        const client = room.clients?.find?.((c) => c.sessionId === player.sessionId);
+        if (item && client && typeof client.send === "function") {
+          item._pendingPlayTypeSelection = {
+            cardId: card.id,
+            options: sideRes.choices,
+            resumeOptions: {
+              ...options,
+              targetCardIds: targets.map((t) => t.card.id),
+              playTypeSelectionByCardId: { ...(options.playTypeSelectionByCardId || {}) },
+            },
+          };
+          client.send(AST_MESSAGES.REQUEST_OPTIONAL_ABILITY, {
+            abilityId: "",
+            itemId: item.id,
+            cardId: card.id,
+            cardTitle: card.Name || "Card",
+            promptText: `Choose how to play ${card.Name || "this card"}:`,
+            action: "choose",
+            allowDecline: false,
+            choices: sideRes.choices.map((opt) => ({
+              abilityId: `play_type:${opt.inGameType}|${opt.inGameAlignment || ""}`,
+              label: opt.label,
+              disabled: false,
+            })),
+          });
+          return { success: true, awaitingConfirmation: true };
+        }
+      }
+      const chosenSide = sideRes.resolved || (sideRes.choices?.[0] || null);
+      const resolvedInGameType = chosenSide?.inGameType || card.inGameType || "";
+      const resolvedInGameAlignment = chosenSide?.inGameAlignment || card.inGameAlignment || "";
+      if (resolvedInGameType) {
+        const projectedCard = Object.assign(Object.create(card), {
+          inGameType: resolvedInGameType,
+          inGameAlignment: resolvedInGameAlignment,
+        });
+        toZone = PlayLegalityHelper.resolvePlayDestination(projectedCard, effect, room, player);
+      }
+      resolvedTargets.push({
+        card,
+        owner,
+        toZone,
+        destPlayer: PlayLegalityHelper.resolveDestinationPlayer(room, player, card, effect, toZone),
+        inGameType: resolvedInGameType,
+        inGameAlignment: resolvedInGameAlignment,
+      });
+    }
+
     // Snapshot searched decks BEFORE moving cards out of them so Undo restores exact pre-play deck order.
     const deckOwnersToShuffle = new Map();
     const deckOrderSnapshots = [];
-    for (const { card, owner } of targets) {
+    for (const { card, owner } of resolvedTargets) {
       if (card.zone === ZONES.DECK) {
         const deckOwnerId = card.originalOwnerId || card.ownerId || owner?.sessionId;
         const deckOwner = (deckOwnerId && room.state.players?.get(deckOwnerId)) || owner;
@@ -126,7 +193,7 @@ class PlayHandler {
     const trackedEnhByPlayer = new Map();
     const trackedTcEnhByPlayer = new Map();
 
-    for (const { card, owner, toZone } of targets) {
+    for (const { card, owner, toZone, destPlayer, inGameType: preType, inGameAlignment: preAlign } of resolvedTargets) {
       const fromZone = card.zone;
       const previousControllerId = card.controllerId || owner?.sessionId || player.sessionId;
       const prevOwner = room.state.players?.get(previousControllerId) || owner || player;
@@ -134,10 +201,8 @@ class PlayHandler {
       const fromIndex = coll?.findIndex ? coll.findIndex((c) => c.id === card.id) : -1;
       const cardSnapshot = MoveCardSnapshotHelper.createSnapshot(card, fromZone, prevOwner, fromIndex);
 
-      const destPlayer = PlayLegalityHelper.resolveDestinationPlayer(room, player, card, effect, toZone);
-
-      let inGameType = card.inGameType || "";
-      let inGameAlignment = card.inGameAlignment || "";
+      let inGameType = preType || card.inGameType || "";
+      let inGameAlignment = preAlign || card.inGameAlignment || "";
       if (toZone === ZONES.BATTLEFIELD && !inGameType && !inGameAlignment) {
         const isAttacker = destPlayer.sessionId === room.state?.activePlayer;
         if (BattleCharacterClassifier.isHero(card) && BattleCharacterClassifier.isEvilCharacter(card)) {
@@ -293,6 +358,139 @@ class PlayHandler {
         ? `${player.name} plays ${logNames.join(", ")}.`
         : `${player.name} could not play any selected card.`,
     };
+  }
+
+  /**
+   * Resolves the concrete `inGameType` / `inGameAlignment` for a multi-side card played via AST `play`.
+   * Automatically locks onto the required type when `targetDef.target_type` narrows it to a single
+   * concrete side (e.g. `Sychar (GoC)` played as `"Fortress"` by *The Resurrection*), or signals
+   * `needsPrompt: true` when multiple concrete playable types remain legal.
+   *
+   * @private
+   */
+  static _resolveMultiSidePlayChoice(card, targetDef, effect, toZone, room, destPlayer, options = {}) {
+    if (!card || card.inGameType) {
+      return { resolved: null, choices: [], needsPrompt: false };
+    }
+
+    const preSelected = options?.playTypeSelectionByCardId?.[card.id];
+    if (preSelected?.inGameType) {
+      return {
+        resolved: {
+          inGameType: preSelected.inGameType,
+          inGameAlignment: preSelected.inGameAlignment || card.Alignment || "",
+          label: preSelected.inGameType,
+        },
+        choices: [],
+        needsPrompt: false,
+      };
+    }
+
+    let rawSides = Array.isArray(card.sides) && card.sides.length > 0 ? card.sides : null;
+    if (!rawSides && card.templateId) {
+      const repoCard = CardRepository.getById(card.templateId) || CardRepository.get(card.templateId);
+      if (Array.isArray(repoCard?.sides) && repoCard.sides.length > 0) {
+        rawSides = repoCard.sides;
+      }
+    }
+
+    const rawTypeTokens = Array.isArray(card.Type)
+      ? card.Type.map((t) => String(t || "").trim()).filter(Boolean)
+      : String(card.Type || "")
+          .split("/")
+          .map((t) => t.trim())
+          .filter(Boolean);
+    const hasCityType = SideAttributeEvaluator.isCityCard(card);
+    const isMultiSide =
+      (Array.isArray(rawSides) && rawSides.length > 1) ||
+      rawTypeTokens.length > 1 ||
+      hasCityType;
+
+    if (!isMultiSide) {
+      return { resolved: null, choices: [], needsPrompt: false };
+    }
+
+    const concreteOptions = [];
+    const pushOption = (inGameType, inGameAlignment) => {
+      if (!inGameType || String(inGameType).trim().toLowerCase() === "city") return;
+      const normAlign = String(inGameAlignment || "").trim();
+      if (
+        !concreteOptions.some(
+          (o) =>
+            o.inGameType.toLowerCase() === inGameType.toLowerCase() &&
+            o.inGameAlignment.toLowerCase() === normAlign.toLowerCase()
+        )
+      ) {
+        const label =
+          normAlign &&
+          (inGameType === CARD_TYPES.DOMINANT || inGameType === CARD_TYPES.FORTRESS) &&
+          normAlign.toLowerCase() !== "neutral"
+            ? `${normAlign} ${inGameType}`
+            : inGameType;
+        concreteOptions.push({ inGameType, inGameAlignment: normAlign, label });
+      }
+    };
+
+    const sideEntries = Array.isArray(rawSides) && rawSides.length > 0
+      ? rawSides
+      : rawTypeTokens.map((t) => ({ Type: t, Alignment: card.Alignment || "" }));
+
+    for (const side of sideEntries) {
+      const sType = String(side?.Type || "").trim();
+      const sAlign = String(side?.Alignment || card.Alignment || "").trim();
+      const sTypeLower = sType.toLowerCase();
+      if (!sTypeLower) continue;
+      if (sTypeLower === "city") {
+        for (const playableCityType of SideAttributeEvaluator.getPlayableCityTypes()) {
+          pushOption(playableCityType, sAlign || "Neutral");
+        }
+      } else if (
+        (sTypeLower === "covenant" || sTypeLower === "curse") &&
+        toZone !== ZONES.BATTLEFIELD
+      ) {
+        pushOption(CARD_TYPES.ARTIFACT, sAlign);
+      } else {
+        pushOption(sType, sAlign);
+      }
+    }
+
+    if (concreteOptions.length <= 1) {
+      return {
+        resolved: concreteOptions[0] || null,
+        choices: concreteOptions,
+        needsPrompt: false,
+      };
+    }
+
+    let filtered = concreteOptions;
+    const reqType = String(targetDef?.target_type || "").toLowerCase().trim();
+    if (reqType && reqType !== "card" && reqType !== "any" && reqType !== "all") {
+      const byType = filtered.filter((opt) => matchesCardType(opt.inGameType, reqType));
+      if (byType.length > 0) filtered = byType;
+    }
+
+    if (filtered.length > 1 && targetDef?.alignment) {
+      const reqAlign = String(targetDef.alignment).toLowerCase().trim();
+      const byAlign = filtered.filter((opt) =>
+        opt.inGameAlignment.toLowerCase().includes(reqAlign)
+      );
+      if (byAlign.length > 0) filtered = byAlign;
+    }
+
+    if (filtered.length > 1 && toZone === ZONES.BATTLEFIELD && destPlayer) {
+      const isAttacker = destPlayer.sessionId === room?.state?.activePlayer;
+      const roleAlign = isAttacker ? ALIGNMENTS.GOOD.toLowerCase() : ALIGNMENTS.EVIL.toLowerCase();
+      const byRole = filtered.filter((opt) =>
+        opt.inGameAlignment.toLowerCase().includes(roleAlign)
+      );
+      if (byRole.length > 0) filtered = byRole;
+    }
+
+    if (filtered.length === 1) {
+      return { resolved: filtered[0], choices: filtered, needsPrompt: false };
+    }
+
+    return { resolved: null, choices: filtered, needsPrompt: true };
   }
 
   /** @private */

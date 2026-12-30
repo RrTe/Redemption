@@ -92,7 +92,11 @@ class ContextScopeHelper {
     if (this.hasContextScopeToken(targetDef.scope)) {
       return true;
     }
+    const hasExplicitScope = Array.isArray(targetDef.scope)
+      ? targetDef.scope.length > 0
+      : Boolean(targetDef.scope);
     if (
+      !hasExplicitScope &&
       previousSnapshot?.createsContextScope &&
       Array.isArray(previousSnapshot.contextCardIds) &&
       mode !== AST_SELECTION_MODES.AUTOMATIC_SELF
@@ -235,10 +239,19 @@ class ContextScopeHelper {
    * @returns {string[]} Concrete zone names to scan.
    */
   static resolveContextZones(room, explicitIds, defaultZones, targetDef = {}, previousSnapshot = null) {
+    const hasExplicitScope = Array.isArray(targetDef?.scope)
+      ? targetDef.scope.length > 0
+      : Boolean(targetDef?.scope);
+    const isContextMode =
+      targetDef?.selection_mode === AST_SELECTION_MODES.CHAINED_TARGET ||
+      targetDef?.selection_mode === AST_SELECTION_MODES.CONTEXT_REMAINDER;
     if (
       Array.isArray(explicitIds) &&
       explicitIds.length > 0 &&
-      (this.hasContextScopeToken(targetDef?.scope) || previousSnapshot?.createsContextScope || defaultZones.length === 0)
+      (this.hasContextScopeToken(targetDef?.scope) ||
+        isContextMode ||
+        (!hasExplicitScope && previousSnapshot?.createsContextScope) ||
+        defaultZones.length === 0)
     ) {
       const liveZones = new Set();
       for (const cid of explicitIds) {

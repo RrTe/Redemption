@@ -101,20 +101,24 @@ class AbilityResolver {
       resolvedAbilitiesList = abilities;
 
       if (abilities.length > 0) {
+        const isStarActionItem = item.actionType === ActionType.ACTIVATE_STAR_ABILITY;
+        const starScopedAbilities = isStarActionItem
+          ? abilities.filter((a) => AbilityLookup.isStarAbility(a, { isStarCard: true }))
+          : abilities;
         const isBattleEntryWildcard =
           !item.abilityId &&
           !item._choiceGroup &&
           !options.chosenAbilityId &&
           BATTLE_ENTRY_ACTIONS.has(item.actionType);
         const effectiveAbilities = isBattleEntryWildcard
-          ? abilities.filter(
+          ? starScopedAbilities.filter(
               (a) =>
                 BattleCharacterClassifier.isAbilityTriggeredOnBattleEntry(a, item.actionType, card) &&
                 BattleTriggerService.matchesTriggerParticipants(a, { room: this.room, player, card })
             )
-          : abilities;
+          : starScopedAbilities;
 
-        if (isBattleEntryWildcard && effectiveAbilities.length === 0) {
+        if ((isBattleEntryWildcard || isStarActionItem) && effectiveAbilities.length === 0) {
           noMatchingBattleAbility = true;
         } else {
           // Choice Group support: prompt player to select between multiple effects (e.g. "Choose One")
@@ -544,6 +548,14 @@ class AbilityResolver {
         }
       }
 
+      const isEitherZoneChoice = TargetSelectionService.isEitherPrivateZoneAllChoice(
+        currentEffect.target,
+        {
+          sourceCard: card,
+          actionType: currentEffect.action,
+        }
+      );
+
       const isChainedOrSelf =
         currentEffect.action === AST_ACTIONS.DRAW ||
         currentEffect.action === AST_ACTIONS.NEGATE ||
@@ -551,7 +563,8 @@ class AbilityResolver {
         currentEffect.target?.selection_mode === AST_SELECTION_MODES.CHAINED_TARGET ||
         currentEffect.target?.selection_mode === AST_SELECTION_MODES.CONTEXT_REMAINDER ||
         currentEffect.target?.selection_mode === AST_SELECTION_MODES.AUTOMATIC_SELF ||
-        currentEffect.target?.selection_mode === AST_SELECTION_MODES.AUTOMATIC_LAST;
+        (currentEffect.target?.selection_mode === AST_SELECTION_MODES.AUTOMATIC_NEXT && !isEitherZoneChoice) ||
+        (currentEffect.target?.selection_mode === AST_SELECTION_MODES.AUTOMATIC_LAST && !isEitherZoneChoice);
 
       if (currentEffect.target && !hasExplicitTargets && !isChainedOrSelf) {
         const isStagedOptionalExchange =
@@ -599,7 +612,11 @@ class AbilityResolver {
 
         // Empty searched pile after explicit Step 1 or single searchable pile selection:
         // open read-only view instead of failing silently (REG 556-559 Fail-to-Find).
+        const isManualPileSearchMode =
+          currentEffect.target?.selection_mode === AST_SELECTION_MODES.MANUAL_CONTROLLER ||
+          currentEffect.target?.selection_mode === AST_SELECTION_MODES.MANUAL_OPPONENT;
         if (
+          isManualPileSearchMode &&
           (item._selectedPileId || eligible.hasSearchableNonEmptyPile) &&
           eligible.targetType === "card" &&
           eligible.eligibleCardIds.length === 0 &&
@@ -726,6 +743,10 @@ class AbilityResolver {
             stepResult.snapshot.activationId = activationRec.activationId;
           }
           ChronicleRollbackService.recordAbilityActivation(this.room, activationRec.activationId);
+          try {
+            const { ManualAbilityService } = require("../services/ManualAbilityService");
+            ManualAbilityService.syncCardManualAbilityFlag(card, this.room);
+          } catch (_e) {}
         }
       }
 
@@ -798,24 +819,33 @@ class AbilityResolver {
         const visibleIds = currentEffect.action === AST_ACTIONS.REVEAL
           ? stepResult.snapshot?.revealedCardIds
           : stepResult.snapshot?.lookedCardIds;
-        if (
+        const humanRevealViewer =
+          currentEffect.action === AST_ACTIONS.REVEAL
+            ? this._findHumanRevealViewerClient(player.sessionId)
+            : null;
+        const shouldPauseForVisibility =
           Array.isArray(visibleIds) &&
           visibleIds.length > 0 &&
-          !this._hasNextInteractiveContextStep(
-            sortedEffects,
-            stepIdx,
-            hasExplicitStep,
-            item,
-            player,
-            card,
-            targetAbility,
-            stepResult.snapshot
-          )
-        ) {
-          const viewerClient = this.room.clients?.find((c) => c.sessionId === player.sessionId);
-          if (viewerClient && typeof viewerClient.send === "function") {
-            const payload = CardVisibilityService.buildVisibilityInspectPayload(this.room, {
+          (Boolean(humanRevealViewer) ||
+            !this._hasNextInteractiveContextStep(
+              sortedEffects,
+              stepIdx,
+              hasExplicitStep,
+              item,
               player,
+              card,
+              targetAbility,
+              stepResult.snapshot
+            ));
+        if (shouldPauseForVisibility) {
+          const viewerClient =
+            humanRevealViewer ||
+            this.room.clients?.find((c) => c.sessionId === player.sessionId);
+          if (viewerClient && typeof viewerClient.send === "function") {
+            const viewerPlayer =
+              this.room.state?.players?.get?.(viewerClient.sessionId) || player;
+            const payload = CardVisibilityService.buildVisibilityInspectPayload(this.room, {
+              player: viewerPlayer,
               card,
               item,
               ability: targetAbility,
@@ -825,10 +855,11 @@ class AbilityResolver {
             if (payload) {
               this._flushAccumulatedLogs(item);
               item._awaitingVisibilityDismiss = true;
+              item._visibilityDismissPlayerId = viewerClient.sessionId;
               item._visibilityInspectPayload = payload;
               item._currentStepIndex = stepIdx + 1;
               if (this.room.state?.effectChronicle) {
-                this.room.state.effectChronicle.priorityPlayerId = player.sessionId;
+                this.room.state.effectChronicle.priorityPlayerId = viewerClient.sessionId;
               }
               viewerClient.send(AST_MESSAGES.REQUEST_TARGET_SELECTION, payload);
               return {
@@ -861,6 +892,10 @@ class AbilityResolver {
           finalSnapshots[0].activationId = activationRec.activationId;
         }
         ChronicleRollbackService.recordAbilityActivation(this.room, activationRec.activationId);
+        try {
+          const { ManualAbilityService } = require("../services/ManualAbilityService");
+          ManualAbilityService.syncCardManualAbilityFlag(card, this.room);
+        } catch (_e) {}
       }
     }
     const hasPendingGroupSibling = Boolean(
@@ -935,8 +970,9 @@ class AbilityResolver {
     const chronicle = this.room?.state?.effectChronicle;
 
     if (item._awaitingVisibilityDismiss && item._visibilityInspectPayload) {
-      if (chronicle) chronicle.priorityPlayerId = item.controllerId;
-      const viewerClient = this.room.clients?.find((c) => c.sessionId === item.controllerId);
+      const dismissPlayerId = item._visibilityDismissPlayerId || item.controllerId;
+      if (chronicle) chronicle.priorityPlayerId = dismissPlayerId;
+      const viewerClient = this.room.clients?.find((c) => c.sessionId === dismissPlayerId);
       if (viewerClient && typeof viewerClient.send === "function") {
         viewerClient.send(AST_MESSAGES.REQUEST_TARGET_SELECTION, item._visibilityInspectPayload);
       }
@@ -1147,11 +1183,20 @@ class AbilityResolver {
     }
 
     if (activeEffect && AstEffectRunner._handlers[activeEffect.action] && activeEffect.target) {
+      const isRepromptEitherZoneChoice = TargetSelectionService.isEitherPrivateZoneAllChoice(
+        activeEffect.target,
+        {
+          sourceCard: card,
+          actionType: activeEffect.action,
+        }
+      );
       const isChainedOrSelf =
         activeEffect.action === AST_ACTIONS.DRAW ||
         activeEffect.target.selection_mode === AST_SELECTION_MODES.CHAINED_TARGET ||
         activeEffect.target.selection_mode === AST_SELECTION_MODES.CONTEXT_REMAINDER ||
-        activeEffect.target.selection_mode === AST_SELECTION_MODES.AUTOMATIC_SELF;
+        activeEffect.target.selection_mode === AST_SELECTION_MODES.AUTOMATIC_SELF ||
+        (activeEffect.target.selection_mode === AST_SELECTION_MODES.AUTOMATIC_NEXT && !isRepromptEitherZoneChoice) ||
+        (activeEffect.target.selection_mode === AST_SELECTION_MODES.AUTOMATIC_LAST && !isRepromptEitherZoneChoice);
       if (!isChainedOrSelf) {
         const isStagedOptionalExchange =
           activeEffect.action === AST_ACTIONS.EXCHANGE &&
@@ -1199,7 +1244,11 @@ class AbilityResolver {
           return { reprompted: true, kind: "target" };
         }
 
+        const isRepromptManualSearch =
+          activeEffect.target?.selection_mode === AST_SELECTION_MODES.MANUAL_CONTROLLER ||
+          activeEffect.target?.selection_mode === AST_SELECTION_MODES.MANUAL_OPPONENT;
         if (
+          isRepromptManualSearch &&
           (item._selectedPileId || eligible.hasSearchableNonEmptyPile) &&
           eligible.targetType === "card" &&
           eligible.eligibleCardIds.length === 0 &&
@@ -1235,6 +1284,11 @@ class AbilityResolver {
 
   /** @private */
   _shouldAutoTarget(currentEffect, eligible, targetAbility, item, stepIdx, isFallbackBand) {
+    // Never auto-select from opponent's hand when the controller must inspect it face-up (REG Reveal)
+    if (eligible?.revealOpponentHand) {
+      return false;
+    }
+
     const isBandAction =
       currentEffect.action === AST_ACTIONS.BAND ||
       currentEffect.action === AST_ACTIONS.ADD_TO_BATTLE;
@@ -1531,6 +1585,29 @@ class AbilityResolver {
       }
     }
     return cards;
+  }
+
+  /**
+   * Returns the human opponent's client when the bot executes a public `reveal`
+   * in a Single-Player match so the human can inspect the revealed cards and
+   * explicitly dismiss the dialog before the bot continues.
+   *
+   * @private
+   * @param {string} actingPlayerId Session ID of the player executing the reveal.
+   * @returns {object|null} Human opponent client or null.
+   */
+  _findHumanRevealViewerClient(actingPlayerId) {
+    if (!this.room || !(this.room.isBotMatch || this.room.state?.isBotMatch)) {
+      return null;
+    }
+    const clients = Array.isArray(this.room.clients) ? this.room.clients : [];
+    if (this.room.humanSessionId && this.room.humanSessionId !== actingPlayerId) {
+      return clients.find((c) => c?.sessionId === this.room.humanSessionId) || null;
+    }
+    if (this.room.botSessionId && this.room.botSessionId === actingPlayerId) {
+      return clients.find((c) => c?.sessionId && c.sessionId !== actingPlayerId) || null;
+    }
+    return null;
   }
 
   /** @private */

@@ -116,7 +116,13 @@ function matchesCardSubtype(card, subtype) {
   }
 
   // Dual card in play: use active side ORDIR if available
-  const isInPlay = card.zone === "battle" || card.zone === "territory" || card.zone === "battlefield";
+  const isInPlay =
+    card.zone === "battle" ||
+    card.zone === "territory" ||
+    card.zone === "battlefield" ||
+    card.zone === "artifact" ||
+    card.zone === "set_aside" ||
+    card.zone === "land_of_bondage";
   if (isInPlay && Array.isArray(card.sides) && card.sides.length > 1) {
     const activeSideIndex = resolveActiveSideIndex(card, card.sides);
     const side = card.sides[activeSideIndex];

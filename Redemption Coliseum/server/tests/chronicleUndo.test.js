@@ -307,7 +307,7 @@ describe("Chronicle Undo & Mutation Rollback Suite", () => {
               target: {
                 selection_mode: AST_SELECTION_MODES.AUTOMATIC_SELF,
                 zone_owner: "controller",
-                scope: ["deck"],
+                scope: ["battle", "deck"],
               },
               protection_filter: { from_harm: true },
             },

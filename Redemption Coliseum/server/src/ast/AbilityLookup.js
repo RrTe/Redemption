@@ -96,10 +96,10 @@ class AbilityLookup {
     const filterExec = (list) =>
       options.includePassiveModifiers ? list : list.filter((a) => !this.isPassiveModifierAbility(a));
 
-    // Dedicated Star Phase resolution: only execute shared / star abilities
+    // Dedicated Star Phase resolution: strictly execute only star abilities
     if (actionType === ActionType.ACTIVATE_STAR_ABILITY) {
       const starAbilities = [];
-      if (isDual && sides.shared && Array.isArray(sides.shared.abilities)) {
+      if (sides.shared && Array.isArray(sides.shared.abilities)) {
         starAbilities.push(
           ...sides.shared.abilities.filter((a) =>
             this.isStarAbility(a, { isStarCard })
@@ -117,10 +117,10 @@ class AbilityLookup {
       if (starAbilities.length > 0) {
         return this._expandMultiPileAbilities(filterExec(starAbilities));
       }
-      // Fallback for un-migrated single-sided or shared cards
+      // Fallback for legacy un-migrated shared-only cards (never leak non-star abilities)
       const fallbackStars = (!isDual && sides.top?.abilities)
-        ? sides.top.abilities.filter((a) => this.isStarAbility(a))
-        : (sides.shared?.abilities || []);
+        ? sides.top.abilities.filter((a) => this.isStarAbility(a, { isStarCard }))
+        : (sides.shared?.abilities || []).filter((a) => this.isStarAbility(a, { isStarCard }));
       return this._expandMultiPileAbilities(filterExec(fallbackStars));
     }
 
