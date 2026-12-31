@@ -5,12 +5,15 @@ import { log } from "../utils/logger";
 import { filterConfigData } from "../ui/config/filter_config";
 import { EFFECT_CHRONICLE_CONFIG } from "../ui/config/visualConfig";
 import { ModeIconHelper } from "../ui/utils/ModeIconHelper";
+import { NETWORK_CONFIG } from "../../../shared/networkConfig";
+import { CLIENT_MESSAGES } from "../../../shared/protocolConstants";
 
 export class GameLoadingScene extends BaseLoadingScene {
 
   private targetScene!: string;
   private targetData: any;
   private backgroundKey!: string;
+  private keepAliveInterval: number | null = null;
 
   constructor() {
     super("GameLoadingScene");
@@ -29,6 +32,28 @@ export class GameLoadingScene extends BaseLoadingScene {
     } else {
       this.targetScene = "CardGame";
       this.backgroundKey = "bg_temple";
+    }
+
+    this.startRoomKeepAlive();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.stopRoomKeepAlive());
+    this.events.once(Phaser.Scenes.Events.DESTROY, () => this.stopRoomKeepAlive());
+  }
+
+  private startRoomKeepAlive(): void {
+    this.stopRoomKeepAlive();
+    const room = this.targetData?.room as TypedRoom | undefined;
+    if (!room) return;
+    this.keepAliveInterval = window.setInterval(() => {
+      if (room?.connection?.isOpen) {
+        room.send(CLIENT_MESSAGES.PING);
+      }
+    }, NETWORK_CONFIG.HEARTBEAT_INTERVAL_MS);
+  }
+
+  private stopRoomKeepAlive(): void {
+    if (this.keepAliveInterval !== null) {
+      clearInterval(this.keepAliveInterval);
+      this.keepAliveInterval = null;
     }
   }
 

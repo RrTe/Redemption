@@ -27,6 +27,8 @@ export class GameNetworkManager {
   private heartbeatInterval: number | null = null;
   private isReconnecting: boolean = false;
   private onLeaveListener: any;
+  private onOfflineHandler: (() => void) | null = null;
+  private onOnlineHandler: (() => void) | null = null;
   private instanceId: string;
   private dialogManager!: DialogManager;
 
@@ -73,17 +75,18 @@ export class GameNetworkManager {
     log("Network", `[NetworkManager ${this.instanceId}] Registering handlers & heartbeat...`);
     this.startHeartbeat();
 
-    window.addEventListener("offline", () => {
+    this.onOfflineHandler = () => {
       log("Network", "Browser went offline.");
       this.scene.events.emit("net:offline", { message: "Connection lost. Waiting for network..." });
-    });
-
-    window.addEventListener("online", () => {
+    };
+    this.onOnlineHandler = () => {
       log("Network", "Browser went online.");
       if (this.room?.connection?.isOpen) {
         this.scene.events.emit("net:online", { message: "Network restored." });
       }
-    });
+    };
+    window.addEventListener("offline", this.onOfflineHandler);
+    window.addEventListener("online", this.onOnlineHandler);
 
     this.onLeaveListener = this.room.onLeave((code) => {
       log("Network", `[NetworkManager ${this.instanceId}] Disconnected with code ${code}`);
@@ -197,6 +200,14 @@ export class GameNetworkManager {
   public destroy(): void {
     log("Network", `[NetworkManager ${this.instanceId}] Destroying...`);
     this.stopHeartbeat();
+    if (this.onOfflineHandler) {
+      window.removeEventListener("offline", this.onOfflineHandler);
+      this.onOfflineHandler = null;
+    }
+    if (this.onOnlineHandler) {
+      window.removeEventListener("online", this.onOnlineHandler);
+      this.onOnlineHandler = null;
+    }
     if (this.onLeaveListener) {
       this.onLeaveListener.remove();
       this.onLeaveListener = null;

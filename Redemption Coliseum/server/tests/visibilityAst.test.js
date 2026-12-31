@@ -1331,4 +1331,93 @@ describe("AST Look & Reveal Handlers (REG v11.1.0)", () => {
     expect(p2.hand.map((c) => c.id)).toEqual(["qt_h1", "qt_h2", "qt_h3"]);
     expect(state.effectChronicle.items).toHaveLength(0);
   });
+
+  test("Assyrian Invaders (726862362): manual_controller take from opponent reserve_pile in choice_group presents opponent reserve face-up even with 1 card", () => {
+    const assyrianInvaders = createCard({
+      id: "ai_1",
+      templateId: "726862362",
+      Name: "Assyrian Invaders",
+      Type: "Evil Character",
+      Alignment: "Evil",
+      Brigade: "Gray",
+      IsCharacter: true,
+      controllerId: "p1",
+      originalOwnerId: "p1",
+      zone: ZONES.BATTLEFIELD,
+    });
+    const oppResCard = createCard({
+      id: "opp_res_1",
+      Name: "Opponent Reserve Hero",
+      Type: "Hero",
+      Alignment: "Good",
+      Brigade: "Blue",
+      IsCharacter: true,
+      controllerId: "p2",
+      originalOwnerId: "p2",
+      zone: ZONES.RESERVE,
+    });
+    [assyrianInvaders, oppResCard].forEach((c) => room.cardLookup.set(c.id, c));
+    state.battlefield.push(assyrianInvaders);
+    p2.reserve.push(oppResCard);
+
+    const resolver = new AbilityResolver(room);
+    const item = {
+      id: "chron_ai_1",
+      cardId: assyrianInvaders.id,
+      controllerId: "p1",
+      title: assyrianInvaders.Name,
+      actionType: ActionType.BLOCK_RESCUE,
+    };
+
+    // 1. Initial resolution prompts the choice_group options
+    const choicePromptRes = resolver.resolve(item, {});
+    expect(choicePromptRes.handled).toBe(true);
+    expect(choicePromptRes.awaitingConfirmation).toBe(true);
+    expect(room.clients[0].send).toHaveBeenCalledWith(
+      AST_MESSAGES.REQUEST_OPTIONAL_ABILITY,
+      expect.objectContaining({
+        cardId: assyrianInvaders.id,
+        action: "choose",
+      }),
+    );
+
+    room.clients[0].send.mockClear();
+
+    // 2. Choosing take_card_from_opponent_reserve MUST open face-up card selection UI (never auto-take even with 1 card)
+    const selectPromptRes = resolver.resolve(item, {
+      accepted: true,
+      chosenAbilityId: "take_card_from_opponent_reserve",
+    });
+    expect(selectPromptRes.handled).toBe(true);
+    expect(selectPromptRes.awaitingTargetSelection).toBe(true);
+    expect(p2.reserve.map((c) => c.id)).toEqual(["opp_res_1"]);
+    expect(p1.hand).toHaveLength(0);
+
+    expect(room.clients[0].send).toHaveBeenCalledWith(
+      AST_MESSAGES.REQUEST_TARGET_SELECTION,
+      expect.objectContaining({
+        abilityId: "take_card_from_opponent_reserve",
+        targetType: "card",
+        targetZone: ZONES.RESERVE,
+        isPileTarget: true,
+        eligibleCardIds: ["opp_res_1"],
+        pileCards: expect.arrayContaining([
+          expect.objectContaining({
+            id: "opp_res_1",
+            Name: "Opponent Reserve Hero",
+          }),
+        ]),
+      }),
+    );
+
+    // 3. Submitting the selected card moves it from opponent's reserve to controller's hand
+    const execRes = resolver.resolve(item, {
+      accepted: true,
+      chosenAbilityId: "take_card_from_opponent_reserve",
+      targetCardIds: ["opp_res_1"],
+    });
+    expect(execRes.handled).toBe(true);
+    expect(p2.reserve).toHaveLength(0);
+    expect(p1.hand.map((c) => c.id)).toEqual(["opp_res_1"]);
+  });
 });

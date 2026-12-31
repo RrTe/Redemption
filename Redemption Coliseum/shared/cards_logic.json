@@ -38824,7 +38824,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "automatic_all",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "set_aside",
                     "land_of_bondage"
@@ -38859,7 +38859,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "automatic_all",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "set_aside",
                     "land_of_bondage"
@@ -38996,7 +38996,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "automatic_all",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "land_of_bondage"
                   ],
@@ -64122,7 +64122,7 @@
                 "duration": "permanent",
                 "target": {
                   "selection_mode": "automatic_all",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],
@@ -83512,7 +83512,7 @@
                 "duration": "permanent",
                 "target": {
                   "selection_mode": "automatic_all",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],
@@ -84337,7 +84337,7 @@
                 "duration": "permanent",
                 "target": {
                   "selection_mode": "automatic_all",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],
@@ -90980,7 +90980,7 @@
                 "duration": "permanent",
                 "target": {
                   "selection_mode": "automatic_all",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],
@@ -133857,7 +133857,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "either",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],
@@ -144543,7 +144543,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "automatic_all",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],
@@ -196599,7 +196599,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],
@@ -196722,7 +196722,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],
@@ -265148,7 +265148,7 @@
                 "duration": "permanent",
                 "target": {
                   "selection_mode": "automatic_all",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],
@@ -318146,7 +318146,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "automatic_all",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],
@@ -318179,7 +318179,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "automatic_all",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],
@@ -373688,37 +373688,7 @@
             "is_preventable": true,
             "is_interruptible": true,
             "is_negatable": false,
-            "conditions": [
-              {
-                "condition_type": "count_comparison",
-                "selector": {
-                  "selection_mode": "automatic_all",
-                  "zone_owner": "opponent",
-                  "scope": [
-                    "hand"
-                  ],
-                  "brigades": [],
-                  "classes": [],
-                  "references": [],
-                  "identifiers": [],
-                  "card_titles": [],
-                  "target_card_ids": [],
-                  "stat_filters": [],
-                  "exclude_self": false,
-                  "state_filters": [
-                    "drawn_this_turn"
-                  ],
-                  "relative_filters": [],
-                  "targets_abilities": false,
-                  "ability_target_actions": [],
-                  "exclude_ability_actions": [],
-                  "ability_text_contains": [],
-                  "any_of": []
-                },
-                "operator": ">=",
-                "value": 5
-              }
-            ],
+            "conditions": [],
             "costs": [],
             "effects": [
               {
@@ -373761,12 +373731,61 @@
                 "creates_context_scope": false,
                 "is_optional": false,
                 "dependency": "always"
-              },
+              }
+            ],
+            "modifiers": [
               {
-                "step": 2,
+                "modifier_type": "cannot_be_negated",
+                "applies_to": "this_ability"
+              }
+            ]
+          },
+          {
+            "ability_id": "foreign_wives_search_draw_protect_conditional",
+            "is_star": false,
+            "activation_mode": "static",
+            "is_optional": false,
+            "is_preventable": true,
+            "is_interruptible": true,
+            "is_negatable": false,
+            "conditions": [
+              {
+                "condition_type": "count_comparison",
+                "selector": {
+                  "selection_mode": "automatic_all",
+                  "zone_owner": "opponent",
+                  "scope": [
+                    "hand"
+                  ],
+                  "brigades": [],
+                  "classes": [],
+                  "references": [],
+                  "identifiers": [],
+                  "card_titles": [],
+                  "target_card_ids": [],
+                  "stat_filters": [],
+                  "exclude_self": false,
+                  "state_filters": [
+                    "drawn_this_turn"
+                  ],
+                  "relative_filters": [],
+                  "targets_abilities": false,
+                  "ability_target_actions": [],
+                  "exclude_ability_actions": [],
+                  "ability_text_contains": [],
+                  "any_of": []
+                },
+                "operator": ">=",
+                "value": 5
+              }
+            ],
+            "costs": [],
+            "effects": [
+              {
+                "step": 1,
                 "action": "protect",
                 "effect_type": "ongoing",
-                "duration": "permanent",
+                "duration": "while_condition",
                 "target": {
                   "selection_mode": "automatic_self",
                   "zone_owner": "controller",
@@ -419202,7 +419221,7 @@
                 "duration": "permanent",
                 "target": {
                   "selection_mode": "automatic_all",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],
@@ -441718,7 +441737,7 @@
                 "duration": "permanent",
                 "target": {
                   "selection_mode": "automatic_all",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],
@@ -479637,7 +479656,7 @@
                 "duration": "permanent",
                 "target": {
                   "selection_mode": "automatic_all",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],
@@ -539721,7 +539740,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],
@@ -539926,7 +539945,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],
@@ -692581,7 +692600,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "either",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],
@@ -692810,7 +692829,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "either",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],
@@ -852050,7 +852069,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],
@@ -864175,7 +864194,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "automatic_all",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "territory"
                   ],

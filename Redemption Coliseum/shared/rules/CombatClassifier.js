@@ -12,6 +12,28 @@ const EVIL_ENHANCEMENT_TOKENS = new Set([CARD_TYPES.EE.toLowerCase(), "evil enha
 const HERO_TOKENS = new Set([CARD_TYPES.HERO.toLowerCase(), "hero token", "good character"]);
 const EVIL_CHAR_TOKENS = new Set([CARD_TYPES.EC.toLowerCase(), "ec", "evil character token"]);
 
+const GOOD_BRIGADE_NAMES = Object.freeze([
+  "blue",
+  "clay",
+  "gold",
+  "green",
+  "purple",
+  "red",
+  "silver",
+  "teal",
+  "white",
+]);
+
+const EVIL_BRIGADE_NAMES = Object.freeze([
+  "black",
+  "brown",
+  "crimson",
+  "gold",
+  "gray",
+  "orange",
+  "pale green",
+]);
+
 /**
  * Normalizes type or alignment values to lowercase string.
  * @param {string|string[]} val
@@ -146,15 +168,100 @@ export class CombatClassifier {
     return list.flatMap((b) => (typeof b === "string" ? b.split("/") : [])).map((b) => b.trim().toLowerCase()).filter(Boolean);
   }
 
+  /**
+   * Returns effective brigades for `card`, expanding `"multi"` (or `"multi good"` / `"multi evil"`)
+   * to all brigades of the card's alignment (Good or Evil) per Redemption rules.
+   *
+   * @param {object} card Card object.
+   * @returns {string[]} Effective lowercase brigade names.
+   */
+  static getEffectiveBrigades(card) {
+    const raw = this.getBrigades(card);
+    if (raw.length === 0) return [];
+    const hasMulti = raw.some((b) => b === "multi" || b === "multi good" || b === "multi evil");
+    if (!hasMulti) return raw;
+
+    const expanded = new Set(raw);
+    const { alignment } = _resolveEffectiveSideFields(card);
+    const alignTokens = _tokenize(alignment);
+    const isGood =
+      raw.includes("multi good") ||
+      alignTokens.includes(ALIGNMENTS.GOOD.toLowerCase()) ||
+      this.isHero(card) ||
+      this.isGoodEnhancement(card);
+    const isEvil =
+      raw.includes("multi evil") ||
+      alignTokens.includes(ALIGNMENTS.EVIL.toLowerCase()) ||
+      this.isEvilCharacter(card) ||
+      this.isEvilEnhancement(card);
+
+    if (isGood) {
+      for (const b of GOOD_BRIGADE_NAMES) expanded.add(b);
+    }
+    if (isEvil) {
+      for (const b of EVIL_BRIGADE_NAMES) expanded.add(b);
+    }
+    return Array.from(expanded);
+  }
+
+  /**
+   * Checks whether `card` matches any of the requested brigade names,
+   * accounting for `"Multi"` representing all brigades of the card's alignment.
+   *
+   * @param {object} card Card object.
+   * @param {string|string[]} expectedBrigades Expected brigade name(s).
+   * @returns {boolean} True if at least one brigade matches.
+   */
+  static matchesBrigades(card, expectedBrigades) {
+    const targets = (Array.isArray(expectedBrigades) ? expectedBrigades : [expectedBrigades])
+      .map((b) => String(b || "").trim().toLowerCase())
+      .filter(Boolean);
+    if (targets.length === 0) return true;
+
+    const effective = this.getEffectiveBrigades(card);
+    if (effective.length === 0) return false;
+    if (targets.some((b) => effective.includes(b))) return true;
+
+    // Fallback for minimal alignment-less mock cards carrying bare "multi"
+    const onlyUnalignedMulti =
+      effective.includes("multi") &&
+      !GOOD_BRIGADE_NAMES.some((b) => effective.includes(b)) &&
+      !EVIL_BRIGADE_NAMES.some((b) => effective.includes(b));
+    return onlyUnalignedMulti;
+  }
+
   static canEnhancementMatchCharacter(enhancementCard, characterCard) {
     if (!enhancementCard || !characterCard) return false;
     // REG v11.1.0 Use Other Enhancements: allows non-matching brigades of the SAME alignment
     if (this._matchesUseOtherEnhancements(characterCard, enhancementCard)) return true;
-    const enhBrigades = this.getBrigades(enhancementCard);
-    const charBrigades = this.getBrigades(characterCard);
-    if (enhBrigades.length === 0 || charBrigades.length === 0) return true;
-    if (enhBrigades.includes("multi") || enhBrigades.length > 1) return true;
-    return enhBrigades.some((b) => charBrigades.includes(b));
+    const rawEnhBrigades = this.getBrigades(enhancementCard);
+    const rawCharBrigades = this.getBrigades(characterCard);
+    if (rawEnhBrigades.length === 0 || rawCharBrigades.length === 0) return true;
+
+    const enhIsGood = this.isGoodEnhancement(enhancementCard);
+    const enhIsEvil = this.isEvilEnhancement(enhancementCard);
+    const charIsGood = this.isHero(characterCard);
+    const charIsEvil = this.isEvilCharacter(characterCard);
+    if ((enhIsGood && charIsEvil && !charIsGood) || (enhIsEvil && charIsGood && !charIsEvil)) {
+      return false;
+    }
+
+    if (rawEnhBrigades.length > 1) return true;
+
+    const enhBrigades = this.getEffectiveBrigades(enhancementCard);
+    const charBrigades = this.getEffectiveBrigades(characterCard);
+    if (enhBrigades.some((b) => charBrigades.includes(b))) return true;
+
+    // Fallback for minimal alignment-less mock cards carrying bare "multi"
+    const enhUnalignedMulti =
+      enhBrigades.includes("multi") &&
+      !GOOD_BRIGADE_NAMES.some((b) => enhBrigades.includes(b)) &&
+      !EVIL_BRIGADE_NAMES.some((b) => enhBrigades.includes(b));
+    const charUnalignedMulti =
+      charBrigades.includes("multi") &&
+      !GOOD_BRIGADE_NAMES.some((b) => charBrigades.includes(b)) &&
+      !EVIL_BRIGADE_NAMES.some((b) => charBrigades.includes(b));
+    return enhUnalignedMulti || charUnalignedMulti;
   }
 
   /**

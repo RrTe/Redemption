@@ -31,6 +31,12 @@
 - Consult official rules via targeted searches (`Select-String` / `node -e` or bounded `read_file` slices — never read entire rulebook files): `docs/REG_PDF_11.1.0.txt` (effect glossary, Ability Activation Order, Modifiers, targeting/timing), `docs/ORDIR_PDF_7.1.0.txt` (taxonomy/attributes), and `docs/5th_Edition_Rulebook.txt`. Respect Special Initiative interruption windows, hand-size overflow, Lost Soul diversion, dual-side/dual-aligned card side resolution, and Chronicle Undo rollback (`ResolveChronicleCommand.js`).
 - Do **not** add new Phaser VFX (`client/src/ui/effects/`) or sound cues (`SoundManager.ts`) unless explicitly requested.
 - **Check Git History Before Refactoring Existing Mechanics**: Before modifying existing card-play, phase, or trigger flows, inspect recent `git log -p` on the affected files so existing behavior (e.g., Fortress/Site `on_put_in_play` triggers, artifact activation fallbacks) is preserved and covered by regression tests.
+- **Protected Core Invariants (Never Regress)**: Any change to targeting, ability resolution, phase transitions, or room state must preserve these core contracts end-to-end:
+  1. `zone_owner: "either"` on `deck` or `hand` (including `automatic_next` / `automatic_last` / `automatic_all` and `star_phase` abilities) must always prompt the controller to choose between own vs. opponent zone when both are non-empty.
+  2. `selection_mode: "manual_controller"` on `opponent` `hand` or `reserve_pile` must always present the face-up selection UI to the controller (never auto-pick even when only 1 card is present).
+  3. `ACTIVATE_STAR_ABILITY` / Draw-phase star sequences must strictly isolate `is_star: true` abilities and never trigger `is_star: false` abilities on the same card.
+  4. `Territory`-class enhancements without persistent in-play effects must auto-discard after resolution; `City` cards prompt only `Fortress` vs. `Site` on play while retaining `City` in play.
+  5. Multiplayer room state synchronization, disconnect/reconnect recovery, and Save/Load match serialization must never break when adding new `Card` or `RoomState` fields.
 
 ## Verification & Quality Gates
 - **Strict Scope-Bound Verification (Quota-Saving)**:

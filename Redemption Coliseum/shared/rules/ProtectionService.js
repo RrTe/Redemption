@@ -789,8 +789,7 @@ class ProtectionService {
         }
       }
       if (hasBrigades) {
-        const srcBrigades = CombatClassifier.getBrigades(sourceCard);
-        if (!prot.brigades.some((b) => srcBrigades.includes(String(b).toLowerCase()))) {
+        if (!CombatClassifier.matchesBrigades(sourceCard, prot.brigades)) {
           return "";
         }
       }

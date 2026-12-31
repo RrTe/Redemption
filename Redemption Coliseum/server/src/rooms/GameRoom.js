@@ -110,7 +110,7 @@ class GameRoom extends colyseus.Room {
 
     const isArenaMode = isBotMatch
       ? false
-      : Boolean(options?.isArenaMode ?? options?.isSandboxMode);
+      : Boolean(options?.isArenaMode ?? options?.isSandboxMode ?? this.state.isArenaMode);
     this.state.isArenaMode = isArenaMode;
     this.state.isBotMatch = isBotMatch;
     this.state.botDifficulty = preparedBot ? preparedBot.difficulty : "";

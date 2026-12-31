@@ -13,6 +13,7 @@ const { AbilityModifierService } = require("../../../shared/rules/AbilityModifie
 const logger = require("../utils/logger");
 const { MovementRules } = require("../../../shared/rules/MovementRules");
 const { CombatRules } = require("../../../shared/rules/CombatRules");
+const { CombatClassifier } = require("../../../shared/rules/CombatClassifier");
 const { BattleEntryTracker } = require("../../../shared/rules/BattleEntryTracker");
 const { StatFilterEvaluator } = require("../../../shared/rules/StatFilterEvaluator");
 const { GenderEvaluator } = require("../../../shared/rules/GenderEvaluator");
@@ -1676,10 +1677,8 @@ class TargetSelectionService {
 
     // 6. Check brigades filter (Bucket 5: Specific Brigade Colors)
     if (Array.isArray(targetDef.brigades) && targetDef.brigades.length > 0) {
-      const cardBrigades = Array.isArray(card.Brigades)
-        ? card.Brigades.map((b) => b.toLowerCase())
-        : (card.Brigade ? String(card.Brigade).split("/").map((b) => b.trim().toLowerCase()) : []);
-      if (!targetDef.brigades.some((b) => cardBrigades.includes(b.toLowerCase()))) {
+      const cardBrigades = CombatClassifier.getEffectiveBrigades(card);
+      if (!CombatClassifier.matchesBrigades(card, targetDef.brigades)) {
         this._logTargetRejection(card, "brigades", `expected=${targetDef.brigades.join(",")} actual=${cardBrigades.join(",") || "none"}`, context);
         return false;
       }
@@ -2126,6 +2125,15 @@ class TargetSelectionService {
     }
 
     const pileAction = context.actionType || context.action || targetDef.action;
+    if (
+      !t &&
+      (targetDef.selection_mode === AST_SELECTION_MODES.MANUAL_CONTROLLER ||
+        targetDef.selection_mode === AST_SELECTION_MODES.MANUAL_OPPONENT) &&
+      pileAction !== AST_ACTIONS.SHUFFLE &&
+      RESERVE_REMOVAL_ACTIONS.includes(pileAction)
+    ) {
+      return false;
+    }
     if (
       !t &&
       targetDef.zone_owner === AST_ZONE_OWNERS.EITHER &&
