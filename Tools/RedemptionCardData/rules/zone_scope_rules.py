@@ -2508,3 +2508,125 @@ def sanitize_territory_enhancement_used_by_scope(
             sel.scope = [Zone.BATTLE, Zone.TERRITORY]
             changed = True
     return changed
+
+
+_ABBREV_SAFE_SENTENCE_SPLIT_RE = re.compile(
+    r"(?<!\b[A-Z]\.[A-Z])(?<!\b[A-Z])\.\s+|[!;]\s*"
+)
+_UNQUALIFIED_IN_TERRITORY_RE = re.compile(r"\bin\s+territory\b", re.IGNORECASE)
+_QUALIFIED_TERRITORY_RE = re.compile(
+    r"\b(?:in\s+(?:a|an|any|either|each|all|both|opponent'?s|opponents'|their|his|her|that\s+player'?s)\s+territory"
+    r"|territories)\b",
+    re.IGNORECASE,
+)
+_UNQUALIFIED_IN_LOB_RE = re.compile(r"\bin\s+land\s+of\s+bondage\b", re.IGNORECASE)
+_QUALIFIED_LOB_RE = re.compile(
+    r"\b(?:in\s+(?:a|an|any|either|each|all|both|opponent'?s|opponents'|their|his|her|that\s+player'?s)\s+land\s+of\s+bondage"
+    r"|lands\s+of\s+bondage)\b",
+    re.IGNORECASE,
+)
+_MULTI_PLAYER_OWN_ZONE_RE = re.compile(
+    r"\b(?:each\s+player(?:'s)?|both\s+players?|all\s+players?|any\s+player|everyone|owner'?s)\b",
+    re.IGNORECASE,
+)
+_UNQUALIFIED_OWN_ZONE_EXCLUDED_ACTIONS: FrozenSet[ActionVerb] = frozenset({
+    ActionVerb.PLACE,
+    ActionVerb.BAND,
+    ActionVerb.SIDE_BATTLE,
+})
+
+
+def _sentence_mentions_step_action(sentence: str, action: ActionVerb) -> bool:
+    """Returns True when ``sentence`` contains the verb phrase for ``action``.
+
+    Args:
+        sentence: Single sentence extracted from raw ability text.
+        action: Canonical ActionVerb of the cost or effect step.
+
+    Returns:
+        True if the verb (or its common wording) appears in ``sentence``.
+    """
+    action_val = action.value if isinstance(action, ActionVerb) else str(action)
+    if action == ActionVerb.DISCARD:
+        return bool(re.search(r"\bdiscard(?!\s+pile)\b", sentence, re.IGNORECASE))
+    if action == ActionVerb.BOUNCE:
+        return bool(re.search(r"\b(?:bounce|return)\b", sentence, re.IGNORECASE))
+    pat = re.sub(r"[-_]+", r"[\\s-]+", re.escape(action_val))
+    return bool(re.search(rf"\b{pat}\b", sentence, re.IGNORECASE))
+
+
+def sanitize_unqualified_own_zone_owner(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Normalizes unqualified ``in territory`` / ``in Land of Bondage`` owners to ``controller``.
+
+    Per Redemption rules, unqualified singular ``in territory`` or ``in Land of Bondage``
+    (without ``a``/``any``/``either``/``all`` or plural ``territories``/``Lands of Bondage``,
+    and outside multi-player mandates such as ``each player must ...``) refers exclusively
+    to the controller's own zone rather than ``both`` or ``either``.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any cost or effect target ``zone_owner`` was narrowed to ``controller``.
+    """
+    if not raw_text_for_side:
+        return False
+    low = raw_text_for_side.lower()
+    if "territory" not in low and "land of bondage" not in low:
+        return False
+
+    sentences = [s.strip() for s in _ABBREV_SAFE_SENTENCE_SPLIT_RE.split(raw_text_for_side) if s.strip()]
+    if not sentences:
+        return False
+
+    unqual_terr_sentences = [
+        s for s in sentences
+        if _UNQUALIFIED_IN_TERRITORY_RE.search(s)
+        and not _QUALIFIED_TERRITORY_RE.search(s)
+        and not _MULTI_PLAYER_OWN_ZONE_RE.search(s)
+    ]
+    unqual_lob_sentences = [
+        s for s in sentences
+        if _UNQUALIFIED_IN_LOB_RE.search(s)
+        and not _QUALIFIED_LOB_RE.search(s)
+        and not _MULTI_PLAYER_OWN_ZONE_RE.search(s)
+    ]
+    if not unqual_terr_sentences and not unqual_lob_sentences:
+        return False
+
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        for step in list(getattr(ab, "costs", []) or []) + list(getattr(ab, "effects", []) or []):
+            if step.action in _UNQUALIFIED_OWN_ZONE_EXCLUDED_ACTIONS:
+                continue
+            tgt = getattr(step, "target", None)
+            if tgt is None or tgt.zone_owner not in ("both", "either"):
+                continue
+            if tgt.selection_mode in (
+                SelectionMode.AUTOMATIC_SELF,
+                SelectionMode.CHAINED_TARGET,
+                SelectionMode.CONTEXT_REMAINDER,
+            ):
+                continue
+            scope = list(tgt.scope or [])
+            if (
+                unqual_terr_sentences
+                and scope == [Zone.TERRITORY]
+                and any(_sentence_mentions_step_action(s, step.action) for s in unqual_terr_sentences)
+            ):
+                tgt.zone_owner = "controller"
+                changed = True
+            elif (
+                unqual_lob_sentences
+                and Zone.LAND_OF_BONDAGE in scope
+                and set(scope).issubset({Zone.LAND_OF_BONDAGE, Zone.SET_ASIDE})
+                and any(_sentence_mentions_step_action(s, step.action) for s in unqual_lob_sentences)
+            ):
+                tgt.zone_owner = "controller"
+                changed = True
+
+    return changed

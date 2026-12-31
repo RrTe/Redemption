@@ -48,7 +48,7 @@ def _build_selector_with_phase5a(**kwargs: object) -> TargetSelector:
 _ZONE_ATOM = (
     r"(?:artifact\s+pile|discard\s+pile|reserve\s+pile|draw\s+pile|card\s+pile|"
     r"set-aside\s+area|set\s+aside\s+area|set-aside|set\s+aside|"
-    r"land\s+of\s+bondage|land\s+of\s+redemption|"
+    r"lands?\s+of\s+bondage|lands?\s+of\s+redemption|"
     r"field\s+of\s+battle|current\s+battle|this\s+battle|battle|"
     r"field\s+of\s+play|play|"
     r"territories|territory|hands|hand|decks|deck|reserves|"
@@ -59,7 +59,7 @@ _ZONE_ATOM = (
 MULTI_ZONE_SUFFIX_PATTERN = re.compile(
     rf"(?:\s+|^)\b(not\s+in|from|in|into|on|of|beneath|at)\s+"
     rf"(each\s+opponent's|opponent's|opponents'|opponent|your|own|holder's|their|owner's|"
-    rf"one\s+player's|a\s+player's|any\s+player's|either\s+player's|each\s+player's|each|other|the|a|an|any|either)?\s*"
+    rf"one\s+player's|a\s+player's|any\s+player's|either\s+player's|each\s+player's|each|all|both|other|the|a|an|any|either)?\s*"
     rf"({_ZONE_ATOM}(?:\s*(?:,\s*|\s+or\s+|\s+and\s+)(?:in\s+|from\s+)?(?:a\s+|an\s+|any\s+|either\s+|the\s+|your\s+|opponent's\s+)?{_ZONE_ATOM})*)\b",
     re.IGNORECASE,
 )
@@ -433,6 +433,17 @@ def parse_target_zone_suffix(
         ) or INDEFINITE_PRIVATE_ZONE_RE.search(text):
             owner = "either"
         else:
+            owner = "controller"
+    elif not owner_str and prep in ("in", "from"):
+        # Per REG, unqualified singular 'in/from territory' or 'in/from Land of Bondage'
+        # (without 'a'/'any'/'all' or plural 'territories'/'Lands of Bondage') refers
+        # exclusively to the controller's own zone.
+        zones_low = zones_raw.strip().lower()
+        is_unqualified_singular_own_zone = (
+            (scopes == [Zone.TERRITORY] and re.fullmatch(r"territory", zones_low) is not None)
+            or (scopes == [Zone.LAND_OF_BONDAGE] and re.fullmatch(r"land\s+of\s+bondage", zones_low) is not None)
+        )
+        if is_unqualified_singular_own_zone:
             owner = "controller"
 
     clean_target = MULTI_ZONE_SUFFIX_PATTERN.sub("", text, count=1).strip()

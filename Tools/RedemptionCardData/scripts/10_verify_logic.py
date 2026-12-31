@@ -84,6 +84,7 @@ from rules.effect_payload_rules import (
     sanitize_independent_band_step_dependency as _sanitize_independent_band_step_dependency,
     sanitize_protect_other_exclude_self as _sanitize_protect_other_exclude_self,
     sanitize_reveal_colon_if_step_conditions as _sanitize_reveal_colon_if_step_conditions,
+    sanitize_split_unconditional_then_conditional_sentences as _sanitize_split_unconditional_then_conditional_sentences,
     sanitize_star_ability_counts as _sanitize_star_ability_counts,
     sanitize_static_ongoing_negate as _sanitize_static_ongoing_negate,
 )
@@ -149,6 +150,7 @@ from rules.zone_scope_rules import (
     sanitize_restrict_spurious_attached_to_self as _sanitize_restrict_spurious_attached_to_self,
     sanitize_self_card_target_type as _sanitize_self_card_target_type,
     sanitize_territory_enhancement_used_by_scope as _sanitize_territory_enhancement_used_by_scope,
+    sanitize_unqualified_own_zone_owner as _sanitize_unqualified_own_zone_owner,
     sanitize_whole_hand_look_selection_mode as _sanitize_whole_hand_look_selection_mode,
 )
 from fact_matrix import extract_ast_facts, verify_fact_matrix
@@ -1095,6 +1097,7 @@ def verify_card_logic(
         _sanitize_plural_opponent_negate_and_search_modes(side_logic, raw_text_for_side)
         _sanitize_deck_top_bottom_selection_mode(side_logic, raw_text_for_side)
         _sanitize_territory_enhancement_used_by_scope(side_logic, side_card_type, raw_text_for_side)
+        _sanitize_unqualified_own_zone_owner(side_logic, raw_text_for_side)
         _sanitize_whole_hand_look_selection_mode(side_logic, raw_text_for_side)
         _sanitize_exclusive_zone_or_choice_group(side_logic, raw_text_for_side)
         _sanitize_add_to_battle_default_scope(side_logic, raw_text_for_side)
@@ -1115,6 +1118,7 @@ def verify_card_logic(
         _sanitize_protect_other_exclude_self(side_logic, raw_text_for_side)
         _sanitize_static_ongoing_negate(side_logic)
         _sanitize_reveal_colon_if_step_conditions(side_logic, raw_text_for_side)
+        _sanitize_split_unconditional_then_conditional_sentences(side_logic, raw_text_for_side)
         _sanitize_independent_band_step_dependency(side_logic, raw_text_for_side)
         _sanitize_star_ability_counts(
             side_logic,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import re
 from typing import Optional
 
@@ -704,3 +705,111 @@ def sanitize_star_ability_counts(
                 tgt.count = DynamicValue(fixed_value=1)
                 changed = True
     return changed
+
+
+_SENTENCE_SPLIT_FOR_COND_RE = re.compile(
+    r"(?<!\b[A-Z]\.[A-Z])(?<!\b[A-Z])\.\s+|!\s+"
+)
+_SENTENCE_HAS_CONDITIONAL_RE = re.compile(r"\b(?:if|while|when)\b", re.IGNORECASE)
+_LEADING_CONDITIONAL_CLAUSE_RE = re.compile(r"^(?:if|while)\b", re.IGNORECASE)
+_CONDITIONAL_BACKREF_CLAUSE_RE = re.compile(
+    r"^(?:if|while)\s+(?:any|it|they|that|those|so|successful|you\s+do|none|no\s+cards?)\b",
+    re.IGNORECASE,
+)
+
+
+def _sentence_contains_action_verb(sentence: str, action: ActionVerb) -> bool:
+    """Returns True when ``sentence`` explicitly mentions ``action``'s verb."""
+    action_val = action.value if isinstance(action, ActionVerb) else str(action)
+    if action == ActionVerb.DISCARD:
+        return bool(re.search(r"\bdiscard(?!\s+pile)\b", sentence, re.IGNORECASE))
+    pat = re.sub(r"[-_]+", r"[\\s-]+", re.escape(action_val))
+    return bool(re.search(rf"\b{pat}\b", sentence, re.IGNORECASE))
+
+
+def sanitize_split_unconditional_then_conditional_sentences(
+    side_logic: CardSideLogic,
+    raw_text: str,
+) -> bool:
+    """Splits a merged ability when sentence 1 is unconditional and sentence 2 starts with ``If/While``.
+
+    Why: When a card has an unconditional first sentence followed by an independent
+    conditional sentence (e.g. ``Search discard pile for X. If opponent has drawn 5 or
+    more cards this turn, protect this card...``), merging both into one conditional
+    ability wrongly gates step 1 behind sentence 2's condition. Splitting produces an
+    unconditional first ability and a separate conditional second ability (upgraded to
+    ``static`` / ``while_condition`` when the second effect is ongoing).
+
+    Args:
+        side_logic: Parsed CardSideLogic object to normalize in place.
+        raw_text: Standard Special Ability text for the card side.
+
+    Returns:
+        True if a merged ability was split into two independent abilities.
+    """
+    if not raw_text or len(side_logic.abilities) != 1:
+        return False
+
+    sentences = [s.strip() for s in _SENTENCE_SPLIT_FOR_COND_RE.split(raw_text.strip()) if s.strip()]
+    if len(sentences) < 2:
+        return False
+
+    s0, s1 = sentences[0], sentences[1]
+    if _SENTENCE_HAS_CONDITIONAL_RE.search(s0):
+        return False
+    if not _LEADING_CONDITIONAL_CLAUSE_RE.match(s1):
+        return False
+    if _CONDITIONAL_BACKREF_CLAUSE_RE.match(s1):
+        return False
+    if re.search(r"\binstead\b", s1, re.IGNORECASE):
+        return False
+
+    ab = side_logic.abilities[0]
+    if (
+        not ab.conditions
+        or ab.costs
+        or ab.choice_group
+        or ab.trigger_event is not None
+        or len(ab.effects) != 2
+    ):
+        return False
+
+    eff0, eff1 = ab.effects[0], ab.effects[1]
+    if (
+        eff0.dependency != "always"
+        or eff1.dependency != "always"
+        or eff0.creates_context_scope
+    ):
+        return False
+    tgt1 = eff1.target
+    if tgt1 is not None and (
+        tgt1.selection_mode == SelectionMode.CHAINED_TARGET or tgt1.ref_step is not None
+    ):
+        return False
+    if not (
+        _sentence_contains_action_verb(s0, eff0.action)
+        and _sentence_contains_action_verb(s1, eff1.action)
+    ):
+        return False
+
+    ab1 = copy.deepcopy(ab)
+    ab1.conditions = []
+    ab1.effects = [copy.deepcopy(eff0)]
+    ab1.effects[0].step = 1
+
+    ab2 = copy.deepcopy(ab)
+    action_suffix = eff1.action.value if isinstance(eff1.action, ActionVerb) else str(eff1.action)
+    if ab.ability_id.endswith(f"_{action_suffix}"):
+        ab2.ability_id = f"{ab.ability_id}_conditional"
+    else:
+        ab2.ability_id = f"{ab.ability_id}_{action_suffix}"
+    ab2.conditions = copy.deepcopy(ab.conditions)
+    ab2.effects = [copy.deepcopy(eff1)]
+    ab2.effects[0].step = 1
+    if str(getattr(ab2.effects[0].effect_type, "value", ab2.effects[0].effect_type)) == "ongoing":
+        ab2.activation_mode = ActivationMode.STATIC
+        if ab2.effects[0].duration == Duration.PERMANENT:
+            ab2.effects[0].duration = Duration.WHILE_CONDITION
+
+    side_logic.abilities = [ab1, ab2]
+    return True
