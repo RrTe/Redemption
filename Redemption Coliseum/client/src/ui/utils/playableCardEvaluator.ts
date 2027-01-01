@@ -132,9 +132,13 @@ function canHandCardEnterBattlefield(
     (c) => c && c.controllerId !== state.activePlayer && CombatClassifier.isEvilCharacter(c),
   );
 
-  // Special Initiative: strictly matching Enhancements from hand only
+  // Special Initiative: strictly interrupt/negate Enhancements matching a battle character (plus Dominants)
   if (isSpecialInitiativeOnly) {
-    if (CombatClassifier.isDominant(effectiveCard)) return false;
+    if (CombatClassifier.isDominant(effectiveCard)) return true;
+    const hasControl =
+      CombatClassifier.hasInterruptOrNegateAbility(effectiveCard) ||
+      CombatClassifier.hasInterruptOrNegateAbility(baseCard);
+    if (!hasControl) return false;
     if (isAttacker) {
       return (
         CombatClassifier.isGoodEnhancement(effectiveCard) &&

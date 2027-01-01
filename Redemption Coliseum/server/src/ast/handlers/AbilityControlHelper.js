@@ -6,7 +6,7 @@ const {
   AST_EFFECT_TYPES,
 } = require("../../../../shared/astConstants");
 const { ZONES } = require("../../../../shared/zones");
-const { AbilityModifierService } = require("../../../../shared/rules/AbilityModifierService");
+const { AbilityModifierService, ABILITY_MODIFIER_TYPES } = require("../../../../shared/rules/AbilityModifierService");
 const { AbilityExecutionLedger, EXECUTION_STATUS } = require("../../services/AbilityExecutionLedger");
 const { TargetSelectionService } = require("../TargetSelectionService");
 const { AbilityLookup } = require("../AbilityLookup");
@@ -164,6 +164,67 @@ class AbilityControlHelper {
   }
 
   /**
+   * Determines whether a card is fully protected from `negate` by `cannot_be_negated`
+   * (Dominant inherent CBN, card/side-level `cannot_be_negated`, runtime granted CBN,
+   * or every resolved ability on the card carrying `cannot_be_negated` / `is_negatable: false`).
+   *
+   * @param {object} room Active GameRoom.
+   * @param {object|null} card Candidate target card.
+   * @param {object|null} [sourceCard=null] Source card attempting to negate.
+   * @param {object|null} [sourceAbility=null] Source ability attempting to negate.
+   * @returns {boolean} True if the card cannot be negated.
+   */
+  static isCardCannotBeNegated(room, card, sourceCard = null, sourceAbility = null) {
+    if (!card) return false;
+    if (AbilityModifierService.isDominant(card)) return true;
+
+    const sideProtectedResolver = (tc, modType, ctx) =>
+      tc?.templateId
+        ? AbilityLookup.isSideProtectedFrom(tc.templateId, modType, {
+            room,
+            card: tc,
+            inGameType: tc.inGameType,
+            inGameAlignment: tc.inGameAlignment,
+            ...ctx,
+          })
+        : false;
+
+    const modOpts = {
+      sideProtectedResolver,
+      context: { room, sourceCard, sourceAbility, actionType: AST_ACTIONS.NEGATE },
+    };
+
+    if (AbilityModifierService.hasModifier(card, null, ABILITY_MODIFIER_TYPES.CANNOT_BE_NEGATED, modOpts)) {
+      return true;
+    }
+
+    if (card.templateId) {
+      const abilities = AbilityLookup.resolveAbilities(card.templateId, {
+        card,
+        inGameType: card.inGameType,
+        inGameAlignment: card.inGameAlignment,
+        includePassiveModifiers: false,
+      });
+      if (Array.isArray(abilities) && abilities.length > 0) {
+        const allCbn = abilities.every((ab) =>
+          AbilityModifierService.hasModifier(card, ab, ABILITY_MODIFIER_TYPES.CANNOT_BE_NEGATED, {
+            ...modOpts,
+            allTargetAbilities: abilities,
+          })
+        );
+        if (allCbn) return true;
+        return false;
+      }
+    }
+
+    // Fallback for synthetic test cards without a cards_logic.json templateId
+    if (!card.templateId && /\bcannot\s+be\s+negated\b/i.test(String(card.SpecialAbility || ""))) {
+      return true;
+    }
+    return false;
+  }
+
+  /**
    * Resolves target ExecutionRecords and target card IDs for a Negate or Interrupt effect.
    *
    * @param {object} room Active GameRoom.
@@ -274,6 +335,9 @@ class AbilityControlHelper {
       if (!this.matchesRecordAbilityFilters(rec, targetDef, actionFilter)) continue;
       const recCard = room.cardLookup?.get?.(rec.cardId);
       if (!recCard) continue;
+      if (action === AST_ACTIONS.NEGATE && this.isCardCannotBeNegated(room, recCard, sourceCard, context.ability)) {
+        continue;
+      }
       if (this.isBattleScope(targetDef) && !rec.playedInBattle) continue;
       if (this.matchesCardCriteria(room, actingPlayer, recCard, targetDef, { sourceCard, actionType: action })) {
         eligibleIdSet.add(rec.cardId);
@@ -284,7 +348,8 @@ class AbilityControlHelper {
     const activeSiCtx = room?._activeSpecialInitiativeContext;
     if (activeSiCtx?.state === "PENDING_RESPONSE" && activeSiCtx.sourceCardId && !eligibleIdSet.has(activeSiCtx.sourceCardId)) {
       const siSrcCard = activeSiCtx.sourceCard || room.cardLookup?.get?.(activeSiCtx.sourceCardId);
-      if (siSrcCard && this.matchesCardCriteria(room, actingPlayer, siSrcCard, targetDef, { sourceCard, actionType: action })) {
+      const siBlockedCbn = action === AST_ACTIONS.NEGATE && this.isCardCannotBeNegated(room, siSrcCard, sourceCard, context.ability);
+      if (siSrcCard && !siBlockedCbn && this.matchesCardCriteria(room, actingPlayer, siSrcCard, targetDef, { sourceCard, actionType: action })) {
         eligibleIdSet.add(activeSiCtx.sourceCardId);
       }
     }

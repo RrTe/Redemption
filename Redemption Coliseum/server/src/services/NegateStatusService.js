@@ -100,12 +100,17 @@ class NegateStatusService {
 
     if (activeSuppressions.length > 0) {
       let supService = null;
+      let controlHelper = null;
       try {
         ({ NegateSuppressionService: supService } = require("./NegateSuppressionService"));
+      } catch (_e) {}
+      try {
+        ({ AbilityControlHelper: controlHelper } = require("../ast/handlers/AbilityControlHelper"));
       } catch (_e) {}
 
       for (const card of allCards) {
         if (!IN_PLAY_ZONES.has(card.zone) || negatedCardIds.has(card.id)) continue;
+        if (controlHelper?.isCardCannotBeNegated?.(room, card)) continue;
         for (const sup of activeSuppressions) {
           if (sup.sourceCardId && sup.sourceCardId === card.id) continue;
           if (sup.explicitTargetCardIds?.length > 0) {

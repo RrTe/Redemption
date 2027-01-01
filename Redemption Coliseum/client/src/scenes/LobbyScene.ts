@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { type TypedRoom } from "../ui/gameUI";
 import { type SoundManager } from "../managers/SoundManager"; // ✨ NEU
+import { type SettingsManager } from "../managers/SettingsManager";
 import { log, error, DEBUG } from "../utils/logger";
 import { SettingsDialogScene } from "./SettingsDialogScene"; // ✨ FIX: Import missing scene
 import { DeckUtils, type DeckData } from "../utils/DeckUtils"; // ✨ NEU: Import
@@ -128,6 +129,13 @@ export class LobbyScene extends Phaser.Scene {
 
     this.inputHandler.registerHandlers();
 
+    const syncFirstPlayerBadge = () => {
+      const settings = this.registry.get("settingsManager") as SettingsManager | undefined;
+      this.uiManager?.updateFirstPlayerMethodBadge(settings?.get?.("firstPlayerMethod"));
+    };
+    syncFirstPlayerBadge();
+    this.events.on(Phaser.Scenes.Events.RESUME, syncFirstPlayerBadge);
+
     if (this.initialDeckData) {
       this.dataManager.selectedDeck = this.initialDeckData;
       const mainCount = this.initialDeckData.main?.length || 0;
@@ -146,6 +154,7 @@ export class LobbyScene extends Phaser.Scene {
     // ✨ NEU: Aufräumen beim Beenden der Szene
     this.events.on(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off("resize", this.resize, this);
+      this.events.off(Phaser.Scenes.Events.RESUME, syncFirstPlayerBadge);
       this.uiManager?.destroy();
       this.domManager?.destroy();
       this.inputHandler?.destroy(); // ✨ NEU: InputHandler aufräumen

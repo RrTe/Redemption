@@ -40,6 +40,7 @@ export const PLAY_RULE_ERRORS = Object.freeze({
   TERRITORY_ENH_REQUIRES_MATCH: "Territory-Class Enhancement requires a matching character in Territory!",
   TERRITORY_ENH_LIMIT: "Only one Territory-Class Enhancement can be played per turn!",
   WEAPON_ENH_REQUIRES_WARRIOR: "Weapon-Class Enhancement requires a matching Warrior in Territory!",
+  ILLEGAL_ATTACH: "Only Weapon Enhancements (on a matching Warrior) or cards with a matching 'Place on' ability may be attached!",
   WAITING_OPPONENT_SI: "Waiting for opponent's Special Initiative!",
   MANUAL_DRAW_ARENA_ONLY: "Manual drawing is only available in Arena Mode.",
   AWAITING_FIRST_PLAYER: "Choose the starting player before playing cards!",
@@ -137,6 +138,65 @@ export class MovementRules {
   static isWarriorClass(card) { return _hasClassToken(card, "warrior"); }
   static findMatchingTerritoryCharacter(enhCard, player, options = {}) {
     return _findMatchingTerritoryCharacter(enhCard, player, options);
+  }
+
+  /**
+   * Checks whether a card carries an explicit "Place on ..." ability clause in its text.
+   *
+   * @param {object} card Card instance or template.
+   * @returns {boolean} True when the card text specifies placing onto another card.
+   */
+  static hasExplicitPlaceOnText(card) {
+    const text = String(card?.SpecialAbility || "");
+    if (!text) return false;
+    return /\bplace\s+(?:this\s+card\s+|it\s+|(?:a|an|this)\s+[^.;:]*?\s+)?on\b/i.test(text);
+  }
+
+  /**
+   * Validates whether `card` may legally be attached/placed onto `targetCard` in play.
+   * Per Redemption rules, attaching is ONLY legal when:
+   *  1. `card` is a Weapon-Class Enhancement and `targetCard` is a matching-alignment/brigade Warrior character, OR
+   *  2. `card` explicitly has a `place on` ability matching `targetCard`.
+   *
+   * @param {object} card Card being attached.
+   * @param {object} targetCard Host card in play.
+   * @param {{ matchesPlaceOnEffect?: (card: object, targetCard: object) => boolean }} [options={}]
+   * @returns {{ valid: boolean, error?: string }}
+   */
+  static canAttachCardToTarget(card, targetCard, options = {}) {
+    if (!card || !targetCard || (card.id && targetCard.id && card.id === targetCard.id)) {
+      return { valid: false, error: PLAY_RULE_ERRORS.ILLEGAL_ATTACH };
+    }
+
+    // 1. Weapon Enhancement -> matching Warrior character
+    const isGoodEnh = CombatClassifier.isGoodEnhancement(card);
+    const isEvilEnh = CombatClassifier.isEvilEnhancement(card);
+    if (_hasClassToken(card, "weapon") && (isGoodEnh || isEvilEnh)) {
+      const targetIsMatchingChar =
+        (isGoodEnh && CombatClassifier.isHero(targetCard)) ||
+        (isEvilEnh && CombatClassifier.isEvilCharacter(targetCard));
+      if (
+        targetIsMatchingChar &&
+        _hasClassToken(targetCard, "warrior") &&
+        CombatClassifier.canEnhancementMatchCharacter(card, targetCard)
+      ) {
+        return { valid: true };
+      }
+    }
+
+    // 2. Explicit "Place on ..." effect matching the target
+    if (typeof options.matchesPlaceOnEffect === "function") {
+      if (options.matchesPlaceOnEffect(card, targetCard)) {
+        return { valid: true };
+      }
+      return { valid: false, error: PLAY_RULE_ERRORS.ILLEGAL_ATTACH };
+    }
+
+    if (this.hasExplicitPlaceOnText(card)) {
+      return { valid: true };
+    }
+
+    return { valid: false, error: PLAY_RULE_ERRORS.ILLEGAL_ATTACH };
   }
 
   /**

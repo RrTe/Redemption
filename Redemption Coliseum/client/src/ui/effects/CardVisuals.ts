@@ -481,9 +481,10 @@ export class CardVisuals {
     const isDualCard = isDualType || isDualAlignment;
 
     if (isDualCard && !this.cardUI.isCurrentlyFaceDown()) {
-      const typeForLookup = (cardData.inGameType === "Dominant" || cardData.inGameType === "Fortress") && cardData.inGameAlignment
-        ? `${cardData.inGameAlignment} ${cardData.inGameType}`
-        : (cardData.inGameType || cardData.Type);
+      const effectiveType = cardData.inGameType || cardData.Type;
+      const typeForLookup = (effectiveType === "Dominant" || effectiveType === "Fortress") && cardData.inGameAlignment
+        ? `${cardData.inGameAlignment} ${effectiveType}`
+        : effectiveType;
       const iconId = this.getIconForType(typeForLookup);
       if (iconId) {
         const textureKey = `${iconId}_small`;
@@ -514,8 +515,9 @@ export class CardVisuals {
           this.cardUI.bringToTop(this.badgeBg);
           this.cardUI.bringToTop(this.badgeImage);
 
-          // Badge-Größe initial an die aktuelle Kartengröße anpassen
+          // Badge-Größe initial an die aktuelle Kartengröße anpassen und aufrecht ausrichten
           this.updateBadgeSize();
+          this.syncBadgeRotation();
           return;
         }
       }

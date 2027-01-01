@@ -144,6 +144,7 @@ class AstEffectRunner {
     if (!snap) return false;
     return Boolean(
       (snap.movedCards?.length || 0) > 0 ||
+      (snap.placedChanges?.length || 0) > 0 ||
       (snap.discardedCards?.length || 0) > 0 ||
       (snap.modifications?.length || 0) > 0 ||
       (snap.immunityChanges?.length || 0) > 0 ||
@@ -157,6 +158,7 @@ class AstEffectRunner {
       Boolean(snap.interruptRecord?.frameId) ||
       Boolean(snap.restrictionEntryId) ||
       Boolean(snap.preventionEntryId) ||
+      Boolean(snap.registeredBattleInterceptorId) ||
       (snap.gainChanges?.length || 0) > 0 ||
       (snap.createdTokens?.length || 0) > 0 ||
       (snap.poisonChanges?.length || 0) > 0 ||
@@ -244,6 +246,27 @@ class AstEffectRunner {
             preventedByEntry: preventRes.entry || null,
           },
           logEntry: preventRes.reason || `${context.card.Name || "card"}'s ${action} effect is prevented.`,
+        };
+      }
+    }
+
+    // Delayed battle-scoped "next card played this battle" interceptor (e.g. Jairus' Daughter (GoC))
+    if (!context.options?._isBattleInterceptorTrigger && context?.room && context?.player) {
+      const { BattleNextCardInterceptorService } = require("../services/BattleNextCardInterceptorService");
+      if (BattleNextCardInterceptorService.isBattleNextCardInterceptor(effect)) {
+        const srcCard =
+          context.card ||
+          (context.item?.cardId ? context.room.cardLookup?.get?.(context.item.cardId) : null);
+        const reg = BattleNextCardInterceptorService.register(context.room, {
+          sourceCard: srcCard,
+          controllerId: context.player.sessionId,
+          ability: context.ability || null,
+          effect,
+        });
+        return {
+          handled: true,
+          snapshot: reg.snapshot,
+          logEntry: reg.logEntry,
         };
       }
     }

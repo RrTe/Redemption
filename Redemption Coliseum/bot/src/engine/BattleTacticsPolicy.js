@@ -255,6 +255,7 @@ export class BattleTacticsPolicy {
         card: dominantCandidate.card,
         coords: computeTerritoryCoords(myPlayer, dominantCandidate.card, mySessionId),
         reason: dominantCandidate.reason,
+        astLookup: this.astLookup,
       });
     }
 
@@ -267,6 +268,7 @@ export class BattleTacticsPolicy {
       card: best.card,
       coords: { targetPlayerId: mySessionId },
       reason: `Play Enhancement '${best.card.Name || best.card.id}' in Battle Initiative [delta=${deltaSign}, score=${Math.round(best.totalScore)}${conservedTag}, effect=${best.effectTag}]`,
+      astLookup: this.astLookup,
     });
   }
 
@@ -336,6 +338,7 @@ export class BattleTacticsPolicy {
       card: best.card,
       coords: { targetPlayerId: mySessionId },
       reason: `Counter Special Initiative with '${best.card.Name || best.card.id}' [score=${Math.round(best.score)}, reason=${best.siReason}]`,
+      astLookup: this.astLookup,
     });
   }
 
@@ -1183,6 +1186,7 @@ export class BattleTacticsPolicy {
       card: cand.card,
       coords: computeTerritoryCoords(myPlayer, cand.card, mySessionId),
       reason: cand.reason,
+      astLookup: this.astLookup,
     });
   }
 

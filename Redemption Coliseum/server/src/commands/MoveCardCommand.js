@@ -57,7 +57,7 @@ class MoveCardCommand extends BaseCommand {
     }
 
     const isArena = Boolean(this.state.isArenaMode ?? this.state.isSandboxMode);
-    if (!isArena && this.state.awaitingFirstPlayerChoice) {
+    if (this.state.awaitingFirstPlayerChoice) {
       const failedCardId = message?.cardId ?? (typeof message?.index === "string" ? message.index : null);
       this.client.send("gameToast", {
         message: PLAY_RULE_ERRORS.AWAITING_FIRST_PLAYER,
@@ -255,6 +255,38 @@ class MoveCardCommand extends BaseCommand {
           this.canUndo = false;
           this.preMoveSnapshot = null;
           return;
+        }
+
+        // Standard Mode: enforce legal card attaching (Weapon -> matching Warrior, or explicit "Place on" ability)
+        if (message.coords && message.coords.attachTo) {
+          const attachHostCard = this.room.cardLookup.get(message.coords.attachTo);
+          const effectiveAttachCard =
+            candidateCard && (message.inGameType || message.inGameAlignment)
+              ? {
+                  ...candidateCard,
+                  inGameType: message.inGameType || candidateCard.inGameType,
+                  inGameAlignment: message.inGameAlignment || candidateCard.inGameAlignment,
+                }
+              : candidateCard;
+          const attachCheck = MovementRules.canAttachCardToTarget(effectiveAttachCard, attachHostCard, {
+            matchesPlaceOnEffect: (srcCard, hostCard) =>
+              this._matchesPlaceOnAbility(srcCard, hostCard, player),
+          });
+          if (!attachCheck.valid) {
+            const attachErr = attachCheck.error || PLAY_RULE_ERRORS.ILLEGAL_ATTACH;
+            this.client.send("gameToast", { message: attachErr, type: "warning" });
+            if (targetCardId) {
+              this.client.send("cardMoveFailed", {
+                cardId: targetCardId,
+                from: message.from,
+                to: message.to,
+                error: attachErr,
+              });
+            }
+            this.canUndo = false;
+            this.preMoveSnapshot = null;
+            return;
+          }
         }
       }
       const attachedBeforeMove =
@@ -716,6 +748,64 @@ class MoveCardCommand extends BaseCommand {
     if (this.room.state?.effectChronicle?.items?.length > 0 && this.room.abilityResolver?.repromptItem) {
       this.room.abilityResolver.repromptItem(this.room.state.effectChronicle.items[0]);
     }
+  }
+
+  /**
+   * Checks whether `srcCard` explicitly has a `place` on-card AST effect matching `hostCard`
+   * (or falls back to card text when no AST entry exists for synthetic test cards).
+   *
+   * @param {object} srcCard Card being attached.
+   * @param {object} hostCard Target card in play.
+   * @param {object} player Acting player.
+   * @returns {boolean} True if `srcCard` has a matching "Place on" ability.
+   */
+  _matchesPlaceOnAbility(srcCard, hostCard, player) {
+    if (!srcCard || !hostCard) return false;
+    const NON_ATTACH_DESTINATIONS = new Set([
+      ZONES.TERRITORY,
+      ZONES.ARTIFACT,
+      ZONES.DECK,
+      ZONES.DISCARD,
+      ZONES.BANISH,
+      ZONES.RESERVE,
+      ZONES.HAND,
+      ZONES.SET_ASIDE,
+      ZONES.LAND_OF_BONDAGE,
+      ZONES.LAND_OF_REDEMPTION,
+      "discard_pile",
+      "reserve_pile",
+    ]);
+
+    if (srcCard.templateId) {
+      const { AbilityLookup } = require("../ast/AbilityLookup");
+      const { TargetSelectionService } = require("../ast/TargetSelectionService");
+      const abilities = AbilityLookup.resolveAbilities(srcCard.templateId, {
+        card: srcCard,
+        inGameType: srcCard.inGameType,
+        inGameAlignment: srcCard.inGameAlignment,
+        includePassiveModifiers: false,
+      });
+      if (Array.isArray(abilities) && abilities.length > 0) {
+        return abilities.some((ab) =>
+          (ab.effects || []).some((ef) => {
+            if (!ef || ef.action !== AST_ACTIONS.PLACE) return false;
+            const dest = String(ef.destination || "").toLowerCase().trim();
+            if (dest && NON_ATTACH_DESTINATIONS.has(dest)) return false;
+            if (!ef.target) return false;
+            return TargetSelectionService.matchesFilter(hostCard, ef.target, {
+              room: this.room,
+              actingPlayer: player,
+              sourceCard: srcCard,
+              actionType: AST_ACTIONS.PLACE,
+              candidateZone: hostCard.zone,
+              candidateOwnerId: hostCard.controllerId || hostCard.ownerId || "",
+            });
+          })
+        );
+      }
+    }
+
+    return MovementRules.hasExplicitPlaceOnText(srcCard);
   }
 }
 

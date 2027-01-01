@@ -914,4 +914,104 @@ describe("Standard-Mode Hand Play Phase Matrix (REG v11.1.0 & 5th Ed. Rulebook)"
       }
     });
   });
+
+  describe("7. Legal Card Attaching (Weapon -> Warrior or explicit Place on)", () => {
+    test("blocks illegal attaching of arbitrary cards in Standard Mode while allowing Weapon -> matching Warrior and Place on abilities", () => {
+      const { room, p1, makeClient, toasts, addCard } = createFixture({ phase: PHASES.PREP, activePlayer: "p1" });
+      const c1 = makeClient("p1");
+
+      const nonWarriorHero = addCard(p1, ZONES.TERRITORY, {
+        id: "h_plain",
+        Name: "Plain Hero",
+        Type: CARD_TYPES.HERO,
+        Alignment: ALIGNMENTS.GOOD,
+        Brigade: "Gold",
+        Class: "",
+        IsCharacter: true,
+      });
+      const warriorHero = addCard(p1, ZONES.TERRITORY, {
+        id: "h_warrior",
+        Name: "Joshua",
+        Type: CARD_TYPES.HERO,
+        Alignment: ALIGNMENTS.GOOD,
+        Brigade: "Gold",
+        Class: "Warrior",
+        IsCharacter: true,
+      });
+      const randomHero = addCard(p1, ZONES.TERRITORY, {
+        id: "h_other",
+        Name: "David",
+        Type: CARD_TYPES.HERO,
+        Alignment: ALIGNMENTS.GOOD,
+        Brigade: "Gold",
+        IsCharacter: true,
+      });
+      const weaponEnh = addCard(p1, ZONES.HAND, {
+        id: "wpn_1",
+        Name: "Sword of Joshua",
+        Type: CARD_TYPES.GE,
+        Alignment: ALIGNMENTS.GOOD,
+        Brigade: "Gold",
+        Class: "Weapon",
+        IsEnhancement: true,
+      });
+      const placeOnCard = addCard(p1, ZONES.TERRITORY, {
+        id: "enh_place_on",
+        Name: "Blessing of Peace",
+        Type: CARD_TYPES.GE,
+        Alignment: ALIGNMENTS.GOOD,
+        Brigade: "Gold",
+        IsEnhancement: true,
+        SpecialAbility: "Place on a Hero: that Hero is protected.",
+      });
+
+      // 1. Illegal: Hero cannot attach to another Hero
+      const illegalHeroCmd = new MoveCardCommand(room, c1);
+      illegalHeroCmd.execute({
+        from: ZONES.TERRITORY,
+        to: ZONES.TERRITORY,
+        cardId: randomHero.id,
+        coords: { attachTo: warriorHero.id },
+      });
+      expect(illegalHeroCmd.canUndo).toBe(false);
+      expect(randomHero.attachedTo).toBeNull();
+      expect(toasts).toContainEqual(
+        expect.objectContaining({ message: PLAY_RULE_ERRORS.ILLEGAL_ATTACH, type: "warning" })
+      );
+
+      // 2. Illegal: Weapon Enhancement cannot attach to a non-Warrior Hero
+      const illegalWpnCmd = new MoveCardCommand(room, c1);
+      illegalWpnCmd.execute({
+        from: ZONES.HAND,
+        to: ZONES.TERRITORY,
+        cardId: weaponEnh.id,
+        coords: { attachTo: nonWarriorHero.id },
+      });
+      expect(illegalWpnCmd.canUndo).toBe(false);
+      expect(weaponEnh.zone).toBe(ZONES.HAND);
+      expect(weaponEnh.attachedTo).toBeNull();
+
+      // 3. Legal: Weapon Enhancement attaches to matching Warrior Hero
+      const legalWpnCmd = new MoveCardCommand(room, c1);
+      legalWpnCmd.execute({
+        from: ZONES.HAND,
+        to: ZONES.TERRITORY,
+        cardId: weaponEnh.id,
+        coords: { attachTo: warriorHero.id },
+      });
+      expect(legalWpnCmd.canUndo).toBe(true);
+      expect(room.cardLookup.get(weaponEnh.id).attachedTo).toBe(warriorHero.id);
+
+      // 4. Legal: Card with explicit "Place on" ability attaches to target Hero
+      const legalPlaceCmd = new MoveCardCommand(room, c1);
+      legalPlaceCmd.execute({
+        from: ZONES.TERRITORY,
+        to: ZONES.TERRITORY,
+        cardId: placeOnCard.id,
+        coords: { attachTo: nonWarriorHero.id },
+      });
+      expect(legalPlaceCmd.canUndo).toBe(true);
+      expect(room.cardLookup.get(placeOnCard.id).attachedTo).toBe(nonWarriorHero.id);
+    });
+  });
 });

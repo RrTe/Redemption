@@ -120,6 +120,7 @@ class GameRoom extends colyseus.Room {
     this.humanSessionId = null;
     this.botSessionId = null;
     this._botJoinToken = isBotMatch ? crypto.randomBytes(16).toString("hex") : null;
+    this.scenarioId = options?.scenarioId ? String(options.scenarioId) : "";
     this._explicitFirstPlayerMethod = Boolean(options?.firstPlayerMethod);
     this.firstPlayerMethod = normalizeFirstPlayerMethod(options?.firstPlayerMethod);
 
@@ -134,6 +135,7 @@ class GameRoom extends colyseus.Room {
       name: roomName,
       isArenaMode: isArenaMode,
       isBotMatch: isBotMatch,
+      firstPlayerMethod: this.firstPlayerMethod,
       ...(preparedBot ? { botDifficulty: preparedBot.difficulty } : {}),
     });
     logger.info(

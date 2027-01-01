@@ -347,8 +347,13 @@ class SpecialTargetingRules {
    * @param {object} [targetDef={}] AST target definition.
    * @returns {boolean} True if `sourceCard` is a valid self target.
    */
-  static matchesSelfTarget(sourceCard, targetDef = {}) {
+  static matchesSelfTarget(sourceCard, targetDef = {}, context = {}) {
     if (!sourceCard) return false;
+    // Self-place abilities (e.g. Dominant "Place in territory as an Evil Curse") target
+    // the source card itself while declaring its placed role in `target_type`.
+    if (context?.actionType === AST_ACTIONS.PLACE) {
+      return true;
+    }
     const rawType = String(targetDef.target_type || "").toLowerCase().trim();
     if (!rawType || rawType === "self" || rawType === "this card" || rawType === "card") {
       return true;

@@ -681,6 +681,8 @@ class BattleService {
     NegateSuppressionService.onBattleEnd(roomOrState);
     RestrictService.onBattleEnd(roomOrState);
     PreventService.onBattleEnd(roomOrState);
+    const { BattleNextCardInterceptorService } = require("./BattleNextCardInterceptorService");
+    BattleNextCardInterceptorService.clearAll(roomOrState);
     GainHandler.expireGrantedModifiers(roomOrState, ["until_end_of_battle"]);
     FirstStrikeHandler.expireFirstStrike(roomOrState, ["until_end_of_battle"]);
     ParalyzeHandler.expireParalyzeEffects(roomOrState, ["until_end_of_battle"]);

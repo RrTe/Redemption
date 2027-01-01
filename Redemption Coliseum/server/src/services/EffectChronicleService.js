@@ -946,12 +946,22 @@ class EffectChronicleService {
     if (!rec || rec.cardId !== cardId) return false;
     if (rec.status === EXECUTION_STATUS.NEGATED || rec.status === EXECUTION_STATUS.SUSPENDED) return false;
 
+    const IN_PLAY_PLACE_ZONES = new Set([
+      ZONES.TERRITORY,
+      ZONES.BATTLEFIELD,
+      ZONES.ARTIFACT,
+      ZONES.SET_ASIDE,
+    ]);
     const stayedByPlacement = Array.isArray(rec.steps) && rec.steps.some((step) => {
       if (!step || step.reverted) return false;
       const act = String(step.action || step.snapshot?.action || "").toLowerCase();
       if (act !== "place" && act !== "equip" && act !== "hold") return false;
       const moved = step.snapshot?.movedCards || [];
-      return moved.some((m) => m?.cardId === cardId && (m.toZone === ZONES.TERRITORY || m.toZone === ZONES.BATTLEFIELD || m.toZone === ZONES.SET_ASIDE));
+      if (moved.some((m) => m?.cardId === cardId && IN_PLAY_PLACE_ZONES.has(m.toZone))) {
+        return true;
+      }
+      const placed = step.snapshot?.placedChanges || [];
+      return placed.some((p) => p?.cardId === cardId && IN_PLAY_PLACE_ZONES.has(p.toZone));
     });
     if (stayedByPlacement) return true;
 

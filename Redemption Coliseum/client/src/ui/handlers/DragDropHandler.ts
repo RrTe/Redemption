@@ -337,13 +337,16 @@ export class DragDropHandler {
       this.elementManager.hideZoneHighlight();
     }
 
+    const isArenaDragMode = Boolean(this.room.state?.isArenaMode ?? (this.room.state as any)?.isSandboxMode);
     const target = hitObjects.find(
       (obj) =>
         obj instanceof CardUI &&
         obj !== gameObject &&
         (obj as CardUI).currentZone !== ZONES.HAND &&
         !PILE_ZONES.includes((obj as CardUI).currentZone) &&
-        (obj as CardUI).cardData.Type !== "Lost Soul",
+        (obj as CardUI).cardData.Type !== "Lost Soul" &&
+        (isArenaDragMode ||
+          MovementRules.canAttachCardToTarget(gameObject.cardData, (obj as CardUI).cardData).valid),
     ) as CardUI | undefined;
 
     if (target) {
@@ -490,6 +493,15 @@ export class DragDropHandler {
     const targetOwnerId = dropZone.getData("ownerId");
 
     let attachTarget = this.currentDragTarget;
+    const isArenaDropMode = Boolean(this.room.state?.isArenaMode ?? (this.room.state as any)?.isSandboxMode);
+    if (
+      attachTarget &&
+      !isArenaDropMode &&
+      !MovementRules.canAttachCardToTarget(gameObject.cardData, attachTarget.cardData).valid
+    ) {
+      attachTarget = null;
+    }
+
     if (attachTarget) {
       const targetBounds = attachTarget.getBounds();
       const isOverTarget = Phaser.Geom.Rectangle.Contains(

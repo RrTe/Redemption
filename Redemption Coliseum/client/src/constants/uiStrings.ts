@@ -133,6 +133,8 @@ export const UI_STRINGS = Object.freeze({
     MULTIPLAYER_HEADER: "Multiplayer",
     SINGLE_PLAYER_HEADER: "Single Player",
     OPEN_GAMES_HEADER: "Open Games",
+    FIRST_PLAYER_METHOD_BADGE: (methodLabel: string) => `First Player: ${methodLabel}`,
+    ROOM_FIRST_PLAYER_TOOLTIP: (methodLabel: string) => `Starting Player: ${methodLabel}`,
     ROTATE_LANDSCAPE_HINT: "Rotate device to landscape for best experience",
   },
   BATTLE_HUD: {

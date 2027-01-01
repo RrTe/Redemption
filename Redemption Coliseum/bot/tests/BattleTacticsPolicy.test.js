@@ -907,3 +907,194 @@ test("BattleTacticsPolicy checks add-to-battle Dominant (e.g. Warrior Overtaken)
   assert.equal(action?.payload.cardId, "dom_wo");
   assert.equal(action?.payload.to, ZONES.TERRITORY);
 });
+
+test("BattleTacticsPolicy chooses opposite alignment of active battle Enhancement over older Territory/Artifact cards for different-alignment dual cards (e.g. Three Woes)", () => {
+  const astLookup = new AstMetadataLookup({
+    rawData: {
+      dom_three_woes: {
+        sides: {
+          shared: {
+            abilities: [
+              {
+                ability_id: "three_woes_place_and_negate",
+                activation_mode: "immediate",
+                effects: [
+                  {
+                    step: 1,
+                    action: "place",
+                    target: { selection_mode: "automatic_self", zone_owner: "controller", scope: ["in_play"], target_type: "curse", alignment: "evil" },
+                  },
+                  {
+                    step: 2,
+                    action: "negate",
+                    target: {
+                      selection_mode: "manual_controller",
+                      zone_owner: "either",
+                      scope: ["in_play", "set_aside"],
+                      target_type: "card",
+                      relative_filters: [
+                        { attribute: "alignment", relation: "different", reference: "self" },
+                      ],
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    },
+  });
+  const tactics = new BattleTacticsPolicy({ astLookup });
+
+  const threeWoes = makeCard({
+    id: "dom_tw",
+    templateId: "dom_three_woes",
+    Name: "Three Woes (RoJ)",
+    Type: CARD_TYPES.DOMINANT,
+    Alignment: "Good/Evil",
+    zone: ZONES.HAND,
+    controllerId: BOT_ID,
+  });
+
+  // Case 1: Opponent has an active Good Enhancement in Battle, plus older Evil Artifact & Evil Territory cards.
+  // Bot must choose inGameAlignment: "Evil" so Three Woes can negate the active Good Enhancement in Battle.
+  const myEc = makeCard({
+    id: "bot_ec",
+    Type: CARD_TYPES.EC,
+    Alignment: "Evil",
+    Strength: "5",
+    Toughness: "5",
+    controllerId: BOT_ID,
+    zone: ZONES.BATTLEFIELD,
+  });
+  const oppHero = makeCard({
+    id: "opp_hero",
+    Type: CARD_TYPES.HERO,
+    Alignment: "Good",
+    Strength: "6",
+    Toughness: "6",
+    controllerId: OPP_ID,
+    zone: ZONES.BATTLEFIELD,
+  });
+  const oppGoodBattleEnh = makeCard({
+    id: "opp_ge_battle",
+    Name: "Authority of Christ",
+    Type: CARD_TYPES.GE,
+    Alignment: "Good",
+    Strength: "2",
+    Toughness: "2",
+    SpecialAbility: "Negate an evil card.",
+    controllerId: OPP_ID,
+    zone: ZONES.BATTLEFIELD,
+  });
+  const oppOldEvilArtifact = makeCard({
+    id: "opp_art_evil",
+    Name: "Unholy Writ",
+    Type: CARD_TYPES.ARTIFACT,
+    Alignment: "Evil",
+    SpecialAbility: "Deactivate at end of turn.",
+    controllerId: OPP_ID,
+    zone: ZONES.ARTIFACT,
+  });
+  const oppOldEvilTerr = makeCard({
+    id: "opp_terr_evil",
+    Name: "Idle Evil Card",
+    Type: CARD_TYPES.EC,
+    Alignment: "Evil",
+    Strength: "7",
+    Toughness: "7",
+    controllerId: OPP_ID,
+    zone: ZONES.TERRITORY,
+  });
+
+  const actionVsGoodBattle = tactics.decideBattleSwingDominantAction(
+    makeState({
+      activePlayer: OPP_ID,
+      currentPhase: PHASES.BATTLE,
+      battlefield: [myEc, oppHero, oppGoodBattleEnh],
+      battle: { initiativePlayerId: BOT_ID, stateReason: BATTLE_STATE_REASON.LOSING_NUMBERS, blockOccurred: true },
+      botPlayer: { hand: [threeWoes] },
+      oppPlayer: { territory: [oppOldEvilTerr], artifact: [oppOldEvilArtifact] },
+    }),
+    BOT_ID,
+  );
+  assert.equal(actionVsGoodBattle?.payload.cardId, "dom_tw");
+  assert.equal(actionVsGoodBattle?.payload.inGameAlignment, "Evil");
+
+  // Case 2 (symmetric): Opponent has an active Evil Enhancement in Battle, plus older Good Artifact & Good Territory cards.
+  // Bot must choose inGameAlignment: "Good" so Three Woes can negate the active Evil Enhancement in Battle.
+  const myHero = makeCard({
+    id: "bot_hero",
+    Type: CARD_TYPES.HERO,
+    Alignment: "Good",
+    Strength: "5",
+    Toughness: "5",
+    controllerId: BOT_ID,
+    zone: ZONES.BATTLEFIELD,
+  });
+  const oppEc = makeCard({
+    id: "opp_ec",
+    Type: CARD_TYPES.EC,
+    Alignment: "Evil",
+    Strength: "6",
+    Toughness: "6",
+    controllerId: OPP_ID,
+    zone: ZONES.BATTLEFIELD,
+  });
+  const oppEvilBattleEnh = makeCard({
+    id: "opp_ee_battle",
+    Name: "Wickedness of the Belt",
+    Type: CARD_TYPES.EE,
+    Alignment: "Evil",
+    Strength: "2",
+    Toughness: "2",
+    SpecialAbility: "Discard a Hero.",
+    controllerId: OPP_ID,
+    zone: ZONES.BATTLEFIELD,
+  });
+  const oppOldGoodArtifact = makeCard({
+    id: "opp_art_good",
+    Name: "Ark of the Covenant",
+    Type: CARD_TYPES.ARTIFACT,
+    Alignment: "Good",
+    SpecialAbility: "Old territory artifact.",
+    controllerId: OPP_ID,
+    zone: ZONES.ARTIFACT,
+  });
+  const oppOldGoodTerr = makeCard({
+    id: "opp_terr_good",
+    Name: "Idle Good Hero",
+    Type: CARD_TYPES.HERO,
+    Alignment: "Good",
+    Strength: "7",
+    Toughness: "7",
+    controllerId: OPP_ID,
+    zone: ZONES.TERRITORY,
+  });
+  const oppLostSoul = makeCard({
+    id: "opp_ls",
+    Type: CARD_TYPES.LOST_SOUL,
+    Alignment: "Neutral",
+    controllerId: OPP_ID,
+    zone: ZONES.LAND_OF_BONDAGE,
+  });
+
+  const actionVsEvilBattle = tactics.decideBattleSwingDominantAction(
+    makeState({
+      activePlayer: BOT_ID,
+      currentPhase: PHASES.BATTLE,
+      battlefield: [myHero, oppEc, oppEvilBattleEnh],
+      battle: { initiativePlayerId: BOT_ID, stateReason: BATTLE_STATE_REASON.LOSING_NUMBERS, blockOccurred: true },
+      botPlayer: { hand: [threeWoes] },
+      oppPlayer: {
+        territory: [oppOldGoodTerr],
+        artifact: [oppOldGoodArtifact],
+        land_of_bondage: [oppLostSoul],
+      },
+    }),
+    BOT_ID,
+  );
+  assert.equal(actionVsEvilBattle?.payload.cardId, "dom_tw");
+  assert.equal(actionVsEvilBattle?.payload.inGameAlignment, "Good");
+});

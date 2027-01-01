@@ -161,19 +161,33 @@ class NegateHandler {
       AbilityControlHelper.isOngoingNegateEffect(effect) &&
       this._shouldRegisterOngoingSuppression(effect, resolved)
     ) {
-      suppressionSpec = {
-        sourceCardId: sourceCard?.id || item?.cardId || "",
-        controllerId: player.sessionId,
-        ability,
-        effect,
-        targetCardIds: [...(resolved.targetCardIds || [])],
-        sourcePlayedAtSeq,
-      };
-      createdSuppressionId = this._registerOngoingSuppression(room, player, sourceCard, ability, effect, {
-        targetCardIds: resolved.targetCardIds,
-        sourcePlayedAtSeq,
-        affectableRecords: affectable,
-      });
+      const rawTargetIds = Array.isArray(resolved.targetCardIds) ? resolved.targetCardIds : [];
+      const isTargetedOngoing = rawTargetIds.length > 0;
+      const filteredTargetIds = isTargetedOngoing
+        ? this._collectPreventableTargetIds(
+            room,
+            sourceCard,
+            ability,
+            rawTargetIds,
+            blocked,
+            sourcePlayedAtSeq
+          )
+        : [];
+      if (!isTargetedOngoing || filteredTargetIds.length > 0) {
+        suppressionSpec = {
+          sourceCardId: sourceCard?.id || item?.cardId || "",
+          controllerId: player.sessionId,
+          ability,
+          effect,
+          targetCardIds: [...filteredTargetIds],
+          sourcePlayedAtSeq,
+        };
+        createdSuppressionId = this._registerOngoingSuppression(room, player, sourceCard, ability, effect, {
+          targetCardIds: filteredTargetIds,
+          sourcePlayedAtSeq,
+          affectableRecords: affectable,
+        });
+      }
     } else if (this._shouldRegisterPreventUncompletedSuppression(room, sourceCard, ability, effect, resolved)) {
       const targetIdsForSuppression = this._collectPreventableTargetIds(
         room,
@@ -516,7 +530,12 @@ class NegateHandler {
     for (const cid of Array.isArray(targetCardIds) ? targetCardIds : []) {
       if (!cid || cid === sourceCard?.id || blockedCardIds.has(cid)) continue;
       const tc = room.cardLookup?.get?.(cid);
-      if (!tc || !eligibleZones.has(tc.zone) || !tc.templateId) continue;
+      if (!tc || !eligibleZones.has(tc.zone)) continue;
+      if (AbilityControlHelper.isCardCannotBeNegated(room, tc, sourceCard, ability)) continue;
+      if (!tc.templateId) {
+        out.push(cid);
+        continue;
+      }
       const sideCheck = AbilityModifierService.canAffectAbility({
         sourceCard,
         sourceAbility: ability || null,

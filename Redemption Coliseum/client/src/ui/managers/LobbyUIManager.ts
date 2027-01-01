@@ -14,6 +14,19 @@ import {
   type BotDeckId,
   type BotDifficulty,
 } from "../../../../shared/botConstants.js";
+import {
+  DEFAULT_FIRST_PLAYER_METHOD,
+  normalizeFirstPlayerMethod,
+} from "../../../../shared/firstPlayerConstants.js";
+import type { FirstPlayerMethod } from "../../managers/SettingsManager";
+
+const FIRST_PLAYER_METHOD_ICONS: Record<FirstPlayerMethod, string> = {
+  dice: "🎲",
+  coin: "🪙",
+  rps: "✂️",
+  rarity_draw: "🃏",
+  auto: "⚡",
+};
 
 // "fairydust" bitmap font has asymmetric vertical metrics; shifting by -5px centers it optically.
 const FAIRYDUST_VERTICAL_CENTER_OFFSET = -5;
@@ -63,6 +76,7 @@ export class LobbyUIManager {
   public deckSelectBtn!: Phaser.GameObjects.Container;
   public loadGameBtn!: Phaser.GameObjects.Container;
   public reconnectBtn!: Phaser.GameObjects.Container;
+  public firstPlayerMethodText!: Phaser.GameObjects.Text;
   public settingsButton!: SidebarButton;
   public exitButton!: SidebarButton;
   public helpButton!: SidebarButton;
@@ -267,6 +281,25 @@ export class LobbyUIManager {
       .setOrigin(0.5)
       .setTint(0xfff0a0)
       .setDropShadow(3, 3, 0x000000, 1);
+
+    this.firstPlayerMethodText = this.scene.add
+      .text(width / 2, height * 0.65, "", {
+        fontFamily: "'Segoe UI', 'Trebuchet MS', Arial, sans-serif",
+        fontSize: "13px",
+        fontStyle: "bold",
+        color: "#e6d2a2",
+        stroke: "#090502",
+        strokeThickness: 2,
+        resolution: textResolution,
+      })
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    this.firstPlayerMethodText.on("pointerdown", () => {
+      this.soundManager.playSound("UI_TOGGLE");
+      this.scene.scene.pause();
+      this.scene.scene.launch("SettingsDialogScene", { parentScene: "LobbyScene" });
+    });
+    this.updateFirstPlayerMethodBadge(DEFAULT_FIRST_PLAYER_METHOD);
 
     // Liste Container & Maske
     this.listContainer = this.scene.add.container(0, 0);
@@ -548,9 +581,9 @@ export class LobbyUIManager {
         );
         const textObj = btn.getByName("text") as Phaser.GameObjects.BitmapText | undefined;
         const shadowObj = btn.getByName("text_shadow") as Phaser.GameObjects.BitmapText | undefined;
-        if (textObj) textObj.x = 12;
-        if (shadowObj) shadowObj.x = 14;
-        this.fitButtonLabelToWidth(btn, contentW - 56);
+        if (textObj) textObj.x = 0;
+        if (shadowObj) shadowObj.x = 2;
+        this.fitButtonLabelToWidth(btn, contentW - 84);
 
         const isArena = Boolean(room.metadata?.isArenaMode ?? room.metadata?.isSandboxMode);
         const iconKey = isArena ? "icon_arena" : "icon_standard";
@@ -575,7 +608,33 @@ export class LobbyUIManager {
           joinCallback(room.roomId, btn);
         });
 
-        rowContainer.add([btn, modeIcon]);
+        const fpMethod = normalizeFirstPlayerMethod(room.metadata?.firstPlayerMethod) as FirstPlayerMethod;
+        const fpLabel = UI_STRINGS.SETTINGS.FIRST_PLAYER_METHODS[fpMethod];
+        const fpIcon = this.scene.add
+          .text(contentW / 2 - 22, 0, FIRST_PLAYER_METHOD_ICONS[fpMethod], {
+            fontSize: "17px",
+            color: "#ffe44d",
+            resolution: ViewportManager.getTextResolution(),
+          })
+          .setOrigin(0.5)
+          .setInteractive({ useHandCursor: true });
+        fpIcon.on("pointerover", () => {
+          const bounds = fpIcon.getBounds();
+          TooltipManager.show(
+            bounds.centerX,
+            bounds.top,
+            UI_STRINGS.LOBBY.ROOM_FIRST_PLAYER_TOOLTIP(fpLabel),
+          );
+        });
+        fpIcon.on("pointerout", () => {
+          TooltipManager.hide();
+        });
+        fpIcon.on("pointerdown", () => {
+          this.soundManager.playSound("UI_TOGGLE");
+          joinCallback(room.roomId, btn);
+        });
+
+        rowContainer.add([btn, modeIcon, fpIcon]);
         this.listContainer.add(rowContainer);
       });
     }
@@ -690,6 +749,15 @@ export class LobbyUIManager {
 
   public closeBotDeckDropdown() {
     this.botDeckDropdown?.close();
+  }
+
+  public updateFirstPlayerMethodBadge(rawMethod?: string | null) {
+    if (!this.firstPlayerMethodText) return;
+    const method = normalizeFirstPlayerMethod(rawMethod) as FirstPlayerMethod;
+    const label = UI_STRINGS.SETTINGS.FIRST_PLAYER_METHODS[method];
+    this.firstPlayerMethodText.setText(
+      `${FIRST_PLAYER_METHOD_ICONS[method]} ${UI_STRINGS.LOBBY.FIRST_PLAYER_METHOD_BADGE(label)}`,
+    );
   }
 
   public setSinglePlayerVisible(visible: boolean) {
@@ -861,7 +929,7 @@ export class LobbyUIManager {
     if (isMultiColumn) {
       // Uniform panel height based on the 4-row grid (or 3-row when neither Reconnect nor 4+ rooms exist)
       const totalGridRows = hasReconnect || this.openRoomsCount >= 4 ? 4 : 3;
-      const panelBottomY = rowY[totalGridRows - 1] + (isMobileLandscape ? 34 : 38) * uiScale;
+      const panelBottomY = rowY[totalGridRows - 1] + (isMobileLandscape ? 46 : 52) * uiScale;
 
       this.drawColumnPanel(leftX, panelTopY, panelBottomY, uiScale);
       if (hasOpenGames) {
@@ -898,6 +966,12 @@ export class LobbyUIManager {
         this.loadGameBtn.setPosition(leftX, rowY[mpIdx++]);
         this.loadGameBtn.setData("baseScale", uiScale);
         this.loadGameBtn.setScale(uiScale);
+      }
+      if (this.firstPlayerMethodText) {
+        const lastMpRowY = rowY[Math.max(0, mpIdx - 1)];
+        this.firstPlayerMethodText
+          .setPosition(leftX, lastMpRowY + (isMobileLandscape ? 33 : 37) * uiScale)
+          .setScale(uiScale);
       }
 
       // Right column: Single Player — ALWAYS anchored to compact top rows rowY[0], rowY[1], rowY[2] (rowY[3] stays empty!)
@@ -950,8 +1024,13 @@ export class LobbyUIManager {
         this.loadGameBtn.setData("baseScale", uiScale);
         this.loadGameBtn.setScale(uiScale);
       }
-      this.drawColumnPanel(leftX, mpPanelTop, currentY + 36 * uiScale, uiScale);
-      currentY += 74 * uiScale;
+      if (this.firstPlayerMethodText) {
+        this.firstPlayerMethodText
+          .setPosition(leftX, currentY + 34 * uiScale)
+          .setScale(uiScale);
+      }
+      this.drawColumnPanel(leftX, mpPanelTop, currentY + 50 * uiScale, uiScale);
+      currentY += 84 * uiScale;
 
       this.singlePlayerHeader?.setVisible(this.isSinglePlayerVisible);
       if (this.isSinglePlayerVisible && this.singlePlayerBtn) {
@@ -1274,6 +1353,7 @@ export class LobbyUIManager {
     this.deckSelectBtn?.destroy();
     this.loadGameBtn?.destroy();
     this.reconnectBtn?.destroy();
+    this.firstPlayerMethodText?.destroy();
     this.settingsButton?.destroy();
     this.exitButton?.destroy();
     this.helpButton?.destroy();

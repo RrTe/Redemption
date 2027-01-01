@@ -470,4 +470,83 @@ describe("Starting Player Determination & Strict 4-Rarity Draw", () => {
       expect(summary.players.p2.souls).toBe(3);
     });
   });
+
+  describe("Multiplayer Standard & Arena First-Player Determination", () => {
+    test("runs FirstPlayerService in Multiplayer Arena mode using host method and blocks moves until resolved", () => {
+      const { room, state, client1, client2, player1, player2 } = createInteractiveRoom(
+        FIRST_PLAYER_METHODS.COIN,
+        { isBotMatch: false },
+      );
+      state.isArenaMode = true;
+      room.readyClients = new Set();
+
+      // Simulate both players becoming ready in Multiplayer Arena
+      MatchService.handlePlayerReady(room, client1);
+      expect(room.clock.setTimeout).not.toHaveBeenCalled();
+
+      MatchService.handlePlayerReady(room, client2);
+      expect(room.clock.setTimeout).toHaveBeenCalledTimes(1);
+      const startCb = room.clock.setTimeout.mock.calls[0][0];
+      startCb();
+
+      // Both players receive hands and synchronized picking overlay state before Turn 1
+      expect(player1.hand.length).toBe(8);
+      expect(player2.hand.length).toBe(8);
+      expect(state.awaitingFirstPlayerChoice).toBe(true);
+      expect(state.currentPhase).toBe("");
+      const roll = JSON.parse(state.firstPlayerRollJson);
+      expect(roll.method).toBe(FIRST_PLAYER_METHODS.COIN);
+      expect(roll.stage).toBe("picking");
+
+      // Premature move in Arena mode is blocked while awaitingFirstPlayerChoice is true
+      const premature = player1.hand[0];
+      new MoveCardCommand(room, client1).execute({
+        from: ZONES.HAND,
+        to: ZONES.TERRITORY,
+        cardId: premature.id,
+      });
+      expect(player1.territory.length).toBe(0);
+      expect(client1.send).toHaveBeenCalledWith(
+        "cardMoveFailed",
+        expect.objectContaining({ cardId: premature.id }),
+      );
+
+      // Host picks Heads -> resolves -> winner chooses Go First -> Arena Turn 1 starts
+      new ChooseFirstPlayerCommand(room, client1).execute({
+        action: "pick",
+        coinFace: "heads",
+      });
+      const resolved = JSON.parse(state.firstPlayerRollJson);
+      expect(resolved.stage).toBe("resolved");
+      const winnerClient = resolved.winnerId === "p1" ? client1 : client2;
+      new ChooseFirstPlayerCommand(room, winnerClient).execute({
+        action: "turn_order",
+        choice: FIRST_PLAYER_CHOICES.FIRST,
+      });
+
+      expect(state.awaitingFirstPlayerChoice).toBe(false);
+      expect(state.startingPlayerId).toBe(resolved.winnerId);
+      expect(state.activePlayer).toBe(resolved.winnerId);
+      expect(state.currentPhase).toBe(PHASES.DRAW);
+      expect(state.drawStep).toBe("completed");
+    });
+
+    test("skips FirstPlayerService when scenarioId is present", () => {
+      const { room, state, client1, client2 } = createInteractiveRoom(
+        FIRST_PLAYER_METHODS.DICE,
+        { scenarioId: "tutorial_battle_1" },
+      );
+      room.readyClients = new Set();
+
+      MatchService.handlePlayerReady(room, client1);
+      MatchService.handlePlayerReady(room, client2);
+      const startCb = room.clock.setTimeout.mock.calls[0][0];
+      startCb();
+
+      expect(state.awaitingFirstPlayerChoice).toBe(false);
+      expect(state.firstPlayerRollJson).toBe("");
+      expect(state.currentPhase).toBe(PHASES.DRAW);
+      expect(["p1", "p2"]).toContain(state.startingPlayerId);
+    });
+  });
 });

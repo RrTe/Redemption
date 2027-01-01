@@ -399,8 +399,8 @@ describe("NegateHandler (Instant Negate & Chained Negate-on-Negate)", () => {
     expect(domRec.status).toBe(EXECUTION_STATUS.COMPLETED);
     expect(cbiRec.status).toBe(EXECUTION_STATUS.COMPLETED);
     expect(res.logEntry).toMatch(/cannot be negated/i);
-    expect(res.logEntry).toMatch(/Dominant cannot be negated/i);
     expect(res.logEntry).toMatch(/cannot be interrupted/i);
+    expect(Boolean(domCard.isNegated)).toBe(false);
 
     // Pre-existing negate (sourcePlayedAtSeq < targetPlayedAtSeq) DOES affect CBI ability (REG CBI timing)
     const preExistingRes = AstEffectRunner.runSingleEffect(negateAll, {
@@ -413,6 +413,70 @@ describe("NegateHandler (Instant Negate & Chained Negate-on-Negate)", () => {
     expect(preExistingRes.handled).toBe(true);
     expect(cbiRec.status).toBe(EXECUTION_STATUS.NEGATED);
     expect(room.cardLookup.get(h3.id).zone).toBe(ZONES.BATTLEFIELD);
+  });
+
+  test("filters cannot_be_negated cards out of manual negate targeting and never sets isNegated (NEG overlay) on protected cards", () => {
+    const { room, p1, p2, addCard } = createMockRoom();
+    const threeWoes = addCard(p1, ZONES.TERRITORY, {
+      id: "tw-1",
+      Name: "Three Woes (RoJ)",
+      Type: "Dominant",
+      Alignment: "Good/Evil",
+      inGameType: "Dominant",
+      inGameAlignment: "Good",
+    });
+    const cbnCard = addCard(p2, ZONES.TERRITORY, {
+      id: "ec-cbn-1",
+      Name: "Protected Evil Character",
+      Type: "Evil Character",
+      Alignment: "Evil",
+      SpecialAbility: "Cannot be negated. Discard a Hero.",
+      modifiers: [{ modifier_type: "cannot_be_negated", applies_to: "this_side" }],
+    });
+    const normalCard = addCard(p2, ZONES.TERRITORY, {
+      id: "ec-norm-1",
+      Name: "Normal Evil Character",
+      Type: "Evil Character",
+      Alignment: "Evil",
+      SpecialAbility: "Draw 1.",
+    });
+
+    const manualOngoingNegate = {
+      step: 1,
+      action: AST_ACTIONS.NEGATE,
+      effect_type: "ongoing",
+      duration: "one_round",
+      target: {
+        selection_mode: AST_SELECTION_MODES.MANUAL_CONTROLLER,
+        zone_owner: "opponent",
+        scope: [AST_SCOPES.IN_PLAY],
+        alignment: "evil",
+        count: { fixed_value: 1 },
+      },
+    };
+
+    // 1. Target selection excludes the cannot_be_negated card
+    const promptRes = AstEffectRunner.runSingleEffect(manualOngoingNegate, {
+      room,
+      player: p1,
+      card: threeWoes,
+      item: { id: "it-tw-prompt", cardId: threeWoes.id },
+    });
+    expect(promptRes.awaitingTargetSelection).toBe(true);
+    expect(promptRes.eligible.eligibleCardIds).toContain(normalCard.id);
+    expect(promptRes.eligible.eligibleCardIds).not.toContain(cbnCard.id);
+
+    // 2. Even if forced directly onto the CBN card, ongoing suppression & NEG overlay are NOT applied
+    const forcedRes = AstEffectRunner.runSingleEffect(manualOngoingNegate, {
+      room,
+      player: p1,
+      card: threeWoes,
+      item: { id: "it-tw-forced", cardId: threeWoes.id },
+      options: { targetCardIds: [cbnCard.id] },
+    });
+    expect(forcedRes.handled).toBe(true);
+    expect(forcedRes.snapshot?.negateRecord?.createdSuppressionId).toBeNull();
+    expect(Boolean(cbnCard.isNegated)).toBe(false);
   });
 
   test("chained Negate-on-Negate (E1 <- N1 <- N2) reactivates E1 and re-executes its discard", () => {

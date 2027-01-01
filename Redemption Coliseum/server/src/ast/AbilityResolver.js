@@ -2583,6 +2583,18 @@ class AbilityResolver {
       };
     }
 
+    const { BattleNextCardInterceptorService } = require("../services/BattleNextCardInterceptorService");
+    if (BattleNextCardInterceptorService.isBattleNextCardInterceptor(step)) {
+      return {
+        isViable: true,
+        hasSupportedTargets: true,
+        hasUnsupportedEffect: false,
+        blockedByRound1Reserve: false,
+        canInspectOpponentReserve: false,
+        searchedPiles: [],
+      };
+    }
+
     if (step.target?.selection_mode === AST_SELECTION_MODES.AUTOMATIC_SELF) {
       const selfValid = SpecialTargetingRules.matchesSelfTarget(card, step.target, {
         room: this.room,

@@ -112,6 +112,7 @@ function normalizeStepNode(node, isCost) {
     ),
     excludeSelf: Boolean(target.exclude_self),
     selectionMode: String(target.selection_mode || "").toLowerCase(),
+    relativeFilters: Array.isArray(target.relative_filters) ? target.relative_filters : [],
     battleRestriction: String(node?.battle_restriction || "").toLowerCase(),
     rawTarget: target,
     strengthMod,
@@ -453,6 +454,62 @@ export class AstMetadataLookup {
       if (!starOnly && ab.isStar) return false;
       return true;
     });
+  }
+
+  /**
+   * Returns non-star effects on `card` whose `relative_filters` require a different alignment
+   * relative to the card itself (e.g. *Three Woes*, *Drawn Sword*).
+   *
+   * @param {object} card Card snapshot.
+   * @returns {Array<object>} Matching normalized effect descriptors.
+   */
+  getDifferentAlignmentEffects(card) {
+    const abilities = this.getAbilitiesForCard(card, { includeStatic: false, starOnly: false });
+    const matches = [];
+    for (const ab of abilities) {
+      for (const eff of ab.effects) {
+        const filters = Array.isArray(eff.relativeFilters) ? eff.relativeFilters : [];
+        const hasDiffAlign = filters.some((rf) => {
+          const attr = String(rf?.attribute || "").toLowerCase();
+          const rel = String(rf?.relation || "").toLowerCase();
+          return attr === "alignment" && (rel === "different" || rel === "!=" || rel === "opposite");
+        });
+        if (hasDiffAlign) matches.push(eff);
+      }
+    }
+    return matches;
+  }
+
+  /**
+   * Checks whether `card` has active `cannot_be_negated` protection (Dominant inherent CBN,
+   * side-level CBN, all abilities CBN, or text fallback).
+   *
+   * @param {object | null} card Card snapshot.
+   * @returns {boolean} True when the card cannot be negated.
+   */
+  isCardCannotBeNegated(card) {
+    if (!card) return false;
+    if (CombatClassifier.isDominant(card)) return true;
+
+    if (card.templateId) {
+      const cardMeta = this.getCardMeta(card.templateId);
+      if (cardMeta) {
+        const activeSide = this._resolveActiveSideKey(cardMeta, card) || AST_CARD_SIDES.TOP;
+        if (
+          cardMeta.sideProtections?.[activeSide]?.cannotBeNegated ||
+          cardMeta.sideProtections?.[AST_CARD_SIDES.SHARED]?.cannotBeNegated
+        ) {
+          return true;
+        }
+        const abilities = this.getAbilitiesForCard(card, { includeStatic: true, starOnly: false });
+        if (abilities.length > 0) {
+          return abilities.every((ab) => ab.cannotBeNegated || ab.sideCannotBeNegated);
+        }
+        return false;
+      }
+    }
+
+    return /\bcannot\s+be\s+negated\b/i.test(String(card.SpecialAbility || ""));
   }
 
   /**

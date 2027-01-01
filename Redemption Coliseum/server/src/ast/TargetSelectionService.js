@@ -1887,6 +1887,13 @@ class TargetSelectionService {
     };
 
     if (actionType === AST_ACTIONS.NEGATE || actionType === AST_ACTIONS.INTERRUPT) {
+      if (actionType === AST_ACTIONS.NEGATE) {
+        const { AbilityControlHelper } = require("./handlers/AbilityControlHelper");
+        if (AbilityControlHelper.isCardCannotBeNegated(context.room, card, context.sourceCard, context.ability)) {
+          this._logTargetRejection(card, "cannot_be_negated", "card has active cannot_be_negated protection", context);
+          return true;
+        }
+      }
       const targetCheck = AbilityModifierService.canTargetAbility({
         sourceCard: context.sourceCard,
         sourceAbility: context.ability || null,

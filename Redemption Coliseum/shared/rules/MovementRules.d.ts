@@ -13,6 +13,7 @@ export const PLAY_RULE_ERRORS: Readonly<{
   TERRITORY_ENH_REQUIRES_MATCH: string;
   TERRITORY_ENH_LIMIT: string;
   WEAPON_ENH_REQUIRES_WARRIOR: string;
+  ILLEGAL_ATTACH: string;
   WAITING_OPPONENT_SI: string;
   MANUAL_DRAW_ARENA_ONLY: string;
   AWAITING_FIRST_PLAYER: string;
@@ -29,6 +30,8 @@ export class MovementRules {
   static isWeaponClass(card: any): boolean;
   static isWarriorClass(card: any): boolean;
   static findMatchingTerritoryCharacter(enhCard: any, player: any, options?: { requireWarrior?: boolean }): any | null;
+  static hasExplicitPlaceOnText(card: any): boolean;
+  static canAttachCardToTarget(card: any, targetCard: any, options?: { matchesPlaceOnEffect?: (card: any, targetCard: any) => boolean }): RuleValidationResult;
   static resolveArtifactDropZone(card: any, fromZone: string, toZone: string, options?: { isUndo?: boolean; isAbilityAction?: boolean; actingPlayerId?: string; targetPlayerId?: string }): string;
   static lostSoulMovementRule(ctx: RuleContext): RuleValidationResult;
   static foreignPileRule(ctx: RuleContext): RuleValidationResult;

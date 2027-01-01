@@ -377,6 +377,18 @@ class EffectMutationReverser {
       card.isCaptured = Boolean(chg.prevIsCaptured);
     }
 
+    // 1h2. Restore in-play placement flag changes (e.g. Dominants placed in Territory via `place`)
+    const placedChanges = Array.isArray(snapshot.placedChanges) ? snapshot.placedChanges : [];
+    for (let i = placedChanges.length - 1; i >= 0; i--) {
+      const chg = placedChanges[i];
+      const card = chg?.cardId ? room.cardLookup?.get?.(chg.cardId) : null;
+      if (!card) continue;
+      if (chg._reapplyIsPlaced === undefined) {
+        chg._reapplyIsPlaced = Boolean(card.isPlaced);
+      }
+      card.isPlaced = Boolean(chg.prevIsPlaced);
+    }
+
     // 1i. Restore End the Battle phase, flags, and cleared Chronicle items
     if (snapshot.endBattleState) {
       const eb = snapshot.endBattleState;
@@ -820,6 +832,11 @@ class EffectMutationReverser {
     if (snapshot.preventionEntryId) {
       const { PreventService } = require("../services/PreventService");
       PreventService.removeById(room, snapshot.preventionEntryId);
+    }
+
+    if (snapshot.registeredBattleInterceptorId) {
+      const { BattleNextCardInterceptorService } = require("../services/BattleNextCardInterceptorService");
+      BattleNextCardInterceptorService.remove(room, snapshot.registeredBattleInterceptorId);
     }
 
     if (snapshot.preventedByEntry?.id) {

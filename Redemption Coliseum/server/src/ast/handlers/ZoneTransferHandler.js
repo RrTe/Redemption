@@ -2,6 +2,7 @@
 const { moveCard, getZoneCollection } = require("../../services/cardService");
 const { MoveCardSnapshotHelper } = require("../../commands/MoveCardSnapshotHelper");
 const { ZONES } = require("../../../../shared/zones");
+const { PHASES } = require("../../../../shared/phases");
 const { CARD_TYPES, ALIGNMENTS, MAX_HAND_SIZE } = require("../../../../shared/card-constants");
 const {
   AST_ACTIONS,
@@ -21,7 +22,15 @@ const { BattleService } = require("../../services/BattleService");
 const { VictoryService } = require("../../services/VictoryService");
 const { SearchTracker } = require("../../services/SearchTracker");
 const { shouldRevealCardInLog } = require("../../utils/targetVerificationHelper");
+const { formatCardLink } = require("../../utils/gameLogFormatter");
 const logger = require("../../utils/logger");
+
+const IN_PLAY_PLACE_ZONES = new Set([
+  ZONES.TERRITORY,
+  ZONES.BATTLEFIELD,
+  ZONES.ARTIFACT,
+  ZONES.SET_ASIDE,
+]);
 
 /**
  * Handler for executing zone transfer ability primitives:
@@ -186,6 +195,7 @@ class ZoneTransferHandler {
     }
 
     const transferredSnapshots = [];
+    const placedChanges = [];
     const attachmentChanges = [];
     const setAsideChanges = [];
     const logEntries = [...replRes.logEntries];
@@ -256,6 +266,26 @@ class ZoneTransferHandler {
         inGameAlignment = isAttacker ? ALIGNMENTS.GOOD : ALIGNMENTS.EVIL;
       }
 
+      // When `place` targets an in-play zone the card is already in (e.g., Dominant placed in Territory),
+      // mark it as placed in play so post-resolution auto-discard leaves it on the board.
+      if (
+        action === AST_ACTIONS.PLACE &&
+        IN_PLAY_PLACE_ZONES.has(effectiveToZone) &&
+        fromZone === effectiveToZone &&
+        (!previousControllerId || previousControllerId === destPlayer.sessionId)
+      ) {
+        processedIds.add(card.id);
+        const prevIsPlaced = Boolean(card.isPlaced);
+        card.isPlaced = true;
+        placedChanges.push({
+          cardId: card.id,
+          prevIsPlaced,
+          toZone: effectiveToZone,
+        });
+        logEntries.push(`${player.name} places ${formatCardLink(card)} in ${effectiveToZone}.`);
+        continue;
+      }
+
       const revealCardInLog = shouldRevealCardInLog(room, card, fromZone, targetDef);
       const result = moveCard(
         destPlayer,
@@ -277,9 +307,19 @@ class ZoneTransferHandler {
 
       if (movedOrDiverted) {
         processedIds.add(card.id);
-        if ((movedOrDiverted.zone || effectiveToZone) === ZONES.ARTIFACT) {
+        const finalZone = movedOrDiverted.zone || effectiveToZone;
+        if (finalZone === ZONES.ARTIFACT) {
           movedOrDiverted.isFaceDown = true;
           movedOrDiverted.isFaceUp = false;
+        }
+        if (action === AST_ACTIONS.PLACE && IN_PLAY_PLACE_ZONES.has(finalZone)) {
+          const prevIsPlaced = Boolean(movedOrDiverted.isPlaced);
+          movedOrDiverted.isPlaced = true;
+          placedChanges.push({
+            cardId: movedOrDiverted.id,
+            prevIsPlaced,
+            toZone: finalZone,
+          });
         }
         transferredSnapshots.push({
           cardId: card.id,
@@ -363,6 +403,28 @@ class ZoneTransferHandler {
       }
     }
 
+    // If a card is placed into play during its controller's own Upkeep Phase (e.g. Three Woes),
+    // queue its own `upkeep` triggered ability to fire in this same Upkeep Phase.
+    if (
+      action === AST_ACTIONS.PLACE &&
+      placedChanges.length > 0 &&
+      room.state?.currentPhase === PHASES.UPKEEP &&
+      room.state?.activePlayer
+    ) {
+      for (const chg of placedChanges) {
+        const placedCard = room.cardLookup?.get(chg.cardId);
+        if (!placedCard || !IN_PLAY_PLACE_ZONES.has(placedCard.zone)) continue;
+        const cardCtrlId = placedCard.controllerId || player.sessionId;
+        if (cardCtrlId !== room.state.activePlayer) continue;
+        TriggeredEffectService.emitEvent(room, AST_TRIGGER_EVENTS.UPKEEP, {
+          controllerFilter: room.state.activePlayer,
+          subjectCard: placedCard,
+          onlySubjectCards: true,
+          deferToPending: true,
+        });
+      }
+    }
+
     const lorCountsByPlayer = new Map();
     for (const s of transferredSnapshots) {
       if (s.toZone === ZONES.LAND_OF_REDEMPTION && s.fromZone !== ZONES.LAND_OF_REDEMPTION && s.ownerId) {
@@ -389,6 +451,7 @@ class ZoneTransferHandler {
       movedCards: transferredSnapshots,
       transferredCards: transferredSnapshots,
     };
+    if (placedChanges.length > 0) snapshot.placedChanges = placedChanges;
     if (attachmentChanges.length > 0) snapshot.attachmentChanges = attachmentChanges;
     if (setAsideChanges.length > 0) snapshot.setAsideChanges = setAsideChanges;
     if (battleEntryIds.length > 0) snapshot.battleEntryIds = battleEntryIds;
@@ -455,6 +518,7 @@ class ZoneTransferHandler {
       if (dest === "reserve_pile" || dest === "reserve") return { toZone: ZONES.RESERVE, position: null };
       if (dest === "land_of_bondage") return { toZone: ZONES.LAND_OF_BONDAGE, position: null };
       if (dest === "land_of_redemption") return { toZone: ZONES.LAND_OF_REDEMPTION, position: null };
+      if (dest === "artifact" || dest === "artifact_pile") return { toZone: ZONES.ARTIFACT, position: null };
       return { toZone: ZONES.TERRITORY, position: null };
     }
     return { toZone: ZONES.HAND, position: null };
@@ -513,7 +577,8 @@ class ZoneTransferHandler {
 
     // 2. Automatic self target (REG 423-427)
     if (targetDef.selection_mode === AST_SELECTION_MODES.AUTOMATIC_SELF && sourceCard) {
-      if (!SpecialTargetingRules.matchesSelfTarget(sourceCard, targetDef)) return [];
+      const isSelfPlaceToPlay = action === AST_ACTIONS.PLACE && IN_PLAY_PLACE_ZONES.has(toZone);
+      if (!isSelfPlaceToPlay && !SpecialTargetingRules.matchesSelfTarget(sourceCard, targetDef)) return [];
       const owner =
         room.state.players.get(sourceCard.controllerId || sourceCard.ownerId) || actingPlayer;
       return [{ card: sourceCard, owner }];

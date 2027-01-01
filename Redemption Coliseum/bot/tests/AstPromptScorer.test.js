@@ -1142,3 +1142,121 @@ test("AstPromptScorer reserve_pile tutor prioritizes missing blocker/attacker an
   );
   assert.deepEqual(enhPick?.selectedCardIds, ["res_enh_blue"]);
 });
+
+test("AstPromptScorer never selects cannot_be_negated cards as targets for negate effects", () => {
+  const astLookup = new AstMetadataLookup({
+    rawData: {
+      tpl_three_woes: {
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "tw_negate",
+                effects: [
+                  {
+                    step: 1,
+                    action: "negate",
+                    target: { selection_mode: "manual_controller", zone_owner: "opponent", scope: ["in_play"] },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      },
+      tpl_cbn_ec: {
+        sides: {
+          top: {
+            modifiers: [{ modifier_type: "cannot_be_negated", applies_to: "this_side" }],
+            abilities: [
+              {
+                ability_id: "ec_ab",
+                is_negatable: false,
+                effects: [{ step: 1, action: "discard", target: { zone_owner: "opponent", scope: ["in_play"] } }],
+              },
+            ],
+          },
+        },
+      },
+      tpl_normal_ec: {
+        sides: {
+          top: {
+            abilities: [
+              {
+                ability_id: "ec_norm_ab",
+                is_negatable: true,
+                effects: [{ step: 1, action: "draw", target: { zone_owner: "controller", scope: ["deck"] } }],
+              },
+            ],
+          },
+        },
+      },
+    },
+  });
+
+  const cbnEc = makeCard({
+    id: "opp_cbn_ec",
+    templateId: "tpl_cbn_ec",
+    Name: "High-Stat CBN Character",
+    Type: CARD_TYPES.EC,
+    Alignment: "Evil",
+    Strength: "12",
+    Toughness: "12",
+    IsCharacter: true,
+    controllerId: OPP_ID,
+    zone: ZONES.TERRITORY,
+  });
+  const normalEc = makeCard({
+    id: "opp_norm_ec",
+    templateId: "tpl_normal_ec",
+    Name: "Low-Stat Normal Character",
+    Type: CARD_TYPES.EC,
+    Alignment: "Evil",
+    Strength: "3",
+    Toughness: "3",
+    IsCharacter: true,
+    controllerId: OPP_ID,
+    zone: ZONES.TERRITORY,
+  });
+
+  const state = {
+    currentPhase: PHASES.PREP,
+    battlefield: [],
+    players: new Map([
+      [BOT_ID, { sessionId: BOT_ID, territory: [], hand: [] }],
+      [OPP_ID, { sessionId: OPP_ID, territory: [cbnEc, normalEc], hand: [] }],
+    ]),
+  };
+
+  // Must pick normalEc despite cbnEc having far higher stats
+  const pickRes = scoreTargetSelectionResponse(
+    {
+      itemId: "it_neg_cbn_1",
+      templateId: "tpl_three_woes",
+      abilityId: "tw_negate",
+      targetType: "card",
+      eligibleCardIds: ["opp_cbn_ec", "opp_norm_ec"],
+      minTargets: 1,
+      maxTargets: 1,
+      canCancel: true,
+    },
+    { state, sessionId: BOT_ID, astLookup },
+  );
+  assert.deepEqual(pickRes?.selectedCardIds, ["opp_norm_ec"]);
+
+  // When only CBN target is offered and canCancel is true, bot cancels instead of wasting negate
+  const cancelRes = scoreTargetSelectionResponse(
+    {
+      itemId: "it_neg_cbn_2",
+      templateId: "tpl_three_woes",
+      abilityId: "tw_negate",
+      targetType: "card",
+      eligibleCardIds: ["opp_cbn_ec"],
+      minTargets: 1,
+      maxTargets: 1,
+      canCancel: true,
+    },
+    { state, sessionId: BOT_ID, astLookup },
+  );
+  assert.equal(cancelRes?.cancelled, true);
+});

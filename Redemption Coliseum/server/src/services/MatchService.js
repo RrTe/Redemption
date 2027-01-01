@@ -40,9 +40,10 @@ class MatchService {
     room.lock(); // Prevent new players from joining
 
     const method = normalizeFirstPlayerMethod(room.firstPlayerMethod);
+    const hasScenario = Boolean(room.scenarioId || options?.scenarioId);
     if (
       options?.interactiveFirstPlayer &&
-      !isArena &&
+      !hasScenario &&
       room.clients.length >= 2 &&
       method !== FIRST_PLAYER_METHODS.AUTO
     ) {
@@ -142,9 +143,9 @@ class MatchService {
       room.readyClients.size === room.maxClients
     ) {
       room._gameStarting = true;
-      const isArena = Boolean(room.state.isArenaMode ?? room.state.isSandboxMode);
+      const hasScenario = Boolean(room.scenarioId);
       room.clock.setTimeout(
-        () => MatchService.initializeGame(room, { interactiveFirstPlayer: !isArena }),
+        () => MatchService.initializeGame(room, { interactiveFirstPlayer: !hasScenario }),
         500,
       );
     }

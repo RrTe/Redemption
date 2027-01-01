@@ -6,6 +6,7 @@ import { MovementRules } from "../../../shared/rules/MovementRules.js";
 import { BattleCalculator } from "../../../shared/BattleCalculator.js";
 import {
   AST_ACTIONS,
+  AST_SCORER_WEIGHTS,
   AST_ZONE_OWNERS,
   BOT_MESSAGES,
   DESTRUCTIVE_AST_ACTIONS,
@@ -13,6 +14,7 @@ import {
   PROTECTIVE_AST_ACTIONS,
   TERRITORY_LAYOUT,
 } from "../config.js";
+import { getDefaultAstMetadataLookup } from "./AstMetadataLookup.js";
 
 const SUPPORT_TERRITORY_TYPES = new Set([
   CARD_TYPES.FORTRESS.toLowerCase(),
@@ -572,19 +574,265 @@ export function evaluateCardDiscardValue(card, ctx) {
   return POLICY_WEIGHTS.DISCARD_SUPPORT_BASE + stats.total;
 }
 
+const PLAY_FIELD_ZONES = new Set([ZONES.TERRITORY, ZONES.BATTLEFIELD, ZONES.ARTIFACT]);
+const BATTLE_ONLY_SCOPES = new Set(["battle", "battlefield"]);
+
+function getPlayersList(state) {
+  const players = state?.players;
+  if (!players) return [];
+  return typeof players.values === "function"
+    ? Array.from(players.values())
+    : Object.values(players);
+}
+
+function collectOpponentRelativeTargets(state, ownerId, sourceCardId, primaryEffect, astLookup) {
+  const scopes = Array.isArray(primaryEffect?.scopes) ? primaryEffect.scopes : [];
+  const battleOnly = scopes.length > 0 && scopes.every((s) => BATTLE_ONLY_SCOPES.has(s));
+  const includeSetAside = scopes.length === 0 || scopes.includes("set_aside");
+  const isNegate = primaryEffect?.action === AST_ACTIONS.NEGATE;
+
+  const seen = new Set();
+  const candidates = [];
+  const addCandidate = (card, zone) => {
+    if (!card?.id || seen.has(card.id) || card.id === sourceCardId) return;
+    seen.add(card.id);
+    const ctrl = card.controllerId || card.originalOwnerId || "";
+    if (ownerId && ctrl === ownerId) return;
+    if (card.isFaceDown) return;
+    const align = String(card.inGameAlignment || card.Alignment || "").trim().toLowerCase();
+    if (!align) return;
+    if (isNegate && (card.isNegated || astLookup.isCardCannotBeNegated(card))) return;
+    candidates.push({ card, zone, align });
+  };
+
+  for (const c of toCardArray(state?.battlefield)) {
+    addCandidate(c, ZONES.BATTLEFIELD);
+  }
+  if (!battleOnly) {
+    for (const p of getPlayersList(state)) {
+      if (!p || (ownerId && p.sessionId === ownerId)) continue;
+      for (const c of toCardArray(p[ZONES.TERRITORY])) addCandidate(c, ZONES.TERRITORY);
+      for (const c of toCardArray(p[ZONES.ARTIFACT])) addCandidate(c, ZONES.ARTIFACT);
+      if (includeSetAside) {
+        for (const c of toCardArray(p[ZONES.SET_ASIDE])) addCandidate(c, ZONES.SET_ASIDE);
+      }
+    }
+  }
+  return candidates;
+}
+
+function collectBattleChronicleThreatIds(state, ownerId) {
+  const activeIds = new Set();
+  for (const item of toCardArray(state?.effectChronicle?.items)) {
+    if (item?.cardId && item.controllerId && item.controllerId !== ownerId) {
+      activeIds.add(item.cardId);
+    }
+  }
+  if (activeIds.size === 0) {
+    const history = toCardArray(state?.effectChronicle?.history);
+    for (let i = history.length - 1; i >= 0; i--) {
+      const h = history[i];
+      if (h?.cardId && h.controllerId && h.controllerId !== ownerId) {
+        activeIds.add(h.cardId);
+        break;
+      }
+    }
+  }
+  return activeIds;
+}
+
+function scoreDifferentAlignmentTarget(entry, isBattleActive, chronicleThreatIds, astLookup) {
+  const { card, zone } = entry;
+  const W = AST_SCORER_WEIGHTS;
+  let score =
+    zone === ZONES.BATTLEFIELD
+      ? W.ZONE_BATTLEFIELD
+      : zone === ZONES.TERRITORY
+        ? W.ZONE_TERRITORY
+        : W.ZONE_OTHER;
+
+  if (isBattleActive && zone === ZONES.BATTLEFIELD) {
+    score += POLICY_WEIGHTS.DUAL_ALIGN_BATTLE_TARGET_BONUS;
+    if (CombatClassifier.isGoodEnhancement(card) || CombatClassifier.isEvilEnhancement(card)) {
+      score += POLICY_WEIGHTS.DUAL_ALIGN_BATTLE_ENHANCEMENT_BONUS;
+    }
+  }
+
+  score += getStatSummary(card).total * W.STAT_MULT;
+  if (BattleCalculator.isCharacter(card)) score += W.CHARACTER_BONUS;
+
+  const text = String(card.SpecialAbility || "").trim().toLowerCase();
+  const hasAbility =
+    (card.templateId && astLookup.getAbilitiesForCard(card, { includeStatic: true }).length > 0) ||
+    Boolean(text && text !== "none" && text !== "-");
+  if (hasAbility) score += W.ABILITY_BONUS;
+
+  if (isBattleActive && chronicleThreatIds.has(card.id)) {
+    score += W.ACTIVE_CHRONICLE_THREAT_BONUS;
+  }
+  return score;
+}
+
+function resolveDifferentAlignmentChoice(state, card, ownerId, diffAlignEffects, astLookup) {
+  const primaryEffect =
+    diffAlignEffects.find((e) => e.action === AST_ACTIONS.NEGATE) || diffAlignEffects[0];
+  const candidates = collectOpponentRelativeTargets(
+    state,
+    ownerId,
+    card.id,
+    primaryEffect,
+    astLookup,
+  );
+  if (candidates.length === 0) return null;
+
+  const isBattleActive =
+    state?.currentPhase === BOT_MESSAGES.PHASES.BATTLE &&
+    toCardArray(state?.battlefield).length > 0;
+  const chronicleThreatIds = isBattleActive
+    ? collectBattleChronicleThreatIds(state, ownerId)
+    : new Set();
+
+  const evaluateChoice = (chosenAlign) => {
+    const chosenLower = chosenAlign.toLowerCase();
+    let bestScore = 0;
+    let totalScore = 0;
+    for (const entry of candidates) {
+      if (entry.align === chosenLower) continue;
+      const s = scoreDifferentAlignmentTarget(entry, isBattleActive, chronicleThreatIds, astLookup);
+      if (s > bestScore) bestScore = s;
+      totalScore += s;
+    }
+    return { bestScore, totalScore };
+  };
+
+  const goodEval = evaluateChoice("Good");
+  const evilEval = evaluateChoice("Evil");
+  if (evilEval.bestScore !== goodEval.bestScore) {
+    return evilEval.bestScore > goodEval.bestScore ? "Evil" : "Good";
+  }
+  if (evilEval.totalScore !== goodEval.totalScore) {
+    return evilEval.totalScore > goodEval.totalScore ? "Evil" : "Good";
+  }
+  return null;
+}
+
+/**
+ * Resolves explicit `inGameType` and `inGameAlignment` for dual-alignment cards
+ * (e.g. `Three Woes` with `Alignment: "Good/Evil"`) when played from hand to field.
+ *
+ * @param {object} state Room state snapshot.
+ * @param {object} card Card being played.
+ * @param {string} fromZone Source zone.
+ * @param {string} toZone Destination zone.
+ * @param {string} [inGameType=""] Optional caller-provided type override.
+ * @param {string} [inGameAlignment=""] Optional caller-provided alignment override.
+ * @param {import('./AstMetadataLookup.js').AstMetadataLookup | null} [astLookup=null] Optional AST metadata lookup.
+ * @param {string} [fallbackOwnerId=""] Optional fallback controller session ID.
+ * @returns {{ inGameType?: string, inGameAlignment?: string }} Resolved overrides.
+ */
+export function resolveDualPlayOverrides(
+  state,
+  card,
+  fromZone,
+  toZone,
+  inGameType = "",
+  inGameAlignment = "",
+  astLookup = null,
+  fallbackOwnerId = "",
+) {
+  const out = {};
+  if (inGameType) out.inGameType = inGameType;
+  if (inGameAlignment) out.inGameAlignment = inGameAlignment;
+  if (!card || fromZone !== ZONES.HAND || !PLAY_FIELD_ZONES.has(toZone)) return out;
+
+  const rawAlign = Array.isArray(card.Alignment)
+    ? card.Alignment.join("/")
+    : String(card.Alignment || "");
+  if (!out.inGameAlignment && rawAlign.includes("/")) {
+    const tokens = rawAlign.split("/").map((t) => t.trim()).filter(Boolean);
+    const hasGood = tokens.some((t) => t.toLowerCase() === "good");
+    const hasEvil = tokens.some((t) => t.toLowerCase() === "evil");
+    if (hasGood && hasEvil) {
+      const ownerId = card.controllerId || card.originalOwnerId || fallbackOwnerId || "";
+      const lookup = astLookup || getDefaultAstMetadataLookup();
+      const diffAlignEffects = lookup.getDifferentAlignmentEffects(card);
+      const targetedChoice =
+        diffAlignEffects.length > 0
+          ? resolveDifferentAlignmentChoice(state, card, ownerId, diffAlignEffects, lookup)
+          : null;
+
+      if (targetedChoice) {
+        out.inGameAlignment = targetedChoice;
+      } else {
+        // Fallback: prefer opposite of opponent's most common alignment in play.
+        let oppGood = 0;
+        let oppEvil = 0;
+        const countCard = (c) => {
+          const a = String(c?.inGameAlignment || c?.Alignment || "").toLowerCase();
+          if (a.includes("good") && !a.includes("evil")) oppGood += 1;
+          else if (a.includes("evil") && !a.includes("good")) oppEvil += 1;
+        };
+        for (const c of toCardArray(state?.battlefield)) {
+          if ((c?.controllerId || c?.originalOwnerId) !== ownerId) countCard(c);
+        }
+        for (const p of getPlayersList(state)) {
+          if (!p || p.sessionId === ownerId) continue;
+          for (const c of [...toCardArray(p[ZONES.TERRITORY]), ...toCardArray(p[ZONES.ARTIFACT])]) {
+            countCard(c);
+          }
+        }
+        out.inGameAlignment = oppGood >= oppEvil ? "Evil" : "Good";
+      }
+    } else if (tokens.length > 0) {
+      out.inGameAlignment = tokens[0];
+    }
+    if (!out.inGameType && card.Type && !String(card.Type).includes("/")) {
+      out.inGameType = String(card.Type);
+    }
+  }
+  return out;
+}
+
 /**
  * Builds a standardized `moveCard` action descriptor for `PhaseFsm` and `PromptRouter`.
  *
- * @param {{ state: object, fromZone: string, toZone: string, card: object, coords: object, reason: string }} params Action fields.
+ * @param {{ state: object, fromZone: string, toZone: string, card: object, coords: object, reason: string, inGameType?: string, inGameAlignment?: string, astLookup?: import('./AstMetadataLookup.js').AstMetadataLookup | null }} params Action fields.
  * @returns {{ key: string, blockKey: string, messageType: string, payload: object, reason: string }} Formatted action.
  */
-export function buildMoveAction({ state, fromZone, toZone, card, coords, reason }) {
+export function buildMoveAction({
+  state,
+  fromZone,
+  toZone,
+  card,
+  coords,
+  reason,
+  inGameType = "",
+  inGameAlignment = "",
+  astLookup = null,
+}) {
   const blockKey = createMoveBlockKey(fromZone, toZone, card.id);
+  const overrides = resolveDualPlayOverrides(
+    state,
+    card,
+    fromZone,
+    toZone,
+    inGameType,
+    inGameAlignment,
+    astLookup,
+    coords?.targetPlayerId || "",
+  );
   return {
     key: `move:${state.round || 0}:${state.currentPhase || ""}:${blockKey}`,
     blockKey,
     messageType: BOT_MESSAGES.MOVE_CARD,
-    payload: { from: fromZone, to: toZone, cardId: card.id, coords },
+    payload: {
+      from: fromZone,
+      to: toZone,
+      cardId: card.id,
+      coords,
+      ...(overrides.inGameType ? { inGameType: overrides.inGameType } : {}),
+      ...(overrides.inGameAlignment ? { inGameAlignment: overrides.inGameAlignment } : {}),
+    },
     reason,
   };
 }

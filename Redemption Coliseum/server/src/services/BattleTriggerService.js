@@ -49,6 +49,14 @@ class BattleTriggerService {
       return [];
     }
 
+    const { BattleNextCardInterceptorService } = require("./BattleNextCardInterceptorService");
+    const interceptRes = BattleNextCardInterceptorService.processBattleCardEntry(room, player, movedCards);
+    const activeMovedCards = interceptRes.removedCardIds.size > 0
+      ? movedCards.filter((c) => c && !interceptRes.removedCardIds.has(c.id))
+      : movedCards;
+    if (activeMovedCards.length === 0) {
+      return [];
+    }
 
     const { BattleActivationOrderService } = require("./BattleActivationOrderService");
     const {
@@ -56,7 +64,7 @@ class BattleTriggerService {
       triggeredCards,
       skippedRecords,
       tabletopFallbackCards,
-    } = BattleActivationOrderService.buildGroupQueue(room, player, movedCards, {
+    } = BattleActivationOrderService.buildGroupQueue(room, player, activeMovedCards, {
       findBattleEntryAstAbilities: this.findBattleEntryAstAbilities.bind(this),
       resolveAbilityFlags: this._resolveAbilityFlags.bind(this),
       hasNoExecutableSpecialAbility: (c) => SideAttributeEvaluator.hasNoExecutableSpecialAbility(c),
@@ -94,7 +102,7 @@ class BattleTriggerService {
 
     // Emit Step 6 verification triggers deferred so they execute in Step 9 (or immediately if no Steps 2-8 queued)
     if (!message?._skipStep6Triggers) {
-      BattleActivationOrderService.emitStep6BattleStatusTriggers(room, player, movedCards, {
+      BattleActivationOrderService.emitStep6BattleStatusTriggers(room, player, activeMovedCards, {
         deferToPending: hasEnqueued || isChronicleAlreadyBusy,
       });
     }
@@ -321,7 +329,7 @@ class BattleTriggerService {
 
     const entries = [];
     const seenChoiceGroups = new Set();
-    const isMultiAbilityCard = matching.length > 1;
+    const isMultiAbilityCard = abilities.length > 1;
     const actingId = card?.controllerId || player?.sessionId || "";
     const sideModifiers = AbilityLookup.getSideLimitModifiers(templateId, {
       inGameType: card.inGameType,

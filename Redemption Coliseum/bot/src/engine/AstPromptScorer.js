@@ -749,6 +749,39 @@ function scoreCardCandidate(card, msg, context, promptCtx, oppBattleCharCount, b
 }
 
 /**
+ * Checks whether a candidate card has active `cannot_be_negated` protection
+ * (Dominant inherent CBN, side-level CBN, all abilities CBN, or text fallback).
+ *
+ * @param {object|null} card Candidate card snapshot.
+ * @param {AstMetadataLookup} astLookup AST metadata lookup instance.
+ * @returns {boolean} True when the card cannot be negated.
+ */
+function isCardCannotBeNegated(card, astLookup) {
+  if (!card) return false;
+  if (CombatClassifier.isDominant(card)) return true;
+
+  if (card.templateId && astLookup) {
+    const cardMeta = astLookup.getCardMeta(card.templateId);
+    if (cardMeta) {
+      const activeSide = astLookup._resolveActiveSideKey?.(cardMeta, card) || "top";
+      if (
+        cardMeta.sideProtections?.[activeSide]?.cannotBeNegated ||
+        cardMeta.sideProtections?.shared?.cannotBeNegated
+      ) {
+        return true;
+      }
+      const abilities = astLookup.getAbilitiesForCard(card, { includeStatic: true, starOnly: false });
+      if (Array.isArray(abilities) && abilities.length > 0) {
+        return abilities.every((ab) => ab.cannotBeNegated || ab.sideCannotBeNegated);
+      }
+      return false;
+    }
+  }
+
+  return /\bcannot\s+be\s+negated\b/i.test(String(card.SpecialAbility || ""));
+}
+
+/**
  * Scores `requestTargetSelection` prompts by AST action polarity, battle simulation,
  * Lost Soul special ability priority, and `minTargets`/`maxTargets`/`canCancel` rules.
  *
@@ -774,7 +807,12 @@ export function scoreTargetSelectionResponse(msg = {}, context = {}) {
     return scorePileTarget(msg, enrichedCtx, promptCtx, base);
   }
 
-  const eligibleIds = Array.isArray(msg.eligibleCardIds) ? msg.eligibleCardIds : [];
+  const cardIndex = buildCardIndex(context.state, msg.pileCards);
+  const rawEligibleIds = Array.isArray(msg.eligibleCardIds) ? msg.eligibleCardIds : [];
+  const eligibleIds =
+    promptCtx.action === AST_ACTIONS.NEGATE
+      ? rawEligibleIds.filter((id) => !isCardCannotBeNegated(cardIndex.get(id), astLookup))
+      : rawEligibleIds;
   const minTargets = Math.max(0, Number(msg.minTargets ?? 0));
   const rawMax = msg.maxTargets !== undefined ? Number(msg.maxTargets) : eligibleIds.length;
   const maxTargets = Number.isFinite(rawMax) ? Math.max(0, rawMax) : eligibleIds.length;
@@ -787,8 +825,10 @@ export function scoreTargetSelectionResponse(msg = {}, context = {}) {
   if (eligibleIds.length === 0 && minTargets === 0 && maxTargets === 0 && msg.canCancel) {
     return { ...base, cancelled: true };
   }
+  if (eligibleIds.length === 0 && promptCtx.action === AST_ACTIONS.NEGATE && msg.canCancel) {
+    return { ...base, cancelled: true };
+  }
 
-  const cardIndex = buildCardIndex(context.state, msg.pileCards);
   const oppBattleCharCount = toCardArray(context.state?.battlefield).filter(
     (c) =>
       context.sessionId &&

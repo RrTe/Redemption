@@ -307,6 +307,7 @@ export class CardRenderer {
       cardUI.currentZone = cardData.zone;
       cardUI.visuals.updateNegatedEffect(Boolean(cardData.isNegated) && !isFaceDown);
       cardUI.visuals.updateProtectedEffect(Boolean(cardData.isProtected) && !isFaceDown);
+      cardUI.visuals.updateBadge();
     } else {
       // ✨ DEIN PLAN: Logge die Wiederverwendung und den Zustand des bestehenden Objekts
       log(

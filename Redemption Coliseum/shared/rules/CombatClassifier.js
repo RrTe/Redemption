@@ -116,6 +116,42 @@ export class CombatClassifier {
     return inGameType.includes("dominant") || identifier.includes("dominant") || cardClass.includes("dominant");
   }
 
+  /**
+   * Checks whether a card (typically an Enhancement) has an `interrupt` or `negate` ability,
+   * ignoring protective modifiers like "Cannot be interrupted" or "Cannot be negated".
+   *
+   * @param {object} card Card state or data object.
+   * @returns {boolean} True if the card has an interrupt or negate effect.
+   */
+  static hasInterruptOrNegateAbility(card) {
+    if (!card) return false;
+    const astAbilities = Array.isArray(card._testAbilities)
+      ? card._testAbilities
+      : (Array.isArray(card.abilities) ? card.abilities : null);
+    if (astAbilities) {
+      for (const ab of astAbilities) {
+        const steps = [
+          ...(Array.isArray(ab?.costs) ? ab.costs : []),
+          ...(Array.isArray(ab?.effects) ? ab.effects : []),
+        ];
+        if (steps.some((s) => s?.action === "interrupt" || s?.action === "negate")) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    const rawText = String(card.SpecialAbility || card.specialAbility || "").trim();
+    if (!rawText) return false;
+    // Strip self-protection clauses ("cannot be interrupted/negated/prevented", "may not be ...")
+    // so cards that are merely CBI/CBN without an interrupt/negate effect are not misclassified.
+    const cleaned = rawText.replace(
+      /\b(?:cannot|can\s*not|may\s+not)\s+be\s+(?:prevented|interrupted|negated)(?:\s*(?:,|or|and)\s*(?:prevented|interrupted|negated))*/gi,
+      ""
+    );
+    return /\b(?:interrupt|interrupts|negate|negates)\b/i.test(cleaned);
+  }
+
   static isGoodEnhancement(card) {
     return _matchesEnhancement(card, GOOD_ENHANCEMENT_TOKENS, EVIL_ENHANCEMENT_TOKENS, ALIGNMENTS.GOOD.toLowerCase());
   }

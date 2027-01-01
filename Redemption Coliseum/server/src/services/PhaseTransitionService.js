@@ -175,6 +175,8 @@ class PhaseTransitionService {
         TauntHandler.expireTauntEffects(room, ["until_end_of_phase", "until_end_of_battle"]);
         CopyHandler.expireCopyEffects(room, ["until_end_of_phase", "until_end_of_battle"]);
         NegateSuppressionService.onPhaseEnd(room);
+        const { BattleNextCardInterceptorService } = require("./BattleNextCardInterceptorService");
+        BattleNextCardInterceptorService.clearAll(room);
         ProtectionStatusService.onPhaseEnd(room);
         AbilityExecutionLedger.advancePhase(room);
         NegateStatusService.sync(room);

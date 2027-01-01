@@ -177,10 +177,12 @@ class TriggeredEffectService {
       cards.push(card);
     };
 
-    for (const card of room.state.battlefield || []) addCard(card);
-    for (const player of room.state.players?.values?.() || []) {
-      for (const zoneName of ACTIVE_WATCHER_ZONES) {
-        for (const card of player?.[zoneName] || []) addCard(card);
+    if (!context.onlySubjectCards) {
+      for (const card of room.state.battlefield || []) addCard(card);
+      for (const player of room.state.players?.values?.() || []) {
+        for (const zoneName of ACTIVE_WATCHER_ZONES) {
+          for (const card of player?.[zoneName] || []) addCard(card);
+        }
       }
     }
     for (const card of context.extraSourceCards || []) addCard(card, true);

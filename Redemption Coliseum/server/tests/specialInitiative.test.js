@@ -990,6 +990,53 @@ describe("Special Initiative (Transition Scaffolding)", () => {
     expect(hero.zone).toBe(ZONES.BATTLEFIELD);
     expect(ec.zone).toBe(ZONES.BATTLEFIELD);
   });
+
+  test("CombatClassifier.hasInterruptOrNegateAbility strictly detects interrupt/negate Enhancements and ignores CBI/CBN protection clauses", () => {
+    const { CombatClassifier } = require("../../shared/rules/CombatClassifier");
+
+    expect(
+      CombatClassifier.hasInterruptOrNegateAbility({
+        Type: "EE",
+        SpecialAbility: "Interrupt the battle and discard a Hero.",
+      })
+    ).toBe(true);
+    expect(
+      CombatClassifier.hasInterruptOrNegateAbility({
+        Type: "GE",
+        SpecialAbility: "Negate the last evil enhancement played.",
+      })
+    ).toBe(true);
+    expect(
+      CombatClassifier.hasInterruptOrNegateAbility({
+        Type: "EE",
+        SpecialAbility: "Cannot be negated. Interrupt the battle and draw 2.",
+      })
+    ).toBe(true);
+    expect(
+      CombatClassifier.hasInterruptOrNegateAbility({
+        Type: "EE",
+        SpecialAbility: "Cannot be interrupted or negated. Discard a Hero in battle.",
+      })
+    ).toBe(false);
+    expect(
+      CombatClassifier.hasInterruptOrNegateAbility({
+        Type: "GE",
+        SpecialAbility: "Discard an Evil Character in battle.",
+      })
+    ).toBe(false);
+    expect(
+      CombatClassifier.hasInterruptOrNegateAbility({
+        Type: "EE",
+        _testAbilities: [{ effects: [{ action: "negate" }] }],
+      })
+    ).toBe(true);
+    expect(
+      CombatClassifier.hasInterruptOrNegateAbility({
+        Type: "EE",
+        _testAbilities: [{ effects: [{ action: "discard" }] }],
+      })
+    ).toBe(false);
+  });
 });
 
 
