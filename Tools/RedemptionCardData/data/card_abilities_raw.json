@@ -627,7 +627,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -802,7 +802,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -993,7 +993,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -1632,7 +1632,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -2047,7 +2047,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -2714,7 +2714,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -3971,7 +3971,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -4489,7 +4489,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -5004,7 +5004,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -6206,7 +6206,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -6487,7 +6487,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -8676,7 +8676,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -9866,7 +9866,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -11084,7 +11084,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -11438,7 +11438,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -13675,7 +13675,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -13866,7 +13866,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -14057,7 +14057,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -14826,7 +14826,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -15219,7 +15219,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -19336,7 +19336,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -20063,7 +20063,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -20416,7 +20416,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -24181,7 +24181,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -24535,7 +24535,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -30542,7 +30542,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -32288,7 +32288,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -32524,7 +32524,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -34287,7 +34287,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -38597,7 +38597,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -41047,7 +41047,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -41154,7 +41154,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -46767,7 +46767,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -47709,7 +47709,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -53198,7 +53198,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -56947,7 +56947,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -58716,7 +58716,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -59326,7 +59326,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -63767,7 +63767,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -63943,7 +63943,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -71197,7 +71197,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -71388,7 +71388,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -71941,7 +71941,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -72134,7 +72134,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -75782,7 +75782,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -75955,7 +75955,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -77281,7 +77281,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -78964,7 +78964,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -79139,7 +79139,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -79790,7 +79790,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -80523,7 +80523,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -80730,7 +80730,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -80977,7 +80977,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -81857,7 +81857,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -83064,7 +83064,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -84720,7 +84720,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -85267,7 +85267,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -88468,7 +88468,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -89069,7 +89069,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -90535,7 +90535,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -91145,7 +91145,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -91727,7 +91727,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -91850,7 +91850,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -91956,7 +91956,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -92403,7 +92403,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -93293,7 +93293,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -93484,7 +93484,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -95459,7 +95459,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -97312,7 +97312,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -98388,7 +98388,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -99110,7 +99110,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -99370,7 +99370,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -99775,7 +99775,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -100031,7 +100031,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -100519,7 +100519,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -102499,7 +102499,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -102997,7 +102997,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -103851,7 +103851,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -105218,7 +105218,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -105405,7 +105405,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -109025,7 +109025,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -109129,7 +109129,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -112123,7 +112123,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -112355,7 +112355,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -115347,7 +115347,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -117799,7 +117799,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -118229,7 +118229,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -119809,7 +119809,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -120249,7 +120249,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -120550,7 +120550,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -120760,7 +120760,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -121730,7 +121730,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -122966,7 +122966,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -123438,7 +123438,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -123614,7 +123614,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -123790,7 +123790,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -123966,7 +123966,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -124520,7 +124520,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -127470,7 +127470,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -128642,7 +128642,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -128840,7 +128840,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -128946,7 +128946,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -129137,7 +129137,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -130529,7 +130529,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -130797,7 +130797,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -130988,7 +130988,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -132080,7 +132080,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -139472,7 +139472,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -140038,7 +140038,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -140312,7 +140312,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -141651,7 +141651,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -145483,7 +145483,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -147759,7 +147759,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -150521,7 +150521,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -153906,7 +153906,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -154082,7 +154082,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -154411,7 +154411,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -155136,7 +155136,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -156541,7 +156541,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -157200,7 +157200,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -173246,7 +173246,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -173536,7 +173536,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -173871,7 +173871,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -174695,7 +174695,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -174810,7 +174810,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -175112,7 +175112,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -176103,7 +176103,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -179389,7 +179389,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -179580,7 +179580,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -179771,7 +179771,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -182161,7 +182161,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -183160,7 +183160,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -183822,7 +183822,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -184019,7 +184019,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -184449,7 +184449,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -184771,7 +184771,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -186464,7 +186464,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -188493,7 +188493,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -188703,7 +188703,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -198237,7 +198237,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -199078,7 +199078,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -202879,7 +202879,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -203618,7 +203618,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -209796,7 +209796,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -210030,7 +210030,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -210922,7 +210922,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -211316,7 +211316,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -211508,7 +211508,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -211820,7 +211820,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -212276,7 +212276,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -212705,7 +212705,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -213634,7 +213634,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -215552,7 +215552,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -217385,7 +217385,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -217619,7 +217619,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -218511,7 +218511,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -218905,7 +218905,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -219097,7 +219097,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -219409,7 +219409,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -219865,7 +219865,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -220294,7 +220294,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -221223,7 +221223,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -222765,7 +222765,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -222997,7 +222997,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -223332,7 +223332,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -223832,7 +223832,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -225214,7 +225214,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -225490,7 +225490,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -227137,7 +227137,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -229181,7 +229181,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -229642,7 +229642,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -230430,7 +230430,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -232352,7 +232352,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -233777,7 +233777,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -237649,7 +237649,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -241321,7 +241321,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -241753,7 +241753,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -242315,7 +242315,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -242778,7 +242778,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -243404,7 +243404,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -243748,7 +243748,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -243984,7 +243984,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"
@@ -244555,7 +244555,7 @@
                 "duration": "instant",
                 "target": {
                   "selection_mode": "manual_controller",
-                  "zone_owner": "both",
+                  "zone_owner": "controller",
                   "scope": [
                     "hand",
                     "territory"

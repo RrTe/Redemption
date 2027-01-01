@@ -2630,3 +2630,70 @@ def sanitize_unqualified_own_zone_owner(
                 changed = True
 
     return changed
+
+
+_BAND_CLAUSE_RE = re.compile(
+    r"\b(?:band(?:\s+(?:to|with))?|join\s+the\s+battle)\b(?P<rest>[^.;]*)",
+    re.IGNORECASE,
+)
+_BAND_CLAUSE_OR_SPLIT_RE = re.compile(
+    r",\s*or\s+(?:you\s+may|opponent|if|take|draw|search|discard|reveal|play|resurrect)\b",
+    re.IGNORECASE,
+)
+_BAND_CROSS_PLAYER_QUALIFIER_RE = re.compile(
+    r"\b(?:any(?!\s+number\s+of)\b|either\b|opponent'?s?\b|opponents'\b|"
+    r"another\s+player'?s?\b|a\s+territory\b|territories\b|each\s+territory\b|"
+    r"both\s+territories\b|all\s+(?:players?|territories)\b|in\s+play\b)",
+    re.IGNORECASE,
+)
+
+
+def sanitize_unqualified_band_zone_owner(
+    side_logic: Any,
+    raw_text_for_side: str,
+) -> bool:
+    """Normalizes unqualified ``band`` target ``zone_owner='both'`` to ``'controller'``.
+
+    Why: Standard banding clauses without an explicit cross-player or broad qualifier
+    such as ``any`` (excluding quantity ``any number of``), ``either``, or ``opponent``
+    (e.g. ``Hero may band to up to 5 Gospel Heroes.``) target the controller's own
+    hand/territory rather than both players' zones.
+
+    Args:
+        side_logic: Validated CardSideLogic instance.
+        raw_text_for_side: Combined raw ability text for the side.
+
+    Returns:
+        True if any ``band`` step target ``zone_owner`` was narrowed to ``controller``.
+    """
+    if not raw_text_for_side:
+        return False
+
+    band_clauses: List[str] = []
+    for m in _BAND_CLAUSE_RE.finditer(raw_text_for_side):
+        rest = _BAND_CLAUSE_OR_SPLIT_RE.split(m.group("rest") or "", maxsplit=1)[0]
+        band_clauses.append(rest)
+    if not band_clauses:
+        return False
+
+    if any(_BAND_CROSS_PLAYER_QUALIFIER_RE.search(clause) for clause in band_clauses):
+        return False
+
+    changed = False
+    for ab in getattr(side_logic, "abilities", []) or []:
+        for step in list(getattr(ab, "costs", []) or []) + list(getattr(ab, "effects", []) or []):
+            if step.action != ActionVerb.BAND:
+                continue
+            tgt = getattr(step, "target", None)
+            if tgt is None or tgt.zone_owner != "both":
+                continue
+            if tgt.selection_mode in (
+                SelectionMode.AUTOMATIC_SELF,
+                SelectionMode.CHAINED_TARGET,
+                SelectionMode.CONTEXT_REMAINDER,
+            ):
+                continue
+            tgt.zone_owner = "controller"
+            changed = True
+
+    return changed

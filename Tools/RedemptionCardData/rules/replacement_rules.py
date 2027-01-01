@@ -14,15 +14,19 @@ import re
 from typing import List, Optional, Sequence, Tuple
 
 from models.enums.action_verb import ActionVerb
+from models.enums.activation_mode import ActivationMode
 from models.enums.duration import Duration
 from models.enums.modifier_type import ModifierType
 from models.enums.selection_mode import SelectionMode
 from models.enums.state_filter import StateFilter
+from models.enums.trigger_event import TriggerEvent
 from models.enums.zone import Zone
+from models.logic.ability import Ability
 from models.logic.action_effect import ActionEffect
 from models.logic.card_logic import CardSideLogic
 from models.logic.dynamic_value import DynamicValue
 from models.logic.modifier import (
+    Modifier,
     ReplacementActor,
     ReplacementCondition,
     ReplacementParams,
@@ -1623,3 +1627,161 @@ def sanitize_instead_modifiers(
                 changed = True
 
     return changed
+
+
+_SELF_DEFEAT_REPLACEMENT_RE = re.compile(
+    r"\bif\s+(?P<subj>this(?:\s+(?:card|hero|evil\s+character|character|site|fortress))?)\s+"
+    r"(?:is|would\s+be|is\s+about\s+to\s+be)\s+defeated\s*,\s*"
+    r"(?P<action>[^.;]+?)\s+instead\b",
+    re.IGNORECASE,
+)
+
+_DEFEAT_TRIGGER_EVENTS = frozenset({
+    TriggerEvent.ON_DEFEATED,
+    TriggerEvent.ON_DEFEAT,
+    TriggerEvent.WOULD_BE_DEFEATED,
+})
+
+_STANDALONE_CANNOT_BE_PREVENTED_RE = re.compile(
+    r"(?:^|[.;]\s*)cannot\s+be\s+(?:interrupted\s+or\s+)?prevented\b(?!\s+(?:by|if|while)\b)",
+    re.IGNORECASE,
+)
+_STANDALONE_CANNOT_BE_NEGATED_RE = re.compile(
+    r"(?:^|[.;]\s*)cannot\s+be\s+(?:interrupted\s+or\s+)?negated\b(?!\s+(?:by|if|while)\b)",
+    re.IGNORECASE,
+)
+_STANDALONE_CANNOT_BE_INTERRUPTED_RE = re.compile(
+    r"(?:^|[.;]\s*)cannot\s+be\s+interrupted\b(?!\s+(?:by|if|while)\b)",
+    re.IGNORECASE,
+)
+
+_SIDE_TYPE_TO_SELF_META = {
+    "hero": ("hero", "good"),
+    "evil character": ("evil_character", "evil"),
+    "ge": ("enhancement", "good"),
+    "ee": ("enhancement", "evil"),
+    "site": ("site", None),
+    "fortress": ("fortress", None),
+}
+
+
+def sanitize_missing_self_defeat_replacement_ability(
+    side_logic: CardSideLogic,
+    raw_text: str,
+    side_card_type: str = "",
+    card_name: str = "",
+) -> bool:
+    """Synthesizes a missing self-defeat replacement ability from raw card text.
+
+    Why: Multi-sentence cards with a clause like "If this Hero is defeated, you
+    may topdeck her instead." occasionally omit the defeat-replacement ability
+    during extraction. Reconstructing it generically as an ``on_defeated``
+    triggered ability with ``modifier_type='instead'`` (enriched subsequently by
+    ``sanitize_instead_modifiers``) preserves full rules-engine fidelity.
+
+    Args:
+        side_logic: Parsed CardSideLogic object to normalize in place.
+        raw_text: Standard Special Ability text for the card side.
+        side_card_type: Canonical card type of the owning side (e.g. 'Hero').
+        card_name: Optional card name for self-reference resolution only.
+
+    Returns:
+        True if a missing self-defeat replacement ability was added.
+    """
+    if not raw_text:
+        return False
+
+    match = _SELF_DEFEAT_REPLACEMENT_RE.search(_normalize_text_for_matching(raw_text))
+    if not match:
+        return False
+
+    for existing in side_logic.abilities:
+        trig = existing.trigger_event
+        events = trig if isinstance(trig, list) else ([trig] if trig is not None else [])
+        if any(ev in _DEFEAT_TRIGGER_EVENTS for ev in events):
+            return False
+
+    action_clause = match.group("action").strip()
+    is_optional = bool(re.search(r"\b(?:you\s+)?may\b", action_clause, re.IGNORECASE))
+    verb, repl_tgt, dur = _parse_action_phrase(
+        action_clause,
+        default_owner="controller",
+        default_actor="controller",
+        card_name=card_name,
+        prefer_self_for_pronoun=True,
+    )
+    if verb is None or repl_tgt is None or repl_tgt.selection_mode != SelectionMode.AUTOMATIC_SELF:
+        return False
+
+    self_target_type, self_alignment = _SIDE_TYPE_TO_SELF_META.get(
+        (side_card_type or "").strip().lower(), (None, None)
+    )
+    target_sel = TargetSelector(
+        selection_mode=SelectionMode.AUTOMATIC_SELF,
+        zone_owner="controller",
+        scope=[Zone.IN_PLAY, Zone.SET_ASIDE],
+        target_type=self_target_type,
+        alignment=self_alignment,  # type: ignore[arg-type]
+    )
+
+    is_preventable = True
+    is_negatable = True
+    is_interruptible = True
+    modifiers: List[Modifier] = []
+
+    if _STANDALONE_CANNOT_BE_PREVENTED_RE.search(raw_text):
+        is_preventable = False
+        modifiers.append(
+            Modifier(modifier_type=ModifierType.CANNOT_BE_PREVENTED, applies_to="this_ability")
+        )
+    if _STANDALONE_CANNOT_BE_NEGATED_RE.search(raw_text):
+        is_negatable = False
+        modifiers.append(
+            Modifier(modifier_type=ModifierType.CANNOT_BE_NEGATED, applies_to="this_ability")
+        )
+    if _STANDALONE_CANNOT_BE_INTERRUPTED_RE.search(raw_text):
+        is_interruptible = False
+        modifiers.append(
+            Modifier(modifier_type=ModifierType.CANNOT_BE_INTERRUPTED, applies_to="this_ability")
+        )
+
+    modifiers.append(Modifier(modifier_type=ModifierType.INSTEAD, applies_to="this_ability"))
+
+    existing_ids = {ab.ability_id for ab in side_logic.abilities}
+    base_id = f"on_defeated_{verb.value}_instead"
+    ability_id = base_id
+    suffix = 2
+    while ability_id in existing_ids:
+        ability_id = f"{base_id}_{suffix}"
+        suffix += 1
+
+    new_ability = Ability(
+        ability_id=ability_id,
+        is_star=False,
+        activation_mode=ActivationMode.TRIGGERED,
+        is_optional=is_optional,
+        is_preventable=is_preventable,
+        is_interruptible=is_interruptible,
+        is_negatable=is_negatable,
+        trigger_event=TriggerEvent.ON_DEFEATED,
+        effects=[
+            ActionEffect(
+                step=1,
+                action=verb,
+                effect_type="instant",
+                duration=dur or Duration.INSTANT,
+                target=target_sel,
+                destination=repl_tgt.destination,
+                destination_position=repl_tgt.destination_position or "as_is",
+                dependency="always",
+            )
+        ],
+        modifiers=modifiers,
+    )
+
+    insert_idx = next(
+        (idx for idx, ab in enumerate(side_logic.abilities) if ab.is_star),
+        len(side_logic.abilities),
+    )
+    side_logic.abilities.insert(insert_idx, new_ability)
+    return True

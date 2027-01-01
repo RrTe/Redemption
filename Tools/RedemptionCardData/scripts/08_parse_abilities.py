@@ -650,7 +650,7 @@ def _parse_single_action_effects_raw(
             None,
         )
 
-    # 6. Band (REG v11.1.0 line 454: default scope=[Zone.HAND, Zone.TERRITORY], zone_owner='both')
+    # 6. Band (default scope=[Zone.HAND, Zone.TERRITORY]; controller unless any/either/opponent qualifier)
     band_match = BAND_PATTERN.match(cleaned)
     if band_match:
         cnt_token = band_match.group(1)
@@ -664,7 +664,15 @@ def _parse_single_action_effects_raw(
             x_dynamic=x_dynamic,
         )
         if sel.zone_owner == "either":
-            sel.zone_owner = "both"
+            has_cross_owner = bool(
+                re.search(
+                    r"\b(?:any(?!\s+number\s+of)\b|either\b|opponent'?s?\b|"
+                    r"a\s+territory\b|territories\b|in\s+play\b)",
+                    f"{cnt_token or ''} {target_str}",
+                    re.IGNORECASE,
+                )
+            )
+            sel.zone_owner = "both" if has_cross_owner else "controller"
         return (
             "band",
             [

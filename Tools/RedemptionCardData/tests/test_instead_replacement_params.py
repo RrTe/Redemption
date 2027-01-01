@@ -7,12 +7,19 @@ import unittest
 from pathlib import Path
 
 from models.enums.action_verb import ActionVerb
+from models.enums.duration import Duration
 from models.enums.modifier_type import ModifierType
 from models.enums.selection_mode import SelectionMode
+from models.enums.trigger_event import TriggerEvent
 from models.enums.zone import Zone
 from models.logic.card_logic import CardSideLogic
 from models.logic.modifier import Modifier, ReplacementParams
-from rules.replacement_rules import enrich_replacement_params, sanitize_instead_modifiers
+from rules.effect_payload_rules import sanitize_next_played_battle_effect_duration
+from rules.replacement_rules import (
+    enrich_replacement_params,
+    sanitize_instead_modifiers,
+    sanitize_missing_self_defeat_replacement_ability,
+)
 from scripts.utils.ability_patterns import extract_modifiers_from_text
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "dist"
@@ -203,6 +210,155 @@ class TestInsteadReplacementParams(unittest.TestCase):
         ht_rp = data["-1197427029"]["sides"]["top"]["abilities"][0]["modifiers"][0]["replacement_params"]
         self.assertEqual(set(ht_rp["intercepted_actions"]), {"banish", "capture", "convert", "underdeck"})
         self.assertEqual(ht_rp["intercepted_by"], "opponent")
+
+    def test_next_played_battle_effect_duration_sanitizer(self) -> None:
+        """Upgrades delayed 'the next ... played this battle' effects to ongoing/until_end_of_battle."""
+        side = CardSideLogic.model_validate(
+            {
+                "abilities": [
+                    {
+                        "ability_id": "cost_toss_next_evil_enh",
+                        "activation_mode": "immediate",
+                        "is_optional": True,
+                        "is_preventable": False,
+                        "costs": [
+                            {
+                                "step": 1,
+                                "action": "topdeck",
+                                "target": {
+                                    "selection_mode": "automatic_self",
+                                    "zone_owner": "controller",
+                                    "scope": ["in_play", "set_aside"],
+                                    "target_type": "hero",
+                                    "alignment": "good",
+                                },
+                                "destination": "deck",
+                                "destination_position": "top",
+                            }
+                        ],
+                        "effects": [
+                            {
+                                "step": 2,
+                                "action": "toss",
+                                "effect_type": "instant",
+                                "duration": "instant",
+                                "target": {
+                                    "selection_mode": "automatic_next",
+                                    "zone_owner": "both",
+                                    "scope": ["battle"],
+                                    "target_type": "enhancement",
+                                    "alignment": "evil",
+                                    "count": {"fixed_value": 1},
+                                },
+                                "destination": "discard_pile",
+                                "dependency": "if_previous_successful",
+                            }
+                        ],
+                        "modifiers": [
+                            {"modifier_type": "cannot_be_prevented", "applies_to": "this_ability"}
+                        ],
+                    }
+                ]
+            }
+        )
+        raw = (
+            "You may topdeck this Hero to toss the next evil Enhancement played this battle. "
+            "Cannot be prevented."
+        )
+        changed = sanitize_next_played_battle_effect_duration(side, raw)
+        self.assertTrue(changed)
+        eff = side.abilities[0].effects[0]
+        self.assertEqual(eff.effect_type, "ongoing")
+        self.assertEqual(eff.duration, Duration.UNTIL_END_OF_BATTLE)
+        self.assertFalse(side.abilities[0].is_preventable)
+        self.assertEqual(side.abilities[0].modifiers[0].modifier_type, ModifierType.CANNOT_BE_PREVENTED)
+
+    def test_missing_self_defeat_replacement_ability_sanitizer(self) -> None:
+        """Synthesizes a missing self-defeat replacement ability with structured instead params."""
+        side = CardSideLogic.model_validate(
+            {
+                "abilities": [
+                    {
+                        "ability_id": "star_reserve_top_deck",
+                        "is_star": True,
+                        "activation_mode": "triggered",
+                        "is_optional": True,
+                        "trigger_event": "star_phase",
+                        "effects": [
+                            {
+                                "step": 1,
+                                "action": "reserve",
+                                "target": {
+                                    "selection_mode": "automatic_next",
+                                    "zone_owner": "either",
+                                    "scope": ["deck"],
+                                    "count": {"fixed_value": 1},
+                                },
+                                "destination": "reserve_pile",
+                            }
+                        ],
+                    }
+                ]
+            }
+        )
+        raw = (
+            "You may topdeck this Hero to toss the next evil Enhancement played this battle. "
+            "If this Hero is defeated, you may topdeck her instead. Cannot be prevented."
+        )
+        added = sanitize_missing_self_defeat_replacement_ability(
+            side, raw, side_card_type="Hero"
+        )
+        self.assertTrue(added)
+        sanitize_instead_modifiers(side, raw)
+        # Idempotent on second call
+        self.assertFalse(sanitize_missing_self_defeat_replacement_ability(side, raw, side_card_type="Hero"))
+
+        defeat_ab = side.abilities[0]
+        self.assertEqual(defeat_ab.trigger_event, TriggerEvent.ON_DEFEATED)
+        self.assertTrue(defeat_ab.is_optional)
+        self.assertFalse(defeat_ab.is_preventable)
+        self.assertEqual(defeat_ab.effects[0].action, ActionVerb.TOPDECK)
+        self.assertEqual(defeat_ab.effects[0].target.selection_mode, SelectionMode.AUTOMATIC_SELF)
+        self.assertEqual(defeat_ab.effects[0].destination, Zone.DECK)
+        self.assertEqual(defeat_ab.effects[0].destination_position, "top")
+        mod_types = {m.modifier_type for m in defeat_ab.modifiers}
+        self.assertIn(ModifierType.CANNOT_BE_PREVENTED, mod_types)
+        self.assertIn(ModifierType.INSTEAD, mod_types)
+        instead_mod = next(m for m in defeat_ab.modifiers if m.modifier_type == ModifierType.INSTEAD)
+        self.assertIsNotNone(instead_mod.replacement_params)
+        self.assertEqual(instead_mod.replacement_params.replacement_action, ActionVerb.TOPDECK)
+        self.assertEqual(instead_mod.replacement_params.pattern_kind, "self_event_replacement")
+
+    def test_jairus_daughter_goc_exported_ast(self) -> None:
+        """Regression test for Jairus' Daughter (GoC) (1988346583) delayed battle toss & defeat replacement."""
+        cards_logic_path = DATA_DIR / "cards_logic.json"
+        if not cards_logic_path.exists():
+            self.skipTest("data/dist/cards_logic.json not present")
+
+        with cards_logic_path.open("r", encoding="utf-8") as fh:
+            data = json.load(fh)
+
+        abilities = data["1988346583"]["sides"]["top"]["abilities"]
+        toss_ab = next(a for a in abilities if a["ability_id"] == "hero_topdeck_toss_next_evil_enhancement")
+        self.assertFalse(toss_ab["is_preventable"])
+        self.assertEqual(toss_ab["effects"][0]["action"], "toss")
+        self.assertEqual(toss_ab["effects"][0]["effect_type"], "ongoing")
+        self.assertEqual(toss_ab["effects"][0]["duration"], "until_end_of_battle")
+        self.assertEqual(toss_ab["effects"][0]["target"]["selection_mode"], "automatic_next")
+        self.assertTrue(
+            any(m["modifier_type"] == "cannot_be_prevented" for m in toss_ab["modifiers"])
+        )
+
+        defeat_ab = next(a for a in abilities if a.get("trigger_event") == "on_defeated")
+        self.assertTrue(defeat_ab["is_optional"])
+        self.assertFalse(defeat_ab["is_preventable"])
+        self.assertEqual(defeat_ab["effects"][0]["action"], "topdeck")
+        self.assertEqual(defeat_ab["effects"][0]["target"]["selection_mode"], "automatic_self")
+        self.assertEqual(defeat_ab["effects"][0]["destination"], "deck")
+        self.assertEqual(defeat_ab["effects"][0]["destination_position"], "top")
+        mod_types = {m["modifier_type"] for m in defeat_ab["modifiers"]}
+        self.assertIn("cannot_be_prevented", mod_types)
+        self.assertIn("instead", mod_types)
 
 
 if __name__ == "__main__":

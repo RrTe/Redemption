@@ -82,6 +82,8 @@ from rules.effect_payload_rules import (
     sanitize_count_comparison_selector_count as _sanitize_count_comparison_selector_count,
     sanitize_gain_effect_payloads as _sanitize_gain_effect_payloads,
     sanitize_independent_band_step_dependency as _sanitize_independent_band_step_dependency,
+    sanitize_split_independent_optional_sentences as _sanitize_split_independent_optional_sentences,
+    sanitize_next_played_battle_effect_duration as _sanitize_next_played_battle_effect_duration,
     sanitize_protect_other_exclude_self as _sanitize_protect_other_exclude_self,
     sanitize_reveal_colon_if_step_conditions as _sanitize_reveal_colon_if_step_conditions,
     sanitize_split_unconditional_then_conditional_sentences as _sanitize_split_unconditional_then_conditional_sentences,
@@ -90,6 +92,7 @@ from rules.effect_payload_rules import (
 )
 from rules.replacement_rules import (
     sanitize_instead_modifiers as _sanitize_instead_modifiers,
+    sanitize_missing_self_defeat_replacement_ability as _sanitize_missing_self_defeat_replacement_ability,
 )
 from rules.target_type_rules import (
     audit_generic_card_target_types as _audit_generic_card_target_types,
@@ -150,6 +153,7 @@ from rules.zone_scope_rules import (
     sanitize_restrict_spurious_attached_to_self as _sanitize_restrict_spurious_attached_to_self,
     sanitize_self_card_target_type as _sanitize_self_card_target_type,
     sanitize_territory_enhancement_used_by_scope as _sanitize_territory_enhancement_used_by_scope,
+    sanitize_unqualified_band_zone_owner as _sanitize_unqualified_band_zone_owner,
     sanitize_unqualified_own_zone_owner as _sanitize_unqualified_own_zone_owner,
     sanitize_whole_hand_look_selection_mode as _sanitize_whole_hand_look_selection_mode,
 )
@@ -1098,6 +1102,7 @@ def verify_card_logic(
         _sanitize_deck_top_bottom_selection_mode(side_logic, raw_text_for_side)
         _sanitize_territory_enhancement_used_by_scope(side_logic, side_card_type, raw_text_for_side)
         _sanitize_unqualified_own_zone_owner(side_logic, raw_text_for_side)
+        _sanitize_unqualified_band_zone_owner(side_logic, raw_text_for_side)
         _sanitize_whole_hand_look_selection_mode(side_logic, raw_text_for_side)
         _sanitize_exclusive_zone_or_choice_group(side_logic, raw_text_for_side)
         _sanitize_add_to_battle_default_scope(side_logic, raw_text_for_side)
@@ -1120,6 +1125,7 @@ def verify_card_logic(
         _sanitize_reveal_colon_if_step_conditions(side_logic, raw_text_for_side)
         _sanitize_split_unconditional_then_conditional_sentences(side_logic, raw_text_for_side)
         _sanitize_independent_band_step_dependency(side_logic, raw_text_for_side)
+        _sanitize_split_independent_optional_sentences(side_logic, raw_text_for_side)
         _sanitize_star_ability_counts(
             side_logic,
             star_raw_text=(raw_abilities or {}).get("star", ""),
@@ -1129,6 +1135,13 @@ def verify_card_logic(
             side_logic,
             raw_text_for_side,
             star_raw_text=(raw_abilities or {}).get("star", ""),
+        )
+        _sanitize_next_played_battle_effect_duration(side_logic, raw_text_for_side)
+        _sanitize_missing_self_defeat_replacement_ability(
+            side_logic,
+            raw_text_for_side,
+            side_card_type=side_card_type,
+            card_name=str(card_name or card_data.get("card_name") or ""),
         )
         _sanitize_instead_modifiers(
             side_logic,

@@ -813,3 +813,200 @@ def sanitize_split_unconditional_then_conditional_sentences(
 
     side_logic.abilities = [ab1, ab2]
     return True
+
+
+_OPTIONAL_MAY_RE = re.compile(r"\bmay\b", re.IGNORECASE)
+_INDEPENDENT_OPT_DISALLOWED_START_RE = re.compile(
+    r"^(?:if|while|when|after|before|once|unless|otherwise|then|opponent|lost\s+soul'?s)\b",
+    re.IGNORECASE,
+)
+_INDEPENDENT_OPT_BACKREF_RE = re.compile(
+    r"\b(?:that|those|it|its|them|their|the\s+same|owner'?s|instead|may\s+then)\b",
+    re.IGNORECASE,
+)
+
+
+def _sentence_matches_optional_action(sentence: str, action: ActionVerb) -> bool:
+    """Returns True when ``sentence`` expresses ``action``'s verb phrase."""
+    if action == ActionVerb.SEARCH:
+        return bool(re.search(r"\b(?:search|take)\b", sentence, re.IGNORECASE))
+    if action == ActionVerb.BOUNCE:
+        return bool(re.search(r"\b(?:bounce|return)\b", sentence, re.IGNORECASE))
+    return _sentence_contains_action_verb(sentence, action)
+
+
+def sanitize_split_independent_optional_sentences(
+    side_logic: CardSideLogic,
+    raw_text: str,
+) -> bool:
+    """Splits a single ``is_optional=True`` ability covering two independent optional sentences.
+
+    Why: When a card has two standalone optional sentences (e.g. ``You may resurrect a
+    Gospel human Hero. Hero may band to up to 5 Gospel Heroes.``), keeping both steps
+    inside one ``is_optional=True`` ability causes declining (or lacking targets for)
+    step 1 to skip step 2 as well. Splitting them into two separate ``is_optional=True``
+    abilities ensures each optional sentence can be accepted or declined independently.
+
+    Args:
+        side_logic: Parsed CardSideLogic object to normalize in place.
+        raw_text: Standard Special Ability text for the card side.
+
+    Returns:
+        True if at least one merged optional ability was split into two abilities.
+    """
+    if not raw_text or not side_logic.abilities:
+        return False
+
+    sentences = [s.strip() for s in _SENTENCE_SPLIT_FOR_COND_RE.split(raw_text.strip()) if s.strip()]
+    if len(sentences) < 2:
+        return False
+
+    existing_ids = {ab.ability_id for ab in side_logic.abilities}
+    new_abilities = []
+    changed = False
+
+    for ab in side_logic.abilities:
+        if (
+            ab.is_star
+            or not ab.is_optional
+            or ab.costs
+            or ab.choice_group
+            or len(ab.effects) != 2
+        ):
+            new_abilities.append(ab)
+            continue
+
+        eff0, eff1 = ab.effects[0], ab.effects[1]
+        if (
+            eff0.action == eff1.action
+            or eff0.dependency != "always"
+            or eff1.dependency != "always"
+            or eff0.creates_context_scope
+        ):
+            new_abilities.append(ab)
+            continue
+
+        tgt1 = eff1.target
+        if tgt1 is not None and (
+            tgt1.selection_mode in (SelectionMode.CHAINED_TARGET, SelectionMode.CONTEXT_REMAINDER)
+            or tgt1.ref_step is not None
+        ):
+            new_abilities.append(ab)
+            continue
+
+        matched_pair = False
+        for i in range(len(sentences) - 1):
+            s0, s1 = sentences[i], sentences[i + 1]
+            if not (_OPTIONAL_MAY_RE.search(s0) and _OPTIONAL_MAY_RE.search(s1)):
+                continue
+            if _INDEPENDENT_OPT_DISALLOWED_START_RE.match(s1):
+                continue
+            if _INDEPENDENT_OPT_BACKREF_RE.search(s1):
+                continue
+            if (
+                _sentence_matches_optional_action(s0, eff0.action)
+                and not _sentence_matches_optional_action(s0, eff1.action)
+                and _sentence_matches_optional_action(s1, eff1.action)
+                and not _sentence_matches_optional_action(s1, eff0.action)
+            ):
+                matched_pair = True
+                break
+
+        if not matched_pair:
+            new_abilities.append(ab)
+            continue
+
+        ab1 = copy.deepcopy(ab)
+        ab1.is_optional = True
+        ab1.effects = [copy.deepcopy(eff0)]
+        ab1.effects[0].step = 1
+        ab1.effects[0].is_optional = False
+        ab1.effects[0].optional_by = None
+
+        ab2 = copy.deepcopy(ab)
+        action_suffix = eff1.action.value if isinstance(eff1.action, ActionVerb) else str(eff1.action)
+        base_id = (
+            f"{ab.ability_id}_independent"
+            if ab.ability_id.endswith(f"_{action_suffix}")
+            else f"{ab.ability_id}_{action_suffix}"
+        )
+        candidate_id = base_id
+        suffix_num = 2
+        while candidate_id in existing_ids:
+            candidate_id = f"{base_id}_{suffix_num}"
+            suffix_num += 1
+        existing_ids.add(candidate_id)
+
+        ab2.ability_id = candidate_id
+        ab2.is_optional = True
+        ab2.effects = [copy.deepcopy(eff1)]
+        ab2.effects[0].step = 1
+        ab2.effects[0].is_optional = False
+        ab2.effects[0].optional_by = None
+
+        new_abilities.extend([ab1, ab2])
+        changed = True
+
+    if changed:
+        side_logic.abilities = new_abilities
+    return changed
+
+
+_NEXT_PLAYED_IN_BATTLE_RE = re.compile(
+    r"\bthe\s+next\b[^.;]*?\bplayed\b[^.;]*?\b(?:this|in)\s+battle\b",
+    re.IGNORECASE,
+)
+
+_NEXT_BATTLE_INTERCEPT_ACTIONS = frozenset({
+    ActionVerb.TOSS,
+    ActionVerb.PREVENT,
+    ActionVerb.NEGATE,
+    ActionVerb.INTERRUPT,
+    ActionVerb.DISCARD,
+    ActionVerb.BANISH,
+    ActionVerb.TOPDECK,
+    ActionVerb.UNDERDECK,
+    ActionVerb.BOUNCE,
+    ActionVerb.CAPTURE,
+    ActionVerb.CONVERT,
+})
+
+
+def sanitize_next_played_battle_effect_duration(
+    side_logic: CardSideLogic,
+    raw_text: str,
+) -> bool:
+    """Upgrades delayed 'the next <card> played this/in battle' effects to battle-long interceptors.
+
+    Why: Effects targeting "the next <card> played this battle" (often following a
+    paid cost or trigger) must linger as active battle interceptors until the end
+    of battle rather than resolving instantly against only cards already in battle.
+
+    Args:
+        side_logic: Parsed CardSideLogic object to normalize in place.
+        raw_text: Standard Special Ability text for the card side.
+
+    Returns:
+        True if at least one effect's duration/effect_type was upgraded.
+    """
+    if not raw_text or not _NEXT_PLAYED_IN_BATTLE_RE.search(raw_text):
+        return False
+
+    changed = False
+    for ability in side_logic.abilities:
+        if ability.is_star:
+            continue
+        for eff in ability.effects:
+            if eff.duration != Duration.INSTANT:
+                continue
+            if eff.action not in _NEXT_BATTLE_INTERCEPT_ACTIONS:
+                continue
+            tgt = eff.target
+            if tgt is None or tgt.selection_mode != SelectionMode.AUTOMATIC_NEXT:
+                continue
+            if Zone.DECK in (tgt.scope or []):
+                continue
+            eff.effect_type = "ongoing"
+            eff.duration = Duration.UNTIL_END_OF_BATTLE
+            changed = True
+    return changed

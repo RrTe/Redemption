@@ -303,7 +303,7 @@ class TestAbilityModels(unittest.TestCase):
         self.assertEqual(ab_eli.effects[0].target.card_titles, ["Samuel"])
         self.assertEqual(ab_eli.effects[0].target.identifiers, [])
         self.assertEqual(ab_eli.effects[0].target.scope, [Zone.HAND, Zone.TERRITORY])
-        self.assertEqual(ab_eli.effects[0].target.zone_owner, "both")
+        self.assertEqual(ab_eli.effects[0].target.zone_owner, "controller")
 
     def test_card_hierarchy_export(self):
         """Tests deterministic JSON export of CardType, TYPE_GROUPS, and TYPE_IS_A."""

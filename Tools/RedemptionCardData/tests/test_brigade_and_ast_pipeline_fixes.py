@@ -24,6 +24,7 @@ from models.logic.dynamic_value import DynamicValue, DynamicValueCalculation
 from models.logic.target_selector import TargetSelector
 from rules.effect_payload_rules import (
     sanitize_independent_band_step_dependency,
+    sanitize_split_independent_optional_sentences,
     sanitize_star_ability_counts,
 )
 from rules.target_type_rules import (
@@ -35,6 +36,7 @@ from rules.zone_scope_rules import (
     sanitize_deck_top_bottom_selection_mode,
     sanitize_exclusive_zone_or_choice_group,
     sanitize_territory_enhancement_used_by_scope,
+    sanitize_unqualified_band_zone_owner,
 )
 from scripts.utils.extend_types import expand_and_inherit_types
 
@@ -453,6 +455,85 @@ class TestAstSanitizerFixes(unittest.TestCase):
         self.assertFalse(sanitize_independent_band_step_dependency(side, raw))
         self.assertEqual(side.abilities[0].effects[1].dependency, "if_previous_successful")
 
+    def test_independent_optional_sentences_split_and_band_owner_controller(self) -> None:
+        """Splits two standalone optional sentences into separate is_optional abilities and narrows band owner."""
+        side = CardSideLogic(
+            abilities=[
+                Ability(
+                    ability_id="talitha_kum_resurrect_band",
+                    is_optional=True,
+                    effects=[
+                        ActionEffect(
+                            step=1,
+                            action=ActionVerb.RESURRECT,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                                zone_owner="controller",
+                                scope=[Zone.DISCARD_PILE],
+                                target_type="hero",
+                                count=DynamicValue(fixed_value=1),
+                            ),
+                            destination=Zone.TERRITORY,
+                            dependency="always",
+                        ),
+                        ActionEffect(
+                            step=2,
+                            action=ActionVerb.BAND,
+                            target=TargetSelector(
+                                selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                                zone_owner="both",
+                                scope=[Zone.HAND, Zone.TERRITORY],
+                                target_type="hero",
+                                count=DynamicValue(min_value=0, max_value=5),
+                            ),
+                            dependency="always",
+                        ),
+                    ],
+                )
+            ]
+        )
+        raw = "Interrupt the battle. You may resurrect a Gospel human Hero. Hero may band to up to 5 Gospel Heroes."
+        self.assertTrue(sanitize_unqualified_band_zone_owner(side, raw))
+        self.assertTrue(sanitize_split_independent_optional_sentences(side, raw))
+        self.assertEqual(len(side.abilities), 2)
+        self.assertTrue(side.abilities[0].is_optional)
+        self.assertEqual([e.action for e in side.abilities[0].effects], [ActionVerb.RESURRECT])
+        self.assertTrue(side.abilities[1].is_optional)
+        self.assertEqual([e.action for e in side.abilities[1].effects], [ActionVerb.BAND])
+        self.assertEqual(side.abilities[1].effects[0].step, 1)
+        self.assertEqual(side.abilities[1].effects[0].target.zone_owner, "controller")
+
+    def test_band_owner_preserves_both_for_any_either_opponent_qualifiers(self) -> None:
+        """Preserves zone_owner='both' when banding explicitly specifies 'any', 'either', or 'opponent'."""
+        for raw in (
+            "May band to any Purple Brigade Hero.",
+            "Hero may band to a Hero in either territory.",
+            "May band to an opponent's Evil Character.",
+        ):
+            side = CardSideLogic(
+                abilities=[
+                    Ability(
+                        ability_id="qualified_band",
+                        is_optional=True,
+                        effects=[
+                            ActionEffect(
+                                step=1,
+                                action=ActionVerb.BAND,
+                                target=TargetSelector(
+                                    selection_mode=SelectionMode.MANUAL_CONTROLLER,
+                                    zone_owner="both",
+                                    scope=[Zone.HAND, Zone.TERRITORY],
+                                    target_type="hero",
+                                    count=DynamicValue(fixed_value=1),
+                                ),
+                            )
+                        ],
+                    )
+                ]
+            )
+            self.assertFalse(sanitize_unqualified_band_zone_owner(side, raw))
+            self.assertEqual(side.abilities[0].effects[0].target.zone_owner, "both")
+
     def test_star_ability_count_ignores_special_ability_numbers(self) -> None:
         """Restores fixed_value=1 on StarAbility 'Reserve the top card of a deck.' despite leaked up-to-5."""
         side = CardSideLogic(
@@ -565,17 +646,33 @@ class TestDistExportsRegression(unittest.TestCase):
             cost_tgt = ab["costs"][0]["target"]
             self.assertEqual(cost_tgt["scope"], ["territory"])
             self.assertEqual(cost_tgt["alignment"], "evil")
-            self.assertEqual(cost_tgt["zone_owner"], "both")
+            self.assertEqual(cost_tgt["zone_owner"], "controller")
 
-    def test_talitha_kum_independent_band_dependency_always(self) -> None:
-        """Talitha Kum! (GoC) (-1043513106) sets dependency='always' on standalone band step."""
-        ab = next(
+    def test_talitha_kum_independent_optional_abilities_and_band_owner(self) -> None:
+        """Talitha Kum! (GoC) (-1043513106) splits resurrect and band into separate optional abilities with controller band owner."""
+        top_abs = self.logic_by_id["-1043513106"]["sides"]["top"]["abilities"]
+        res_abs = [
             a
-            for a in self.logic_by_id["-1043513106"]["sides"]["top"]["abilities"]
-            if a["ability_id"] == "talitha_kum_resurrect_band"
-        )
-        self.assertEqual(ab["effects"][1]["action"], "band")
-        self.assertEqual(ab["effects"][1]["dependency"], "always")
+            for a in top_abs
+            if not a.get("is_star")
+            and len(a.get("effects", [])) == 1
+            and a["effects"][0]["action"] == "resurrect"
+        ]
+        band_abs = [
+            a
+            for a in top_abs
+            if not a.get("is_star")
+            and len(a.get("effects", [])) == 1
+            and a["effects"][0]["action"] == "band"
+        ]
+        self.assertEqual(len(res_abs), 1)
+        self.assertTrue(res_abs[0]["is_optional"])
+        self.assertEqual(res_abs[0]["effects"][0]["target"]["zone_owner"], "controller")
+
+        self.assertEqual(len(band_abs), 1)
+        self.assertTrue(band_abs[0]["is_optional"])
+        self.assertEqual(band_abs[0]["effects"][0]["dependency"], "always")
+        self.assertEqual(band_abs[0]["effects"][0]["target"]["zone_owner"], "controller")
 
     def test_star_abilities_singular_count_fixed_value_1(self) -> None:
         """Talitha Kum! (-1043513106) and Lost Child Found (1004847472) star abilities use fixed_value=1."""
